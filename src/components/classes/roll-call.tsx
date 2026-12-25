@@ -64,13 +64,13 @@ import {
   groupRows,
   hasAnyMark,
   hasUnannounced,
+  heldForCalm,
   initRollState,
   isUnsure,
   mainSaveCounts,
   type MarkEntry,
   markTapAction,
   needsTabClock,
-  noticeIsOver,
   noticeOf,
   noticeRows,
   refusedUnmarkedRows,
@@ -363,6 +363,8 @@ export function RollCall({
   const sync = rollSync(state);
   const unmarked = unmarkedMainIds(state);
   const failures = failureSummary(state);
+  /** As falhas que o quadro acima da lista mostra: as de aviso aberto. */
+  const notices = failureSummary(state, true);
 
   // "Salvo" some um pouco depois da última gravação confirmada.
   const hasSaved = Object.values(state.rows).some((row) => row.sync === "saved");
@@ -378,20 +380,21 @@ export function RollCall({
     window.addEventListener("scroll", touches.scrolled, { passive: true });
     return () => window.removeEventListener("scroll", touches.scrolled);
   }, [touches]);
-  // Os avisos que terminaram devolvem o lugar quando a lista para: antes disso, as linhas subiriam
-  // debaixo do dedo de quem segue marcando.
-  const emptied = noticeRows(state).some(noticeIsOver);
+  // Quando a lista para, os avisos que chegaram abrem, e os que terminaram devolvem o lugar. Antes disso, as
+  // linhas andariam debaixo do dedo de quem segue marcando, e o toque cairia noutro aluno.
+  const held = heldForCalm(state);
   useLayoutEffect(() => {
-    if (!emptied) return;
+    if (held === null) return;
+    const arrived = held === "" ? Number.NEGATIVE_INFINITY : performance.now();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const release = () => {
-      const wait = touches.calmIn();
+      const wait = touches.settlesIn(arrived);
       if (wait > 0) timer = setTimeout(release, wait);
       else dispatch({ type: "releasePlaces" });
     };
     release();
     return () => clearTimeout(timer);
-  }, [emptied, touches, dispatch]);
+  }, [held, touches, dispatch]);
 
   // Leitor de tela: um anúncio que junta os resultados, sem um aviso por toque.
   const toAnnounce = hasUnannounced(state);
@@ -749,7 +752,7 @@ export function RollCall({
         showNoMark={!cancelled}
         // O aluno que outra pessoa mudou pergunta na própria linha, mesmo com o motivo comum acima.
         reason={
-          !failures?.sharedMessage || noticeOf(row)?.system === "changed"
+          !notices?.sharedMessage || noticeOf(row)?.system === "changed"
             ? failureReason(state, row)
             : null
         }
@@ -795,9 +798,9 @@ export function RollCall({
         {/* Aula cancelada não aconteceu: sem contagens nem "Sem marcação", só a lista. */}
         {cancelled ? null : <RollCountsBar counts={counts} />}
 
-        {failures ? (
+        {notices ? (
           <RollFailureSummary
-            failures={failures}
+            failures={notices}
             canEdit={canEdit}
             disabled={locked}
             signInHref={`/login?next=${encodeURIComponent(rollPath(slug, sessionId))}`}

@@ -589,7 +589,7 @@ export function createRollStore(
                 }
                 if (changed) persist(sessionId, created);
               }
-              dispatch(sessionId, { type: "resolve", entries, result });
+              dispatch(sessionId, { type: "resolve", entries, result, now: now() });
             },
             undefined,
             undefined,

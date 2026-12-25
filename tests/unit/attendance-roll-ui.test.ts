@@ -331,6 +331,26 @@ describe("o aviso que sai sem um toque na linha: as linhas de baixo não andam d
     expect(still(during)).toBe(still(before));
   });
 
+  it("a que falhou depois do toque: só a borda tracejada e 'Conferir', no espaço fixo, até a lista parar", () => {
+    const at = Date.parse("2027-02-17T22:00:00Z");
+    const late = run(initRollState(groups, { renderedAt: 1_000 }), tap("absent", 1), {
+      type: "resolve",
+      entries: [{ ...entry("absent", 1), seq: 7, tap: { before: null, mine: [], at, sends: 0 } }],
+      result: unanswered,
+      now: at + 6_000,
+    });
+    const html = renderRow(late);
+    // Antes: o aviso e o "Tentar de novo" entravam aqui, e as linhas de baixo desciam.
+    expect(notice(html)).toBeUndefined();
+    expect(html).not.toContain("Tentar de novo");
+    expect(html).toContain("Conferir");
+    expect(button(html, "absent")).toContain("border-dashed");
+    expect(button(html, "absent")).not.toContain(failureId);
+    const still = renderRow(run(late, { type: "releasePlaces" }));
+    expect(notice(still)).toContain("Sem confirmação: Falta.");
+    expect(still).not.toContain("Conferir");
+  });
+
   it("salva: some da vista e do leitor de tela, e só guarda o lugar", () => {
     const html = renderRow(saved);
     expect(notice(html)).toMatch(/^<div data-over="true" class="[^"]*\binvisible\b/);

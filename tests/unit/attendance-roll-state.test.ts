@@ -17,6 +17,7 @@ import {
   groupFailedCount,
   groupRows,
   hasAnyMark,
+  heldForCalm,
   initRollState,
   isAcademyPath,
   isEntryFailure,
@@ -32,10 +33,12 @@ import {
   NETWORK_ERROR,
   noticeIsOver,
   noticeOf,
+  noticeWaits,
   type OutboxEntry,
   refusedUnmarkedRows,
   retryAllRows,
   retryEntry,
+  ROLL_INSTANT_MS,
   type RollEntry,
   type RollEvent,
   rollCounts,
@@ -2219,6 +2222,86 @@ describe("a trava do envio sozinho: o que a leitura diz do aluno de uma marcaç�
     // A mais velha pedia o mesmo: chegar ou não dá no mesmo.
     gone.push(after({}, { mine: [{ status: "present", seq: 39 }] }));
     for (const s of gone) expect(row(s, ana)).toMatchObject({ sync: "idle", failure: null });
+  });
+});
+
+describe("a lista não anda debaixo do dedo: a falha que chega depois do toque espera a lista parar", () => {
+  const T = Date.parse("2027-02-17T22:00:00Z");
+  const ana = student("Ana");
+  const bia = student("Bia");
+  const caio = student("Caio", null, { studentStatus: "on_leave" });
+  const groups = { main: [ana, bia], onLeave: [caio], dropIns: [], others: [] };
+  const marked = [ana, bia, caio].map((s, i) => ({
+    ...entry(s, "present", 1),
+    seq: 40 + i,
+    tap: { before: null, mine: [], at: T, sends: 0 },
+  }));
+  const present = marked.map(({ studentId, status }) => ({ studentId, status }));
+  const sending = run(initRollState(groups, { renderedAt: T }), {
+    type: "request",
+    request: 1,
+    entries: present,
+  });
+  /** As marcações caem `after` milésimos depois do toque. */
+  const fell = (after: number, entries: OutboxEntry[] = marked, from = sending) =>
+    run(from, { type: "resolve", entries, result: fail(NETWORK_ERROR), now: T + after });
+
+  it("6 segundos depois: nenhum aviso abre, nem o de cima da lista nem o grupo recolhido; quando ela para, abrem todos", () => {
+    const s = fell(6_000);
+    // Antes: as linhas cresciam aqui, e a Falta mirada num aluno caía no de cima.
+    expect([ana, bia, caio].map((who) => noticeWaits(row(s, who)))).toEqual([true, true, true]);
+    expect(failureSummary(s, true)).toBeNull();
+    expect(groupFailedCount(s, "onLeave")).toBe(0);
+    // Quem fecha a chamada nesse instante já lê quantas são, e o lugar de "Marcar todos" também diz.
+    expect(failureSummary(s)).toMatchObject({ count: 3, retriable: 3 });
+    expect(markAllDoneText(mainSaveCounts(s))).toBe("Restam 2 marcações para salvar.");
+
+    const still = run(s, { type: "releasePlaces" });
+    expect([ana, bia, caio].some((who) => noticeWaits(row(still, who)))).toBe(false);
+    expect(failureSummary(still, true)).toEqual(failureSummary(s));
+    expect(groupFailedCount(still, "onLeave")).toBe(1);
+    expect(heldForCalm(still)).toBeNull();
+  });
+
+  it("a resposta na hora ao toque (sem conexão) abre já: ninguém mirou a linha seguinte", () => {
+    expect(noticeWaits(row(fell(ROLL_INSTANT_MS), ana))).toBe(false);
+    expect(failureSummary(fell(5), true)).toMatchObject({ count: 3 });
+    expect(noticeWaits(row(fell(ROLL_INSTANT_MS + 1), ana))).toBe(true);
+    // No mesmo envio, cada marcação conta do próprio toque.
+    const [first, second] = marked;
+    const later = { ...second!, tap: { ...second!.tap, at: T + 5_900 } };
+    const mixed = fell(6_000, [first!, later]);
+    expect([noticeWaits(row(mixed, ana)), noticeWaits(row(mixed, bia))]).toEqual([true, false]);
+    // O quadro de cima fala só do aviso aberto: se contasse os outros, cresceria.
+    expect(failureSummary(mixed, true)).toMatchObject({ count: 1 });
+  });
+
+  it("cada falha que chega recomeça a pausa", () => {
+    const one = fell(3_000, [marked[0]!]);
+    const two = fell(5_000, [marked[1]!], one);
+    expect(heldForCalm(sending)).toBeNull();
+    expect(heldForCalm(one)).not.toBeNull();
+    expect(heldForCalm(two)).not.toBe(heldForCalm(one));
+  });
+
+  it("saindo de novo sozinha, o aviso que esperava continua esperando, e o aberto continua aberto; salva antes de abrir, não sobra nada", () => {
+    const again = marked.map((e) => ({ ...e, request: 2, resend: true }));
+    const resend = (s: RollState) =>
+      run(s, { type: "request", request: 2, entries: present, keepPlace: true });
+    const waiting = resend(fell(6_000));
+    expect(noticeWaits(row(waiting, ana))).toBe(true);
+    expect(noticeWaits(row(fell(9_000, again, waiting), ana))).toBe(true);
+    const open = resend(run(fell(6_000), { type: "releasePlaces" }));
+    expect(noticeWaits(row(open, ana))).toBe(false);
+    expect(noticeWaits(row(fell(90_000, again, open), ana))).toBe(false);
+    const saved = run(waiting, {
+      type: "resolve",
+      entries: again,
+      result: { ok: true, saved: 3, at: T + 7_000 },
+    });
+    expect(failureSummary(saved, true)).toBeNull();
+    expect(heldForCalm(saved)).toBe("");
+    expect(noticeOf(row(run(saved, { type: "releasePlaces" }), ana))).toBeNull();
   });
 });
 

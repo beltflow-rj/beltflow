@@ -67,6 +67,12 @@ export function listTouches() {
     since: (instant: number) => touched > instant,
     /** Quanto falta (ms) para a lista ficar ROLL_CALM_MS sem toque. Com o dedo nela, falta tudo. */
     calmIn,
+    /**
+     * Quanto falta (ms) para mexer nas linhas com o que chegou em `arrived` (performance.now): a pausa conta
+     * também da chegada. O dedo já pode estar a caminho sem toque nenhum antes, como em quem acabou de
+     * desbloquear o celular.
+     */
+    settlesIn: (arrived: number) => Math.max(calmIn(), arrived + ROLL_CALM_MS - performance.now()),
     /** Espera a lista parar. */
     async calm() {
       for (let wait = calmIn(); wait > 0; wait = calmIn()) {

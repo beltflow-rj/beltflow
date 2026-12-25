@@ -1360,6 +1360,25 @@ describe("roll-store: recarregar não passa por cima de outra pessoa (a trava, D
   });
 });
 
+describe("roll-store: a hora em que a falha chega (ROLL_INSTANT_MS)", () => {
+  it("o relógio do aparelho diz se ela é a resposta na hora ao toque; a que chega depois espera a lista parar", async () => {
+    for (const [after, waits] of [
+      [20, undefined],
+      [6_000, true],
+    ] as const) {
+      let device = T0;
+      const store = page(new MemoryStorage(), () => device);
+      const server = fakeServer();
+      openRoll(store, server.send);
+      tap(store, ana, "absent");
+      device += after;
+      server.calls[0]!.drop();
+      await tick();
+      expect(rowOf(store, ana).failure!.waits).toBe(waits);
+    }
+  });
+});
+
 describe("roll-store: o envio sozinho depois de uma leitura (resend)", () => {
   const twelveHours = 12 * 60 * 60 * 1000;
   /** A leitura da tela aberta: o que o banco tem, no instante dela. */

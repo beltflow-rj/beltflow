@@ -321,6 +321,18 @@ describe("listTouches: a pausa conta do fim do toque", () => {
     expect(calm).toBe(true);
   });
 
+  it("o que chega espera a pausa a partir da chegada, também sem toque nenhum antes: o dedo já pode estar a caminho", async () => {
+    const touches = listTouches();
+    const arrived = performance.now();
+    expect(touches.calmIn()).toBeLessThanOrEqual(0);
+    expect(touches.settlesIn(arrived)).toBe(ROLL_CALM_MS);
+    await vi.advanceTimersByTimeAsync(1_000);
+    touches.note();
+    expect(touches.settlesIn(arrived)).toBe(ROLL_CALM_MS);
+    await vi.advanceTimersByTimeAsync(ROLL_CALM_MS);
+    expect(touches.settlesIn(arrived)).toBeLessThanOrEqual(0);
+  });
+
   it("sabe se a pessoa voltou à lista depois de um instante; a rolagem que a própria tela provoca não conta", async () => {
     const touches = listTouches();
     touches.note();

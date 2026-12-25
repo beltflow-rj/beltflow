@@ -71,9 +71,10 @@ export { NETWORK_ERROR };
 // - o envio sozinho sai depois de cada leitura que dá certo (ela prova que há internet e sessão), até
 //   ROLL_RESEND_MAX vezes por toque e até QUEUE_MAX_AGE_MS depois dele. Ler bem e falhar ao gravar
 //   tantas vezes não é falta de sinal: daí em diante, a marcação espera a pessoa;
-// - a lista não anda sozinha debaixo do dedo: o aviso de falha só sai na hora com um toque naquela
-//   linha. Quando a marcação sai de novo sem ele, o aviso continua na tela até a resposta, e o lugar
-//   dele fica guardado até a lista parar (`place`);
+// - a lista não anda sozinha debaixo do dedo: o aviso de falha só entra ou sai na hora como resposta a um
+//   toque. A falha que chega depois dele espera a lista parar para abrir o aviso (`waits`), e até lá a
+//   linha só a mostra no espaço fixo dela. Quando a marcação sai de novo sem um toque na linha, o aviso
+//   continua na tela até a resposta, e o lugar dele fica guardado até a lista parar (`place`);
 // - o estado mora fora do React, na aba (roll-store.ts): sair da chamada não para a fila de envio.
 //   Ao voltar para a mesma chamada, ele se reconstrói sobre o retrato novo ("restore"): as
 //   gravações a caminho e as falhas reaparecem nas linhas, como se a pessoa nunca tivesse saído.
@@ -172,6 +173,8 @@ export type RollFailure = {
   tap?: MarkTap;
   /** O que a última leitura diz do aluno. Ausente: ainda não dá para dizer (systemView). */
   system?: SystemView;
+  /** O aviso ainda não abriu: a falha não foi a resposta na hora ao toque, e espera a lista parar. */
+  waits?: true;
 };
 
 /** Recusas que pedem para entrar de novo: a sessão acabou, ou é de outra conta (outra pessoa). */
@@ -265,11 +268,19 @@ export type RollEvent =
    * pode ter sido gravada (markTapAction).
    */
   | { type: "dismissFailure"; studentId: string }
-  /** Resposta de um envio (ou falha de rede, ou o corte do tempo-limite). */
-  | { type: "resolve"; entries: readonly OutboxEntry[]; result: RecordAttendanceResult }
+  /**
+   * Resposta de um envio (ou falha de rede, ou o corte do tempo-limite). `now`: o relógio do aparelho. Com
+   * ele, a falha que chega depois do toque (ROLL_INSTANT_MS) espera a lista parar para abrir o aviso.
+   */
+  | {
+      type: "resolve";
+      entries: readonly OutboxEntry[];
+      result: RecordAttendanceResult;
+      now?: number;
+    }
   /** O "Salvo" passageiro volta ao normal. */
   | { type: "settleSaved" }
-  /** A lista está parada: os avisos que já terminaram devolvem o lugar deles. */
+  /** A lista está parada: os avisos que já terminaram devolvem o lugar deles, e os que esperavam abrem. */
   | { type: "releasePlaces" }
   /** Junta os resultados pendentes num anúncio só. */
   | { type: "announce" }
@@ -337,6 +348,12 @@ export const SIGNED_IN_AGAIN = "Você entrou de novo. Toque em Tentar de novo.";
 export const ROLL_RESEND_MAX = 5;
 
 /**
+ * Até quanto depois do toque (ms) a falha ainda é a resposta a ele, e o aviso abre já: ninguém mirou a linha
+ * seguinte. Sem conexão, ela chega em poucos milésimos.
+ */
+export const ROLL_INSTANT_MS = 250;
+
+/**
  * Quantas requisições extras um envio pode gastar para isolar a marcação que o derrubou (cada
  * divisão em metades custa duas). Um aluno com problema numa turma de 300 custa umas 18; o limite
  * só segura um caso patológico (muitos alunos com problema ao mesmo tempo), em que o resto do
@@ -402,6 +419,11 @@ export function noticeOf({ failure, place }: RollRow): RollFailure | null {
 /** O aviso da linha terminou: a marcação já foi salva, e dele só fica o lugar, vazio. */
 export function noticeIsOver({ place, sync }: RollRow): boolean {
   return place !== null && sync !== "pending";
+}
+
+/** O aviso da linha ainda não abriu (RollFailure: waits). */
+export function noticeWaits(row: RollRow): boolean {
+  return noticeOf(row)?.waits === true;
 }
 
 /**
@@ -716,10 +738,17 @@ function cancelledRow(row: RollRow): RollRow {
   };
 }
 
+/** O aviso desta falha espera a lista parar: ele não está na tela, e a falha não é a resposta na hora ao toque. */
+function opensLater({ place }: RollRow, { tap }: OutboxEntry, now: number | undefined): boolean {
+  if (place) return place.waits === true;
+  return now !== undefined && tap !== undefined && now - tap.at > ROLL_INSTANT_MS;
+}
+
 function resolve(
   state: RollState,
   entries: readonly OutboxEntry[],
   result: RecordAttendanceResult,
+  now?: number,
 ): RollState {
   const outcome = newOutcome(state);
   const { rows } = outcome;
@@ -791,7 +820,10 @@ function resolve(
           fromClosing: saved !== null && row.fromClosing,
           shown: saved,
           sync: "failed",
-          failure: failureOf(entry, result.error, result.code),
+          failure: {
+            ...failureOf(entry, result.error, result.code),
+            ...(opensLater(row, entry, now) ? { waits: true } : {}),
+          },
           place: null,
         };
         rows[entry.studentId] = failed;
@@ -1105,9 +1137,14 @@ function settleSaved(state: RollState): RollState {
 function releasePlaces(state: RollState): RollState {
   let rows: Record<string, RollRow> | null = null;
   for (const [id, row] of Object.entries(state.rows)) {
-    if (!noticeIsOver(row)) continue;
+    const waits = row.failure?.waits;
+    if (!waits && !noticeIsOver(row)) continue;
     rows ??= { ...state.rows };
-    rows[id] = { ...row, place: null };
+    rows[id] = {
+      ...row,
+      place: null,
+      failure: row.failure && waits ? { ...row.failure, waits: undefined } : row.failure,
+    };
   }
   return rows ? { ...state, rows } : state;
 }
@@ -1261,7 +1298,7 @@ export function rollReducer(state: RollState, event: RollEvent): RollState {
       };
     }
     case "resolve":
-      return resolve(state, event.entries, event.result);
+      return resolve(state, event.entries, event.result, event.now);
     case "settleSaved":
       return settleSaved(state);
     case "releasePlaces":
@@ -1425,9 +1462,12 @@ export function someMainMarked(state: RollState): boolean {
   });
 }
 
-/** Alunos de um grupo com marcação que não foi salva ou está sem confirmação. */
+/**
+ * Alunos de um grupo com marcação que não foi salva ou está sem confirmação. A que ainda espera a lista
+ * parar fica de fora: o grupo recolhido abriria debaixo do dedo.
+ */
 export function groupFailedCount(state: RollState, group: RollGroupName): number {
-  return groupRows(state, group).filter((row) => row.sync === "failed").length;
+  return groupRows(state, group).filter((row) => row.sync === "failed" && !noticeWaits(row)).length;
 }
 
 /** Alunos da lista principal com marcação que não foi salva ou está sem confirmação. */
@@ -1571,6 +1611,17 @@ export function noticeRows(state: RollState): RollRow[] {
   return (["main", "onLeave", "dropIns", "others"] as const).flatMap((group) =>
     groupRows(state, group).filter((row) => noticeOf(row)),
   );
+}
+
+/**
+ * O que espera a lista parar ("releasePlaces"). null: nada. Vazio: só avisos que terminaram. Senão, o que
+ * chegou: a cada chegada o texto muda, e a pausa recomeça dali.
+ */
+export function heldForCalm(state: RollState): string | null {
+  const rows = noticeRows(state);
+  const arrived = rows.filter((row) => row.failure && noticeWaits(row)).map((row) => row.studentId);
+  if (arrived.length > 0) return arrived.join();
+  return rows.some(noticeIsOver) ? "" : null;
 }
 
 /**
@@ -1741,9 +1792,13 @@ export function changedCountText(count: number): string {
  * de "Tentar todas" e do motivo comum, e cada linha pergunta a sua. `signIn`: alguma foi recusada
  * porque a sessão acabou ou é de outra conta, ou a tela não consegue mais ler por isso (a chamada
  * oferece "Entrar de novo"). `sending`: as que "Tentar todas" manda já estão a caminho. `over`: tudo foi
- * salvo, e o aviso só guarda o lugar (noticeIsOver). null quando nada falhou.
+ * salvo, e o aviso só guarda o lugar (noticeIsOver). null quando nada falhou. `open`: só as falhas de aviso
+ * aberto, que são as do quadro acima da lista: ele também não cresce antes de a lista parar.
  */
-export function failureSummary(state: RollState): {
+export function failureSummary(
+  state: RollState,
+  open = false,
+): {
   count: number;
   retriable: number;
   changed: number;
@@ -1753,7 +1808,7 @@ export function failureSummary(state: RollState): {
   sending: boolean;
   over: boolean;
 } | null {
-  const all = noticeRows(state);
+  const all = noticeRows(state).filter((row) => !open || !noticeWaits(row));
   const live = all.filter((row) => !noticeIsOver(row));
   const over = live.length === 0;
   const rows = over ? all : live;

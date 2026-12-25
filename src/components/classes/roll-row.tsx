@@ -14,6 +14,7 @@ import {
   failureTitle,
   noticeIsOver,
   noticeOf,
+  noticeWaits,
   type RollGroupName,
   type RollRow,
 } from "@/components/classes/roll-state";
@@ -129,21 +130,28 @@ function MarkButton({
 /**
  * Andamento da gravação da linha: "Salvando…" e depois "Salvo" (some sozinho). O espaço é fixo e
  * fica sempre reservado, vazio quando não há nada a mostrar: as linhas não mudam de altura nem de
- * quebra no meio dos toques rápidos.
+ * quebra no meio dos toques rápidos. "Conferir": a marcação falhou, e o aviso com o motivo ainda espera a
+ * lista parar.
  */
 function SyncIndicator({ row }: { row: RollRow }) {
   const pending = row.sync === "pending";
+  const failed = row.sync === "failed" && noticeWaits(row);
   return (
     <span
       className={cn(
         "ml-auto inline-flex h-6 w-20 shrink-0 items-center justify-end gap-1 text-xs font-semibold",
-        pending ? "text-muted-foreground" : "text-success",
+        pending ? "text-muted-foreground" : failed ? "text-destructive" : "text-success",
       )}
     >
       {pending ? (
         <>
           <LoaderCircle className="size-3.5 shrink-0 animate-spin" aria-hidden />
           Salvando…
+        </>
+      ) : failed ? (
+        <>
+          <CircleAlert className="size-3.5 shrink-0" aria-hidden />
+          Conferir
         </>
       ) : row.sync === "saved" ? (
         <>
@@ -181,7 +189,8 @@ function RowBadges({ row }: { row: RollRow }) {
  * linha, ela entra na descrição dos botões, e a marcação que aparece sem confirmação do banco tem
  * a borda tracejada. Se outra pessoa mudou o aluno, a linha mostra o que está no sistema e pergunta
  * (`reason`: failureReason). Quando a marcação sai de novo sem um toque na linha, o aviso continua até a
- * resposta, com o botão ocupado; salva, ele some da vista e só guarda o lugar, até a lista parar.
+ * resposta, com o botão ocupado; salva, ele some da vista e só guarda o lugar, até a lista parar. A falha
+ * que chega depois do toque também espera: até lá, só a borda tracejada e "Conferir", que não mudam a altura.
  */
 export function RollRowItem({
   row,
@@ -223,7 +232,7 @@ export function RollRowItem({
   const failureId = `roll-failure-${row.studentId}`;
   const isDropIn = row.group === "dropIns";
   const failure = row.sync === "failed" ? row.failure : null;
-  const notice = noticeOf(row);
+  const notice = noticeWaits(row) ? null : noticeOf(row);
   const over = noticeIsOver(row);
   const describedBy = `${nameId} ${registrationId}`;
   const markDescribedBy = notice && !over ? `${describedBy} ${failureId}` : describedBy;
