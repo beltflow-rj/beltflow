@@ -293,6 +293,7 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
       [name("Nina"), KID_BIRTH, "", "Rita Nunes", "Mãe", "(20) 3333-4444 (2)", ""],
       [name("Igor"), KID_BIRTH, "", "Ivo Nunes", "Pai", "(0xx20) 99999-0006", ""],
       [name("Noa"), KID_BIRTH, "", "Ada Nunes", "Mãe", "WhatsApp: +351 912 345 678", ""],
+      [name("Ivan"), KID_BIRTH, "", "Jorge Rocha", "Pai", "(20) 98888-0002", family],
     ]);
 
     await loginAs(page, academy.ownerEmail, PASSWORD);
@@ -304,10 +305,14 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
     const notice = preview.getByRole("note").first();
     await expect(notice).toHaveAttribute("data-import-repeated-emails");
     await expect(notice.getByRole("listitem")).toHaveText([
-      `${family}: fica Carla Prado (linha 2), e não entra Jorge Rocha (linha 3).`,
+      `${family}: fica Carla Prado (linha 2), e não entra Jorge Rocha (linhas 3 e 12).`,
       `${record}: fica Ficha Menor (já tem ficha na academia), e não entra Outra Pessoa (linha 5).`,
     ]);
     await expect(notice).toContainText("Se for a mesma pessoa, pode importar.");
+    // A planilha não muda a Ficha Menor: apagar o e-mail nela só faria o aviso sumir.
+    await expect(notice).toContainText(
+      "se o e-mail não for dessa pessoa, apague o dela também. Quem já tem ficha se corrige na ficha, em Editar, e não na planilha.",
+    );
     await expect(notice).toContainText(
       `${adults} aparece em 2 alunos. No BeltFlow, cada e-mail é de uma pessoa só: deixe em branco quem não tem. Está nas linhas 7 e 8.`,
     );
@@ -352,7 +357,7 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
     );
     expect(file).not.toMatch(/Carla|Jorge|Ficha Menor|Outra Pessoa|exemplo\.test|\d-\d{4}/i);
 
-    await preview.getByRole("button", { name: "Importar 9 alunos" }).click();
+    await preview.getByRole("button", { name: "Importar 10 alunos" }).click();
     const result = page.locator("[data-import-result]");
     await expect(result).toBeVisible({ timeout: 30_000 });
     await expect(importRow(result, 3)).toContainText(
@@ -360,10 +365,10 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
     );
     const nextStep = result.locator("[data-import-next-step]").first();
     await expect(nextStep).toContainText(
-      `2 alunos ficaram com um responsável de outro nome, porque o e-mail era o mesmo: ${name("Davi")} e ${name("Neto")}.`,
+      `3 alunos ficaram com um responsável de outro nome, porque o e-mail era o mesmo: ${name("Davi")}, ${name("Neto")} e ${name("Ivan")}.`,
     );
     await expect(nextStep).toContainText(
-      "abra Cadastrar novo responsável, ponha o certo, com outro e-mail ou só o telefone, e marque “É responsável legal pelo aluno”: só então o outro ganha o botão Desvincular.",
+      "abra Cadastrar novo responsável, ponha o certo, com outro e-mail ou só o telefone, e marque “É responsável legal pelo aluno”: só então o outro ganha o botão Desvincular. No irmão, use “Vincular responsável já cadastrado”.",
     );
 
     // A ficha de cada criança é o que a prévia mostrou.
@@ -408,6 +413,29 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
     await section.getByRole("button", { name: "Confirmar desvinculação" }).click();
     await expect(section.getByRole("listitem")).toHaveCount(1);
     await expect(section.getByRole("listitem")).toContainText("Jorge Rocha");
+    // No irmão, a ficha que acabou de nascer: cadastrar de novo faria dois Jorges, e dois convites para o portal.
+    await page.goto(url("Ivan"));
+    const link = section
+      .locator("details")
+      .filter({ hasText: "Vincular responsável já cadastrado" });
+    const guardian = link.getByLabel("Responsável", { exact: true });
+    await waitForHydration(guardian);
+    await link.locator("summary").click();
+    await guardian.selectOption({ label: "Jorge Rocha, (20) 98888-0002" });
+    await link.getByLabel("Parentesco").selectOption({ label: "Pai" });
+    await link.getByRole("checkbox", { name: /^É responsável legal pelo aluno/ }).check();
+    await link.getByRole("button", { name: "Vincular responsável" }).click();
+    await expect(section.getByRole("status")).toContainText("vinculado");
+    await unlink.click();
+    await section.getByRole("button", { name: "Confirmar desvinculação" }).click();
+    await expect(section.getByRole("listitem")).toHaveCount(1);
+    await expect(section.getByRole("listitem")).toContainText("Jorge Rocha");
+    const { count } = await owner
+      .from("guardians")
+      .select("id", { count: "exact", head: true })
+      .eq("academy_id", academy.academyId)
+      .eq("full_name", "Jorge Rocha");
+    expect(count).toBe(1);
     // A Lia continua com a Carla.
     expect(await savedGuardian(page, url("Lia"))).toBe(shown.Lia);
   });
@@ -485,7 +513,7 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
         ]),
         ...others,
       ]);
-    // E a criança com o e-mail comprido na linha dela: a pergunta também tem de caber.
+    // E a criança e o adolescente com o e-mail comprido na linha deles: a pergunta e a frase também têm de caber.
     const child = [
       `Criança ${id}`,
       KID_BIRTH,
@@ -493,6 +521,15 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
       "Rosa Areiúna",
       "Mãe",
       "(20) 99999-3010",
+      "",
+    ];
+    const teen = [
+      `Jovem ${id}`,
+      `15/03/${new Date().getFullYear() - 15}`,
+      `jovem${long}`,
+      "Sandra Aparecida de Oliveira Albuquerque",
+      "Mãe",
+      "(20) 99999-3012",
       "",
     ];
     const adults = ["Rosa Lima", ""].map((guardian, i) => [
@@ -506,7 +543,7 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
     await page.goto(importUrl(academy.slug));
     await uploadSpreadsheet(
       page,
-      kids(() => long, [...adults, child]),
+      kids(() => long, [...adults, child, teen]),
     );
     const preview = previewSection(page);
     const notice = preview.locator("[data-import-repeated-emails]");
@@ -520,10 +557,13 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
       "Tem 18 anos ou mais: o responsável da planilha não entra.",
       "Este e-mail também está na linha 43.",
     ]);
-    for (const line of [41, 42, 43, 44])
+    for (const line of [41, 42, 43, 44, 45])
       expect(await textPastEdge(importRow(preview, line))).toBe(0);
     // A pergunta e o atalho para as linhas com aviso: cabem, e dá para tocar neles.
     const question = preview.locator("[data-import-child-emails]");
+    await expect(question).toContainText(
+      "Vale para todas as crianças. Onde o e-mail for da própria criança, apague na planilha e envie de novo.",
+    );
     await expectWithinScreenWidth(page, question);
     await expectTapTarget(question.locator("label"));
     const shortcut = preview.getByRole("button", { name: "Ver as linhas com aviso" });
@@ -531,8 +571,11 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
     await expectTapTarget(shortcut);
     await question.getByRole("checkbox").check();
     await expect(importRow(preview, 44)).toContainText(`(20) 99999-3010, mae${long}`);
+    await expect(importRow(preview, 45).locator("[data-import-row-note]")).toHaveText(
+      "O e-mail saiu da ficha de Jovem e foi para Sandra Aparecida de Oliveira Albuquerque. Confira se não é de Jovem.",
+    );
     await expectNoHorizontalScroll(page);
-    expect(await textPastEdge(importRow(preview, 44))).toBe(0);
+    for (const line of [44, 45]) expect(await textPastEdge(importRow(preview, line))).toBe(0);
     // O atalho para no começo da lista, sem a faixa do alto por cima.
     await shortcut.click();
     const filters = preview.getByRole("group", { name: "Mostrar as linhas" });
@@ -607,6 +650,8 @@ test.describe("Sprint 16 — a planilha do jeito que vem", () => {
       `${name("Felipe")};10/05/1990;(20) 99999-1006 / (20) 3333-1006;;05/02/2024;Ativo;Azul;1;;;;;;`,
       `${name("Otto")};10/05/1990;(20) 3333-1015 (2);;05/02/2024;Ativo;Azul;1;;;;;;`,
       `${name("Rafa")};20/11/2000;;;05/02/2024;Ativo;Azul;1;Sonia Brisamar;Mãe;(20) 99999-2201;;;`,
+      `${name("Leo")};10/05/1990;(20) 99999-1012;;05/02/2024;Ativo;Azul;1;O próprio;Nenhum;(20) 99999-1012;;;`,
+      `${name("Kiko")};${KID_BIRTH};;;05/02/2025;Ativo;Cinza;1;Zilda Vizinha;Nenhum;(20) 99999-5700;;;`,
       "-;-;-;-;-;-;-;-;-;-;-;-;-;-",
     ].join("\r\n");
 
@@ -616,7 +661,7 @@ test.describe("Sprint 16 — a planilha do jeito que vem", () => {
     const preview = previewSection(page);
     // A linha só com traços não é um aluno, e a coluna só com traços não sobrou.
     await expect(preview.locator("[data-import-summary]")).toContainText(
-      "4 serão criados, 1 menor entra como inativo e 3 com erro.",
+      "5 serão criados, 1 menor entra como inativo e 4 com erro.",
     );
     await expect(preview.locator("[data-import-unused-columns]")).toContainText(
       "O BeltFlow não usou a coluna ZAP RESP. 2. Se faltou alguma coisa, toque em Ligar as colunas.",
@@ -639,8 +684,12 @@ test.describe("Sprint 16 — a planilha do jeito que vem", () => {
     await expect(importRow(preview, 7).locator("ul")).toHaveText(
       "Telefone com mais de um número: deixe um só, com DDD.",
     );
+    // Ao lado de um responsável de verdade, "Nenhum" não é vazio: a vizinha viraria responsável legal.
+    await expect(importRow(preview, 11).locator("ul")).toHaveText(
+      "Parentesco desconhecido. Use Mãe, Pai, Responsável legal, Avó ou avô, ou Outro.",
+    );
 
-    // Do alto da prévia às linhas que pedem algo, sem rolar 24 telas.
+    // Do alto da prévia às linhas que pedem algo, sem rolar 24 telas. O adulto que responde por si não pede nada.
     await expect(preview.locator("[data-import-to-check]")).toContainText(
       "2 linhas têm algo para conferir.",
     );
@@ -658,7 +707,7 @@ test.describe("Sprint 16 — a planilha do jeito que vem", () => {
         .evaluateAll((rows) => rows.map((row) => row.getAttribute("data-import-row")));
     expect(await listed(preview)).toEqual(["8", "9"]);
 
-    await preview.getByRole("button", { name: "Importar 5 alunos" }).click();
+    await preview.getByRole("button", { name: "Importar 6 alunos" }).click();
     const result = page.locator("[data-import-result]");
     await expect(result).toBeVisible({ timeout: 30_000 });
     await result.getByRole("button", { name: "Com aviso 2" }).click();
@@ -741,7 +790,14 @@ test.describe("Sprint 16 — a planilha do jeito que vem", () => {
     const submit = preview.getByRole("button", { name: "Importar 5 alunos" });
     await box.check();
     await expect(question).toContainText("Conferindo a planilha de novo…");
-    await expect(submit).toBeDisabled();
+    // Voltar uma etapa agora perderia o que a pessoa mudasse nela, e outro toque na caixa não vale.
+    for (const button of [
+      submit,
+      preview.getByRole("button", { name: "Turmas e planos" }),
+      preview.getByRole("button", { name: "Ligar as colunas" }),
+    ])
+      await expect(button).toBeDisabled();
+    await box.press("Space");
     const filter = preview.getByRole("button", { name: "Serão criados 5" });
     await filter.click();
     const scrolled = await page.evaluate(() => window.scrollY);
@@ -817,6 +873,142 @@ test.describe("Sprint 16 — a planilha do jeito que vem", () => {
     await expect(rosa).not.toContainText("Sem e-mail");
   });
 
+  // Conferência: a caixa partia a mesma mãe em duas fichas e levava o e-mail do adolescente sem dizer, e o resultado não
+  // via o que mudou nos responsáveis com a prévia aberta.
+  test("com a caixa, a mãe é uma ficha só e o adolescente avisa; o resultado mostra quem o banco gravou", async ({
+    page,
+  }) => {
+    const id = uniqueSuffix();
+    const academy = await createPilotAcademy(id);
+    const owner = await supabaseAs(academy.ownerEmail, PASSWORD);
+    const name = (first: string) => `${first} ${id}`;
+    const mail = (first: string) => `${first}-${id}@exemplo.test`;
+    const TEEN_BIRTH = `15/03/${new Date().getFullYear() - 16}`;
+    const child = (
+      first: string,
+      birth: string,
+      email: string,
+      guardian: string,
+      phone: string,
+    ) => [name(first), birth, email, guardian, "Mãe", phone, ""];
+    const preview = previewSection(page);
+    const question = preview.locator("[data-import-child-emails]");
+    const box = question.getByRole("checkbox");
+    const filters = preview.getByRole("group", { name: "Mostrar as linhas" });
+    const note = (scope: Locator, line: number) =>
+      importRow(scope, line).locator("[data-import-row-note]");
+    const result = page.locator("[data-import-result]");
+
+    await loginAs(page, academy.ownerEmail, PASSWORD);
+    await page.goto(importUrl(academy.slug));
+    await uploadSpreadsheet(
+      page,
+      familySheet([
+        child("Bia", KID_BIRTH, mail("vera"), "Vera Prado", "(20) 99999-3011"),
+        child("Caio", KID_BIRTH, "", "VERA PRADO", "(20) 99999-3011"),
+      ]),
+    );
+    // Quem leu a frase em "Com aviso" e marcou a caixa não fica com a lista vazia.
+    await preview.getByRole("button", { name: "Ver a linha com aviso" }).click();
+    await expect(preview.locator("[data-import-row]")).toHaveCount(1);
+    await box.check();
+    await expect(filters.getByRole("button", { name: "Todas 2" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(filters.getByRole("button", { name: /^Com aviso/ })).toHaveCount(0);
+    await expect(importRow(preview, 2)).toContainText(
+      "O e-mail saiu da ficha de Bia e foi para Vera Prado.",
+    );
+    for (const line of [2, 3])
+      expect(await shownGuardian(importRow(preview, line))).toBe(
+        `Vera Prado (mãe), (20) 99999-3011, ${mail("vera")}`,
+      );
+    await preview.getByRole("button", { name: "Importar 2 alunos" }).click();
+    await expect(result).toBeVisible({ timeout: 30_000 });
+
+    const register = (guardian: string, email: string) =>
+      psql(`insert into public.guardians (academy_id, full_name, email, phone)
+        values ('${academy.academyId}', '${guardian}', '${email}', '20988880002')`);
+    register("Ficha Antiga", mail("antiga"));
+    await result.getByRole("button", { name: "Importar outra planilha" }).click();
+    await uploadSpreadsheet(
+      page,
+      familySheet([
+        child("Lia", TEEN_BIRTH, mail("lia"), "Rosa Reis", "(20) 99999-3012"),
+        child("Téo", KID_BIRTH, mail("teo"), "Rosa Reis", "(20) 99999-3012"),
+        child("Bruna", TEEN_BIRTH, mail("bruna"), "Sandra Lima", "(20) 99999-3013"),
+        child("Ana", KID_BIRTH, mail("casa"), "Rosa Areiúna", "(20) 99999-3010"),
+        child("Davi", KID_BIRTH, mail("antiga"), "Carlos Nunes", "(20) 99999-3014"),
+      ]),
+    );
+    await box.check();
+    await expect(question).toContainText(
+      "Nas linhas abaixo, o e-mail já está na ficha do responsável, menos onde ele teria mais de um.",
+    );
+    for (const line of [2, 3])
+      await expect(note(preview, line)).toHaveText(
+        "A coluna do aluno tem dois e-mails para Rosa Reis: confira de quem é cada um.",
+      );
+    const teen =
+      "O e-mail saiu da ficha de Bruna e foi para Sandra Lima. Confira se não é de Bruna.";
+    await expect(note(preview, 4)).toHaveText(teen);
+    await expect(note(preview, 6)).toHaveText(
+      "Carlos Nunes, (20) 99999-3014, não entra: este e-mail é de Ficha Antiga, que já tem ficha na academia.",
+    );
+    await filters.getByRole("button", { name: "Com aviso 4" }).click();
+    await expect(importRow(preview, 5)).toHaveCount(0);
+
+    // Com a prévia aberta, outra pessoa cadastra um responsável com o e-mail da linha 5, e a Ficha Antiga é corrigida em
+    // Editar, como o aviso manda.
+    register("Jorge Rocha", mail("casa"));
+    psql(`update public.guardians set email = null
+      where academy_id = '${academy.academyId}' and full_name = 'Ficha Antiga'`);
+    await preview.getByRole("button", { name: "Importar 5 alunos" }).click();
+    await expect(result).toBeVisible({ timeout: 30_000 });
+    await expect(note(result, 4)).toHaveText(teen);
+    await expect(note(result, 6)).toHaveCount(0);
+    expect(await shownGuardian(importRow(result, 6))).toBe(
+      `Carlos Nunes (mãe), (20) 99999-3014, ${mail("antiga")}`,
+    );
+    await expect(note(result, 5)).toHaveText(
+      "Rosa Areiúna, (20) 99999-3010, não entrou: este e-mail era de Jorge Rocha, que já tinha ficha na academia.",
+    );
+    await expect(result.locator('[data-import-next-step="guardians"]')).toContainText(
+      `1 aluno ficou com um responsável de outro nome, porque o e-mail era o mesmo: ${name("Ana")}.`,
+    );
+    const shown = await shownGuardian(importRow(result, 5));
+    expect(shown).toBe(`Jorge Rocha (mãe), (20) 98888-0002, ${mail("casa")}`);
+
+    const { data: students } = await owner
+      .from("students")
+      .select("id, full_name, email, student_guardians(guardians(full_name, email))")
+      .eq("academy_id", academy.academyId)
+      .order("registration_number");
+    expect(
+      students!.map((s) => {
+        const [link] = s.student_guardians;
+        return [s.full_name, s.email, link?.guardians.full_name, link?.guardians.email];
+      }),
+    ).toEqual([
+      [name("Bia"), null, "Vera Prado", mail("vera")],
+      [name("Caio"), null, "Vera Prado", mail("vera")],
+      [name("Lia"), mail("lia"), "Rosa Reis", null],
+      [name("Téo"), mail("teo"), "Rosa Reis", null],
+      [name("Bruna"), null, "Sandra Lima", mail("bruna")],
+      [name("Ana"), null, "Jorge Rocha", mail("casa")],
+      [name("Davi"), null, "Carlos Nunes", mail("antiga")],
+    ]);
+    // Uma ficha por pessoa: a Rosa Areiúna não nasceu, e nenhuma mãe se dividiu.
+    const { count } = await owner
+      .from("guardians")
+      .select("id", { count: "exact", head: true })
+      .eq("academy_id", academy.academyId);
+    expect(count).toBe(6);
+    const ana = students!.find((s) => s.full_name === name("Ana"))!;
+    expect(await savedGuardian(page, `/app/${academy.slug}/students/${ana.id}`)).toBe(shown);
+  });
+
   test("o e-mail de alguém da equipe ou de um aluno já cadastrado avisa com o nome, mesmo uma vez só", async ({
     page,
   }) => {
@@ -839,7 +1031,7 @@ test.describe("Sprint 16 — a planilha do jeito que vem", () => {
     const preview = previewSection(page);
     const notice = preview.locator("[data-import-repeated-emails]");
     await expect(notice).toContainText(
-      `${bruno} aparece em 2 alunos. No BeltFlow, cada e-mail é de uma pessoa só: deixe em branco quem não tem. Está na linha 4 e na ficha de Bruno Registrado.`,
+      `${bruno} aparece em 2 alunos. No BeltFlow, cada e-mail é de uma pessoa só: deixe em branco quem não tem. Está na linha 4 e na ficha de Bruno Registrado. Se for a mesma pessoa, escreva o nome como está na ficha: assim ela não entra outra vez.`,
     );
     // Corrigir só quem não entra deixava o e-mail do mestre em quem fica.
     await expect(notice).toContainText(
@@ -866,8 +1058,12 @@ test.describe("Sprint 16 — a planilha do jeito que vem", () => {
       familySheet([
         ["Aurora", KID_BIRTH, "", "Adelia Conchal", "Mãe", "(20) 99999-2300", academy.ownerEmail],
         ["Breno", KID_BIRTH, "", "Berta Areial", "Mãe", "(20) 99999-2301", ""],
+        // E a Vera era o Bruno: com o nome da ficha, ele não entra outra vez.
+        ["BRUNO REGISTRADO", "22/08/1987", bruno, "", "", "", ""],
       ]),
     );
+    await expect(importRow(preview, 4)).toContainText("Já cadastrado (pulado)");
+    await expect(notice).not.toContainText(bruno);
     await expect(team).toContainText(`é de ${master}, da equipe, e está na linha 2.`);
     await expect(preview.locator("[data-import-to-check]")).toContainText(
       "1 linha tem algo para conferir.",
