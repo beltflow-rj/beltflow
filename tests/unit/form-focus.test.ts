@@ -711,6 +711,8 @@ it("nenhuma tela leva o foco com a resposta sem perguntar", () => {
     // Só quando o foco já se perdeu.
     "app/app/[academySlug]/students/[studentId]/student-photo.tsx": 1,
     "components/classes/roll-call.tsx": 1,
+    // O mesmo, ou ainda no cartão que a pessoa tocou, que só tem botões.
+    "components/portal-access/portal-people.tsx": 2,
     // Abriu o formulário ou a folha.
     "components/actions/alert-actions.tsx": 1,
     "components/finance/invoices/finance-sheet.tsx": 1,
