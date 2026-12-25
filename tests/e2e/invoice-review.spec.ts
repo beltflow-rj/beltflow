@@ -142,23 +142,23 @@ function generateCard(page: Page, label = LABEL) {
   };
 }
 
-/** Os vencimentos gravados, escritos como a tela escreve ("2 em 05/01 e 1 em 10/01"). */
+/** Até 4 vencimentos, escritos como a tela escreve: "10/01" ou "2 em 05/01 e 1 em 10/01". */
 function dueText(dueOn: string[]): string {
   const counts = new Map<string, number>();
   for (const day of dueOn.toSorted()) counts.set(day, (counts.get(day) ?? 0) + 1);
-  return new Intl.ListFormat("pt-BR").format(
-    [...counts].map(([day, n]) => `${n} em ${formatDateBR(day).slice(0, 5)}`),
-  );
+  const days = [...counts].map(([day, n]) => [formatDateBR(day).slice(0, 5), n] as const);
+  if (days.length === 1) return days[0]![0];
+  return new Intl.ListFormat("pt-BR").format(days.map(([day, n]) => `${n} em ${day}`));
 }
 
 /** As mensalidades do mês no banco. */
-async function invoicesOf(owner: Client, academyId: string) {
+async function invoicesOf(owner: Client, academyId: string, competence = MONTH) {
   return ok(
     await owner
       .from("invoices")
       .select("id, student_id, amount_cents, due_on, status")
       .eq("academy_id", academyId)
-      .eq("competence", MONTH),
+      .eq("competence", competence),
   );
 }
 
@@ -257,11 +257,21 @@ test("o total e os vencimentos da tela são os que o banco grava, e quem passa e
   await expect(withoutPlan.getByRole("link")).toHaveText([name("Iara"), name("Zeca")]);
   expect(await invoicesOf(owner, academy.academyId)).toHaveLength(3);
 
-  // No mês de hoje o plano do Zeca ainda vale: ele não está sem plano.
+  // No mês de hoje o plano do Zeca ainda vale: ele é cobrado, e não está sem plano. Aqui o vencimento
+  // que já passou vira hoje + 7: a tela e o banco fazem a mesma conta, seja qual for o dia do teste.
   await page.goto(financeUrl(academy.slug, THIS_MONTH));
-  await expect(
-    generateCard(page, formatCompetence(THIS_MONTH)).withoutPlan.getByRole("link"),
-  ).toHaveText([name("Iara")]);
+  const now = generateCard(page, formatCompetence(THIS_MONTH));
+  await expect(now.withoutPlan.getByRole("link")).toHaveText([name("Iara")]);
+  await expect(now.total).toHaveText(formatBRL(cents + 14990));
+  const shownNow = await now.dueDates.textContent();
+  await waitForHydration(now.trigger);
+  await now.trigger.click();
+  await now.region.getByRole("button", { name: "Confirmar geração" }).click();
+  await expect(now.region.getByRole("status")).toContainText("4 mensalidades geradas");
+  const current = await invoicesOf(owner, academy.academyId, THIS_MONTH);
+  expect(current.reduce((sum, i) => sum + i.amount_cents, 0)).toBe(cents + 14990);
+  expect(dueText(current.map((i) => i.due_on))).toBe(shownNow);
+  expect(current.map((i) => i.due_on).filter((day) => day <= TODAY)).toEqual([]);
 });
 
 test("quem tranca: o status avisa, a ficha avisa, e a saída que elas mostram tira o aluno da conta", async ({
