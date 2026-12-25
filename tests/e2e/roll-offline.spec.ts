@@ -48,7 +48,7 @@ const scrolled = (page: Page) => page.evaluate(() => Math.round(window.scrollY))
 const TALL = { width: 375, height: 1_800 };
 /** O que a tela diz do toque que não contou, porque as linhas andaram com o dedo a caminho. */
 const TAP_AGAIN = "A lista andou na hora do toque. Toque de novo.";
-/** "Confirmar e fechar" com marcação parada e sem resposta (roll-state.ts: CLOSE_UNANSWERED_TEXT). */
+/** "Confirmar e fechar" com marcação parada e sem resposta (roll-state.ts: CLOSE_HELD). */
 const STILL_OPEN =
   "Sem resposta do servidor: a chamada continua aberta. Confirme de novo quando o sinal voltar.";
 /** O erro de um formulário sem resposta (forms.ts). */
