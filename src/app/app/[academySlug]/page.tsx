@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
+import { WritableOnly } from "@/components/app/academy-read-only";
 import { GROUP_ORDER } from "@/components/actions/view";
 import { HighlightCard, HighlightLink } from "@/components/app/highlight-card";
 import { ActionLink, PageHeader } from "@/components/app/page-header";
@@ -371,12 +372,14 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
                     <Link href={`${studentsHref}?status=active`}>Ver alunos</Link>
                   </Button>
                   {can.editStudents(role) ? (
-                    <Button asChild className="h-11 px-4">
-                      <Link href={`${studentsHref}/new`}>
-                        <UserPlus aria-hidden />
-                        Novo aluno
-                      </Link>
-                    </Button>
+                    <WritableOnly>
+                      <Button asChild className="h-11 px-4">
+                        <Link href={`${studentsHref}/new`}>
+                          <UserPlus aria-hidden />
+                          Novo aluno
+                        </Link>
+                      </Button>
+                    </WritableOnly>
                   ) : null}
                 </>
               }
