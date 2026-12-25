@@ -16,9 +16,10 @@
 //
 // Quebra de propósito: { "<código do achado>": "<motivo, com a data>" }, em supabase/api-compat-exceptions.json. Para
 // saber se a versão no ar usa aquilo: git grep -n <nome> origin/main -- src. De um vínculo, procure também a leitura que
-// junta as duas tabelas sem dizer o nome dele, como payments(id).
+// junta as duas tabelas sem dizer o nome dele, como payments(id). Publicada a mudança, a exceção não serve mais, e o
+// teste reprova até ela sair do arquivo: ficando, ela aceitaria a próxima mudança igual.
 //
-// Saída 1 se quebrar ou se não der para comparar.
+// Saída 1 se quebrar, se sobrar exceção ou se não der para comparar.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 
@@ -96,7 +97,7 @@ function render(live, database, { breaks, notes, accepted, unused }, exceptions)
       accepted.map(({ id, text }) => `${text}. Motivo: ${exceptions[id]}`),
     ),
     ...section(
-      `Exceção que não serve mais: apague de \`${EXCEPTIONS}\`.`,
+      `**Exceção que não serve mais, e por isso o teste reprova.** Apague de \`${EXCEPTIONS}\`:`,
       unused.map((id) => `\`${id}\``),
     ),
   ].join("\n");
@@ -119,6 +120,8 @@ try {
   } else {
     const exceptions = readExceptions();
     const result = applyExceptions(compareApi(before.types, after.types), exceptions);
+    // As exceções são as desta pasta: entre dois commits, sobrar uma não quer dizer nada.
+    if (next) result.unused = [];
     const report = render(before.name, database, result, exceptions);
     say(report);
     if (process.env.GITHUB_STEP_SUMMARY) {
@@ -127,7 +130,7 @@ try {
         `### O banco novo e o app no ar\n\n${report}\n`,
       );
     }
-    if (result.breaks.length > 0 && !warn) process.exitCode = 1;
+    if ((result.breaks.length > 0 && !warn) || result.unused.length > 0) process.exitCode = 1;
   }
 } catch (error) {
   console.error(`Não deu para comparar: ${error.message}`);

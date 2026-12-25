@@ -541,6 +541,21 @@ describe("api-compat.mjs", () => {
   );
 
   it(
+    "o que não barra, mas pode quebrar, sai na tela e no resumo",
+    () => {
+      write(TYPES, photo(`"p_path": string`, `"pix"|"cash"`));
+      const summary = join(repo, "notes.md");
+      const { code, out } = run([], { GITHUB_STEP_SUMMARY: summary });
+      expect(code).toBe(0);
+      expect(out).toMatch(/^Nada que quebre a versão no ar \(origin\/main, de 05\/02\/2027\)/);
+      for (const text of [out, readFileSync(summary, "utf8")]) {
+        expect(text).toContain("Não barra, mas confira:\n\n- a lista payment_method ganhou cash");
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
     "a versão no ar ainda não tem o app (o main só com o kit): diz isso e passa",
     () => {
       expect(run(["kit"])).toEqual({
@@ -568,6 +583,26 @@ describe("api-compat.mjs", () => {
       const silent = run(["--warn"]);
       expect(silent.code).toBe(1);
       expect(silent.out).toContain("sem o motivo");
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "exceção que sobrou reprova, também com --warn: ela aceitaria a próxima mudança igual",
+    () => {
+      write(TYPES, OLD);
+      write(EXCEPTIONS, JSON.stringify({ "Functions.old gone": "Publicado em 05/02/2027." }));
+      for (const args of [[], ["--warn"]]) {
+        const { code, out } = run(args);
+        expect(code).toBe(1);
+        expect(out).toContain("Nada que quebre a versão no ar");
+        expect(out).toContain("Exceção que não serve mais, e por isso o teste reprova");
+        expect(out).toContain("- `Functions.old gone`");
+      }
+      // Entre dois commits, não: as exceções são as desta pasta.
+      const { code, out } = run(["HEAD", "HEAD"]);
+      expect(code).toBe(0);
+      expect(out).not.toContain("Exceção");
     },
     TIMEOUT,
   );
@@ -610,17 +645,33 @@ describe("api-compat.mjs", () => {
 });
 
 describe("o CI confere", () => {
-  const ci = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
+  /** Os passos de um trabalho do ci.yml, inteiros e sem os comentários: passo comentado não roda. */
+  const steps = (job: string) =>
+    readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8")
+      .replace(/\r\n/g, "\n")
+      .replace(/^\s*#.*\n/gm, "")
+      .split(`\n  ${job}:\n`)[1]!
+      .split(/\n {2}(?=\w)/)[0]!
+      .split(/\n {6}- /)
+      .map((step) => step.trim().split(/\n\s*/));
 
   it("nos PRs: para o main, barra; para os outros, avisa", () => {
-    expect(ci).toContain(
+    // O passo inteiro: um `continue-on-error` ou outro `if` deixaria de barrar.
+    expect(steps("app")).toContainEqual([
+      "name: Live app against the new database",
+      "if: steps.plan.outputs.run != 'false' && github.event_name == 'pull_request'",
       "run: npm run db:api-compat -- ${{ github.base_ref == 'main' && 'origin/main' || '--warn' }}",
-    );
+    ]);
+    // Com o histórico inteiro: a versão no ar é outra branch.
+    const checkout = steps("app").find(([uses]) => uses!.startsWith("uses: actions/checkout@"));
+    expect(checkout!.slice(1)).toEqual(["with:", "fetch-depth: 0"]);
   });
 
   it("e o arquivo de tipos é o que as migrations geram: sem isso, o teste não vê a mudança", () => {
-    expect(ci).toContain(
-      "supabase gen types typescript --schema public | diff src/types/database.ts -",
-    );
+    expect(steps("database")).toContainEqual([
+      "name: Generated types match the migrations",
+      "if: steps.plan.outputs.run != 'false'",
+      "run: npx supabase gen types typescript --schema public | diff src/types/database.ts -",
+    ]);
   });
 });
