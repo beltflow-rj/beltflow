@@ -547,6 +547,31 @@ test("a hora da turma corrigida depois da chamada: nenhuma tela manda abrir outr
   await oneClassToday();
 });
 
+test("a hora corrigida logo depois do treino, com a nova ainda correndo: nenhuma tela manda abrir a chamada de novo", async ({
+  page,
+}) => {
+  const [wrong, right] = [timeInAcademyIn(-70)!, timeInAcademyIn(-30)!];
+  test.skip(wrong === "00:00", "Logo depois da meia-noite, nenhuma aula de hoje acabou ainda.");
+  const academy = await createRollAcademy(uniqueSuffix());
+  const adults = await gridClass(academy, "Adulto", { 0: wrong });
+  await takeRoll(academy.owner, adults, 0);
+  await moveClass(academy, adults, right);
+  const same = `É a mesma aula das ${wrong}, que já tem chamada.`;
+  const main = page.getByRole("main");
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+
+  // Antes, até a hora nova acabar: "Adulto está acontecendo agora", com o botão Abrir chamada.
+  await page.goto(attendanceUrl(academy.slug));
+  await expect(slotCards(page, "Adulto", `${right}–`)).toContainText(same);
+  await expect(highlight(page, "Chamada em dia")).toBeVisible();
+  await expect(openButton(main)).toHaveCount(0);
+  await page.goto(`/app/${academy.slug}`);
+  await expect(agenda(page)).toContainText("1 aula hoje.");
+  await expect(agenda(page)).toContainText(same);
+  await expect(main).not.toContainText("acontecendo agora");
+  await expect(openButton(main)).toHaveCount(0);
+});
+
 test("a turma cadastrada na noite do treino entra na lista; a aula dada como extra avisa que pode ser a da grade", async ({
   page,
 }) => {
