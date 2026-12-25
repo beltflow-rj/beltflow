@@ -494,6 +494,7 @@ describe("fetchRollSnapshot", () => {
     const mock = answer(snapshot);
     const read = (await fetchRollSnapshot("academia-demo", SESSION, "u", signal)) as RollSnapshot;
     expect(mock).toHaveBeenCalledWith(`/app/academia-demo/attendance/${SESSION}/marks`, {
+      headers: { "x-roll-user": "u" },
       credentials: "same-origin",
       cache: "no-store",
       redirect: "manual",
@@ -535,6 +536,8 @@ describe("fetchRollSnapshot", () => {
       [401, "signed_out"],
       [403, "no_access"],
       [404, "no_access"],
+      // A outra conta nem é desta academia: o servidor diz que é outra, e não que o acesso acabou.
+      [409, "other_account"],
     ] as const) {
       answer(null, status);
       await expect(denied()).resolves.toBe(why);

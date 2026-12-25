@@ -58,13 +58,14 @@ import {
   TapAgain,
 } from "@/components/classes/roll-summary";
 import {
+  asksToSignIn,
   clearableRows,
   clearMarksText,
   type ClearStatus,
   clearStatus,
-  CLOSE_UNANSWERED_TEXT,
   closeFailureText,
   type CloseHeld,
+  closeHeldText,
   closeListText,
   failureReason,
   failureSummary,
@@ -105,6 +106,7 @@ import { postMarks } from "@/components/classes/roll-send";
 import { rollStore } from "@/components/classes/roll-store";
 import { whenOnline } from "@/components/classes/when-online";
 import { FormMessage, focusReply, SubmitButton, useFormError } from "@/components/forms/form-parts";
+import { SignInAgain } from "@/components/forms/sign-in-again";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
 import { type AttendanceStatus, msUntil, type SessionStatus } from "@/lib/classes/domain";
@@ -740,6 +742,7 @@ export function RollCall({
     if (needsReading(roll())) {
       const read = await readNow(RETRY_ATTEMPTS);
       if (read === "unreachable" || read === "crossed") held = "unanswered";
+      if (read === "denied") held = roll().denied ?? "unanswered";
       if (read === "shown" && !live.current.locked) {
         submit(
           rowsToResend(roll(), true).flatMap((row) => retryEntry(row) ?? []),
@@ -766,7 +769,8 @@ export function RollCall({
   /**
    * "Confirmar e fechar" com marcação parada: a internet pode ter voltado depois de a confirmação abrir, e a
    * tela tenta de novo antes. Devolve por que não dá para fechar (null: dá). Sem resposta, nunca dá: o
-   * fechamento sairia pela mesma internet, e, chegando com o sinal voltando, daria falta a quem treinou.
+   * fechamento sairia pela mesma internet, e, chegando com o sinal voltando, daria falta a quem treinou. Com a
+   * leitura negada também não: a marcação não entra, e a falta ficaria no lugar dela.
    */
   async function saveToClose(): Promise<CloseHeld | null> {
     const held = await saveBeforeClosing();
@@ -1368,11 +1372,7 @@ function CloseRollControl({
   if (readOnly) return <ReadOnlyNotice />;
   // Só enquanto ainda falta: o que ficou parado pode ter saído sozinho com a confirmação aberta.
   const why = onConfirm ? (held?.why ?? null) : null;
-  const unsavedText = failures
-    ? closeFailureText(failures, why)
-    : why === "unanswered"
-      ? CLOSE_UNANSWERED_TEXT
-      : null;
+  const unsavedText = failures ? closeFailureText(failures, why) : closeHeldText(why);
   if (!confirming) {
     return (
       <div className="grid gap-3">
@@ -1428,6 +1428,7 @@ function CloseRollControl({
           ) : null}
         </div>
       </div>
+      {!saving && asksToSignIn(why) ? <SignInAgain /> : null}
       <div className="flex flex-wrap gap-2">
         <SubmitButton
           ref={confirmRef}

@@ -1243,7 +1243,10 @@ export class World {
         call.result = this.rpc(call);
         break;
       case "close":
-        if (this.sessionStatus === "cancelled")
+        // closeSession: como a marcação, só com a sessão de quem abriu a chamada.
+        if (call.sessionUser !== call.userId)
+          call.result = { ok: false, error: "outra conta", code: "session_changed" };
+        else if (this.sessionStatus === "cancelled")
           call.result = { ok: false, error: "cancelada", code: "session_cancelled" };
         else if (this.cfg.external && this.windowExpired)
           call.result = { ok: false, error: "prazo", code: "correction_window_expired" };

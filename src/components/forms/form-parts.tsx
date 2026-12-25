@@ -5,6 +5,7 @@ import { type ComponentProps, type ReactNode, type Ref, useEffect, useRef, useSt
 import { useFormStatus } from "react-dom";
 
 import { ReadOnlyNotice, useAcademyReadOnly } from "@/components/app/academy-read-only";
+import { SignInAgain } from "@/components/forms/sign-in-again";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -228,8 +229,11 @@ export function FormMessage({
       ) : (
         <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
       )}
-      {/* Um e-mail comprido na mensagem quebra de linha; sem isto ele passava da borda no celular. */}
-      <p className="min-w-0 wrap-anywhere">{message}</p>
+      <div className="grid min-w-0 gap-2">
+        {/* Um e-mail comprido na mensagem quebra de linha; sem isto ele passava da borda no celular. */}
+        <p className="wrap-anywhere">{message}</p>
+        {state.code === "session_changed" ? <SignInAgain /> : null}
+      </div>
     </div>
   );
 }

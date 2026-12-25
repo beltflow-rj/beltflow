@@ -20,6 +20,8 @@ export const EXTRA_SESSION_ANCHOR = "aula-extra";
 export const extraSessionPath = (slug: string) => `${attendancePath(slug)}#${EXTRA_SESSION_ANCHOR}`;
 /** Chamada de uma aula (lista de alunos). */
 export const rollPath = (slug: string, sessionId: string) => `/app/${slug}/attendance/${sessionId}`;
+/** Na leitura da chamada aberta (GET <chamada>/marks), quem abriu a tela. Fora do endereço, que vai para os registros. */
+export const ROLL_USER_HEADER = "x-roll-user";
 
 export const studentPath = (slug: string, studentId: string) =>
   `/app/${slug}/students/${studentId}`;

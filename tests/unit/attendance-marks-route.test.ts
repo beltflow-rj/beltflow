@@ -14,9 +14,13 @@ const mocks = vi.hoisted(() => ({
   })),
   getSessionRoll: vi.fn(),
   tabClock: vi.fn(),
+  isOtherAccount: vi.fn(async (_userId: unknown) => false),
 }));
 vi.mock("@/features/attendance/record-attendance", () => ({ recordAttendance: mocks.record }));
-vi.mock("@/features/attendance/roll-requests", () => ({ readTabClock: mocks.tabClock }));
+vi.mock("@/features/attendance/roll-requests", () => ({
+  readTabClock: mocks.tabClock,
+  isOtherAccount: mocks.isOtherAccount,
+}));
 
 vi.mock("@/lib/data/academies", () => ({ requireAcademy: mocks.requireAcademy }));
 vi.mock("@/lib/data/attendance", () => ({ getSessionRoll: mocks.getSessionRoll }));
@@ -42,6 +46,7 @@ beforeEach(() => {
   mocks.requireAcademy.mockClear();
   mocks.getSessionRoll.mockReset();
   mocks.tabClock.mockReset();
+  mocks.isOtherAccount.mockClear();
 });
 
 describe("POST .../attendance/[sessionId]/marks", () => {
@@ -165,6 +170,17 @@ describe("GET .../attendance/[sessionId]/marks (a tela aberta confere o banco)",
     const response = await read();
     expect(response.status).toBe(404);
     expect(await response.json()).toBeNull();
+  });
+
+  it("com a sessão de outra conta: 409, antes de conferir se ela é da academia", async () => {
+    mocks.isOtherAccount.mockResolvedValueOnce(true);
+    const response = await read({ "x-roll-user": "quem-abriu" });
+    expect(response.status).toBe(409);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toBeNull();
+    expect(mocks.isOtherAccount).toHaveBeenCalledExactlyOnceWith("quem-abriu");
+    expect(mocks.requireAcademy).not.toHaveBeenCalled();
+    expect(mocks.getSessionRoll).not.toHaveBeenCalled();
   });
 
   it("de outro site: recusa sem ler", async () => {

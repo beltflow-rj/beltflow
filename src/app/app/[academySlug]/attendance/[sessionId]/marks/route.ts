@@ -1,10 +1,12 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { recordAttendance } from "@/features/attendance/record-attendance";
-import { readTabClock } from "@/features/attendance/roll-requests";
+import { isOtherAccount, readTabClock } from "@/features/attendance/roll-requests";
+import { ROLL_USER_HEADER } from "@/lib/classes/paths";
 import type { RecordAttendanceResult } from "@/lib/classes/results";
 import { requireAcademy } from "@/lib/data/academies";
 import { getSessionRoll } from "@/lib/data/attendance";
+import { ownField, readJsonBody } from "@/lib/http/json-body";
 import { fromThisSite } from "@/lib/http/same-origin";
 
 /**
@@ -17,39 +19,16 @@ import { fromThisSite } from "@/lib/http/same-origin";
  * autoriza nada. Pedido de outro site (sem a conferência de origem das Server Actions) é recusado.
  * A resposta é sempre JSON e nunca vai para cache.
  */
-/** Maior corpo aceito, em bytes (300 marcações ocupam cerca de 60 KB). */
+/** Maior corpo aceito, em bytes (SEC-AO-02): 300 marcações ocupam cerca de 60 KB. */
 export const MARKS_BODY_MAX_BYTES = 128 * 1024;
 
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ academySlug: string; sessionId: string }> },
 ) {
-  if (!fromThisSite(request)) return reply({ ok: false, error: "Pedido recusado." }, 403);
-  const type = request.headers.get("content-type") ?? "";
-  if (!type.toLowerCase().startsWith("application/json")) {
-    return reply({ ok: false, error: "Pedido inválido." }, 415);
-  }
-  // Teto do corpo (SEC-AO-02): 300 marcações cabem em cerca de 60 KB. Confere o Content-Length
-  // declarado e, como ele pode faltar ou mentir, também o texto lido, antes de interpretar.
-  const declared = Number(request.headers.get("content-length") ?? "0");
-  if (Number.isFinite(declared) && declared > MARKS_BODY_MAX_BYTES) {
-    return reply({ ok: false, error: "Pedido grande demais." }, 413);
-  }
-  let body: unknown;
-  try {
-    const text = await request.text();
-    if (text.length > MARKS_BODY_MAX_BYTES)
-      return reply({ ok: false, error: "Pedido grande demais." }, 413);
-    body = JSON.parse(text);
-  } catch {
-    return reply({ ok: false, error: "Pedido inválido." }, 400);
-  }
-  // Só as chaves do próprio objeto JSON (um array traria Array.prototype.entries, por exemplo).
-  const fields: Record<string, unknown> =
-    body !== null && typeof body === "object" && !Array.isArray(body)
-      ? (body as Record<string, unknown>)
-      : {};
-  const own = (key: string) => (Object.hasOwn(fields, key) ? fields[key] : undefined);
+  const read = await readJsonBody(request, MARKS_BODY_MAX_BYTES);
+  if ("refusal" in read) return reply({ ok: false, error: read.refusal }, read.status);
+  const own = (key: string) => ownField(read.body, key);
   const { academySlug, sessionId } = await params;
   return reply(await recordAttendance(academySlug, sessionId, own("entries"), own("userId")));
 }
@@ -62,6 +41,9 @@ export async function POST(
  * `?tab=<id da aba>`: devolve também o relógio dessa aba (`clock`), com que a chamada separa a própria
  * marcação que chegou sem resposta da igual que outra pessoa fez. É lido antes das listas: assim, a
  * marcação que ele traz já estava no banco quando elas foram lidas.
+ *
+ * Com a sessão de outra conta (ROLL_USER_HEADER diz quem abriu a tela), 409: ela pode nem ser desta academia, e o 404
+ * diria a quem fez a chamada que o acesso dele acabou.
  */
 export async function GET(
   request: NextRequest,
@@ -69,6 +51,10 @@ export async function GET(
 ) {
   const headers = { "Cache-Control": "no-store" };
   if (!fromThisSite(request)) return NextResponse.json(null, { status: 403, headers });
+  const reader = request.headers.get(ROLL_USER_HEADER);
+  if (reader && (await isOtherAccount(reader))) {
+    return NextResponse.json(null, { status: 409, headers });
+  }
   const { academySlug, sessionId } = await params;
   const { academy, membership, user } = await requireAcademy(academySlug);
   const tab = request.nextUrl.searchParams.get("tab");

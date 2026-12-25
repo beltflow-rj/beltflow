@@ -1236,6 +1236,23 @@ describe("modelo da chamada: a trava do envio sozinho (D-S16-3)", () => {
     await finish(w);
   });
 
+  it("Fechar chamada com outra conta conectada: o servidor recusa, ninguém leva falta, e na volta ela fecha", async () => {
+    const w = await scenario();
+    w.sessionUser = OTHER_USER;
+    await w.apply({ t: "close" });
+    await answered(w);
+    // Antes: a chamada fechava, e as faltas ficavam em nome de quem entrou depois.
+    expect(w.sessionStatus).toBe("open");
+    expect(dbOf(w, "A")).toBeNull();
+    expect(w.canUi()).toBe(true);
+    w.sessionUser = w.user;
+    await w.apply({ t: "close" });
+    await answered(w);
+    expect(w.sessionStatus).toBe("closed");
+    expect(dbOf(w, "A")).toBe("absent");
+    await finish(w);
+  });
+
   it("Falta por engano e Presente de novo, sem resposta: a tela manda o Presente mesmo com ele no banco, e a Falta que chega depois é ignorada", async () => {
     const w = await scenario({ A: "present" });
     await lostTap(w, "A", "absent"); // #1: vai chegar só no fim

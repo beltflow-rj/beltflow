@@ -6,7 +6,11 @@ import { redirect } from "next/navigation";
 import { todayIn } from "@/lib/classes/domain";
 import { attendancePath, classPath, homePath, rollPath } from "@/lib/classes/paths";
 import { FORBIDDEN, inScope, NOT_FOUND } from "@/features/attendance/record-attendance";
-import { INVALID_SESSION, revalidateSessionViews } from "@/features/attendance/roll-requests";
+import {
+  INVALID_SESSION,
+  refuseOtherAccount,
+  revalidateSessionViews,
+} from "@/features/attendance/roll-requests";
 import { openSessionArgs } from "@/lib/classes/payloads";
 import { ATTENDANCE_LOOKBACK_DAYS, isAttendanceDateAllowed } from "@/lib/classes/slots";
 import { requireAcademy } from "@/lib/data/academies";
@@ -32,7 +36,8 @@ import { uuidSchema } from "@/lib/validations/schemas";
 // Todo id vem do cliente (inclusive os argumentos do .bind()) e passa pelo Zod, e o id da aula ou
 // da turma é conferido contra a academia da URL antes da RPC (inScope). Os caminhos revalidados e
 // o redirecionamento usam o slug canônico da academia, nunca o recebido. Marcar, fechar e buscar
-// avulso não são ações: têm caminho próprio (record-attendance.ts e roll-requests.ts).
+// avulso não são ações: têm caminho próprio (record-attendance.ts e roll-requests.ts). As da tela da
+// chamada levam quem a abriu (`userId`), e com a sessão de outra conta nada é feito (refuseOtherAccount).
 
 const INSTRUCTOR_GONE = "Este professor não está mais ativo. Escolha outro ou deixe sem professor.";
 const GRID_CHANGED =
@@ -106,14 +111,17 @@ const STALE_ROLL_KEYS = ["session_has_attendance", "session_closed"];
  * Cancela a aula (cancel_session): só sem nenhuma marcação, com motivo de 3 a 300 caracteres. Se a
  * recusa mostra que outro aparelho marcou ou fechou, a página volta com o retrato novo:
  * sem ele, as marcações que impedem o cancelamento não aparecem, nem o botão de desfazê-las.
- * Bind: (slug, sessionId); campo do FormData: reason.
+ * Bind: (slug, sessionId, userId); campo do FormData: reason.
  */
 export async function cancelSessionAction(
   slug: string,
   sessionId: string,
+  userId: string,
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  const refused = await refuseOtherAccount(userId, "a aula não foi cancelada");
+  if (refused) return { ...refused, values: formValues(formData, ["reason"]) };
   const { academy, membership } = await requireAcademy(slug);
   if (!can.takeAttendance(membership.role)) return { status: "error", message: FORBIDDEN };
   const id = uuidSchema.safeParse(sessionId);
@@ -236,13 +244,16 @@ export async function skipMissedRollAction(
 
 /**
  * Reabre a aula cancelada (reopen_session): ela volta aberta e sem marcação, como nasceu. Mesmos
- * papéis e mesmo prazo do cancelamento. Bind: (slug, sessionId).
+ * papéis e mesmo prazo do cancelamento. Bind: (slug, sessionId, userId).
  */
 export async function reopenSessionAction(
   slug: string,
   sessionId: string,
+  userId: string,
   _prev: ActionState,
 ): Promise<ActionState> {
+  const refused = await refuseOtherAccount(userId, "a aula não foi reaberta");
+  if (refused) return refused;
   const { academy, membership } = await requireAcademy(slug);
   if (!can.takeAttendance(membership.role)) return { status: "error", message: FORBIDDEN };
   const id = uuidSchema.safeParse(sessionId);
@@ -259,15 +270,18 @@ export async function reopenSessionAction(
 }
 
 /**
- * Troca o professor da aula (set_session_instructor). Bind: (slug, sessionId); campo do
+ * Troca o professor da aula (set_session_instructor). Bind: (slug, sessionId, userId); campo do
  * FormData: instructorId (vazio = sem professor). Só professores ativos.
  */
 export async function setSessionInstructorAction(
   slug: string,
   sessionId: string,
+  userId: string,
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  const refused = await refuseOtherAccount(userId, "o professor não foi trocado");
+  if (refused) return { ...refused, values: formValues(formData, ["instructorId"]) };
   const { academy, membership } = await requireAcademy(slug);
   if (!can.takeAttendance(membership.role)) return { status: "error", message: FORBIDDEN };
   const id = uuidSchema.safeParse(sessionId);
