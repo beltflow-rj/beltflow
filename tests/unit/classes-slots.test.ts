@@ -1122,6 +1122,14 @@ describe("pickHomeSlots (card Chamadas de hoje)", () => {
     expect(keys(pickHomeSlots(day, duringTen, 2))).toEqual(["k10", "k12"]);
   });
 
+  it("a hora nova de uma aula já respondida só entra se sobra lugar", () => {
+    const night = new Date("2026-12-19T01:00:00Z"); // 22:00 em São Paulo
+    const sameAs = { startTime: "07:00", cancelled: false };
+    const past = [at(7, "closed"), { ...at(8, null), sameAs }, at(12, "closed"), at(19, null)];
+    expect(keys(pickHomeSlots(past, night, 3))).toEqual(["k7", "k12", "k19"]);
+    expect(keys(pickHomeSlots(past, night, 4))).toEqual(["k7", "k8", "k12", "k19"]);
+  });
+
   it("limite zero ou lista vazia", () => {
     expect(pickHomeSlots(day, new Date(), 0)).toEqual([]);
     expect(pickHomeSlots([], new Date(), 4)).toEqual([]);
