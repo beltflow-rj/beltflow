@@ -24,6 +24,7 @@ vi.mock("react", async (importOriginal) => {
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => {} }),
   usePathname: () => "/app/academia-a/attendance/1",
+  useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock("next/link", () => ({
   default: ({ href, children, ...props }: { href: string; children: ReactNode }) =>

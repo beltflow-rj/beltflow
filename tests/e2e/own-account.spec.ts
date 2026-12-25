@@ -45,12 +45,12 @@ async function enterElsewhere(context: BrowserContext, email: string) {
 
 /** "Entrar de novo" com a conta do dono: a página volta para onde estava. */
 async function signInAgain(page: Page, email: string) {
-  const { pathname } = new URL(page.url());
+  const { pathname, search } = new URL(page.url());
   await page.getByRole("link", { name: "Entrar de novo" }).click();
   await page.getByLabel("E-mail").fill(email);
   await page.getByLabel("Senha").fill(PASSWORD);
   await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page).toHaveURL((url) => url.pathname === pathname);
+  await expect(page).toHaveURL((url) => url.pathname === pathname && url.search === search);
 }
 
 const idOf = async (email: string) =>
@@ -148,7 +148,7 @@ test("dinheiro: registrar, estornar, cancelar e vários pagamentos nunca saem no
   await signInAgain(page, academy.ownerEmail);
 
   // Cancelar mensalidade, na lista do mês.
-  await page.goto(`/app/${academy.slug}/finance`);
+  await page.goto(`/app/${academy.slug}/finance?status=pending&q=bia`);
   const cancel = page.getByRole("button", {
     name: new RegExp(`^Cancelar mensalidade.*Bia ${id}`),
   });
@@ -160,7 +160,9 @@ test("dinheiro: registrar, estornar, cancelar e vários pagamentos nunca saem no
   await sheet.getByRole("button", { name: "Cancelar mensalidade" }).click();
   await expect(sheet.getByText(refusal("a mensalidade não foi cancelada"))).toBeVisible();
   expect(await cancelled()).toEqual([]);
+  // Volta com a busca e o filtro de antes.
   await signInAgain(page, academy.ownerEmail);
+  await expect(page.getByLabel(/^Buscar pelo aluno/)).toHaveValue("bia");
 
   // Vários de uma vez: as marcas continuam depois de entrar de novo.
   await page.goto(`/app/${academy.slug}/finance/payments`);
