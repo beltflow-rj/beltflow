@@ -187,6 +187,16 @@ describe("rodapé da chamada: desfazer, cancelar e reabrir", () => {
     );
   });
 
+  it("fechar com marcação ainda saindo: a confirmação espera e diz por quê", () => {
+    opened.panels = true;
+    const html = render("open", [student("Ana", "present"), student("Bia")]);
+    expect(textOf(html)).toContain(
+      "Salvando as últimas marcações. Já dá para fechar quando terminar.",
+    );
+    const confirm = /<button\b[^>]*>(?:(?!<\/button>).)*Confirmar e fechar<\/button>/s.exec(html)!;
+    expect(confirm[0]).toMatch(/^<button\b[^>]* disabled=""/);
+  });
+
   it("a confirmação de cancelar diz que dá para reabrir", () => {
     opened.panels = true;
     const html = render("open", [student("Ana")]);

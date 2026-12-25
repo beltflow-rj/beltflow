@@ -1,35 +1,39 @@
 "use client";
 
-import { CheckCheck, CircleAlert, Clock, LogIn, RotateCcw } from "lucide-react";
+import { CheckCheck, CircleAlert, Clock, LoaderCircle, LogIn, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import type { Ref } from "react";
 
-import { markAllDoneText } from "@/components/classes/roll-state";
+import {
+  changedCountText,
+  type failureSummary,
+  type MainSaveCounts,
+  markAllDoneText,
+} from "@/components/classes/roll-state";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 /** O que failureSummary diz das falhas da chamada (roll-state.ts). */
-export type RollFailures = {
-  count: number;
-  retriable: number;
-  text: string;
-  sharedMessage: string | null;
-  signIn: boolean;
-};
+export type RollFailures = NonNullable<ReturnType<typeof failureSummary>>;
+
+/** "Tentar todas": parado, lendo o banco antes de mandar, ou sem resposta da última vez. */
+export type RetryAllStatus = "idle" | "reading" | "unreachable";
 
 /**
  * Aviso acima da lista quando alguma marcação falhou: quantas não foram salvas e quantas estão sem
- * confirmação, o motivo (quando é o mesmo para todas), "Tentar todas" (só quando mais de uma pode
- * ir de novo agora) e "Entrar de novo" quando a sessão acabou ou é de outra conta. O link é
- * navegação suave (a memória da aba fica, e a marcação espera na chamada) e não passa pela
- * pergunta de saída (data-leave-guard="skip", leave-guard.ts): a pessoa volta à chamada pelo
- * "next" do login e toca em "Tentar de novo".
+ * confirmação, o motivo (quando é o mesmo para todas), quantos alunos outra pessoa mudou (cada um
+ * pergunta na linha dele, e "Tentar todas" não os leva), "Tentar todas" (só quando mais de uma pode
+ * ir de novo agora; ela lê o banco antes, e sem resposta diz isso ao lado) e "Entrar de novo" quando
+ * a sessão acabou ou é de outra conta. O link é navegação suave (a memória da aba fica, e a marcação
+ * espera na chamada) e não passa pela pergunta de saída (data-leave-guard="skip", leave-guard.ts): a
+ * pessoa volta à chamada pelo "next" do login.
  */
 export function RollFailureSummary({
   failures,
   canEdit,
   disabled,
   signInHref,
+  retryAll = "idle",
   onRetryAll,
 }: {
   failures: RollFailures;
@@ -37,8 +41,10 @@ export function RollFailureSummary({
   disabled: boolean;
   /** /login com o endereço da chamada no "next". */
   signInHref: string;
+  retryAll?: RetryAllStatus;
   onRetryAll: () => void;
 }) {
+  const reading = retryAll === "reading";
   return (
     <div className="border-destructive/40 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border p-3">
       <p className="text-destructive flex min-w-0 flex-1 basis-60 items-start gap-1.5 text-sm">
@@ -46,6 +52,7 @@ export function RollFailureSummary({
         <span className="wrap-anywhere">
           <span className="font-semibold">{failures.text}</span>
           {failures.sharedMessage ? ` ${failures.sharedMessage}` : null}
+          {failures.changed > 0 ? ` ${changedCountText(failures.changed)}` : null}
         </span>
       </p>
       {failures.signIn ? (
@@ -57,16 +64,28 @@ export function RollFailureSummary({
         </Button>
       ) : null}
       {canEdit && failures.retriable > 1 ? (
-        <Button
-          type="button"
-          variant="outline"
-          className="h-11 px-4"
-          disabled={disabled}
-          onClick={onRetryAll}
-        >
-          <RotateCcw aria-hidden />
-          Tentar todas
-        </Button>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 px-4"
+            data-retry="all"
+            // Continua focável enquanto lê: desativado, o botão perderia o foco de quem o usou.
+            aria-busy={reading}
+            disabled={disabled}
+            onClick={reading ? undefined : onRetryAll}
+          >
+            {reading ? (
+              <LoaderCircle className="animate-spin" aria-hidden />
+            ) : (
+              <RotateCcw aria-hidden />
+            )}
+            Tentar todas
+          </Button>
+          <p role="status" className="text-sm font-semibold">
+            {retryAll === "unreachable" ? "Ainda sem resposta do servidor." : null}
+          </p>
+        </div>
       ) : null}
     </div>
   );
@@ -74,8 +93,8 @@ export function RollFailureSummary({
 
 /**
  * No lugar de "Marcar todos presentes" quando não sobra ninguém sem marcação. Recebe o foco
- * depois do toque no botão (tabIndex -1), que sai da tela. Com marcação que não foi salva, diz
- * quantas faltam, com o ícone de alerta; com marcação ainda a caminho (ou na fila atrás de uma
+ * depois do toque no botão (tabIndex -1), que sai da tela. Com marcação que não foi salva ou aluno a
+ * conferir, diz quantos, com o ícone de alerta; com marcação ainda a caminho (ou na fila atrás de uma
  * requisição sem resposta), quantas ainda estão sendo salvas, com o relógio. O sinal verde de
  * sucesso só aparece com tudo salvo.
  */
@@ -84,15 +103,15 @@ export function MarkAllDone({
   counts,
 }: {
   ref?: Ref<HTMLParagraphElement>;
-  counts: { failed: number; waiting: number };
+  counts: MainSaveCounts;
 }) {
-  const Icon = counts.failed > 0 ? CircleAlert : counts.waiting > 0 ? Clock : CheckCheck;
-  const tone =
-    counts.failed > 0
-      ? "text-destructive"
-      : counts.waiting > 0
-        ? "text-muted-foreground"
-        : "text-success";
+  const alert = counts.failed + counts.alone + counts.changed > 0;
+  const Icon = alert ? CircleAlert : counts.waiting > 0 ? Clock : CheckCheck;
+  const tone = alert
+    ? "text-destructive"
+    : counts.waiting > 0
+      ? "text-muted-foreground"
+      : "text-success";
   return (
     <p
       ref={ref}

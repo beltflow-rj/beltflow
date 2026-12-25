@@ -2,11 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 
 import { clearRollStorage } from "@/components/app/sign-out-form";
 import {
-  HUNG_ERROR,
+  failureSummary,
   initRollState,
   markTapAction,
   NETWORK_ERROR,
   removeDropInAction,
+  retryEntry,
   type RollEntry,
   type RollGroupsInput,
   type RollState,
@@ -28,7 +29,7 @@ import {
   storedMarksText,
   unsavedMarkText,
 } from "@/components/classes/roll-store";
-import type { RollStorage } from "@/components/classes/roll-tab";
+import type { PersistedMark, RollStorage } from "@/components/classes/roll-tab";
 import type { AttendanceStatus } from "@/lib/classes/domain";
 import type { RecordAttendanceResult } from "@/lib/classes/results";
 import type { RollStudent } from "@/lib/classes/roll";
@@ -107,15 +108,17 @@ function openRoll(
     userId?: string;
     snapshot?: RollGroupsInput;
     renderedAt?: number;
+    closed?: boolean;
   } = {},
 ) {
-  const { sessionId = SESSION, slug, userId, snapshot = groups, renderedAt = T0 } = opts;
-  const initial = initRollState(snapshot, { renderedAt });
+  const { sessionId = SESSION, slug, userId, snapshot = groups, renderedAt = T0, closed } = opts;
+  const initial = initRollState(snapshot, { renderedAt, closed });
   store.open(sessionId, {
     label: label(sessionId, slug, userId),
     initial,
     groups: snapshot,
     renderedAt,
+    closed,
     send,
   });
   return initial;
@@ -673,12 +676,19 @@ function seqServer(initial: Record<string, AttendanceStatus> = {}) {
   const db = new Map<string, AttendanceStatus>(Object.entries(initial));
   const clock = new Map<string, number>();
   let at = T0;
-  type Call = { marks: SentMark[]; settle: () => void; drop: () => void; done: boolean };
+  type Call = {
+    marks: SentMark[];
+    signal: AbortSignal;
+    settle: () => void;
+    drop: () => void;
+    done: boolean;
+  };
   const calls: Call[] = [];
-  const send: RollSend = (marks) =>
+  const send: RollSend = (marks, signal) =>
     new Promise<RecordAttendanceResult>((resolve, reject) => {
       const call: Call = {
         marks,
+        signal,
         done: false,
         settle: () => {
           call.done = true;
@@ -722,8 +732,8 @@ function seqServer(initial: Record<string, AttendanceStatus> = {}) {
   };
 }
 
-describe("roll-store: requisição pendurada ao sair e voltar (roll-R2, roll-ROLL2-01)", () => {
-  it("depois do tempo-limite, a falha aparece, e o toque feito na volta sai na hora, sem esperar a pendurada", async () => {
+describe("roll-store: a requisição presa é cortada, e a que chega depois não vence uma marcação mais nova (o seq da aba; roll-R2, roll-ROLL2-01)", () => {
+  it("ao sair e voltar: a falha aparece no corte, e o toque feito na volta sai em seguida e é salvo", async () => {
     vi.useFakeTimers();
     try {
       const store = createRollStore({ sendTimeoutMs: 1_000 });
@@ -737,34 +747,22 @@ describe("roll-store: requisição pendurada ao sair e voltar (roll-R2, roll-ROL
       openRoll(store, server.send);
       tap(store, bia, "present");
       await vi.advanceTimersByTimeAsync(1_000);
+      expect(server.calls[0]!.signal.aborted).toBe(true);
       expect(rowOf(store, ana)).toMatchObject({
         sync: "failed",
-        hung: 1,
-        failure: { status: "absent", message: HUNG_ERROR, unsure: true },
+        failure: { status: "absent", message: NETWORK_ERROR, unsure: true },
       });
-      // Antes: Bia esperava a de Ana "na fila". Agora sai e é salva com a de Ana ainda no ar.
-      await vi.advanceTimersByTimeAsync(0);
       expect(server.calls).toHaveLength(2);
       server.deliver(1);
-      await vi.advanceTimersByTimeAsync(0);
-      expect(rowOf(store, bia)).toMatchObject({ saved: "present", sync: "saved" });
-      // A pendurada continua mostrando "Sem confirmação" até a resposta dela.
-      expect(rowOf(store, ana)).toMatchObject({ sync: "failed", hung: 1 });
-
-      // A de Ana chega (gravada): a falha vira Salvo.
-      server.deliver(0);
       await store.idle(SESSION);
-      expect(rowOf(store, ana)).toMatchObject({ saved: "absent", sync: "saved", hung: 0 });
-      expect(server.db.get(ana.studentId)).toBe("absent");
-      expect(server.db.get(bia.studentId)).toBe("present");
+      expect(rowOf(store, bia)).toMatchObject({ saved: "present", sync: "saved" });
+      expect(rollSync(store.getState(SESSION)!)).toEqual({ pending: 0, failed: 1, unsure: 1 });
     } finally {
       vi.useRealTimers();
     }
   });
-});
 
-describe("roll-store: a requisição pendurada não vence uma marcação mais nova (o seq da aba; roll-ROLL2-01, ROLL3-02/03)", () => {
-  it("Falta pendurada, Presente tocado e um link: o Presente sai na hora, a Falta chega depois e é ignorada, e o banco e a tela ficam com o Presente", async () => {
+  it("Falta cortada, Presente tocado e um link: a Falta que ainda chega ao servidor é ignorada, e o banco e a tela ficam com o Presente", async () => {
     vi.useFakeTimers();
     try {
       const server = seqServer({ [ana.studentId]: "present" });
@@ -775,20 +773,19 @@ describe("roll-store: a requisição pendurada não vence uma marcação mais no
       tap(store, ana, "absent");
       await vi.advanceTimersByTimeAsync(1_000);
       expect(rowOf(store, ana)).toMatchObject({ sync: "failed", failure: { status: "absent" } });
+      // Tocar no Presente que a tela mostra manda de novo: a Falta pode ter chegado.
+      expect(markTapAction(rowOf(store, ana), "present")).toBe("send");
       tap(store, ana, "present");
       store.close(SESSION);
-      await vi.advanceTimersByTimeAsync(0);
       expect(server.calls).toHaveLength(2);
       // O seq do Presente é maior que o da Falta (a ordem dos toques).
       expect(server.calls[1]!.marks[0]!.seq).toBeGreaterThan(server.calls[0]!.marks[0]!.seq);
       expect(server.calls[1]!.marks[0]!.tabId).toBe(server.calls[0]!.marks[0]!.tabId);
 
       server.deliver(1); // o Presente grava primeiro
-      await vi.advanceTimersByTimeAsync(0);
-      server.deliver(0); // a Falta chega por último: o banco a ignora
       await store.idle(SESSION);
+      server.deliver(0); // a Falta chega por último: o banco a ignora
       expect(server.db.get(ana.studentId)).toBe("present");
-      // A tela também: a resposta antiga não volta a linha para a Falta.
       expect(store.getLeftRolls()).toEqual([]);
       const back = server.snapshot();
       openRoll(store, server.send, { snapshot: back.groups, renderedAt: back.renderedAt });
@@ -796,67 +793,7 @@ describe("roll-store: a requisição pendurada não vence uma marcação mais no
         saved: "present",
         shown: "present",
         failure: null,
-        hung: 0,
       });
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("voltar com a Falta pendurada: o retrato novo não encerra a dúvida, tocar no Presente mostrado manda de novo na hora, e o banco acerta mesmo com a Falta chegando depois", async () => {
-    vi.useFakeTimers();
-    try {
-      const server = seqServer({ [ana.studentId]: "present" });
-      const store = createRollStore({ sendTimeoutMs: 1_000 });
-      const first = server.snapshot();
-      openRoll(store, server.send, { snapshot: first.groups, renderedAt: first.renderedAt });
-      tap(store, ana, "absent");
-      await vi.advanceTimersByTimeAsync(1_000);
-      store.close(SESSION);
-      // Volta: retrato novo, feito com a Falta ainda no ar (o banco ainda tem Presente).
-      const back = server.snapshot();
-      openRoll(store, server.send, { snapshot: back.groups, renderedAt: back.renderedAt });
-      const r = rowOf(store, ana);
-      expect(r).toMatchObject({ shown: "present", sync: "failed", hung: 1 });
-      // Antes: a dúvida acabava aqui, e tocar no Presente só desistia (nada ia ao banco).
-      expect(markTapAction(r, "present")).toBe("send");
-      tap(store, ana, "present");
-      await vi.advanceTimersByTimeAsync(0);
-
-      server.deliver(1); // o Presente
-      await vi.advanceTimersByTimeAsync(0);
-      expect(rowOf(store, ana)).toMatchObject({ saved: "present", sync: "saved", hung: 1 });
-      server.deliver(0); // a Falta, por último
-      await store.idle(SESSION);
-      expect(server.db.get(ana.studentId)).toBe("present");
-      expect(rowOf(store, ana)).toMatchObject({ saved: "present", shown: "present", hung: 0 });
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("com uma gravação pendurada, a marcação seguinte sai na hora e é salva, sem virar Não salvo sem ter saído (roll-ROLL2-03)", async () => {
-    vi.useFakeTimers();
-    try {
-      const server = seqServer();
-      const store = createRollStore({ sendTimeoutMs: 1_000 });
-      const first = server.snapshot();
-      openRoll(store, server.send, { snapshot: first.groups, renderedAt: first.renderedAt });
-      tap(store, ana, "absent");
-      await vi.advanceTimersByTimeAsync(100);
-      tap(store, bia, "present");
-      await vi.advanceTimersByTimeAsync(900);
-      // Ana pendurou: Bia sai agora (antes: esperava atrás dela).
-      expect(server.calls).toHaveLength(2);
-      server.deliver(1);
-      await vi.advanceTimersByTimeAsync(0);
-      expect(rowOf(store, bia)).toMatchObject({ saved: "present", sync: "saved", failure: null });
-
-      server.deliver(0);
-      await store.idle(SESSION);
-      // Nenhuma falha falsa: as duas foram gravadas, e a tela diz isso.
-      expect(rowOf(store, ana)).toMatchObject({ saved: "absent", sync: "saved" });
-      expect(rollSync(store.getState(SESSION)!)).toEqual({ pending: 0, failed: 0, unsure: 0 });
     } finally {
       vi.useRealTimers();
     }
@@ -1129,7 +1066,7 @@ describe("roll-store: a fila a caminho sobrevive a recarregar a página (O3)", (
     expect(none.calls).toEqual([]);
   });
 
-  it("fica guardada a marcação sem confirmação (a caminho, pendurada ou sem resposta); a salva e a recusada saem", async () => {
+  it("fica guardada a marcação sem confirmação (a caminho, cortada ou sem resposta); a salva e a recusada saem", async () => {
     vi.useFakeTimers();
     try {
       const storage = new MemoryStorage();
@@ -1146,7 +1083,8 @@ describe("roll-store: a fila a caminho sobrevive a recarregar a página (O3)", (
         return (value?.marks ?? []).map((m) => m.studentId).sort();
       };
       tap(store, ana, "absent");
-      await vi.advanceTimersByTimeAsync(1_000); // pendurou: continua a caminho
+      expect(stored()).toEqual([ana.studentId]);
+      await vi.advanceTimersByTimeAsync(1_000); // cortada: pode ter sido gravada, continua
       expect(stored()).toEqual([ana.studentId]);
       tap(store, bia, "present");
       await vi.advanceTimersByTimeAsync(0);
@@ -1161,9 +1099,6 @@ describe("roll-store: a fila a caminho sobrevive a recarregar a página (O3)", (
         error: "Recusado.",
         code: "correction_window_expired",
       });
-      await vi.advanceTimersByTimeAsync(0);
-      expect(stored()).toEqual([ana.studentId]);
-      server.calls[0]!.drop(); // a pendurada termina sem resposta: pode ter sido gravada, continua
       await vi.advanceTimersByTimeAsync(0);
       expect(stored()).toEqual([ana.studentId]);
       expect(rowOf(store, ana)).toMatchObject({ sync: "failed", failure: { unsure: true } });
@@ -1236,6 +1171,248 @@ describe("roll-store: a fila a caminho sobrevive a recarregar a página (O3)", (
     expect(server.calls).toEqual([]);
     expect(rowOf(after, ana)).toMatchObject({ shown: null, sync: "idle" });
     expect(queueKeys(storage)).toEqual([]);
+  });
+});
+
+describe("roll-store: recarregar não passa por cima de outra pessoa (a trava, D-S16-3)", () => {
+  const marked = (s: RollStudent, status: AttendanceStatus): RollStudent => ({
+    ...s,
+    mark: { status, dropIn: false },
+  });
+  /** O que a aba guardou de cada aluno. */
+  const stored = (storage: MemoryStorage) => {
+    const key = queueKeys(storage)[0];
+    const queue = key ? (JSON.parse(storage.getItem(key)!) as { marks: PersistedMark[] }) : null;
+    return queue?.marks ?? [];
+  };
+  /** A chamada com toques que ninguém respondeu, numa página que vai recarregar. */
+  function parked(storage: MemoryStorage, snapshot = groups) {
+    const store = page(storage);
+    openRoll(store, fakeServer().send, { snapshot });
+    return store;
+  }
+
+  it("cada marcação guarda o que o banco tinha no toque, e não o que a tela já mostra", () => {
+    const storage = new MemoryStorage();
+    const store = parked(storage, { ...groups, main: [marked(ana, "present"), bia, caio] });
+    tap(store, ana, "absent");
+    tap(store, bia, "excused");
+    expect(stored(storage).map(({ status, tap }) => [status, tap])).toEqual([
+      ["absent", { before: "present", mine: [], at: T0, sends: 0 }],
+      ["excused", { before: null, mine: [], at: T0, sends: 0 }],
+    ]);
+    // Outro toque no mesmo aluno: a de antes, ainda sem resposta, pode ter chegado.
+    tap(store, ana, "excused");
+    expect(stored(storage).find((m) => m.studentId === ana.studentId)).toMatchObject({
+      status: "excused",
+      tap: { before: "present", mine: [{ status: "absent", seq: T0 }] },
+    });
+  });
+
+  it("o aluno que outra pessoa mudou não sai: a linha pergunta, também na segunda recarga; os outros saem", async () => {
+    const storage = new MemoryStorage();
+    const before = parked(storage);
+    tap(before, ana, "absent");
+    tap(before, bia, "excused");
+
+    const changed = { ...groups, main: [marked(ana, "present"), bia, caio] };
+    for (let reload = 1; reload <= 2; reload += 1) {
+      const after = page(storage);
+      const server = fakeServer();
+      openRoll(after, server.send, { snapshot: changed, renderedAt: T0 + reload * 60_000 });
+      await tick();
+      // Antes: a Falta de Ana saía de novo e apagava o Presente que outra pessoa marcou depois.
+      expect(server.calls.map((c) => c.entries)).toEqual([
+        [{ studentId: bia.studentId, status: "excused" }],
+      ]);
+      expect(rowOf(after, ana)).toMatchObject({
+        shown: "present",
+        sync: "failed",
+        failure: { status: "absent", unsure: true, system: "changed" },
+      });
+      expect(rowOf(after, bia)).toMatchObject({ shown: "excused", sync: "pending" });
+      expect(stored(storage).map((m) => m.studentId)).toEqual([ana.studentId, bia.studentId]);
+    }
+  });
+
+  it("o toque em Tentar de novo troca, com um seq novo, e a aba guarda o toque de agora", async () => {
+    const storage = new MemoryStorage();
+    tap(parked(storage), ana, "absent");
+    const after = page(storage);
+    const server = fakeServer();
+    openRoll(after, server.send, {
+      snapshot: { ...groups, main: [marked(ana, "present"), bia, caio] },
+      renderedAt: T0 + 60_000,
+    });
+    const mark = retryEntry(rowOf(after, ana))!;
+    const request = after.nextRequest();
+    after.dispatch(SESSION, { type: "request", request, entries: [mark] });
+    after.send(SESSION, [{ ...mark, request }]);
+    await tick();
+    expect(server.calls[0]!.marks[0]).toMatchObject({ status: "absent", seq: T0 + 1 });
+    expect(stored(storage)[0]!.tap).toEqual({
+      before: "present",
+      mine: [{ status: "absent", seq: T0 }],
+      at: T0,
+      sends: 0,
+    });
+    server.calls[0]!.respond(saved);
+    await tick();
+    expect(rowOf(after, ana)).toMatchObject({ saved: "absent", sync: "saved", failure: null });
+    expect(queueKeys(storage)).toEqual([]);
+  });
+
+  it("chamada fechada, desfazer e remover avulso, e fila de uma versão sem o toque: voltam às linhas e esperam a pessoa", async () => {
+    const gil = {
+      ...student(99, "Gil (fictício)"),
+      mark: { status: "present" as const, dropIn: true },
+    };
+    const withGil = { ...groups, main: [marked(ana, "present"), bia, caio], dropIns: [gil] };
+    const cases: { act: (store: RollStore) => void; closed?: boolean; old?: boolean }[] = [
+      { act: (store) => tap(store, bia, "present"), closed: true },
+      { act: (store) => tap(store, ana, null) },
+      { act: (store) => tap(store, gil, null) },
+      { act: (store) => tap(store, bia, "present"), old: true },
+    ];
+    for (const { act, closed, old } of cases) {
+      const storage = new MemoryStorage();
+      act(parked(storage, withGil));
+      if (old) {
+        const key = queueKeys(storage)[0]!;
+        const queue = JSON.parse(storage.getItem(key)!) as { marks: PersistedMark[] };
+        for (const mark of queue.marks) delete mark.tap;
+        storage.setItem(key, JSON.stringify(queue));
+      }
+      const after = page(storage);
+      const server = fakeServer();
+      openRoll(after, server.send, { snapshot: withGil, renderedAt: T0 + 60_000, closed });
+      await tick();
+      expect(server.calls).toEqual([]);
+      expect(rollSync(after.getState(SESSION)!)).toEqual({ pending: 0, failed: 1, unsure: 1 });
+      expect(stored(storage)).toHaveLength(1);
+    }
+  });
+
+  it("depois de recarregar, o leitor de tela ouve só o que ficou esperando a pessoa", () => {
+    const storage = new MemoryStorage();
+    const before = parked(storage);
+    tap(before, ana, "absent");
+    tap(before, bia, "excused");
+    const after = page(storage);
+    openRoll(after, fakeServer().send, {
+      snapshot: { ...groups, main: [marked(ana, "present"), bia, caio] },
+      renderedAt: T0 + 60_000,
+    });
+    expect(after.getState(SESSION)!.unannounced).toEqual({
+      saved: 0,
+      cleared: 0,
+      failed: [],
+      unsure: ["Ana Almeida (fictício)"],
+      changed: ["Ana Almeida (fictício)"],
+    });
+  });
+});
+
+describe("roll-store: o envio sozinho depois de uma leitura (resend)", () => {
+  const twelveHours = 12 * 60 * 60 * 1000;
+  /** A leitura da tela aberta: o que o banco tem, no instante dela. */
+  let clock = T0;
+  function read(store: RollStore, snapshot = groups) {
+    clock += 1_000;
+    store.dispatch(SESSION, { type: "rebase", groups: snapshot, renderedAt: clock });
+  }
+  /** A chamada com um toque em cada aluno, todos sem resposta. */
+  async function parked(storage: MemoryStorage, now = () => T0) {
+    const store = page(storage, now);
+    const server = fakeServer();
+    openRoll(store, server.send);
+    tap(store, ana, "absent");
+    tap(store, bia, "present");
+    server.calls[0]!.drop();
+    await tick();
+    server.calls[1]!.drop();
+    await tick();
+    return { store, server };
+  }
+
+  it("manda tudo o que ficou parado num envio só, com o mesmo id de aba e o mesmo seq; sem leitura nova, nada sai", async () => {
+    const { store, server } = await parked(new MemoryStorage());
+    // Antes de uma leitura, a tela não sabe se alguém mudou os alunos.
+    expect(store.resend(SESSION)).toBe(0);
+    read(store);
+    expect(store.resend(SESSION)).toBe(2);
+    await tick();
+    expect(server.calls).toHaveLength(3);
+    expect(server.calls[2]!.marks).toEqual([server.calls[0]!.marks[0], server.calls[1]!.marks[0]]);
+    expect(rollSync(store.getState(SESSION)!)).toEqual({ pending: 2, failed: 0, unsure: 0 });
+    // A caminho, ela não sai de novo; e a que falhou espera a próxima leitura.
+    expect(store.resend(SESSION)).toBe(0);
+    server.calls[2]!.drop();
+    await tick();
+    expect(store.resend(SESSION)).toBe(0);
+    read(store);
+    expect(store.resend(SESSION)).toBe(2);
+    server.calls[3]!.respond({ ok: true, saved: 2, at: clock + 1 });
+    await tick();
+    expect(rowOf(store, ana)).toMatchObject({ saved: "absent", sync: "saved", failure: null });
+    expect(store.resend(SESSION)).toBe(0);
+    expect(createRollStore().resend(SESSION)).toBe(0);
+  });
+
+  it("no máximo 5 envios sozinhos por toque, contando os de cada recarga; o toque recomeça a conta", async () => {
+    const storage = new MemoryStorage();
+    tap(openedPage(storage), ana, "absent");
+    let store = createRollStore();
+    // Três recargas sem sinal: cada uma manda uma vez.
+    for (let i = 1; i <= 3; i += 1) store = openedPage(storage, 1);
+    await tick();
+    // Na última, a tela lê bem e não consegue gravar.
+    for (const sent of [1, 1, 0]) {
+      read(store);
+      expect(store.resend(SESSION)).toBe(sent);
+      await tick();
+    }
+    expect(rowOf(store, ana).failure).toMatchObject({ system: "same", tap: { sends: 5 } });
+    // Recarregar de novo não dá mais envios.
+    openedPage(storage, 0);
+    const again = openedPage(storage, 0);
+    const mark = retryEntry(rowOf(again, ana))!;
+    const request = again.nextRequest();
+    again.dispatch(SESSION, { type: "request", request, entries: [mark] });
+    again.send(SESSION, [{ ...mark, request }]);
+    await tick();
+    read(again);
+    expect(again.resend(SESSION)).toBe(1);
+  });
+
+  /** A página recarregada, sem sinal nenhum: diz se a chamada mandou alguma coisa ao abrir. */
+  function openedPage(storage: MemoryStorage, sent?: number) {
+    const store = page(storage);
+    const calls: SentMark[][] = [];
+    openRoll(store, (marks) => {
+      calls.push(marks);
+      return Promise.reject(new TypeError("fetch"));
+    });
+    if (sent !== undefined) expect(calls).toHaveLength(sent);
+    return store;
+  }
+
+  it("com a tela aberta por mais de 12 horas desde o toque: não sai mais, e a linha para de prometer", async () => {
+    let device = T0;
+    const { store, server } = await parked(new MemoryStorage(), () => device);
+    device = T0 + twelveHours;
+    read(store);
+    expect(store.resend(SESSION)).toBe(2);
+    await tick();
+    server.calls[2]!.drop();
+    await tick();
+    device += 1;
+    read(store);
+    expect(store.resend(SESSION)).toBe(0);
+    await tick();
+    expect(server.calls).toHaveLength(3);
+    const state = store.getState(SESSION)!;
+    expect(failureSummary(state)).toMatchObject({ count: 2, sharedMessage: NETWORK_ERROR });
   });
 });
 
