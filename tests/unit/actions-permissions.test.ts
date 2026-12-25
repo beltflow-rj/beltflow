@@ -26,6 +26,17 @@ describe("can.* da Sprint 08a", () => {
   });
 });
 
+describe("can.* da Sprint 15", () => {
+  it('seeNeverCame ("Ainda não vieram", D-S15-3): só dono e administrador', () => {
+    expect(ROLES.filter((r) => can.seeNeverCame(r))).toEqual(["owner", "admin"]);
+  });
+
+  it("quem vê a lista também lê as presenças no banco: sem isso, ela voltaria sempre vazia", () => {
+    for (const role of ROLES.filter((r) => can.seeNeverCame(r)))
+      expect(can.seeAttendanceDetails(role), role).toBe(true);
+  });
+});
+
 describe("alertKindsFor = tabela 6 do plano", () => {
   // [tipo, dono, admin, professor, professor que aprova, financeiro]
   const TABLE: [AlertKind, boolean, boolean, boolean, boolean, boolean][] = [
