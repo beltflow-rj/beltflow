@@ -80,8 +80,15 @@ const show = (cards: PortalCard[] | null) =>
       createElement(PortalInvites, { cards, nobodyText: "Ninguém por fazer.", ...shared }),
     ),
   );
-const showWaiting = (cards: PortalCard[] | null) =>
-  act(async () => root.render(createElement(PortalWaiting, { cards, ...shared })));
+const showWaiting = (cards: PortalCard[]) =>
+  act(async () => {
+    const { slug, actions } = shared;
+    const withBack = cards.map((c) => ({
+      ...c,
+      back: `/app/academia/students/portal?class=${c.id}`,
+    }));
+    root.render(createElement(PortalWaiting, { cards: withBack, slug, actions }));
+  });
 
 const person = (name: string) => {
   const el = box.all().find((e) => e.localName === "li" && e.getAttribute("aria-label") === name);
@@ -318,6 +325,13 @@ describe("a conferência", () => {
     await showWaiting([waiting]);
     expect(heading("Entraram e esperam você")).toBe("Entraram e esperam você 1");
     await tap("Bia", "Confirmar vínculo");
+    // Corrigir o e-mail volta para a turma dela, e não para a que está aberta: depois da troca, é lá que o cartão fica.
+    const fix = person("Bia")
+      .all()
+      .find((e) => e.textContent.startsWith("O e-mail está errado? Corrigir"));
+    expect(fix!.getAttribute("href")).toBe(
+      `/app/academia/guardians/Bia/edit?from=${encodeURIComponent("/app/academia/students/portal?class=Bia")}`,
+    );
     await send("Bia", { status: "success", message: "Bia já vê Theo no portal." });
     await showWaiting([]);
     expect(has("Bia")).toBe(false);

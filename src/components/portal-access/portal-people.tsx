@@ -89,7 +89,7 @@ const TEXT_LINK =
  * A última lista que carregou; null se nenhuma carregou. Uma atualização que falha chega sem lista, e os cartões ficam:
  * um deles pode ter o link que não aparece de novo.
  */
-function useLastLoaded(cards: PortalCard[] | null): PortalCard[] | null {
+function useLastLoaded<T extends PortalCard>(cards: T[] | null): T[] | null {
   const [last, setLast] = useState(cards);
   if (cards !== null && cards !== last) setLast(cards);
   return cards ?? last;
@@ -366,9 +366,13 @@ function Group({
 
 /**
  * "Entraram e esperam você": da academia toda, no alto da tela. Conferido, o cartão sai do grupo, e a resposta fica no
- * lugar dele, com o foco (RowResults).
+ * lugar dele, com o foco (RowResults). O grupo aparece em todas as turmas, e por isso cada cartão traz o `back` dele: com o
+ * e-mail corrigido, a pessoa deixa de esperar, e o cartão vai para a turma dela.
  */
-export function PortalWaiting({ cards, ...shared }: Shared & { cards: PortalCard[] | null }) {
+export function PortalWaiting({
+  cards,
+  ...shared
+}: Omit<Shared, "back"> & { cards: (PortalCard & Pick<Shared, "back">)[] | null }) {
   const people = useLastLoaded(cards) ?? [];
   return (
     <div className="min-w-0 empty:hidden">
@@ -376,7 +380,7 @@ export function PortalWaiting({ cards, ...shared }: Shared & { cards: PortalCard
         {people.length > 0 ? (
           <Group title="Entraram e esperam você" count={people.length} headingLevel="h2">
             {people.map((card) => (
-              <PersonCard key={card.key} card={card} {...shared} />
+              <PersonCard key={card.key} card={card} back={card.back} {...shared} />
             ))}
           </Group>
         ) : null}

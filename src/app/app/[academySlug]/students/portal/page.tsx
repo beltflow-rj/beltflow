@@ -37,6 +37,7 @@ import {
   portalPeopleIn,
   portalSummary,
   type PortalTab,
+  portalTabOf,
   portalTabs,
   toPortalCard,
 } from "@/lib/students/portal-people";
@@ -162,14 +163,23 @@ export default async function PortalInvitesPage({
   // que está na tela iria junto.
   if (selected && selected.id !== asked) redirect(portalInvitesPath(slug, selected.id));
 
-  const back = studentReturnPath(slug, portalInvitesPath(slug, asked)) ?? portalInvitesPath(slug);
+  const backTo = (tab: string | undefined) =>
+    studentReturnPath(slug, portalInvitesPath(slug, tab)) ?? portalInvitesPath(slug);
   const actions: PortalPeopleActions = {
     verify: verifyPortalPersonAction.bind(null, slug),
     create: createPortalLinkAction.bind(null, slug),
     replace: replacePortalLinkAction.bind(null, slug),
   };
-  const shared = { slug, back, actions };
-  const cards = (some: typeof people) => some && some.map((p) => toPortalCard(p, timezone, now));
+  const shared = { slug, actions };
+  const waiting =
+    people &&
+    people
+      .filter((p) => p.situation === "waiting")
+      .map((p) => ({ ...toPortalCard(p, timezone, now), back: backTo(portalTabOf(p, asked)) }));
+  const cards =
+    people &&
+    selected &&
+    portalPeopleIn(people, selected.id).map((p) => toPortalCard(p, timezone, now));
 
   return (
     <div className="grid min-w-0 gap-6 lg:gap-8">
@@ -183,10 +193,7 @@ export default async function PortalInvitesPage({
         </p>
       )}
 
-      <PortalWaiting
-        cards={cards(people && people.filter((p) => p.situation === "waiting"))}
-        {...shared}
-      />
+      <PortalWaiting cards={waiting} {...shared} />
 
       <div className="grid min-w-0 gap-4 empty:hidden">
         {people && view && view.tabs.length > 1 ? (
@@ -225,8 +232,9 @@ export default async function PortalInvitesPage({
         ) : (
           <PortalInvites
             key={asked}
-            cards={cards(people && selected && portalPeopleIn(people, selected.id))}
+            cards={cards}
             nobodyText={selected ? nobodyText(selected) : ""}
+            back={backTo(asked)}
             {...shared}
           />
         )}

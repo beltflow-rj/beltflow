@@ -326,6 +326,19 @@ export function portalTabs(
   return { tabs, selected };
 }
 
+/**
+ * A turma em que o cartão da pessoa está: a aberta, se for dela; senão, a primeira dela. Quem só aparece enquanto espera a
+ * conferência não tem cartão em nenhuma, e fica com a aberta.
+ */
+export function portalTabOf(
+  p: Pick<PortalPerson, "listed" | "classIds">,
+  open: string | undefined,
+): string | undefined {
+  if (!p.listed) return open;
+  const own = p.classIds.length > 0 ? p.classIds : [NO_CLASS];
+  return own.find((id) => id === open) ?? own[0];
+}
+
 // ---------------------------------------------------------------------------- a conferência
 export function listNames(names: readonly string[]): string {
   return new Intl.ListFormat("pt-BR").format(names);

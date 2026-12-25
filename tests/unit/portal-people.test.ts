@@ -20,6 +20,7 @@ import {
   portalPeople,
   portalPeopleIn,
   portalSummary,
+  portalTabOf,
   type PortalStudentSource,
   portalTabs,
   toPortalCard,
@@ -610,6 +611,19 @@ describe("onde se conserta", () => {
       href: `/app/academia/guardians/carla/edit?from=${encodeURIComponent(back)}`,
       label,
     });
+  });
+});
+
+describe("a volta para o cartão de quem espera, que aparece em todas as turmas", () => {
+  it("a turma aberta, se a pessoa é de lá; senão, a primeira dela", () => {
+    const tab = (classIds: string[], open: string | undefined, listed = true) =>
+      portalTabOf({ classIds, listed }, open);
+    expect(tab([INFANTIL], ADULTO)).toBe(INFANTIL);
+    expect(tab([ADULTO, INFANTIL], INFANTIL)).toBe(INFANTIL);
+    expect(tab([], ADULTO)).toBe(NO_CLASS);
+    expect(tab([INFANTIL], undefined)).toBe(INFANTIL);
+    // O filho parou: ela só aparece enquanto espera, e nenhuma turma tem o cartão dela.
+    expect(tab([], ADULTO, false)).toBe(ADULTO);
   });
 });
 
