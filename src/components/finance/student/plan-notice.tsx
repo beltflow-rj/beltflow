@@ -5,7 +5,7 @@ import { financePath } from "@/lib/finance/paths";
 
 import type { NoticeText } from "./view";
 
-/** O aviso sobre o plano, com o link para o mês de cada mensalidade que ele manda cancelar. */
+/** O aviso sobre o plano, com o link para o mês da mensalidade que ele manda cancelar primeiro. */
 export function PlanNotice({ slug, text }: { slug: string; text: NoticeText }) {
   return text.map((part) =>
     typeof part === "string" ? (

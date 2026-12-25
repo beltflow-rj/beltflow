@@ -17,7 +17,7 @@ const db = vi.hoisted(() => ({
   /** Ligações com o plano e o aluno, como a prévia lê. */
   subscriptions: [] as Record<string, unknown>[],
   invoices: [] as Record<string, unknown>[],
-  /** De quem não está treinando, as mensalidades do mês anterior ao mostrado e dos seguintes. */
+  /** De quem não está treinando, as mensalidades dos outros meses. */
   nearby: [] as Record<string, unknown>[],
   /** Os ativos sem plano, já filtrados pelo banco. */
   withoutPlan: [] as Record<string, unknown>[],
@@ -94,7 +94,7 @@ vi.mock("@/lib/supabase/server", () => ({
     },
   }),
 }));
-const PREVIEW_INVOICES = "id, subscription_id, student_id, status";
+const PREVIEW_INVOICES = "id, subscription_id, student_id, status, generated_at";
 
 const { AcademyReadOnlyProvider } = await import("@/components/app/academy-read-only");
 const { default: FinancePage } = await import("@/app/app/[academySlug]/finance/page");
@@ -115,6 +115,23 @@ const subscription = (n: number, name: string, over: Row = {}, status = "active"
   voided_at: null,
   membership_plans: { amount_cents: 15000 },
   students: { full_name: name, status, archived_at: null },
+  ...over,
+});
+
+/** Do João, que se afastou em 10/02/2027: uma mensalidade de outro mês. */
+const other = (competence: string, over: Row = {}): Row => ({
+  student_id: "s3",
+  subscription_id: "sub3",
+  competence,
+  status: "open",
+  generated_at: `${competence}T12:00:00+00:00`,
+  students: {
+    status: "on_leave",
+    student_status_events: [
+      { from_status: "active", changed_at: "2027-02-10T12:00:00+00:00" },
+      { from_status: null, changed_at: "2026-01-01T12:00:00+00:00" },
+    ],
+  },
   ...over,
 });
 
@@ -222,7 +239,7 @@ describe("quem gera confere antes", () => {
     }
   });
 
-  it("troca marcada para depois do mês: a ficha só oferece anular o plano novo, e é o que ele diz", async () => {
+  it("troca marcada para depois do mês: são dois passos, e o cartão manda ao aviso da ficha", async () => {
     db.subscriptions = [
       subscription(3, "João Trancou", { ends_on: "2027-03-31" }, "on_leave"),
       {
@@ -233,14 +250,12 @@ describe("quem gera confere antes", () => {
     const html = await open();
     expect(text(html)).toContain("1 mensalidade será gerada.");
     expect(names(group(html, ON_LEAVE)!)).toEqual(["João Trancou"]);
-    expect(text(group(html, ON_LEAVE)!)).toContain("use “Anular ligação” na ficha:");
-    expect(text(group(html, ON_LEAVE)!)).not.toContain("Corrigir último dia");
+    expect(text(group(html, ON_LEAVE)!)).toContain("Se ele não vai pagar, siga o aviso da ficha.");
+    expect(text(group(html, ON_LEAVE)!)).not.toMatch(/Anular ligação|Corrigir último dia/);
   });
 
   it("quem já tem mensalidade de um mês depois: o cartão manda ao aviso da ficha, sem data nem botão", async () => {
-    db.nearby = [
-      { student_id: "s3", subscription_id: "sub3", competence: "2027-03-01", status: "open" },
-    ];
+    db.nearby = [other("2027-03-01")];
     const leave = text(group(await open({ month: "2027-02" }), ON_LEAVE)!);
     expect(leave).toContain("Se ele não vai pagar, siga o aviso da ficha.");
     expect(leave).not.toMatch(/encerre o plano|Anular ligação|Corrigir último dia/);
@@ -248,6 +263,32 @@ describe("quem gera confere antes", () => {
     expect(text(group(await open({ month: "2027-01" }), ON_LEAVE)!)).toContain(
       "Se ele não vai pagar, cancele a mensalidade dele depois de gerar.",
     );
+  });
+
+  it("gerado o mês esquecido, o nome continua no cartão, com o link da ficha, até alguém cancelar", async () => {
+    const LEFT = "Falta cancelar a mensalidade";
+    db.subscriptions = [subscription(3, "João Trancou", {}, "on_leave")];
+    db.nearby = [other("2027-02-01")];
+    const january = (over: Row = {}) => ({
+      ...{ id: "i1", subscription_id: "sub3", student_id: "s3", status: "open" },
+      ...{ generated_at: "2027-02-26T12:00:00+00:00", ...over },
+    });
+    db.invoices = [january()];
+    const html = await open({ month: "2027-01" });
+    expect(text(html)).toContain("Nada a gerar em janeiro de 2027 agora.");
+    expect(names(group(html, LEFT)!)).toEqual(["João Trancou"]);
+    expect(text(group(html, LEFT)!)).toContain(
+      "O aluno já não treinava quando a mensalidade de janeiro de 2027 saiu. Se ele não vai pagar, cancele a mensalidade dele em “Mensalidades de janeiro de 2027”, abaixo.",
+    );
+    // Na academia suspensa, só o porquê.
+    const suspended = text(group(await open({ month: "2027-01", kind: "suspended" }), LEFT)!);
+    expect(suspended).toContain("quando a mensalidade de janeiro de 2027 saiu.");
+    expect(suspended).not.toContain("cancele");
+    // Cancelada, ou gerada quando ele ainda treinava: não falta nada.
+    for (const over of [{ status: "cancelled" }, { generated_at: "2027-02-09T12:00:00+00:00" }]) {
+      db.invoices = [january(over)];
+      expect(group(await open({ month: "2027-01" }), LEFT)).toBeNull();
+    }
   });
 
   it("o administrador só consulta: nem os nomes nem a leitura", async () => {

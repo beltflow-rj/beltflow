@@ -253,10 +253,13 @@ export async function loginAs(page: Page, email: string, password = DEMO_PASSWOR
   await signIn(page, email, password);
 }
 
-/** Linha (card) de uma mensalidade na lista da tela Financeiro, pelo nome do aluno. */
+/**
+ * Linha (card) de uma mensalidade na lista da tela Financeiro, pelo nome do aluno. Só na lista: o nome também
+ * aparece no cartão de cima, enquanto falta cancelar a mensalidade dele.
+ */
 export function invoiceRow(page: Page, studentName: string): Locator {
   return page
-    .getByRole("main")
+    .getByRole("region", { name: /^Mensalidades de / })
     .getByRole("listitem")
     .filter({ has: page.getByRole("link", { name: studentName, exact: true }) });
 }

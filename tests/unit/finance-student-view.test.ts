@@ -180,6 +180,8 @@ type PlanCase = {
   cancelled?: string[];
   /** Months that went by and nobody billed. All the others were. */
   forgotten?: string[];
+  /** Billed only now, with him already away and a later month out. The others came out in order, while he trained. */
+  late?: string[];
   cents?: number;
   planName?: string;
 };
@@ -190,7 +192,7 @@ function plans(
 ): StudentPlans {
   const links = [cases].flat().map((c, i) => {
     const { startsOn = "2026-10-01", endsOn = null, planName = "Adulto", cents = 18000 } = c;
-    const { billed = [DEC], paid = [], cancelled = [], forgotten = [] } = c;
+    const { billed = [DEC], paid = [], cancelled = [], forgotten = [], late = [] } = c;
     const before: string[] = [];
     for (let m = competenceOf(startsOn); m < competenceOf(today); m = addMonths(m, 1))
       if (cents > 0 && (!endsOn || m <= endsOn) && ![...cancelled, ...forgotten].includes(m))
@@ -202,6 +204,7 @@ function plans(
       billedCompetences: [...before, ...billed],
       cancelledCompetences: cancelled,
       paid,
+      late,
     };
   });
   return {
@@ -210,10 +213,12 @@ function plans(
     studentArchived,
     current: links.find((l) => l.endsOn === null) ?? null,
     history: links.filter((l) => l.endsOn !== null).toReversed(),
-    invoices: links.flatMap(({ billedCompetences, paid }) =>
+    invoices: links.flatMap(({ billedCompetences, paid, late }) =>
       billedCompetences.map((competence) => ({
         competence,
         status: paid.includes(competence) ? ("paid" as const) : ("open" as const),
+        generatedAt: late.includes(competence) ? "9999" : competence,
+        billedAway: late.includes(competence),
       })),
     ),
   };
@@ -424,20 +429,138 @@ describe("openPlanWarning", () => {
     const partial = plans({ billed: [DEC, JAN] });
     const invoices = partial.invoices.map((i) => ({ ...i, status: "partial" as const }));
     expect(plain(openPlanWarning({ ...partial, invoices }, true)!.next)).toBe(`${end}.`);
-    // December was never billed, and no button on the page takes it out.
-    expect(next({ billed: paid, paid })).toBe(
-      `${end}, e cancele a mensalidade de dezembro de 2026 depois de gerar.`,
-    );
+  });
+
+  it("next month paid and December never billed: a fact until somebody bills it, and then a step until it is settled", () => {
+    const end = "encerre o plano abaixo, com o último dia até 31/01/2027.";
+    const paid = [JAN];
+    // No button on the page takes December out.
+    const fact = "Se alguém gerar dezembro de 2026, cancele a mensalidade dele.";
+    expect(next({ billed: paid, paid })).toBe(`Se ele não vai pagar, ${end} ${fact}`);
     expect(months({ billed: paid, paid })).toEqual([{ month: DEC }]);
     const ended = { endsOn: "2027-01-31", billed: paid, paid };
     expect(warning("on_leave", ended)).toEqual({
       fact: "Aluno afastado. O plano vai até 31/01/2027, e a mensalidade de dezembro de 2026 ainda sai.",
-      next: "Se ele não vai pagar, cancele a mensalidade de dezembro de 2026 depois de gerar.",
+      next: fact,
     });
     expect(months(ended)).toEqual([{ month: DEC }]);
     // Undoing the plan of February on does not take December out: no promise.
     expect(next([ended, { startsOn: FEB, billed: [], planName: "Livre" }])).toBe(
-      "Se ele não vai pagar, use “Anular ligação” abaixo, e cancele a mensalidade de dezembro de 2026 depois de gerar.",
+      `Se ele não vai pagar, use “Anular ligação” abaixo. ${fact}`,
+    );
+
+    // Somebody billed it: before the plan ends, or after.
+    const late = { billed: [DEC, JAN], paid, late: [DEC] };
+    expect(next(late)).toBe(
+      `Se ele não vai pagar, cancele a mensalidade de dezembro de 2026 e depois ${end}`,
+    );
+    expect(warning("inactive", { ...ended, ...late })).toEqual({
+      fact: "Aluno inativo. O plano vai até 31/01/2027, e a mensalidade de dezembro de 2026 já saiu.",
+      next: "Se ele não vai mais pagar, cancele a mensalidade de dezembro de 2026.",
+    });
+    expect(months({ ...ended, ...late })).toEqual([{ month: DEC }]);
+    // A month that went by, with a later one already out, paid or not. With next month's open too, both.
+    const november = { startsOn: NOV, billed: [DEC], late: [NOV] };
+    expect(next(november)).toBe(
+      "Se ele não vai pagar, cancele a mensalidade de novembro de 2026 e depois encerre o plano abaixo.",
+    );
+    expect(warning("on_leave", { ...november, endsOn: "2026-12-20" })).toEqual({
+      fact: "Aluno afastado. O plano acabou em 20/12/2026, e a mensalidade de novembro de 2026 já saiu.",
+      next: "Se ele não vai pagar, cancele a mensalidade de novembro de 2026.",
+    });
+    const both = { ...november, billed: [JAN] };
+    expect(next(both)).toBe(
+      "Se ele não vai pagar, cancele antes as mensalidades de novembro de 2026 e janeiro de 2027. Depois, se não vai pagar nem dezembro de 2026, use “Anular ligação” abaixo. Se vai pagar só dezembro de 2026, encerre o plano abaixo, com o último dia até 31/12/2026.",
+    );
+    expect(next({ ...both, startsOn: "2026-10-01", late: ["2026-10-01", NOV] })).toContain(
+      "cancele antes as mensalidades de outubro de 2026, novembro de 2026 e janeiro de 2027. Depois,",
+    );
+    // One link at a time: at 320 px, two of 44 px on lines that follow each other would overlap.
+    expect(months(both)).toEqual([{ month: NOV }]);
+    const settled = { ...november, billed: paid, paid };
+    expect(next(settled)).toMatch(
+      /^Se ele não vai pagar, cancele a mensalidade de novembro de 2026 e .* Se alguém gerar dezembro de 2026, cancele a mensalidade dele\.$/,
+    );
+    expect(months(settled)).toEqual([{ month: NOV }]);
+    // Paid or cancelled, nothing is left. Billed in its time, while he trained, it is his to pay, and stays.
+    expect(warning("on_leave", { ...ended, ...late, paid: [DEC, JAN] })).toBeNull();
+    expect(warning("on_leave", { ...ended, cancelled: [DEC] })).toBeNull();
+    expect(warning("on_leave", { ...ended, ...late, late: [] })).toBeNull();
+    // Archived, he is off the bill.
+    expect(warning("on_leave", { ...ended, ...late }, { archived: true })).toBeNull();
+  });
+
+  it("an old plan nobody ever billed, before one that is paid: the button that undoes it, and which plan", () => {
+    const kids = (startsOn: string, endsOn: string, over: PlanCase = {}): PlanCase => ({
+      ...{ startsOn, endsOn, billed: [], forgotten: [NOV], planName: "Kids", ...over },
+    });
+    const adult = (startsOn: string, over: PlanCase = {}): PlanCase => ({ startsOn, ...over });
+    const paidJan = { billed: [JAN], paid: [JAN] };
+    const undo = "use “Anular ligação” no plano Kids, em Planos anteriores.";
+    const undoAll = `${undo.slice(0, -1)}, e nenhuma mensalidade nova sai.`;
+
+    // This month is his, and next month is paid: nobody has to bill it first and then cancel.
+    const sara = [kids("2026-12-05", "2026-12-31"), adult(JAN, paidJan)];
+    const end = "encerre o plano abaixo, com o último dia até 31/01/2027";
+    expect(warning("on_leave", sara)).toEqual({
+      fact: "Aluno afastado com plano aberto. A mensalidade de dezembro de 2026 ainda sai pelo plano anterior, Kids, e o novo começa em 01/01/2027.",
+      next: `Se ele não vai pagar nem dezembro de 2026, ${end}, e depois ${undo} Se vai pagar só dezembro de 2026, ${end}.`,
+    });
+    sara[1]!.endsOn = "2027-01-31";
+    expect(next(sara)).toBe(`Se ele não vai pagar nem dezembro de 2026, ${undo}`);
+    // The same with this month's cancelled: "Gerar de novo" would bring it back.
+    const sofia = [kids("2026-12-05", "2026-12-31", { cancelled: [DEC] }), adult(JAN, paidJan)];
+    expect(next(sofia)).toBe(`Se ele não vai pagar, ${end}, e depois ${undo}`);
+    sofia[1]!.endsOn = "2027-01-31";
+    expect(warning("on_leave", sofia)).toEqual({
+      fact: "Aluno afastado. O plano vai de 01/01/2027 a 31/01/2027. A mensalidade de dezembro de 2026 foi cancelada: se alguém gerar de novo, ele recebe.",
+      next: `Se ele não vai pagar, ${undoAll}`,
+    });
+    // Billed anyway, it is cancelled first: until then the button is not on the page.
+    const billed = [kids("2026-12-05", "2026-12-31", { billed: [DEC], late: [DEC] }), sara[1]!];
+    expect(next(billed)).toBe(
+      `Se ele não vai pagar, cancele a mensalidade de dezembro de 2026 e depois ${undoAll}`,
+    );
+
+    // A month that went by, with this one paid.
+    const saulo = [kids("2026-11-10", "2026-11-30"), adult(DEC, { paid: [DEC] })];
+    expect(warning("on_leave", saulo)).toEqual({
+      fact: `Aluno afastado ${OPEN}`,
+      next: `Se ele não vai pagar nem novembro de 2026, encerre o plano abaixo, e depois ${undo} Se vai pagar só novembro de 2026, encerre o plano abaixo.`,
+    });
+    saulo[1]!.endsOn = TODAY;
+    expect(warning("on_leave", saulo)).toEqual({
+      fact: "Aluno afastado. O plano vai até 24/12/2026. A mensalidade de novembro de 2026 ainda não saiu: se alguém gerar o mês, ele recebe.",
+      next: `Se ele não vai pagar nem novembro de 2026, ${undo}`,
+    });
+    // Undone, nothing is left. And a plan that has an invoice of its own keeps the way it had.
+    expect(warning("on_leave", saulo[1]!)).toBeNull();
+    const october = kids("2026-10-10", "2026-11-30");
+    expect(next([october, adult(DEC, { paid: [DEC] })])).toBe(
+      "Se ele não vai pagar, encerre o plano abaixo.",
+    );
+  });
+
+  it("the old plan ends in the middle of a month: undoing it only helps if the next one does not take the month", () => {
+    const kids = (startsOn: string, endsOn: string, over: PlanCase = {}): PlanCase => ({
+      ...{ startsOn, endsOn, billed: [], planName: "Kids", ...over },
+    });
+    const paidJan = { billed: [JAN], paid: [JAN], endsOn: "2027-01-31" };
+    // This month would go to the paid plan, with another price: it stays as it is.
+    expect(
+      next([
+        kids("2026-11-05", "2026-12-14", { forgotten: [NOV] }),
+        { startsOn: "2026-12-15", ...paidJan },
+      ]),
+    ).toBe("Se alguém gerar dezembro de 2026, cancele a mensalidade dele.");
+    // November was cancelled, and undoing the plan would bring it back on the next one.
+    const november = { startsOn: "2026-11-15", endsOn: TODAY, forgotten: [NOV], paid: [DEC] };
+    const forgotten = ["2026-10-01"];
+    const october = (over: PlanCase) => [kids("2026-10-05", "2026-11-14", over), november];
+    expect(next(october({ forgotten, cancelled: [NOV] }))).toBeUndefined();
+    // Not cancelled, November comes out either way, and October leaves the bill.
+    expect(next(october({ forgotten: [...forgotten, NOV] }))).toBe(
+      "Se ele não vai pagar nem outubro de 2026, use “Anular ligação” no plano Kids, em Planos anteriores.",
     );
   });
 
@@ -463,17 +586,48 @@ describe("openPlanWarning", () => {
     const over = { startsOn: DEC, endsOn: "2026-12-10", billed: [] };
     expect(warning("inactive", over)).toEqual({
       fact: "Aluno inativo. O plano acabou em 10/12/2026. A mensalidade de dezembro de 2026 ainda não saiu: se alguém gerar o mês, ele recebe.",
-      next: "Se ele não vai mais pagar, use “Anular ligação” no plano Adulto, em Planos anteriores, e nenhuma mensalidade nova sai.",
+      next: "Se ele não vai pagar nem dezembro de 2026, use “Anular ligação” no plano Adulto, em Planos anteriores.",
     });
     const november = { endsOn: "2026-11-15", billed: [], forgotten: [NOV] };
     expect(warning("on_leave", november)).toEqual({
       fact: "Aluno afastado. O plano acabou em 15/11/2026. A mensalidade de novembro de 2026 ainda não saiu: se alguém gerar o mês, ele recebe.",
-      next: "Se ele não vai pagar, use “Corrigir último dia” em Planos anteriores, com um dia até 31/10/2026.",
+      next: "Se ele não vai pagar nem novembro de 2026, use “Corrigir último dia” em Planos anteriores, com um dia até 31/10/2026.",
     });
-    // Two in a row: one way for each, and the one of the card is there.
-    expect(next({ ...november, forgotten: ["2026-10-01", NOV] })).toBe(
-      "Se ele não vai pagar nem outubro de 2026, use “Anular ligação” no plano Adulto, em Planos anteriores. Se vai pagar só outubro de 2026, use “Corrigir último dia” em Planos anteriores, com um dia até 31/10/2026.",
+    // Two in a row: the fact counts both, one way for each, and the one of the card is there.
+    expect(warning("on_leave", { ...november, forgotten: ["2026-10-01", NOV] })).toEqual({
+      fact: "Aluno afastado. O plano acabou em 15/11/2026. As mensalidades até novembro de 2026 ainda não saíram: se alguém gerar os meses, ele recebe.",
+      next: "Se ele não vai pagar nem outubro de 2026, use “Anular ligação” no plano Adulto, em Planos anteriores. Se vai pagar só outubro de 2026, use “Corrigir último dia” em Planos anteriores, com um dia até 31/10/2026.",
+    });
+    // October was forgotten on the next plan, and no button takes it out: the fact stops at the ones the text handles.
+    const [aug, sep, oct] = ["2026-08-01", "2026-09-01", "2026-10-01"] as const;
+    const kids = { startsOn: aug, endsOn: "2026-09-30", billed: [], forgotten: [aug, sep] };
+    const adult = { startsOn: oct, endsOn: "2026-12-20", forgotten: [oct] };
+    expect(warning("on_leave", [{ ...kids, planName: "Kids" }, adult])).toEqual({
+      fact: "Aluno afastado. O plano acabou em 20/12/2026. As mensalidades até setembro de 2026 ainda não saíram: se alguém gerar os meses, ele recebe.",
+      next: "Se ele não vai pagar nem agosto de 2026, use “Anular ligação” no plano Kids, em Planos anteriores.",
+    });
+  });
+
+  it("who chose to pay only this month did it all: what is left keeps its name, and promises nothing", () => {
+    // The plan ends with this month, that nobody billed yet, and next month's was cancelled.
+    const lara = { startsOn: NOV, endsOn: "2026-12-31", billed: [], cancelled: [JAN] };
+    expect(warning("on_leave", lara)).toEqual({
+      fact: "Aluno afastado. O plano vai até 31/12/2026, e a mensalidade de dezembro de 2026 ainda sai.",
+      next: "Se ele não vai pagar nem dezembro de 2026, use “Corrigir último dia” em Planos anteriores, com um dia até 30/11/2026.",
+    });
+    const dora = { startsOn: "2026-12-10", endsOn: "2026-12-31", billed: [], planName: "Kids" };
+    expect(next(dora)).toBe(
+      "Se ele não vai pagar nem dezembro de 2026, use “Anular ligação” no plano Kids, em Planos anteriores.",
     );
+  });
+
+  it("billed on a plan that charges nothing today: the invoice still has to be cancelled", () => {
+    // The price came down, and the discount covers it all. What came out before stays out.
+    const free = { cents: 0, billed: [DEC, JAN] };
+    expect(warning("on_leave", free)).toEqual({
+      fact: "Aluno afastado com plano aberto. A mensalidade de janeiro de 2027 já saiu.",
+      next: "Se ele não vai pagar, cancele a mensalidade de janeiro de 2027 e depois encerre o plano abaixo, com o último dia até 31/12/2026.",
+    });
   });
 
   it("nobody billed the last months either: they are one more way to stop, never a surprise later", () => {
@@ -502,7 +656,7 @@ describe("openPlanWarning", () => {
         { startsOn: NOV, endsOn: "2026-11-30", billed: [], cancelled: [NOV], planName: "Livre" },
       ]),
     ).toBe(
-      "Se ele não vai pagar, use “Anular ligação” no plano Adulto, em Planos anteriores, e nenhuma mensalidade nova sai.",
+      "Se ele não vai pagar nem outubro de 2026, use “Anular ligação” no plano Adulto, em Planos anteriores.",
     );
     // Switched in the middle of that month: the new plan ends, and the days he trained on it stay.
     expect(
@@ -523,7 +677,7 @@ describe("openPlanWarning", () => {
     ] as const)
       expect(warning("on_leave", switched(startsOn, eve, scholarship)), startsOn).toEqual({
         fact: "Aluno afastado com plano aberto. A mensalidade de dezembro de 2026 ainda sai pelo plano anterior, Adulto.",
-        next: "Se ele não vai pagar, use “Anular ligação” abaixo, e depois use “Corrigir último dia” em Planos anteriores, com um dia até 30/11/2026.",
+        next: "Se ele não vai pagar nem dezembro de 2026, use “Anular ligação” abaixo, e depois use “Corrigir último dia” em Planos anteriores, com um dia até 30/11/2026.",
       });
     // Billed: the scholarship is all that is left, and only who left has to close it.
     const billed = switched(JAN, "2026-12-31", scholarship);
@@ -536,10 +690,18 @@ describe("openPlanWarning", () => {
     const started = switched("2026-12-15", "2026-12-14", scholarship);
     started[0] = { startsOn: DEC, endsOn: "2026-12-14", billed: [] };
     expect(next(started)).toBe(
-      "Se ele não vai pagar, use “Anular ligação” no plano Adulto, em Planos anteriores, e nenhuma mensalidade nova sai.",
+      "Se ele não vai pagar nem dezembro de 2026, use “Anular ligação” no plano Adulto, em Planos anteriores.",
     );
     expect(warning("inactive", started)?.next).toBe(
       "Se ele não vai pagar nem dezembro de 2026, encerre o plano abaixo, e depois use “Anular ligação” no plano Adulto, em Planos anteriores. Se vai pagar só dezembro de 2026, encerre o plano abaixo.",
+    );
+  });
+
+  it("a month that went by, on the plan before a scholarship: the text keeps saying which plan", () => {
+    const kids = { startsOn: NOV, endsOn: "2026-11-30", billed: [], forgotten: [NOV] };
+    const free = { startsOn: DEC, endsOn: "2027-01-31", billed: [], cents: 0, planName: "Livre" };
+    expect(warning("on_leave", [{ ...kids, planName: "Kids" }, free])?.fact).toBe(
+      "Aluno afastado. A mensalidade de novembro de 2026 ainda sai pelo plano anterior, Kids.",
     );
   });
 
@@ -620,7 +782,7 @@ describe("statusNotice (Mudar status)", () => {
       "O plano vai até 15/01/2027, e a mensalidade de janeiro de 2027 ainda sai. Se ele não vai pagar, use “Corrigir último dia” em Planos anteriores, com um dia até 31/12/2026.",
     );
     expect(notice("on_leave", active(switched(JAN, "2026-12-31", { cents: 0 })))).toBe(
-      "A mensalidade de dezembro de 2026 ainda sai pelo plano anterior, Adulto. Se ele não vai pagar, use “Anular ligação” em Mensalidades, e depois use “Corrigir último dia” em Planos anteriores, com um dia até 30/11/2026.",
+      "A mensalidade de dezembro de 2026 ainda sai pelo plano anterior, Adulto. Se ele não vai pagar nem dezembro de 2026, use “Anular ligação” em Mensalidades, e depois use “Corrigir último dia” em Planos anteriores, com um dia até 30/11/2026.",
     );
   });
 
@@ -786,8 +948,16 @@ describe("endingPlanText: no open plan, but the last one still runs or still cha
     expect(text({ endsOn: "2026-11-15", billed: [], forgotten: [NOV] })).toBe(
       "O plano Adulto acabou em 15/11/2026. A mensalidade de novembro de 2026 ainda não saiu: se alguém gerar o mês, ele recebe.",
     );
-    // Also a month in the middle.
+    // Also a month in the middle, and more than one: the last does not hide the others.
     expect(text({ endsOn: "2026-12-10", forgotten: [NOV] })).toContain("de novembro de 2026 ainda");
+    expect(text({ endsOn: "2026-11-15", billed: [], forgotten: ["2026-10-01", NOV] })).toBe(
+      "O plano Adulto acabou em 15/11/2026. As mensalidades até novembro de 2026 ainda não saíram: se alguém gerar os meses, ele recebe.",
+    );
+    // One in between is already out, paid just below: some, and not all of them.
+    const august = { startsOn: "2026-08-01", endsOn: "2026-11-15", billed: [] };
+    expect(text({ ...august, forgotten: ["2026-08-01", NOV] })).toBe(
+      "O plano Adulto acabou em 15/11/2026. Algumas mensalidades até novembro de 2026 ainda não saíram: se alguém gerar os meses, ele recebe.",
+    );
     // Every month billed or cancelled, a scholarship or an archived student: nothing more comes out.
     expect(text({ endsOn: "2026-12-10" })).toBeNull();
     expect(text({ endsOn: "2026-11-30", billed: [] })).toBeNull();

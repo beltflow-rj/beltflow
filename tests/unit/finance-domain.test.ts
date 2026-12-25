@@ -9,6 +9,7 @@ import {
   competenceMonth,
   competenceOf,
   formatCompetence,
+  type ExistingInvoice,
   type GenerationCandidate,
   generationTotal,
   INVOICE_FILTERS,
@@ -120,12 +121,21 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
   // Hoje é 05/12 e o vencimento padrão é dia 10: nada muda de data, a não ser quando o teste pede. Ninguém
   // tem mensalidade do mês anterior nem de um depois.
   const SETTINGS = { today: "2026-12-05", defaultDueDay: 10, nearby: [] as NearbyInvoice[] };
+  /** Quando saiu, e com o aluno já parado, só no teste que pede. Nos outros, saiu com ele treinando. */
+  const TRAINING = { generatedAt: "", billedAway: false };
+  type Billed = Omit<ExistingInvoice, keyof typeof TRAINING> & Partial<typeof TRAINING>;
   const preview = (
     competence: string,
     candidates: GenerationCandidate[],
-    existing: Parameters<typeof previewGeneration>[2],
+    existing: Billed[],
     settings: Partial<typeof SETTINGS> = {},
-  ) => previewGeneration(competence, candidates, existing, { ...SETTINGS, ...settings });
+  ) =>
+    previewGeneration(
+      competence,
+      candidates,
+      existing.map((i) => ({ ...TRAINING, ...i })),
+      { ...SETTINGS, ...settings },
+    );
 
   it("conta só o que falta, sem repetir", () => {
     const result = preview(
@@ -312,7 +322,7 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
       preview("2027-01-01", links, [], {
         today,
         nearby: nearby.map(([subscriptionId, competence, status]) => ({
-          ...{ subscriptionId, studentId: "a1", competence, status },
+          ...{ subscriptionId, studentId: "a1", competence, status, generatedAt: "" },
         })),
       }).onLeave[0]?.exit;
 
@@ -391,7 +401,7 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
       ["troca no meio do mês", "2026-12-14", "2026-12-15"],
       ["troca marcada para o mês que vem", "2026-12-31", "2027-01-01"],
     ])(
-      "%s: a ficha começa pelo plano novo, e só depois o antigo se corrige",
+      "%s: são dois passos, e quem os diz é a ficha; feito o primeiro, o cartão diz o que falta",
       (_name, end, start) => {
         const month = "2026-12-01";
         const old = away({ subscriptionId: "old", startsOn: "2026-10-01", endsOn: end });
@@ -401,7 +411,7 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
           [next, old],
         ])
           expect(preview(month, links, [], { today }).onLeave).toMatchObject([
-            { exit: "void", endsOn: null },
+            { exit: "notice", endsOn: null },
           ]);
         const undone = { ...next, voided: true };
         expect(preview(month, [old, undone], [], { today }).onLeave).toMatchObject([
@@ -420,7 +430,8 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
       ["a3", "on_leave"],
     ] as const;
     const later = (id: string, status: "paid" | "cancelled") => {
-      return { subscriptionId: id, studentId: id, competence: "2027-01-01", status };
+      const competence = "2027-01-01";
+      return { subscriptionId: id, studentId: id, competence, status, generatedAt: "" };
     };
     const result = preview(
       "2026-12-01",
@@ -435,6 +446,80 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
     ]);
     // A mensalidade deste mês sai do mesmo jeito.
     expect(result.toCreate).toBe(3);
+  });
+
+  describe("um mês esquecido, com a mensalidade de um depois já fora", () => {
+    const today = "2026-12-24";
+    const [NOV, DEC, JAN] = ["2026-11-01", "2026-12-01", "2027-01-01"] as const;
+    const away = (over: Partial<GenerationCandidate>) => c({ studentStatus: "on_leave", ...over });
+    type Invoice = ExistingInvoice & { competence: string };
+    /** Paga, e saiu na vez dela, com o aluno treinando. */
+    const invoice = (subscriptionId: string, competence: string, over: Partial<Invoice> = {}) => ({
+      ...{ id: competence, subscriptionId, studentId: "a1", competence, status: "paid" as const },
+      ...{ generatedAt: competence, billedAway: false, ...over },
+    });
+    /** O cartão do mês de quem tem estas mensalidades. */
+    const card = (month: string, links: GenerationCandidate[], ...invoices: Invoice[]) =>
+      preview(
+        month,
+        links,
+        invoices.filter((i) => i.competence === month),
+        { today, nearby: invoices.filter((i) => i.competence !== month) },
+      );
+
+    it("de um plano que nunca foi cobrado, a ficha tem o botão; de um que já foi, só resta cancelar", () => {
+      const links = [
+        away({ subscriptionId: "old", startsOn: "2026-08-10", endsOn: "2026-11-30" }),
+        away({ subscriptionId: "new", startsOn: DEC }),
+      ];
+      const exit = (...invoices: Invoice[]) =>
+        card(NOV, links, invoice("new", DEC), ...invoices).onLeave[0]?.exit;
+      expect(exit()).toBe("notice");
+      // Também com a cobrança lá atrás, e não só no mês anterior.
+      expect(exit(invoice("old", "2026-08-01"))).toBe("ahead");
+      expect(exit(invoice("old", "2026-08-01", { status: "cancelled" }))).toBe("notice");
+    });
+
+    it("27 planos de um dia no mesmo mês: a tela responde na hora", () => {
+      const days = Array.from({ length: 27 }, (_, i) => {
+        const day = addDaysIso(DEC, i);
+        return away({ subscriptionId: `d${i}`, startsOn: day, endsOn: day });
+      });
+      const links = [...days, away({ subscriptionId: "new", startsOn: JAN })];
+      expect(card(DEC, links, invoice("new", JAN)).onLeave[0]?.exit).toBe("notice");
+      // Se a conta olhasse os outros planos duas vezes, cada um a mais dobraria a espera: aqui, uns 20 segundos.
+    }, 5_000);
+
+    it("gerado, o nome fica no cartão até a mensalidade ser cancelada ou paga", () => {
+      const links = [away({ startsOn: "2026-11-10" })];
+      const later = invoice("s1", DEC, { status: "open" });
+      expect(card(NOV, links, later)).toMatchObject({ onLeave: [{ exit: "ahead" }], toCancel: [] });
+      const late = { status: "open", generatedAt: "9999", billedAway: true } as const;
+      const names = (month: string, ...invoices: Invoice[]) =>
+        card(month, links, ...invoices).toCancel.map((s) => s.name);
+      const november = invoice("s1", NOV, late);
+      for (const status of ["open", "paid", "cancelled"] as const)
+        expect(names(NOV, november, { ...later, status }), status).toEqual(["Ana Fictícia"]);
+      for (const status of ["paid", "partial", "cancelled"] as const)
+        expect(names(NOV, { ...november, status }, later), status).toEqual([]);
+      // Saiu na vez dela, ou com ele ainda treinando: é uma dívida como as outras.
+      expect(names(NOV, { ...november, generatedAt: NOV }, later)).toEqual([]);
+      expect(names(NOV, { ...november, billedAway: false }, later)).toEqual([]);
+      // No mês de hoje, só com a do mês que vem já paga: em aberto, a ficha começa por ela.
+      const december = invoice("s1", DEC, late);
+      expect(names(DEC, december, invoice("s1", JAN))).toEqual(["Ana Fictícia"]);
+      expect(names(DEC, december, invoice("s1", JAN, { status: "open" }))).toEqual([]);
+      // Vários, por nome.
+      const zeca = { ...links[0]!, subscriptionId: "s2", studentId: "a2", studentName: "Zeca" };
+      const his = { subscriptionId: "s2", studentId: "a2" };
+      const two = [november, { ...november, id: "i2", ...his }, later, { ...later, ...his }];
+      const listed = (...people: GenerationCandidate[]) =>
+        card(NOV, people, ...two).toCancel.map((s) => s.name);
+      expect(listed(zeca, links[0]!)).toEqual(["Ana Fictícia", "Zeca"]);
+      // Quem voltou a treinar vai pagar.
+      const back = [{ ...links[0]!, studentStatus: "active" as const }];
+      expect(card(NOV, back, november, later).toCancel).toEqual([]);
+    });
   });
 
   it("o próximo mês em que um plano começa: o primeiro, e só de quem pode ser cobrado", () => {

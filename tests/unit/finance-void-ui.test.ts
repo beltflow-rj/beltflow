@@ -186,6 +186,8 @@ const partialInvoice: StudentInvoice = {
   overdue: false,
   cancelledAt: null,
   cancelReason: null,
+  generatedAt: "2026-12-01T12:00:00Z",
+  billedAway: false,
   payments: [
     {
       id: "88888888-0000-4000-8000-000000000001",
@@ -351,13 +353,19 @@ describe("afastado com plano aberto", () => {
     const history = [november({ endsOn: "2026-12-31" })];
     const html = render(away({ current: plan({ startsOn: "2027-01-01", ...free }), history }));
     expect(text(html)).toContain(
-      "A mensalidade de dezembro de 2026 ainda sai pelo plano anterior, Kids. Se ele não vai pagar, use “Anular ligação” abaixo, e depois use “Corrigir último dia” em Planos anteriores, com um dia até 30/11/2026.",
+      "A mensalidade de dezembro de 2026 ainda sai pelo plano anterior, Kids. Se ele não vai pagar nem dezembro de 2026, use “Anular ligação” abaixo, e depois use “Corrigir último dia” em Planos anteriores, com um dia até 30/11/2026.",
     );
     expect(voidButtons(html.slice(0, html.indexOf(HISTORY)))).toHaveLength(1);
     // O segundo botão aparece depois do primeiro passo.
     expect(buttons(html, "Corrigir último dia")).toHaveLength(0);
     const next = render(away({ current: null, history }));
     expect(buttons(next, "Corrigir último dia")).toHaveLength(1);
+  });
+
+  it("a 320 px, o nome de plano sem espaço quebra a linha, e não corta a seção", () => {
+    const planName = "ADULTO_3X_SEMANA_NOITE_PROMOCIONAL";
+    const html = render(away({ current: null, history: [past({ planName })] }));
+    expect(html).toMatch(new RegExp(`<p class="min-w-0 wrap-anywhere">Aluno.*?${planName}.*?</p>`));
   });
 
   it("bolsista que saiu: o plano aberto, sem falar em mensalidade", () => {
@@ -492,7 +500,7 @@ describe("sem plano aberto, com o último ainda valendo", () => {
       // Afastado: o aviso do alto diz isso e como parar, e aqui fica só o dia.
       const away = text(render({ history: [over], studentStatus: "on_leave" }));
       expect(away).toContain(
-        `Aluno afastado. O plano acabou em ${day}. ${pending} Se ele não vai pagar, use “Corrigir último dia” em Planos anteriores, com um dia até ${until}.`,
+        `Aluno afastado. O plano acabou em ${day}. ${pending} Se ele não vai pagar nem ${month} de 2026, use “Corrigir último dia” em Planos anteriores, com um dia até ${until}.`,
       );
       expect(away).toContain(`Plano atual O plano Kids acabou em ${day}. Ligar a um plano`);
     }
@@ -562,9 +570,12 @@ describe("Corrigir último dia", () => {
 });
 
 describe("formulário de encerrar", () => {
-  const endForm = (over: Partial<StudentSubscription> = {}) => {
+  const endForm = (
+    over: Partial<StudentSubscription> = {},
+    finance: Partial<StudentFinance> = {},
+  ) => {
     opened.current = "end";
-    const html = formOf(render({ current: plan(over) }), "Encerrar plano");
+    const html = formOf(render({ current: plan(over), ...finance }), "Encerrar plano");
     return { html, input: html.match(/<input[^>]*name="endsOn"[^>]*>/)?.[0] };
   };
 
@@ -575,6 +586,12 @@ describe("formulário de encerrar", () => {
     // Já começou: mesmo sem mensalidade, quem encerra não é mandado para "Anular ligação".
     expect(text(html)).toContain("começou em 01/12/2026. O último dia conta.");
     expect(html).not.toContain("Anular ligação");
+  });
+
+  it("plano que não cobra nada dele: não fala em mês cobrado, ao lado de um aviso que diz o contrário", () => {
+    const free = { discountKind: "scholarship" as const, expectedAmountCents: 0 };
+    for (const { html } of [endForm(free), endForm({}, { studentArchived: true })])
+      expect(noticeOf(html)).toBe("Depois desse dia, o plano não vale mais.");
   });
 
   it("com o mês que vem já cobrado, o campo só aceita dele em diante", () => {
@@ -642,6 +659,23 @@ describe("formulário de anulação", () => {
     const notice = noticeOf(formOf(render({ history }), "Anular ligação: Bolsa"));
     expect(notice).toContain("O plano anterior, Kids, terminou em 30/11/2026");
     expect(notice).toContain("ligue o aluno de novo a partir de 01/12/2026.");
+  });
+
+  // Os botões têm o mesmo nome na tela: é a confirmação que diz de qual plano é.
+  it("dois planos anteriores: cada confirmação é a do plano dela", () => {
+    opened.inline = true;
+    const history = [
+      past({ id: "newer", planName: "Livre", startsOn: "2026-12-01", endsOn: "2026-12-05" }),
+      past({ id: "older" }),
+    ];
+    const html = render({ current: plan({ startsOn: "2026-12-06" }), history });
+    for (const [name, start] of [
+      ["Livre", "01/12/2026"],
+      ["Kids", "01/03/2026"],
+    ] as const)
+      expect(noticeOf(formOf(html, `Anular ligação: ${name}`))).toMatch(
+        new RegExp(`^Anular desfaz a ligação com o plano ${name} desde o início, em ${start}\\.`),
+      );
   });
 
   it("plano anterior, com um atual: o atual não muda", () => {
