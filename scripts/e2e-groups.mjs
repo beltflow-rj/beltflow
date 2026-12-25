@@ -19,7 +19,10 @@ const OWN = [
   "batch-enrollment",
   "billing-mobile",
   "foundation",
+  "invoice-review",
+  "missed-rolls",
   "mural",
+  "never-came",
   "photo-and-signature",
   "reported-baseline",
 ].map((name) => `${name}.spec.ts`);
