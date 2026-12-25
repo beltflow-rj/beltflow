@@ -69,6 +69,8 @@ export type EnrollmentSetup = {
   classes: EnrollmentClass[] | null;
   plans: PlanOption[] | null;
   defaultDueDay: number;
+  /** A turma que o interessado pediu, se ainda está ativa. Só informa: quem marca é a pessoa. */
+  requestedClass?: string | null;
 };
 
 /** Vale também sem resposta do servidor, quando o aluno pode ter entrado. */
@@ -492,6 +494,7 @@ export function StudentForm({
       {setup ? (
         <ClassFields
           classes={setup.classes}
+          requested={setup.requestedClass}
           chosen={classIds}
           onChosen={(ids) => change({ classIds: ids })}
           birthDate={isCalendarDate(birthDate) ? birthDate : ""}

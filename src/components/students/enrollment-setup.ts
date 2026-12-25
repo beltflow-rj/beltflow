@@ -20,6 +20,7 @@ export async function loadEnrollmentSetup(
   academyId: string,
   role: AcademyRole,
   lead: LeadKind,
+  requestedClassId: string | null = null,
 ): Promise<EnrollmentSetup> {
   const access = enrollmentAccess(role);
   const [guardians, classes, finance] = await Promise.all([
@@ -46,6 +47,10 @@ export async function loadEnrollmentSetup(
       ? guardians.value.map((g) => ({ id: g.id, label: guardianOptionLabel(g) }))
       : null,
     classes: classes.ok ? classes.value : null,
+    // A lista só tem as ativas: a turma arquivada não aparece.
+    requestedClass: classes.ok
+      ? (classes.value.find((c) => c.id === requestedClassId)?.name ?? null)
+      : null,
     plans: finance.ok ? finance.value.plans : null,
     defaultDueDay: finance.ok ? finance.value.defaultDueDay : 0,
   };
