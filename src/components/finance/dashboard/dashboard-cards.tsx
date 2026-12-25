@@ -232,7 +232,7 @@ async function StudentsDashboardCard({ academyId, slug, role }: CardProps) {
             <Button asChild className="h-11 rounded-full px-4">
               <Link href={`${studentsHref}/new`}>
                 <UserPlus aria-hidden />
-                Cadastrar aluno
+                Novo aluno
               </Link>
             </Button>
           ) : null}
