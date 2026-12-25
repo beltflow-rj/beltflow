@@ -1478,7 +1478,7 @@ describe("roll-store: a fila lê o banco antes de mandar (Marcar todos presentes
     expect(reads.map(({ tabId }) => tabId)).toEqual([store.tabId(SESSION)]);
 
     const read1 = { ...groups, main: [ana, marked(bia, "excused"), marked(caio, "present")] };
-    reads[0]!.answer({ groups: read1, clock: {} });
+    reads[0]!.answer({ groups: read1, renderedAt: T0 + 5_000, clock: {} });
     await tick();
     // A do Caio já está como a pessoa quer: ela sai do mesmo jeito, e o banco não muda nada.
     expect(server.calls[0]!.entries.map((entry) => entry.studentId)).toEqual([
@@ -1492,6 +1492,9 @@ describe("roll-store: a fila lê o banco antes de mandar (Marcar todos presentes
       "tabId",
     ]);
     expect(rowOf(store, bia)).toMatchObject({ shown: "excused", saved: "excused", sync: "idle" });
+    // Uma página mais velha que essa leitura, que só chega agora, não traz de volta o de antes.
+    store.dispatch(SESSION, { type: "rebase", groups, renderedAt: T0 + 4_000 });
+    expect(rowOf(store, bia)).toMatchObject({ shown: "excused" });
     server.calls[0]!.respond({ ok: true, saved: 1 });
     await tick();
     expect(queueKeys(storage)).toEqual([]);
@@ -1534,7 +1537,7 @@ describe("roll-store: a fila lê o banco antes de mandar (Marcar todos presentes
     markAll(store, [ana, bia]);
     tap(store, bia, "absent");
     await tick();
-    reads[0]!.answer({ groups });
+    reads[0]!.answer({ groups, renderedAt: T0 + 5_000 });
     await tick();
     expect(server.calls[0]!.entries).toEqual([{ studentId: ana.studentId, status: "present" }]);
     server.calls[0]!.respond(saved);
@@ -1558,7 +1561,12 @@ describe("roll-store: a fila lê o banco antes de mandar (Marcar todos presentes
       });
       markAll(store, [sent ? bia : ana]);
       await tick();
-      reads[0]!.answer({ groups: closed, closed: true, changedAt: "depois" });
+      reads[0]!.answer({
+        groups: closed,
+        renderedAt: T0 + 5_000,
+        closed: true,
+        changedAt: "depois",
+      });
       await tick();
       expect(server.calls).toHaveLength(sent);
       if (!sent) expect(rowOf(store, ana)).toMatchObject({ failure: { unsent: true } });
@@ -1573,11 +1581,14 @@ describe("roll-store: a fila lê o banco antes de mandar (Marcar todos presentes
     openRoll(store, server.send, { read });
     markAll(store, [ana]);
     device += 600_000;
-    reads[0]!.answer({ groups });
+    reads[0]!.answer({ groups, renderedAt: T0 + 5_000 });
     await tick();
     expect(server.calls).toEqual([]);
     device += 600_000;
-    reads[1]!.answer({ groups: { ...groups, main: [marked(ana, "excused")] } });
+    reads[1]!.answer({
+      groups: { ...groups, main: [marked(ana, "excused")] },
+      renderedAt: T0 + 5_000,
+    });
     await tick();
     expect(reads).toHaveLength(2);
     expect(server.calls).toEqual([]);
@@ -1596,7 +1607,7 @@ describe("roll-store: a fila lê o banco antes de mandar (Marcar todos presentes
       markAll(store, [ana]);
       await tick();
       leave(store);
-      reads[0]!.answer({ groups });
+      reads[0]!.answer({ groups, renderedAt: T0 + 5_000 });
       await tick();
       expect(server.calls).toEqual([]);
     }
@@ -1671,7 +1682,9 @@ describe("roll-store: o envio sozinho depois de uma leitura (resend)", () => {
     const server = fakeServer();
     const marked = { ...bia, mark: { status: "present" as const, dropIn: false } };
     const now = { ...groups, main: [ana, marked, caio] };
-    openRoll(store, server.send, { read: async () => ({ groups: now, clock: {} }) });
+    openRoll(store, server.send, {
+      read: async () => ({ groups: now, renderedAt: T0 + 1, clock: {} }),
+    });
     tap(store, ana, "present"); // presa
     tap(store, bia, "absent"); // nunca saiu
     device += 20_000;

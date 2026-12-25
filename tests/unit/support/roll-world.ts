@@ -773,13 +773,14 @@ export class World {
       read.resolve("other_account");
       return;
     }
-    const { groups, cancelled, closed, changedAt } = read.snap;
+    const { groups, renderedAt, cancelled, closed, changedAt } = read.snap;
     this.count("fila:leu");
     if ([...this.fromAll].some((id) => this.markIn(read.snap, id)))
       this.count("marcar-todos:deixou-como-estava");
     this.checked = read.snap;
     read.resolve({
       groups,
+      renderedAt,
       cancelled,
       closed,
       changedAt,

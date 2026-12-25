@@ -332,7 +332,7 @@ export function RollCall({
     const readForQueue = async (tabId: string) => {
       const snapshot = await read(tabId);
       if (typeof snapshot === "string") return snapshot;
-      const { groups, status: now, changedAt, clock } = snapshot;
+      const { groups, renderedAt, status: now, changedAt, clock } = snapshot;
       if (onScreen) {
         // Fechada, cancelada ou reaberta em outro aparelho: a página inteira se atualiza.
         if (now !== live.current.status) live.current.router.refresh();
@@ -342,7 +342,8 @@ export function RollCall({
           void rollStore.idle(sessionId).then(() => watching.current?.check());
         }
       }
-      return { groups, changedAt, clock, cancelled: now === "cancelled", closed: now === "closed" };
+      const [cancelled, closed] = [now === "cancelled", now === "closed"];
+      return { groups, renderedAt, cancelled, closed, changedAt, clock };
     };
     const tabClock = async (tabId: string) => {
       const snapshot = await read(tabId);

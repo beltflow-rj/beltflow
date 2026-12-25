@@ -343,12 +343,16 @@ export type RollEvent =
   /** O servidor negou a leitura desta sessão. Vale até a próxima leitura (ou gravação) que der certo. */
   | { type: "denied"; reason: Denial };
 
-/** O que o sistema tem do aluno de uma marcação que não vai sair, e a requisição dela. */
+/**
+ * O que o sistema tem do aluno de uma marcação que não vai sair, e a requisição dela. `readAt`: o instante do
+ * servidor da leitura, para um retrato mais velho que ela não trazer de volta o de antes.
+ */
 export type YieldedMark = {
   studentId: string;
   request: number;
   saved: AttendanceStatus | null;
   fromClosing: boolean;
+  readAt: number;
 };
 
 /** O que se sabe do retrato além das listas (ver "rebase"). */
@@ -997,7 +1001,7 @@ function systemView(
 }
 
 /** O que a fila leu do banco para decidir o que sai. */
-export type QueueReading = { groups: RollGroupsInput } & Pick<
+export type QueueReading = { groups: RollGroupsInput; renderedAt: number } & Pick<
   SnapshotInfo,
   "cancelled" | "closed" | "changedAt" | "clock"
 >;
@@ -1012,7 +1016,7 @@ export type QueueReading = { groups: RollGroupsInput } & Pick<
  */
 export function checkQueued(
   entries: readonly OutboxEntry[],
-  { groups, cancelled = false, closed = false, changedAt, clock }: QueueReading,
+  { groups, renderedAt, cancelled = false, closed = false, changedAt, clock }: QueueReading,
 ): { send: OutboxEntry[]; ask: OutboxEntry[]; yielded: YieldedMark[] } {
   const marks = new Map(
     [...groups.main, ...groups.onLeave, ...groups.dropIns, ...groups.others].map(
@@ -1032,8 +1036,9 @@ export function checkQueued(
     const system = systemView(studentId, entry, read, { closed, changedAt, clock });
     const free = system === "same" || (all && (read.saved === null || system === "reopened"));
     if (!over && free) send.push(entry);
-    else if (!over && all && system === "changed") yielded.push({ studentId, request, ...read });
-    else ask.push(entry);
+    else if (!over && all && system === "changed") {
+      yielded.push({ studentId, request, ...read, readAt: renderedAt });
+    } else ask.push(entry);
   }
   return { send, ask, yielded };
 }
@@ -1277,10 +1282,11 @@ function rebase(
 /** Estas marcações não vão sair: as linhas mostram o que está no sistema, se ninguém tocou nelas depois. */
 function yieldMarks(state: RollState, entries: readonly YieldedMark[]): RollState {
   const rows = { ...state.rows };
-  for (const { studentId, request: id, saved, fromClosing } of entries) {
+  for (const { studentId, request: id, saved, fromClosing, readAt } of entries) {
     const row = rows[studentId];
     if (row?.sync !== "pending" || row.latest !== id) continue;
-    rows[studentId] = { ...row, saved, fromClosing, shown: saved, sync: "idle" };
+    const confirmedAt = Math.max(row.confirmedAt, readAt);
+    rows[studentId] = { ...row, saved, fromClosing, confirmedAt, shown: saved, sync: "idle" };
   }
   return { ...state, rows };
 }
