@@ -379,6 +379,17 @@ describe("missedRollSlots (aulas da grade sem chamada)", () => {
       expect(onFriday([moved()], [schedule({ startsAt: "07:00:00" })])).toEqual(["07:00 Adulto"]);
     });
 
+    it("a chamada de um horário que continua na grade não vale pelo outro, que só mudou de duração", () => {
+      const morning = schedule({
+        id: "manha",
+        startsAt: "07:00:00",
+        updatedAt: "2026-12-19T12:00:00+00:00",
+      });
+      expect(onFriday([session({ status: "closed" })], [schedule(), morning])).toEqual([
+        "07:00 Adulto",
+      ]);
+    });
+
     it("cada chamada vale por um horário só, o mais próximo", () => {
       const morning = back({ id: "manha", startsAt: "07:00:00" });
       expect(onFriday([moved()], [morning, back()])).toEqual(["07:00 Adulto"]);
@@ -505,6 +516,17 @@ describe("missedRollSlots (aulas da grade sem chamada)", () => {
       expect(onFriday([], [back, meanwhile])).toEqual(["18:00 Adulto"]);
       const roll = rollOf("das-18:00", "2026-12-18T21:00:00+00:00", "2026-12-18T21:05:00+00:00");
       expect(onFriday([roll], [back, meanwhile])).toEqual([]);
+      // Voltou na própria sexta, às 18:45: a das 17:30 já tinha passado, e a das 18:00 saiu antes de acabar.
+      const sameDay = { updatedAt: THAT_EVENING };
+      expect(
+        onFriday(
+          [],
+          [
+            { ...back, ...sameDay },
+            { ...meanwhile, ...sameDay },
+          ],
+        ),
+      ).toEqual([]);
       // Na sexta de antes da mudança, valia a hora de sempre.
       expect(
         missedRollSlots({
