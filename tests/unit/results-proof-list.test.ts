@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ProofList, type ProofRow } from "@/components/results/proof-list";
 import { ProofPager } from "@/components/results/proof-pager";
@@ -15,6 +15,10 @@ import {
   resultRowsPath,
 } from "@/components/results/view";
 import { type MetricResult, RESULT_METRICS, type ResultMetric } from "@/lib/actions/metrics";
+
+vi.mock("@/components/app/link-pending", () => ({
+  LinkPending: () => createElement("i", { "data-waits": "" }),
+}));
 
 // Revisão pré-piloto, C3 — a lista de prova em páginas: a contagem e o total saem de TODOS os
 // registros do mês, a tela desenha só a página aberta, e o rodapé diz de que o total é.
@@ -218,6 +222,14 @@ describe("ProofPager", () => {
       "/app/academia-a/results/attendance_rate?month=2026-12",
       "/app/academia-a/results/attendance_rate?month=2026-12&amp;page=3",
     ]);
+  });
+
+  it("mudar de página avisa que está carregando: a lista de um mês cheio pode demorar", () => {
+    expect(
+      pager(2, 65)
+        .match(/<a [^>]*>.*?<\/a>/gs)
+        ?.map((a) => a.includes("data-waits")),
+    ).toEqual([true, true]);
   });
 
   it("alvo de toque de 44 px (h-11) e navegação com nome", () => {

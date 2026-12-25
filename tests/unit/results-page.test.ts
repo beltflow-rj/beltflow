@@ -1,3 +1,4 @@
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -21,6 +22,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/components/app/link-pending", () => ({
+  LinkPending: () => createElement("i", null, "(espera)"),
+}));
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
@@ -95,6 +99,12 @@ beforeEach(() => {
 });
 afterAll(() => {
   vi.useRealTimers();
+});
+
+it("Ver os registros avisa que está carregando: a lista de um mês cheio pode demorar", async () => {
+  const seen = await cards("2027-01");
+  for (const metric of RESULT_METRICS)
+    expect(seen[metric]).toContain(`Ver os registros de ${label(metric)} (espera)`);
 });
 
 describe("ao lado de cada número, o mês de antes do BeltFlow", () => {
