@@ -67,6 +67,8 @@ import {
   type CloseHeld,
   closeHeldText,
   closeListText,
+  explainedIds,
+  failedRows,
   failureReason,
   failureSummary,
   groupFailedCount,
@@ -728,9 +730,10 @@ export function RollCall({
    * "Fechar chamada" tocado, e também "Confirmar e fechar": a tela lê o banco e manda antes o que ficou
    * parado, menos os alunos que outra pessoa mudou. Sem isso, quem treinou levaria falta por uma marcação
    * que ainda não chegou. O que não der continua no aviso da confirmação, e volta aqui o porquê (null: não
-   * falta nada do que a tela pode salvar).
+   * falta nada do que a tela pode salvar). `told`: os alunos de quem a confirmação já disse que a marcação ficou de
+   * fora. A que ficou sem a pessoa saber também segura.
    */
-  async function saveBeforeClosing(): Promise<CloseHeld | null> {
+  async function saveBeforeClosing(told: ReadonlySet<string>): Promise<CloseHeld | null> {
     // O toque foi no rodapé: o que esperava a lista parar entra já, e a confirmação conta com isso.
     dispatch({ type: "releasePlaces" });
     const roll = () => rollStore.getState(sessionId) ?? initial;
@@ -751,7 +754,8 @@ export function RollCall({
         // As que "Tentar todas" acabou de mandar também contam.
         const sent = Object.values(roll().rows).filter((row) => row.sync === "pending");
         await rollStore.idle(sessionId);
-        if (sent.some(({ studentId }) => roll().rows[studentId]?.sync === "failed")) {
+        const news = failedRows(roll()).some(({ studentId }) => !told.has(studentId));
+        if (news || sent.some(({ studentId }) => roll().rows[studentId]?.sync === "failed")) {
           held = "refused";
         }
       }
@@ -760,11 +764,11 @@ export function RollCall({
     return held;
   }
 
-  /** A gravação caiu com a confirmação aberta, e a pessoa já leu o que falta: o toque seguinte fecha assim mesmo. */
-  const warned = useRef(false);
+  /** O que a confirmação aberta diz agora. Com "refused", a pessoa já leu o que falta: o toque seguinte fecha assim mesmo. */
+  const lastHeld = useRef<CloseHeld | null>(null);
   function openClosing() {
-    warned.current = false;
-    void saveBeforeClosing();
+    lastHeld.current = null;
+    void saveBeforeClosing(new Set());
   }
   /**
    * "Confirmar e fechar" com marcação parada: a internet pode ter voltado depois de a confirmação abrir, e a
@@ -773,9 +777,12 @@ export function RollCall({
    * leitura negada também não: a marcação não entra, e a falta ficaria no lugar dela.
    */
   async function saveToClose(): Promise<CloseHeld | null> {
-    const held = await saveBeforeClosing();
-    if (held === "refused" && warned.current) return null;
-    warned.current = held === "refused";
+    const last = lastHeld.current;
+    // "Sem resposta do servidor" não diz que o mestre mudou o aluno enquanto isso, e a marcação dele espera a pessoa.
+    const told = last === null || last === "refused" ? explainedIds(state) : new Set<string>();
+    const held = await saveBeforeClosing(told);
+    if (held === "refused" && last === "refused") return null;
+    lastHeld.current = held;
     return held;
   }
 
