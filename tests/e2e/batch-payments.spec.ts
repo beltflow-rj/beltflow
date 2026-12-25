@@ -1,3 +1,5 @@
+import { spawn } from "node:child_process";
+
 import { addMonths, competenceOf, formatCompetence } from "@/lib/finance/domain";
 import { formatBRL } from "@/lib/finance/money";
 
@@ -139,6 +141,30 @@ function batchPage(page: Page) {
   };
 }
 const mark = (row: Locator) => row.getByRole("checkbox").check();
+
+/** Segura a linha da mensalidade no banco local por alguns segundos, como outra gravação lenta faria. */
+function holdInvoice(invoiceId: string, seconds: number) {
+  if (!/^[0-9a-f-]{36}$/.test(invoiceId)) throw new Error("id inválido");
+  const sql = `begin; select 'presa' from public.invoices where id = '${invoiceId}' for update; select pg_sleep(${seconds}); rollback;`;
+  const psql = spawn("docker", [
+    ...[
+      "exec",
+      process.env.SUPABASE_DB_CONTAINER ?? "supabase_db_beltflow",
+      "psql",
+      "-U",
+      "postgres",
+      "-At",
+    ],
+    ...sql.split("; ").flatMap((command) => ["-c", command.replace(";", "")]),
+  ]);
+  const ended = new Promise<void>((done) => void psql.on("close", () => done()));
+  const started = new Promise<void>((done, fail) => {
+    psql.stdout.on("data", (out) => String(out).includes("presa") && done());
+    psql.on("error", fail);
+    psql.on("close", () => fail(new Error("o banco não segurou a linha")));
+  });
+  return { started, ended };
+}
 
 /** O último sábado (6) ou domingo (0) que já passou, ou hoje. */
 function lastWeekday(weekday: number): string {
@@ -300,14 +326,47 @@ test("a resposta se perde depois de gravar: tentar de novo não repete nada", as
   await screen.sheet.getByRole("button", { name: "Voltar" }).click();
   await expect(screen.sheet).toBeHidden();
   await expect(screen.review).toBeFocused();
-  await expect(lost).toBeVisible();
+  await expect(lost).toHaveText(
+    "Não recebemos a resposta do servidor. Até ele responder, as marcas, a data e a forma ficam paradas. Toque em Conferir e repita o mesmo envio: o que já entrou não entra em dobro.",
+  );
+  // Desmarcar a Bia agora esconderia o pagamento dela, que já entrou. Buscar continua livre.
+  for (const stopped of [screen.date, screen.method, ...(await screen.boxes.all())])
+    await expect(stopped).toBeDisabled();
+  await screen.search.fill("bia");
+  await expect(screen.rows).toHaveCount(1);
+  await expect(screen.boxes).toBeChecked();
+  await expect(
+    page.getByText("Envio sem resposta: toque em Conferir para repetir o mesmo."),
+  ).toBeVisible();
   await screen.review.click();
+  await expect(screen.sheet.getByRole("listitem")).toHaveCount(3);
   // Toque duplo.
   await expect(screen.confirm).toBeEnabled();
   await screen.confirm.dblclick();
   await expect(screen.result).toContainText("3 pagamentos registrados, no total de R$ 450,00.");
   await expect(page.getByText("Nenhuma mensalidade a receber.")).toBeVisible();
   expect(await payments()).toHaveLength(3);
+});
+
+test("fechar a folha devolve o foco ao Conferir, dos três jeitos", async ({ page }) => {
+  test.setTimeout(120_000);
+  const id = uniqueSuffix();
+  const { add, generate, ...academy } = await financeAcademy(id);
+  await add(`Ana Foco ${id}`);
+  await generate(THIS_MONTH);
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  const screen = batchPage(page);
+  await screen.open(academy.slug);
+  await screen.date.fill(TODAY);
+  await mark(screen.rows);
+  for (const how of ["Voltar", "Fechar", "Esc"]) {
+    await screen.review.click();
+    await expect(screen.confirm).toBeEnabled();
+    if (how === "Esc") await page.keyboard.press("Escape");
+    else await screen.sheet.getByRole("button", { name: how }).click();
+    await expect(screen.sheet).toBeHidden();
+    await expect(screen.review, how).toBeFocused();
+  }
 });
 
 test("cinquenta de uma vez em menos de 10 segundos, e a 51ª para", async ({ page }) => {
@@ -395,6 +454,20 @@ test("duzentas em 320 px: a busca e a barra presas, dois terços livres, e o foc
   for (const target of [screen.search, screen.review, screen.rows.nth(99).locator("label")])
     await expectTapTarget(target);
 
+  // Buscar com a lista rolada: o primeiro achado aparece logo abaixo da busca, e o foco continua nela.
+  for (const query of ["aluno 1", "albuquerque", ""]) {
+    await screen.boxes.nth(40).scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollBy(0, 1500));
+    await screen.search.fill(query);
+    await expect
+      .poll(async () => {
+        const bar = (await screen.search.locator("xpath=../..").boundingBox())!;
+        return Math.abs((await screen.rows.first().boundingBox())!.y - bar.y - bar.height);
+      }, query)
+      .toBeLessThanOrEqual(1.5);
+    await expect(screen.search).toBeFocused();
+  }
+
   // A busca responde na hora, e a folha com quem ela escondeu cabe na tela.
   await screen.search.fill("aluno 007");
   await expect(screen.rows).toHaveCount(1);
@@ -451,11 +524,15 @@ test.describe("as regras", () => {
     await screen.confirm.click();
     await expect(screen.result).toContainText("1 pagamento registrado, de R$ 150,00.");
     await expect(screen.result).toContainText("Ficaram de fora (3):");
-    await expect(screen.result).toContainText(`Ana ${id}, ${MONTH}: já estava paga`);
     await expect(screen.result).toContainText(
-      `Bia ${id}, ${MONTH}: o que falta mudou para R$ 50,00: confira e marque de novo`,
+      `Ana ${id} (abre em outra aba), ${MONTH}: já estava paga`,
     );
-    await expect(screen.result).toContainText(`Caio ${id}, ${MONTH}: foi cancelada`);
+    await expect(screen.result).toContainText(
+      `Bia ${id} (abre em outra aba), ${MONTH}: o que falta mudou para R$ 50,00: confira e marque de novo`,
+    );
+    await expect(screen.result).toContainText(
+      `Caio ${id} (abre em outra aba), ${MONTH}: foi cancelada`,
+    );
     await expect(screen.result.getByRole("link", { name: `Ana ${id}` })).toHaveAttribute(
       "href",
       `/app/${academy.slug}/students/${ids.Ana}#mensalidades`,
@@ -464,7 +541,48 @@ test.describe("as regras", () => {
     await expect(screen.rows).toHaveCount(1);
     await expect(screen.rows).toContainText("R$ 50,00");
     await expect(screen.boxes).not.toBeChecked();
+    // A ficha abre em outra aba, e as marcas de agora continuam nesta.
+    await mark(screen.rows);
+    const [record] = await Promise.all([
+      page.waitForEvent("popup"),
+      screen.result.getByRole("link", { name: `Bia ${id}` }).click(),
+    ]);
+    await expect(record).toHaveURL(new RegExp(`/students/${ids.Bia}#mensalidades$`));
+    await record.close();
+    await expect(screen.boxes).toBeChecked();
     expect(await payments()).toHaveLength(3);
+  });
+
+  test("o banco não responde por uma: ela continua na lista e marcada, e repetir resolve", async ({
+    page,
+  }) => {
+    test.setTimeout(150_000);
+    const id = uniqueSuffix();
+    const { add, generate, invoices, payments, ...academy } = await financeAcademy(id);
+    const ana = await add(`Ana Dúvida ${id}`);
+    await add(`Bia Dúvida ${id}`);
+    await generate(THIS_MONTH);
+    const { id: invoiceId } = (await invoices()).find((i) => i.student_id === ana)!;
+    await loginAs(page, academy.ownerEmail, PASSWORD);
+    const screen = batchPage(page);
+    await screen.open(academy.slug);
+    await screen.date.fill(TODAY);
+    for (const row of await screen.rows.all()) await mark(row);
+    // Outra gravação segura a linha dela por mais tempo do que o banco espera.
+    const held = holdInvoice(invoiceId, 14);
+    await held.started;
+    await screen.review.click();
+    await screen.confirm.click();
+    await expect(screen.result).toContainText("1 pagamento registrado", { timeout: 30_000 });
+    await expect(screen.result).toContainText("não deu para confirmar: continua marcada");
+    await expect(screen.rows).toHaveCount(1);
+    await expect(screen.rows).toContainText(`Ana Dúvida ${id}`);
+    await expect(screen.boxes).toBeChecked();
+    await held.ended;
+    await screen.review.click();
+    await screen.confirm.click();
+    await expect(page.getByText("Nenhuma mensalidade a receber.")).toBeVisible();
+    expect(await payments()).toHaveLength(2);
   });
 
   test("cada papel e cada academia: só dono e financeiro abrem, e cada lista é só dela", async ({
@@ -600,7 +718,20 @@ test.describe("as regras", () => {
     await expect(page).toHaveURL(new RegExp(`${url(academy.slug)}$`));
     await expect(screen.boxes).toBeChecked();
     expect(await payments()).toEqual([]);
+    // Em outra aba entrou uma conta de outra academia: a mesma frase, no lugar de "Página não encontrada".
+    const other = await createPilotAcademy(uniqueSuffix());
+    const tab = await page.context().newPage();
+    await loginAs(tab, other.ownerEmail, PASSWORD);
+    await screen.review.click();
+    const answered = page.waitForResponse((r) => r.request().method() === "POST");
+    await screen.confirm.click();
+    await answered;
+    await expect(screen.sheet).toBeHidden();
+    await expect(page.getByRole("alert").filter({ hasText: "Sua sessão terminou" })).toBeVisible();
+    await expect(screen.boxes).toBeChecked();
+    expect(await payments()).toEqual([]);
     // Entrou de novo em outra aba: os cookies são os mesmos das duas.
+    await page.context().clearCookies();
     await page.context().addCookies(cookies);
     await screen.review.click();
     await screen.confirm.click();
