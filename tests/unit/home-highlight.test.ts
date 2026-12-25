@@ -39,6 +39,10 @@ function slot(
     enrolledCount: 10,
     counts: null,
     action: "open",
+    maybeDoneAt: null,
+    sameAs: null,
+    movedFrom: null,
+    offGrid: false,
     ...overrides,
   };
 }
@@ -177,6 +181,47 @@ describe("homeHighlight", () => {
     expect(run("owner", [other, missed]).description).toBe(
       "2 aulas de hoje ficaram sem chamada. Abra as chamadas para registrar quem treinou.",
     );
+  });
+
+  describe("a turma mudou de hora hoje", () => {
+    const done = slot("Adulto", "2026-12-19T12:00:00Z", "09:00", {
+      action: "review",
+      session: { id: "s1", status: "closed", cancelReason: null },
+    });
+    const moved = slot("Adulto", "2026-12-19T12:30:00Z", "09:30", {
+      key: "schedule:nova",
+      action: "none",
+      sameAs: { startTime: "09:00", cancelled: false },
+    });
+
+    it("a hora nova de uma aula com a chamada feita não é outra aula, nem pede chamada", () => {
+      expect(run("owner", [done, moved]).description).toBe(
+        "A aula de hoje já passou. Confira como ficou a chamada.",
+      );
+      const missed = slot("Kids", "2026-12-19T12:00:00Z", "09:00");
+      expect(run("instructor", [done, missed, moved]).description).toBe(
+        "A aula de Kids das 09:00 ficou sem chamada. Abra a chamada para registrar quem treinou.",
+      );
+    });
+
+    it("na dúvida, diz que a turma já tem chamada e não manda abrir outra", () => {
+      const doubt = slot("Adulto", "2026-12-19T12:30:00Z", "09:30", { maybeDoneAt: "09:00" });
+      const which = "A aula de Adulto das 09:30 ficou sem chamada, mas a turma já tem a das 09:00.";
+      const view = run("owner", [done, doubt]);
+      expect(view.description).toBe(`${which} Confira se não é a mesma aula antes de abrir.`);
+      expect(view.action).toMatchObject({ kind: "link", href: paths.attendance });
+      expect(
+        run("owner", [done, doubt, slot("Kids", "2026-12-19T10:00:00Z", "07:00")]),
+      ).toMatchObject({
+        description:
+          "2 aulas de hoje ficaram sem chamada. Em 1 delas, a turma já tem chamada neste dia. Confira se não é a mesma aula antes de abrir.",
+      });
+      const readOnly = homeHighlight({
+        ...{ role: "owner", fullName: "", now: NOW, paths, readOnly: true },
+        slots: [done, doubt],
+      });
+      expect(readOnly.description).toBe(which);
+    });
   });
 
   it("todas as aulas canceladas: diz isso, e não que as chamadas foram feitas", () => {

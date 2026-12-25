@@ -1,5 +1,7 @@
 import type { BeltinhoPose } from "@/components/app/beltinho";
 import {
+  MAYBE_DONE_ASK,
+  maybeDoneText,
   WINDOW_EXPIRED_ASK,
   WINDOW_EXPIRED_ASK_CLOSE,
   WINDOW_EXPIRED_TEXT,
@@ -24,6 +26,9 @@ export type DayHighlightSlot = Pick<
   | "durationMinutes"
   | "session"
   | "action"
+  | "maybeDoneAt"
+  | "sameAs"
+  | "offGrid"
 >;
 
 export type DayHighlightAction =
@@ -43,36 +48,15 @@ export type DayHighlight = {
   action: DayHighlightAction | null;
 };
 
-/** As aulas sem chamada dos últimos dias, vistas do dia mostrado. */
-export type MissedAround = {
-  /** Os horários deste dia que estão na lista; null quando ela não cobre o dia (hoje, ou antes do primeiro dela). */
-  ofDay: readonly string[] | null;
-  /** Dessas, as que não estão na tela: o horário já saiu da grade. */
-  offGrid: number;
-  /** Alguma dessas pode ser a mesma aula de uma chamada já feita no dia: a lista explica. */
-  inDoubt: boolean;
-  otherDays: number;
-};
+/** Quantas aulas da lista "Aulas sem chamada" são do dia mostrado, e quantas dos outros. */
+export type MissedAround = { ofDay: number; otherDays: number };
 
 export function missedAround(
-  {
-    since,
-    rolls,
-  }: {
-    since: string | null;
-    rolls: readonly Pick<MissedRoll, "sessionDate" | "scheduleId" | "offGrid" | "maybeDoneAt">[];
-  },
+  rolls: readonly Pick<MissedRoll, "sessionDate">[],
   date: string,
-  today: string,
 ): MissedAround {
-  const ofDay = rolls.filter((roll) => roll.sessionDate === date);
-  const covered = since !== null && since <= date && date < today;
-  return {
-    ofDay: covered ? ofDay.map((roll) => roll.scheduleId) : null,
-    offGrid: ofDay.filter((roll) => roll.offGrid).length,
-    inDoubt: ofDay.some((roll) => roll.maybeDoneAt !== null),
-    otherDays: rolls.length - ofDay.length,
-  };
+  const ofDay = rolls.filter((roll) => roll.sessionDate === date).length;
+  return { ofDay, otherDays: rolls.length - ofDay };
 }
 
 const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
@@ -84,9 +68,9 @@ const endOf = (slot: Pick<DaySlot, "startsAt" | "durationMinutes">) =>
  * Mensagem do destaque. Primeiro as chamadas de dias anteriores ainda abertas (só hoje, para quem
  * faz a chamada); depois o dia: chamada aberta, tudo fechado, aulas sem chamada ou a próxima aula.
  * "Chamada em dia" só quando a lista de aulas sem chamada foi lida e está vazia, e nenhuma chamada de
- * outro dia continua aberta. Nos dias que a lista cobre, só falta o que está nela. A aula de agora e a
- * única de hoje que passou sem chamada abrem aqui mesmo: no celular, o cartão delas fica fora da
- * primeira tela. Dia sem aula não tem destaque: o estado vazio da lista já fala por ele.
+ * outro dia continua aberta. O que falta no dia são as aulas que os cartões dele pedem (dayScreenSlots).
+ * A aula de agora e a única de hoje que passou sem chamada abrem aqui mesmo: no celular, o cartão delas
+ * fica fora da primeira tela. Dia sem aula não tem destaque: o estado vazio da lista já fala por ele.
  */
 export function dayHighlight({
   slots: shown,
@@ -117,14 +101,9 @@ export function dayHighlight({
     };
   }
 
-  // A turma que mudou de hora naquele dia deixa na tela uma "Não aberta" que não é outra aula.
-  const listed = missed?.ofDay;
-  const slots = listed
-    ? shown.filter((slot) => slot.session !== null || listed.includes(slot.scheduleId ?? ""))
-    : shown;
+  // A hora nova de uma aula já respondida não é outra aula.
+  const slots = shown.filter((slot) => !slot.sameAs);
   const day = isToday ? "de hoje" : "do dia";
-  const missingTitle = (count: number) =>
-    `${count} ${plural(count, "aula", "aulas")} ${day} sem chamada`;
   const held = slots.filter((slot) => slot.session?.status !== "cancelled");
   const open = held.filter((slot) => slot.session?.status === "open");
   const notOpen = held.filter((slot) => slot.session === null);
@@ -156,18 +135,6 @@ export function dayHighlight({
             context: `${going.className}, ${going.startTime}`,
           }
         : null,
-    };
-  }
-
-  if (missed && missed.offGrid > 0) {
-    const count = notOpen.length + missed.offGrid;
-    const which =
-      count === missed.offGrid ? plural(count, "Ela", "Elas") : `${missed.offGrid} delas`;
-    return {
-      title: missingTitle(count),
-      description: `${which} não ${plural(missed.offGrid, "aparece", "aparecem")} abaixo: o horário saiu da grade.`,
-      pose: "guarda",
-      action: { kind: "missedRolls", count },
     };
   }
 
@@ -244,15 +211,19 @@ export function dayHighlight({
   }
 
   const [first] = notOpen;
-  const title = missingTitle(notOpen.length);
-  if (missed?.inDoubt) {
+  const title = `${notOpen.length} ${plural(notOpen.length, "aula", "aulas")} ${day} sem chamada`;
+  const doubt = maybeDoneText(notOpen);
+  if (doubt && missed && missed.ofDay > 0) {
+    // Na lista está o "Não houve aula".
     return {
       title,
-      description:
-        "A grade mudou, e a turma já tem chamada neste dia. Confira na lista se não é a mesma aula.",
+      description: `${doubt} Confira na lista se não é a mesma aula.`,
       pose: "guarda",
       action: { kind: "missedRolls", count: notOpen.length },
     };
+  }
+  if (doubt && asks && notOpen.some((slot) => slot.action === "open")) {
+    return { title, description: `${doubt} ${MAYBE_DONE_ASK}`, pose: "guarda", action: null };
   }
   if (asks && isToday && first?.action === "open" && notOpen.length === 1) {
     return {

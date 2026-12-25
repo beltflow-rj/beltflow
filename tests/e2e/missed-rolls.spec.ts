@@ -313,6 +313,13 @@ test("a aula esquecida continua na lista quando a turma muda de hora, e se resol
   await loginAs(page, academy.ownerEmail, PASSWORD);
   await page.goto(`/app/${academy.slug}`);
   await expect(agenda(page)).toContainText("2 aulas de outros dias ficaram sem chamada.");
+  // Na tela de ontem, a hora em que ela foi, com o aviso de que o horário saiu da grade; a nova ainda não existia.
+  await page.goto(`${attendanceUrl(academy.slug)}?date=${daysAgo(1)}`);
+  await expect(highlight(page, "1 aula do dia sem chamada")).toBeVisible();
+  await expect(slotCards(page, "Infantil")).toHaveCount(1);
+  await expect(slotCards(page, "Infantil", "17:30–18:45")).toContainText(
+    "Este horário já saiu da grade.",
+  );
   await page.goto(attendanceUrl(academy.slug));
   await expect(rows(page)).toHaveCount(2);
   for (const ago of [1, 2]) await expect(rowOn(page, ago)).toContainText("17:30–18:45");
@@ -326,8 +333,10 @@ test("a aula esquecida continua na lista quando a turma muda de hora, e se resol
   ]);
   await expect(rows(page)).toHaveCount(1);
 
-  await waitForHydration(openButton(rowOn(page, 1)));
-  await openButton(rowOn(page, 1)).click();
+  // Pela tela do dia, abre como pela lista.
+  await page.goto(`${attendanceUrl(academy.slug)}?date=${daysAgo(1)}`);
+  await waitForHydration(openButton(slotCards(page, "Infantil")));
+  await openButton(slotCards(page, "Infantil")).click();
   await page.waitForURL(/\/attendance\/[0-9a-f-]{36}$/);
   await expect(page.getByText(/^Ontem, .+, 17:30–18:45$/)).toBeVisible();
   expect(await openedOn(academy.owner, kids, 1)).toEqual([
@@ -397,7 +406,10 @@ test("a turma que mudou de hora e voltou: a chamada já feita avisa que pode ser
   await loginAs(page, academy.ownerEmail, PASSWORD);
   await page.goto(`${attendanceUrl(academy.slug)}?date=${daysAgo(1)}`);
   await expect(highlight(page, "1 aula do dia sem chamada")).toContainText(
-    "A grade mudou, e a turma já tem chamada neste dia. Confira na lista se não é a mesma aula.",
+    "A aula de Adulto das 19:00 ficou sem chamada, mas a turma já tem a das 19:30. Confira na lista se não é a mesma aula.",
+  );
+  await expect(slotCards(page, "Adulto", "19:00–20:00")).toContainText(
+    "A turma já tem a chamada das 19:30 deste dia. Se for a mesma aula, não abra outra.",
   );
   await page.goto(`/app/${academy.slug}`);
   await expect(agenda(page)).toContainText("2 aulas de outros dias ficaram sem chamada.");
@@ -445,12 +457,15 @@ test("a turma mudou de hora na noite da aula: o dia conta uma aula só, e nenhum
   const day = `${attendanceUrl(academy.slug)}?date=${daysAgo(1)}`;
   await loginAs(page, academy.ownerEmail, PASSWORD);
 
-  // Na tela do dia está a hora nova; na lista, a da aula.
+  // Na tela do dia está a hora nova; na lista, a da aula. Cada uma pede a mesma, uma vez só.
   await page.goto(day);
-  await expect(slotCards(page, "Infantil")).toContainText("18:00–19:00");
-  const one = highlight(page, "1 aula do dia sem chamada");
-  await expect(one).toContainText("Ela não aparece abaixo: o horário saiu da grade.");
-  await one.getByRole("link", { name: "Ver qual foi" }).click();
+  await expect(highlight(page, "1 aula do dia sem chamada")).toBeVisible();
+  await expect(slotCards(page, "Infantil")).toHaveCount(1);
+  await expect(slotCards(page, "Infantil", "18:00–19:00")).toContainText(
+    "Mudou de hora: era às 17:30.",
+  );
+  await expect(openButton(slotCards(page, "Infantil"))).toBeVisible();
+  await page.goto(attendanceUrl(academy.slug));
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page)).toContainText("17:30–18:30");
   await waitForHydration(openButton(rows(page)));
@@ -462,9 +477,102 @@ test("a turma mudou de hora na noite da aula: o dia conta uma aula só, e nenhum
   await expect(highlight(page, "Chamada em dia")).toContainText(
     "A chamada da aula do dia está fechada.",
   );
+  await expect(slotCards(page, "Infantil", "18:00–19:00")).toContainText(
+    "É a mesma aula das 17:30, que já tem chamada.",
+  );
+  await expect(openButton(page.getByRole("main"))).toHaveCount(0);
   await page.goto(attendanceUrl(academy.slug));
   await expect(page.getByRole("heading", { level: 2, name: /^Hoje, / })).toBeVisible();
   await expect(missed(page)).toHaveCount(0);
+});
+
+test("a hora da turma corrigida depois da chamada: nenhuma tela manda abrir outra, nem hoje, nem ontem", async ({
+  page,
+}) => {
+  const [wrong, right] = [timeInAcademyIn(-50)!, timeInAcademyIn(-35)!];
+  test.skip(wrong === "00:00", "Logo depois da meia-noite, nenhuma aula de hoje acabou ainda.");
+  const academy = await createRollAcademy(uniqueSuffix());
+  const adults = await gridClass(academy, "Adulto", { 0: wrong }, { minutes: 30 });
+  await takeRoll(academy.owner, adults, 0);
+  const financial = await addMember(academy, "financial");
+  const main = page.getByRole("main");
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+
+  // Editar turma, com as duas horas já passadas.
+  await page.goto(`/app/${academy.slug}/classes/${adults.id}/edit`);
+  const start = page
+    .getByRole("group", { name: "Horário 1", exact: true })
+    .getByLabel("Início", { exact: true });
+  await waitForHydration(start);
+  await start.fill(right);
+  await page.getByRole("button", { name: "Salvar turma" }).click();
+  await page.waitForURL(/\/classes\/[0-9a-f-]{36}$/);
+
+  const same = `É a mesma aula das ${wrong}, que já tem chamada.`;
+  const oneClassToday = async () => {
+    await page.goto(attendanceUrl(academy.slug));
+    await expect(slotCards(page, "Adulto", `${right}–`)).toContainText(same);
+    await expect(main).not.toContainText(/Não aberta|sem chamada/);
+    await expect(openButton(main)).toHaveCount(0);
+    await page.goto(`/app/${academy.slug}`);
+    await expect(agenda(page)).toContainText("1 aula hoje.");
+    await expect(agenda(page)).toContainText(same);
+    await expect(openButton(main)).toHaveCount(0);
+  };
+  await oneClassToday();
+  await expect(main).toContainText("A aula de hoje já passou. Confira como ficou a chamada.");
+  await page.goto(attendanceUrl(academy.slug));
+  await expect(highlight(page, "Chamada em dia")).toBeVisible();
+
+  // Ontem, o mesmo com outra turma, e uma terceira esquecida de verdade: só ela se abre.
+  const kids = await gridClass(academy, "Infantil", { 1: "17:30" });
+  await takeRoll(academy.owner, kids, 1);
+  await moveClass(academy, kids, "18:00");
+  movedAt(academy, kids, 1, "21:00");
+  await gridClass(academy, "Avançado", { 1: "19:00" });
+  await page.goto(`${attendanceUrl(academy.slug)}?date=${daysAgo(1)}`);
+  await expect(highlight(page, "1 aula do dia sem chamada")).toContainText(
+    "1 de 2 chamadas fechadas.",
+  );
+  await expect(openButton(main)).toHaveCount(1);
+  await expect(openButton(slotCards(page, "Avançado"))).toBeVisible();
+  await expect(slotCards(page, "Infantil", "18:00–19:00")).toContainText(
+    "É a mesma aula das 17:30, que já tem chamada.",
+  );
+
+  // O financeiro lê o mesmo.
+  await loginAs(page, financial, PASSWORD);
+  await oneClassToday();
+});
+
+test("a turma cadastrada na noite do treino entra na lista; a aula dada como extra avisa que pode ser a da grade", async ({
+  page,
+}) => {
+  const academy = await createRollAcademy(uniqueSuffix());
+  const adults = await gridClass(academy, "Adulto", { 1: "05:15" });
+  await startedLongAgo(academy, adults);
+  // O professor deu a aula às 05:00 e registrou como Aula extra. O Infantil entrou na grade às 21:00 de ontem.
+  await recordExtra(academy, adults, 1);
+  movedAt(academy, await gridClass(academy, "Infantil", { 1: "17:30" }), 1, "21:00");
+
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  await page.goto(`/app/${academy.slug}`);
+  await expect(agenda(page)).toContainText("2 aulas de outros dias ficaram sem chamada.");
+  await page.goto(attendanceUrl(academy.slug));
+  await expect(rows(page, "Infantil")).toContainText("17:30–18:30");
+  await expect(rows(page, "Infantil")).not.toContainText("já tem a chamada");
+  await expect(rows(page, "Adulto")).toContainText(
+    "A turma já tem a chamada das 05:00 deste dia. Se for a mesma aula, toque em Não houve aula.",
+  );
+
+  await page.goto(`${attendanceUrl(academy.slug)}?date=${daysAgo(1)}`);
+  await expect(highlight(page, "2 aulas do dia sem chamada")).toContainText(
+    "Em 1 delas, a turma já tem chamada neste dia. Confira na lista se não é a mesma aula.",
+  );
+  await expect(openButton(slotCards(page, "Infantil"))).toBeVisible();
+  await expect(slotCards(page, "Adulto", "05:15–06:15")).toContainText(
+    "A turma já tem a chamada das 05:00 deste dia. Se for a mesma aula, não abra outra.",
+  );
 });
 
 test("a turma muda de hora com a lista aberta: Abrir chamada atualiza a tela, e o segundo toque abre", async ({
@@ -480,7 +588,7 @@ test("a turma muda de hora com a lista aberta: Abrir chamada atualiza a tela, e 
   await moveClass(academy, kids, "18:00");
   await open.click();
   await expect(rows(page).getByRole("alert")).toHaveText(
-    "A grade da turma mudou, e a tela já foi atualizada. Toque de novo em Abrir chamada.",
+    "A grade da turma mudou, e a tela já foi atualizada. Se ainda faltar a chamada, toque de novo em Abrir chamada.",
   );
   await expect(rows(page)).toContainText("17:30–18:30");
   await open.click();
@@ -488,6 +596,29 @@ test("a turma muda de hora com a lista aberta: Abrir chamada atualiza a tela, e 
   expect(await openedOn(academy.owner, kids, 1)).toEqual([
     { at: "17:30", minutes: 60, extra: true, status: "open", reason: null },
   ]);
+});
+
+test("com a Visão geral aberta, a turma de hoje muda de hora: o toque na agenda responde, e o segundo abre", async ({
+  page,
+}) => {
+  const [before, after] = [timeInAcademyIn(-10)!, timeInAcademyIn(-5)!];
+  test.skip(before === after, "Logo depois da meia-noite, as duas horas são a mesma.");
+  const academy = await createRollAcademy(uniqueSuffix());
+  const kids = await gridClass(academy, "Infantil", { 0: before });
+  await loginAs(page, await addMember(academy, "instructor"), PASSWORD);
+  await page.goto(`/app/${academy.slug}`);
+  const open = openButton(agenda(page));
+  await waitForHydration(open);
+  await moveClass(academy, kids, after);
+  await open.click();
+  await expect(agenda(page)).toContainText(`${after}–`);
+  // A aula que recebeu o toque saiu da lista: a resposta fica nela, com o foco.
+  await expect(page.locator(":focus")).toHaveText(
+    "A grade da turma mudou, e a tela já foi atualizada. Se ainda faltar a chamada, toque de novo em Abrir chamada.",
+  );
+  await open.click();
+  await page.waitForURL(/\/attendance\/[0-9a-f-]{36}$/);
+  await expect(page.getByText(new RegExp(`^Hoje, .+, ${after}–`))).toBeVisible();
 });
 
 test("fechada a chamada esquecida de ontem, Frequência conta as de outros dias e leva a elas; fora do prazo, diz a quem pedir", async ({

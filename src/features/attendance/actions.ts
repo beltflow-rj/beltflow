@@ -53,7 +53,7 @@ const SEARCH_FAILED = "Não foi possível buscar alunos. Tente de novo.";
 const INVALID_SESSION = "Aula inválida.";
 const INSTRUCTOR_GONE = "Este professor não está mais ativo. Escolha outro ou deixe sem professor.";
 const GRID_CHANGED =
-  "A grade da turma mudou, e a tela já foi atualizada. Toque de novo em Abrir chamada.";
+  "A grade da turma mudou, e a tela já foi atualizada. Se ainda faltar a chamada, toque de novo em Abrir chamada.";
 
 /** Telas que mostram a aula: a chamada dela, a tela "Chamada", o início e as páginas de turma. */
 function revalidateSessionViews(

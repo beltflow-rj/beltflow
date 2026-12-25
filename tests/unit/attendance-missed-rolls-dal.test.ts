@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AcademyRole } from "@/lib/permissions/roles";
 
-// Aulas sem chamada (Sprint 15), na leitura (src/lib/data/attendance.ts). O Supabase falso guarda as linhas de
-// duas academias e aplica os filtros que a consulta pede: sem o filtro da academia, a outra aparece aqui.
+// Aulas sem chamada (Sprint 15), na leitura (src/lib/data/attendance.ts): a lista e a tela de cada dia, que saem da
+// mesma conta. O Supabase falso guarda as linhas de duas academias e aplica os filtros que a consulta pede: sem o filtro da
+// academia, a outra aparece aqui.
 
 const ACADEMY = "11111111-0000-4000-8000-000000000001";
 const OTHER = "11111111-0000-4000-8000-000000000002";
@@ -57,8 +58,9 @@ function query(table: string) {
       keep((row) => comparable(at(row, column)) <= comparable(value)),
     lt: (column: string, value: unknown) =>
       keep((row) => comparable(at(row, column)) < comparable(value)),
-    /** Só o filtro da grade: "active.eq.true,updated_at.gte.<instante>". */
+    /** O filtro da grade: "active.eq.true,updated_at.gte.<instante>". O das matrículas não entra nestes testes. */
     or: (filter: string) => {
+      if (filter.startsWith("ends_on.")) return chain;
       const found = /^active\.eq\.true,updated_at\.gte\.(.+Z)$/.exec(filter);
       if (!found) throw new Error(`filtro fora do teste: ${filter}`);
       return keep(
@@ -95,7 +97,7 @@ vi.mock("@/lib/data/students", () => ({
   getAcademySettings: async () => ({ timezone: db.timezone }),
 }));
 
-const { getScheduledSlot, listMissedRolls } = await import("@/lib/data/attendance");
+const { getScheduledSlot, listDaySlots, listMissedRolls } = await import("@/lib/data/attendance");
 
 const names: Record<string, string> = { [KIDS]: "Infantil", [ADULTS]: "Adulto" };
 const TEACHER = { id: "i1", full_name: "Rita Professora (fictícia)", active: true };
@@ -138,9 +140,8 @@ const session = (id: string, date: string, over: Row = {}): Row => {
 };
 
 type Over = { role?: AcademyRole; now?: Date; days?: number; today?: string };
-const found = ({ today = TODAY, role = "owner", now = NOW, ...rest }: Over = {}) =>
+const missed = ({ today = TODAY, role = "owner", now = NOW, ...rest }: Over = {}) =>
   listMissedRolls(ACADEMY, today, { role, now, ...rest });
-const missed = async (over?: Over) => (await found(over)).rolls;
 const days = async (over?: Parameters<typeof missed>[0]) =>
   (await missed(over)).map((item) => item.sessionDate);
 
@@ -217,16 +218,15 @@ describe("o que entra", () => {
     expect(await days()).toEqual(["2026-12-23", "2026-12-21", "2026-12-18"]);
   });
 
-  it("horário fora da grade, turma arquivada e o que entrou na grade depois da aula não aparecem", async () => {
+  it("horário fora da grade, turma arquivada e o que entrou na grade em outro dia não aparecem", async () => {
     const [monday, wednesday, friday] = db.tables.class_schedules as [Row, Row, Row];
     monday.active = false;
     friday.classes = { ...(friday.classes as Row), archived_at: LONG_AGO };
     expect(await days()).toEqual(["2026-12-23"]);
-    // Entrou em 23/12 às 23:00 de São Paulo, com a aula das 22:30 às 23:30 acontecendo. Em UTC já é dia 24.
-    wednesday.starts_at = "22:30:00";
-    wednesday.created_at = "2026-12-24T02:00:00+00:00";
+    // Entrou em 23/12 às 23:59 de São Paulo, depois da aula das 19:00. Em UTC já é dia 24.
+    wednesday.created_at = "2026-12-24T02:59:59+00:00";
     expect(await days()).toEqual(["2026-12-23"]);
-    wednesday.created_at = "2026-12-24T02:30:00+00:00";
+    wednesday.created_at = "2026-12-24T03:00:00+00:00";
     expect(await days()).toEqual([]);
   });
 
@@ -363,14 +363,6 @@ describe("de onde começa: o dia em que a academia abriu a primeira chamada", ()
     expect(await days()).toEqual(["2026-12-23"]);
   });
 
-  it("diz o dia em que a conta começa, e nenhum enquanto a academia não abriu a primeira", async () => {
-    expect((await found()).since).toBe("2026-12-17");
-    db.tables.class_sessions = [openedOn("2026-12-21T22:05:00+00:00")];
-    expect((await found()).since).toBe("2026-12-21");
-    db.tables.class_sessions = [];
-    expect((await found()).since).toBeNull();
-  });
-
   it("aberta na véspera do período, à noite: o período inteiro vale", async () => {
     db.tables.class_sessions = [openedOn("2026-12-17T02:59:59+00:00")];
     expect(await days()).toEqual(["2026-12-23", "2026-12-21", "2026-12-18"]);
@@ -398,7 +390,7 @@ describe("o que cada papel recebe", () => {
   });
 
   it("o financeiro não recebe nada, e nem consulta", async () => {
-    expect(await found({ role: "financial" })).toEqual({ since: null, rolls: [] });
+    expect(await missed({ role: "financial" })).toEqual([]);
     expect(db.reads).toEqual([]);
   });
 });
@@ -429,6 +421,91 @@ describe("a leitura", () => {
   it("recusa data e período que não valem", async () => {
     await expect(missed({ today: "2026-02-30" })).rejects.toThrow(RangeError);
     await expect(missed({ days: 0 })).rejects.toThrow(RangeError);
+  });
+});
+
+describe("listDaySlots: a tela do dia sai da mesma conta", () => {
+  const YESTERDAY = "2026-12-23";
+  const day = async (date: string, over: { role?: AcademyRole; now?: Date } = {}) =>
+    (await listDaySlots(ACADEMY, "America/Sao_Paulo", date, { role: "owner", now: NOW, ...over }))
+      .slots;
+  /** O horário da quarta passou para as 19:30 neste instante. */
+  const moveWednesday = (at: string) => {
+    const [, wednesday] = db.tables.class_schedules as [Row, Row];
+    db.tables.class_schedules!.push({
+      ...wednesday,
+      ...{ id: "nova", starts_at: "19:30:00", created_at: at, updated_at: at },
+    });
+    Object.assign(wednesday, { active: false, updated_at: at });
+  };
+  /** 23/12, às 21:00 de São Paulo. */
+  const THAT_NIGHT = "2026-12-24T00:00:00.123456+00:00";
+
+  it("a hora corrigida na noite da aula, com a chamada feita, vem sem botão para todos os papéis", async () => {
+    moveWednesday(THAT_NIGHT);
+    db.tables.class_sessions!.push(session("feita", YESTERDAY, { schedule_id: "qua" }));
+    const sameAs = { startTime: "19:00", cancelled: false };
+    for (const role of ["owner", "admin", "instructor", "financial"] as const) {
+      const [done, moved, ...rest] = await day(YESTERDAY, { role });
+      expect(rest).toEqual([]);
+      expect(done, role).toMatchObject({
+        startTime: "19:00",
+        session: { id: "feita" },
+        sameAs: null,
+      });
+      expect(moved, role).toMatchObject({
+        startTime: "19:30",
+        session: null,
+        sameAs,
+        action: "none",
+      });
+    }
+    expect(await days()).not.toContain(YESTERDAY);
+  });
+
+  it("a esquecida é pedida na hora que está na grade; se o horário saiu dela, como aula fora da grade", async () => {
+    const shown = async () =>
+      (await day(YESTERDAY)).map((s) => [s.startTime, s.offGrid, s.action, s.maybeDoneAt]);
+    moveWednesday(THAT_NIGHT);
+    expect(await shown()).toEqual([["19:30", false, "open", null]]);
+    // Mudou de hora só no dia seguinte: naquela noite, a nova ainda não existia.
+    db.tables.class_schedules = [schedule("seg", 1), schedule("qua", 3), schedule("sex", 5)];
+    moveWednesday("2026-12-24T11:00:00+00:00");
+    expect(await shown()).toEqual([["19:00", true, "open", null]]);
+    // Quem saiu antes do dia não esteve nele.
+    db.tables.class_schedules!.pop();
+    db.tables.class_schedules![1]!.updated_at = "2026-12-23T02:59:59+00:00";
+    expect(await shown()).toEqual([]);
+  });
+
+  it("hoje, vale o relógio de quem pede: a aula que ainda não acabou fica como na grade", async () => {
+    // Quinta, 24/12: a das 07:00 com a chamada feita, e às 08:10 a turma passa para as 07:30.
+    const at = "2026-12-24T11:10:00+00:00";
+    db.tables.class_schedules = [
+      schedule("cedo", 4, { starts_at: "07:00:00", active: false, updated_at: at }),
+      schedule("nova", 4, { starts_at: "07:30:00", created_at: at, updated_at: at }),
+    ];
+    db.tables.class_sessions!.push(
+      session("feita", TODAY, { schedule_id: "cedo", starts_at: `${TODAY}T10:00:00+00:00` }),
+    );
+    const moved = async (now: string) => (await day(TODAY, { now: new Date(now) }))[1];
+    expect(await moved("2026-12-24T11:29:59Z")).toMatchObject({ action: "open", sameAs: null });
+    expect(await moved("2026-12-24T11:30:00Z")).toMatchObject({
+      action: "none",
+      sameAs: { startTime: "07:00", cancelled: false },
+    });
+  });
+
+  it("não pede ao banco nada além do que já pedia: uma vez as aulas e uma a grade", async () => {
+    moveWednesday(THAT_NIGHT);
+    db.reads = [];
+    await day(YESTERDAY, { role: "financial" });
+    expect(db.reads.toSorted()).toEqual([
+      "class_enrollments",
+      "class_schedules",
+      "class_sessions",
+      "student_status_events",
+    ]);
   });
 });
 

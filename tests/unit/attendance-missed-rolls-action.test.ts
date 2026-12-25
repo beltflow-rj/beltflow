@@ -337,7 +337,7 @@ describe("abrir a chamada com a tela velha", () => {
     expect(await open()).toMatchObject({
       status: "error",
       message:
-        "A grade da turma mudou, e a tela já foi atualizada. Toque de novo em Abrir chamada.",
+        "A grade da turma mudou, e a tela já foi atualizada. Se ainda faltar a chamada, toque de novo em Abrir chamada.",
     });
     expect(paths()).toEqual(["/app/academia-a/attendance"]);
   });
@@ -346,7 +346,7 @@ describe("abrir a chamada com a tela velha", () => {
     refuse("correction_window_expired");
     expect(await open()).toMatchObject({
       status: "error",
-      message: expect.not.stringContaining("Toque de novo"),
+      message: expect.not.stringContaining("A grade da turma mudou"),
     });
     expect(paths()).toEqual([]);
   });
