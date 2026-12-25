@@ -332,6 +332,16 @@ describe("logo depois de importar: o mês de hoje não tem plano nenhum, e o que
     expect(text(await open())).toContain("2 mensalidades serão geradas.");
   });
 
+  it("os planos só começam daqui a dois meses, que a tela ainda não abre: diz o mês, sem link para ele", async () => {
+    db.subscriptions = [subscription(1, "Aluno 1", { starts_on: "2027-04-01" })];
+    for (const month of ["", "2027-03"]) {
+      const html = await open({ month });
+      expect(text(list(html))).toContain("Os planos dos alunos começam em abril de 2027.");
+      expect(html).not.toContain("month=2027-04");
+      expect(text(html)).not.toContain("Ver abril de 2027");
+    }
+  });
+
   it("sem plano nenhum à frente, manda ligar os alunos", async () => {
     db.subscriptions = [];
     const html = await open({ month: "" });

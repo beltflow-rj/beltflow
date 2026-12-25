@@ -577,6 +577,12 @@ describe("formulário de encerrar", () => {
     expect(html).not.toContain("Anular ligação");
   });
 
+  it("com o mês que vem já cobrado, o campo só aceita dele em diante", () => {
+    const { input } = endForm({ billedCompetences: ["2026-12-01", "2027-01-01"] });
+    expect(input).toContain('min="2027-01-01"');
+    expect(input).toContain('value="2027-01-01"');
+  });
+
   it("plano que ainda não começou: nasce com o primeiro dia aceito, e diz como desfazer, também a bolsa", () => {
     for (const over of [{}, { discountKind: "scholarship" as const, expectedAmountCents: 0 }]) {
       const { html, input } = endForm({ startsOn: "2027-01-01", ...over });
