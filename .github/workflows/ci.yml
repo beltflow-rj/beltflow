@@ -36,7 +36,8 @@ jobs:
           fetch-depth: 0
       - name: What this run has to test
         id: plan
-        run: node scripts/ci-plan.mjs app
+        # Só a resposta "false" pula. Se o script nem abrir, não há resposta, e roda tudo.
+        run: node scripts/ci-plan.mjs app || true
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/setup-node@v4
@@ -83,7 +84,7 @@ jobs:
           fetch-depth: 0
       - name: What this run has to test
         id: plan
-        run: node scripts/ci-plan.mjs database
+        run: node scripts/ci-plan.mjs database || true
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/setup-node@v4

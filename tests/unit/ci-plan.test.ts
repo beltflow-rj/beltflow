@@ -536,7 +536,8 @@ describe("os arquivos de .github/workflows", () => {
   it.each(["app", "database"])("%s: a decisão vem logo depois de baixar o código", (id) => {
     const [checkout, plan] = job(ci, id).steps;
     expect(checkout).toMatch(/^uses: actions\/checkout@\S+\n +with:\n +fetch-depth: 0$/);
-    expect(plan).toContain(`id: plan\n        run: node scripts/ci-plan.mjs ${id}\n`);
+    // Com o "|| true", um defeito no script não deixa o check vermelho: sem resposta, os testes rodam.
+    expect(plan).toContain(`id: plan\n        run: node scripts/ci-plan.mjs ${id} || true\n`);
     expect(plan).toContain("GITHUB_TOKEN: ${{ github.token }}");
   });
 
