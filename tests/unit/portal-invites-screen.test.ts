@@ -43,7 +43,10 @@ const act_ = async (_prev: unknown, formData: FormData) => {
 
 const child = (name: string, relationship = "mother", verified = false) =>
   ({ id: `id-${name}`, name, relationship, verified }) as PortalCard["children"][number];
-const card = (name: string, over: Partial<PortalCard> = {}): PortalCard => ({
+const card = (
+  name: string,
+  { children = [child("Theo", "mother", true)], ...over }: Partial<PortalCard> = {},
+): PortalCard => ({
   key: `guardian:${name}`,
   person: `guardian:${name}`,
   kind: "guardian",
@@ -53,7 +56,8 @@ const card = (name: string, over: Partial<PortalCard> = {}): PortalCard => ({
   label: "Sem convite",
   relation: ["Mãe de Theo"],
   email: `${name}@exemplo.test`,
-  children: [child("Theo", "mother", true)],
+  children,
+  verified: children.filter((c) => c.verified).map((c) => ({ id: c.id, name: c.name })),
   invitationId: null,
   formerId: null,
   notes: [],
@@ -466,6 +470,61 @@ describe("quem falta conferir e quem falta convidar", () => {
     expect(groupOf("Ana")).toBe("Falta convidar 1");
     expect(groupOf("Bia")).toBe("Falta conferir 1");
   });
+
+  describe("outra pessoa confere e convida ao mesmo tempo", () => {
+    const kid = [child("Theo")];
+    const names = () =>
+      box
+        .all()
+        .filter((e) => e.localName === "li" && e.getAttribute("aria-label"))
+        .map((e) => e.getAttribute("aria-label"));
+
+    it("ninguém sai do lugar: a grade não anda debaixo do dedo, e as contagens seguem", async () => {
+      await show(["Ana", "Bia", "Caio", "Dora"].map((name) => unverified(name, kid)));
+      const after = [
+        card("Ana"),
+        card("Bia", { situation: "open", invitationId: "convite-9" }),
+        card("Caio", { situation: "no_email", email: null }),
+        unverified("Dora", kid),
+      ];
+      await show(after);
+      expect(headings()).toEqual(["Falta conferir 1"]);
+      expect(names()).toEqual(["Ana", "Bia", "Caio", "Dora"]);
+      expect(controls("Ana")).toEqual(["Criar convite para Ana"]);
+      // Recarregar põe cada um no lugar dele.
+      await show([], "outra");
+      await show(after);
+      expect(["Ana", "Bia", "Caio", "Dora"].map(groupOf)).toEqual([
+        "Falta convidar 1",
+        "Convite aberto 1",
+        "Precisa de acerto 1",
+        "Falta conferir 1",
+      ]);
+    });
+
+    it("quem apareceu com a tela aberta também não anda depois", async () => {
+      await show([unverified("Ana", kid)]);
+      await show([unverified("Ana", kid), unverified("Bia", kid)]);
+      await show([unverified("Ana", kid), card("Bia")]);
+      expect(groupOf("Bia")).toBe("Falta conferir 1");
+    });
+
+    it("quem entrou vai para Já entraram; quem perdeu o acesso volta a ter o que fazer", async () => {
+      const inside = (name: string) => card(name, { situation: "in", label: "Já entrou" });
+      await show([card("Ana"), inside("Bia"), card("Caio")]);
+      // O cartão em que se mexeu fica: ele tem o link e a resposta.
+      await send("Caio", created());
+      await show([inside("Ana"), unverified("Bia", kid), inside("Caio")]);
+      expect(headings()).toEqual(["Falta conferir 1", "Falta convidar 0", "Já entraram 2"]);
+      expect(names()).toEqual(["Bia", "Caio"]);
+      expect(groupOf("Caio")).toBe("Falta convidar 0");
+      const details = box.all().find((e) => e.localName === "details")!;
+      expect(details.textContent).toContain("Ana");
+      // De volta à lista, a Bia também não anda quando a outra pessoa a confere.
+      await show([inside("Ana"), card("Bia"), inside("Caio")]);
+      expect(groupOf("Bia")).toBe("Falta conferir 0");
+    });
+  });
 });
 
 describe("Conferiu por engano? Desfazer", () => {
@@ -498,14 +557,24 @@ describe("Conferiu por engano? Desfazer", () => {
   it("o segundo passo diz o que acontece, e a volta fica no mesmo cartão, com a resposta e o foco", async () => {
     const both = [child("Nina Sá", "mother", true), child("Theo Sá", "mother", true)];
     await show([card("Bia", { situation: "open", invitationId: "convite-1", children: both })]);
+    expect(box.textContent).toContain("Ninguém por fazer.");
     await tap("Bia", undo);
     expect(person("Bia").textContent).toContain(
       "Desfazer a conferência? O vínculo com Nina Sá e Theo Sá volta para “Falta conferir”, e o convite aberto deixa de valer.",
     );
     await send("Bia", { status: "success", message: "Conferência desfeita." }, "undo");
-    expect(server.sent).toEqual([{ op: "undo", personId: "Bia" }]);
+    expect(server.sent).toEqual([
+      {
+        op: "undo",
+        personId: "Bia",
+        childIds: "id-Nina Sá,id-Theo Sá",
+        invitationId: "convite-1",
+      },
+    ]);
     await show([unverified("Bia", [child("Nina Sá"), child("Theo Sá")])]);
     expect(groupOf("Bia")).toBe("Convite aberto 0");
+    // Ela falta de novo: a tela não diz mais que todos já têm convite.
+    expect(box.textContent).not.toContain("Ninguém por fazer.");
     expect(controls("Bia")).toEqual(["Confirmar vínculo"]);
     expect(offers("Bia")).toBe(false);
     expect(doc.activeElement.textContent).toContain("Conferência desfeita.");
@@ -516,6 +585,23 @@ describe("Conferiu por engano? Desfazer", () => {
     await tap("Bia", undo);
     expect(person("Bia").textContent).toContain("O vínculo com Theo volta para “Falta conferir”.");
     expect(person("Bia").textContent).not.toContain("deixa de valer");
+    await send("Bia", { status: "error", message: "Mudou." }, "undo");
+    expect(server.sent).toEqual([
+      { op: "undo", personId: "Bia", childIds: "id-Theo", invitationId: "" },
+    ]);
+  });
+
+  it("cita os vínculos conferidos, também o de quem não está no cartão, e só eles", async () => {
+    const children = [child("Nina Sá", "mother", true), child("Theo Sá")];
+    // O Beto saiu da academia: o cartão não o mostra, e o vínculo conferido com ele também volta atrás.
+    const verified = ["Beto Sá", "Nina Sá"].map((name) => ({ id: `id-${name}`, name }));
+    await show([{ ...unverified("Bia", children), verified }]);
+    await tap("Bia", undo);
+    expect(person("Bia").textContent).toContain(
+      "Desfazer a conferência? O vínculo com Beto Sá e Nina Sá volta para “Falta conferir”.",
+    );
+    await send("Bia", { status: "success", message: "Conferência desfeita." }, "undo");
+    expect(server.sent[0]).toMatchObject({ childIds: "id-Beto Sá,id-Nina Sá" });
   });
 
   it("o link criado aqui cai junto, e o cartão diz isso", async () => {
@@ -574,9 +660,20 @@ describe("O e-mail está errado? Corrigir", () => {
 
 describe("sem resposta do servidor", () => {
   const LATE = "O servidor ainda não respondeu.";
+  const KEEP = "Antes, mande ou copie os convites que estão na tela: eles não aparecem de novo.";
   beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
   afterEach(() => vi.useRealTimers());
   const wait = (ms: number) => act(async () => vi.advanceTimersByTime(ms));
+  /** A conferência que não volta; `check` olha o aviso. Solta no fim: presa, ela seguraria as transições dos outros testes. */
+  async function stuck(name: string, check: () => Promise<void> | void) {
+    let answer!: (value: Answer) => void;
+    await tap(name, "Confirmar vínculo");
+    await send(name, new Promise((resolve) => (answer = resolve)), "verify");
+    await wait(20_000);
+    expect(person(name).textContent).toContain(LATE);
+    await check();
+    await act(async () => answer({ status: "success", message: "Pronto." }));
+  }
 
   it.each([
     ["conferir", unverified("Bia", [child("Theo")]), "Confirmar vínculo", "verify"],
@@ -594,6 +691,7 @@ describe("sem resposta do servidor", () => {
     expect(person("Bia").textContent).toContain(
       "O servidor ainda não respondeu. Confira a conexão e recarregue a página para ver se foi salvo.",
     );
+    expect(person("Bia").textContent).not.toContain(KEEP);
     expect(person("Caio").textContent).not.toContain(LATE);
     await tap("Bia", "Recarregar a página");
     expect(reload).toHaveBeenCalledOnce();
@@ -601,6 +699,44 @@ describe("sem resposta do servidor", () => {
     await act(async () => answer({ status: "success", message: "Pronto." }));
     expect(person("Bia").textContent).not.toContain(LATE);
     expect(person("Bia").textContent).toContain("Pronto.");
+  });
+
+  it("com um convite ainda por mandar, o aviso manda usá-lo antes: recarregar o apaga", async () => {
+    await show([card("Ana"), unverified("Bia", [child("Theo")])]);
+    await send("Ana", created());
+    await stuck("Bia", async () => {
+      expect(person("Bia").textContent).toContain(`para ver se foi salvo. ${KEEP}`);
+      // Mandado ou copiado, não há o que perder.
+      await useLink(person("Ana"));
+      expect(person("Bia").textContent).toContain(LATE);
+      expect(person("Bia").textContent).not.toContain(KEEP);
+    });
+  });
+
+  it("o convite que já caiu não pede nada", async () => {
+    const bia = unverified("Bia", [child("Theo")]);
+    await show([card("Ana"), bia]);
+    await send("Ana", created());
+    await show([card("Ana", { situation: "open", invitationId: "convite-1" }), bia]);
+    await show([card("Ana"), bia]);
+    await stuck("Bia", () => expect(person("Bia").textContent).not.toContain(KEEP));
+  });
+
+  it("no alto, o cartão de quem espera também sabe dos convites da turma embaixo", async () => {
+    const eva = card("Eva", { situation: "waiting", children: [child("Theo")] });
+    const { slug, back, actions } = shared;
+    await act(async () =>
+      root.render(
+        createElement(
+          PortalLinksProvider,
+          { tab: "turma", open: [] } as unknown as Parameters<typeof PortalLinksProvider>[0],
+          createElement(PortalWaiting, { cards: [{ ...eva, back }], slug, actions }),
+          createElement(PortalInvites, { cards: [card("Ana")], nobodyText: "", ...shared }),
+        ),
+      ),
+    );
+    await send("Ana", created());
+    await stuck("Eva", () => expect(person("Eva").textContent).toContain(KEEP));
   });
 });
 
@@ -647,7 +783,7 @@ describe("a conferência", () => {
   it("mãe das duas, sem nenhum sobrenome em comum: uma pergunta por criança, e o motivo", async () => {
     await show([unverified("Marta", [child("Lucas Alves"), child("Rafael Nunes")])]);
     expect(person("Marta").textContent).toContain(
-      "As crianças não têm nenhum sobrenome em comum: pode ser outra família com o mesmo e-mail. Confira uma por uma. Se alguma não for desta pessoa, acerte o responsável na ficha dela.",
+      "As crianças não têm o mesmo sobrenome: pode ser outra família com o mesmo e-mail. Confira uma por uma. Se alguma não for desta pessoa, acerte o responsável na ficha dela.",
     );
     expect(controls("Marta")).toEqual([
       "Ficha de Lucas Alves",

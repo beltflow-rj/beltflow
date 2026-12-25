@@ -5,7 +5,7 @@ import Link from "next/link";
 
 import { InitialsAvatar } from "@/components/app/app-shell";
 import { AuthFrame, AuthTitle } from "@/components/auth/auth-frame";
-import { OtherAccountNotice } from "@/components/auth/other-account-notice";
+import { OtherAccountExit, OtherAccountNotice } from "@/components/auth/other-account-notice";
 import { emailMatchesHint } from "@/components/portal/view";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -85,21 +85,22 @@ export default async function InvitePage({ params }: PageProps<"/invite/[token]"
       );
     } else if (preview.status === "accepted") {
       body = (
-        <>
+        <div className="grid gap-6">
           <CardDescription className="text-base text-pretty">
             Este convite já foi aceito.
           </CardDescription>
-          <Button asChild className="mt-6 h-12 rounded-full text-base font-semibold sm:px-6">
+          <Button asChild className="h-12 w-fit rounded-full text-base font-semibold sm:px-6">
             <Link href="/app">
               Entrar no app
               <ArrowRight aria-hidden />
             </Link>
           </Button>
-        </>
+          <OtherAccountExit email={user.email} next={nextPath} />
+        </div>
       );
     } else if (preview.status !== "pending") {
       body = (
-        <>
+        <div className="grid gap-6">
           <CardDescription className="text-base text-pretty">
             {closedMessage(preview)}
           </CardDescription>
@@ -107,11 +108,12 @@ export default async function InvitePage({ params }: PageProps<"/invite/[token]"
           <Button
             asChild
             variant="outline"
-            className="mt-6 h-12 rounded-full text-base font-semibold sm:px-6"
+            className="h-12 w-fit rounded-full text-base font-semibold sm:px-6"
           >
             <Link href="/app">Ir para o painel</Link>
           </Button>
-        </>
+          <OtherAccountExit email={user.email} next={nextPath} />
+        </div>
       );
     } else {
       body = (
@@ -136,7 +138,9 @@ export default async function InvitePage({ params }: PageProps<"/invite/[token]"
             feito para {preview.email_hint}; você está conectado como {user.email}.
           </CardDescription>
           <div className="mt-6 grid gap-5">
-            {emailMatchesHint(user.email, preview.email_hint) ? null : (
+            {emailMatchesHint(user.email, preview.email_hint) ? (
+              <OtherAccountExit next={nextPath} />
+            ) : (
               <OtherAccountNotice emailHint={preview.email_hint} next={nextPath} />
             )}
             <AcceptInvitationForm

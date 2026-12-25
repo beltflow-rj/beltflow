@@ -8,9 +8,9 @@ import { rollStore } from "@/components/classes/roll-store";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-/** Texto quando o aparelho sabe que está sem rede: o pedido nem sairia, e a sessão ficaria. */
-export const SIGN_OUT_OFFLINE =
-  "Sem conexão: não foi possível sair. Conecte-se e toque em Sair de novo.";
+/** Texto quando o aparelho sabe que está sem rede: o pedido nem sairia, e a sessão ficaria. `button`: o nome na tela. */
+export const signOutOffline = (button: string) =>
+  `Sem conexão: não foi possível sair. Conecte-se e toque em ${button} de novo.`;
 
 /**
  * Apaga o que a chamada guardou nesta aba (id de aba e fila de marcações sem confirmação, com nomes
@@ -44,7 +44,7 @@ export function SignOutForm({
   className,
   placement = "below",
   next,
-  label = "Sair",
+  label,
 }: {
   action: string;
   className?: string;
@@ -52,6 +52,7 @@ export function SignOutForm({
   placement?: "below" | "above";
   /** Para onde o login leva depois (ex.: o convite do portal); o servidor confere o caminho. */
   next?: string;
+  /** Outro nome para o botão, comprido, no meio de um cartão: o aviso fica embaixo dele, no lugar, e não por cima. */
   label?: string;
 }) {
   const [offline, setOffline] = useState(false);
@@ -85,18 +86,24 @@ export function SignOutForm({
         className="h-11 w-full justify-start gap-3 rounded-2xl px-3.5"
       >
         <LogOut className="size-5" aria-hidden />
-        {label}
+        {label ?? "Sair"}
       </Button>
       {offline ? (
         <p
           role="alert"
           className={cn(
-            "bg-card text-destructive border-destructive/40 absolute z-20 flex w-64 items-start gap-1.5 rounded-lg border p-3 text-sm shadow-md",
-            placement === "above" ? "bottom-full left-0 mb-2" : "top-full right-0 mt-2",
+            "bg-card text-destructive border-destructive/40 flex items-start gap-1.5 rounded-lg border p-3 text-sm",
+            // Solto, ele passava da beira do cartão, que corta o que sobra. `w-0`: a frase não alarga o botão.
+            label
+              ? "mt-2 w-0 min-w-full"
+              : [
+                  "absolute z-20 w-64 shadow-md",
+                  placement === "above" ? "bottom-full left-0 mb-2" : "top-full right-0 mt-2",
+                ],
           )}
         >
           <WifiOff className="mt-0.5 size-4 shrink-0" aria-hidden />
-          {SIGN_OUT_OFFLINE}
+          {signOutOffline(label ? `“${label}”` : "Sair")}
         </p>
       ) : null}
     </form>

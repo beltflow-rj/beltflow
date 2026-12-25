@@ -66,6 +66,12 @@ vi.mock("@/features/portal/actions", () => ({
   undoVerificationAction: async () => ({ status: "idle" }),
   verifyPortalPersonAction: async () => ({ status: "idle" }),
 }));
+// Os links criados na tela: o que fica debaixo deles sabe do que recarregar apagaria.
+vi.mock("@/components/portal-access/portal-links", async (original) => ({
+  ...(await original<typeof import("@/components/portal-access/portal-links")>()),
+  PortalLinksProvider: ({ children }: { children: ReactNode }) =>
+    createElement("section", { title: "links" }, children),
+}));
 vi.mock("@/lib/auth/session", () => ({ isPlatformAdmin: async () => false }));
 vi.mock("@/lib/data/academies", () => ({
   getMyAcademies: async () => [],
@@ -298,6 +304,13 @@ describe("no alto, quem espera a conferência", () => {
     const inKids = text(await page({ class: INFANTIL }));
     expect(inKids.match(/Entrou, falta conferir/g)).toHaveLength(1);
     expect(inKids).toContain("1 pessoa. 1 entrou e espera você.");
+  });
+
+  it("os links criados ficam por cima dos dois grupos: o aviso de recarregar sai nos dois", async () => {
+    mocks.students = [student("Rita"), kid("Theo", { profileId: "conta-da-mae" })];
+    const under = text((await page({ class: ADULTO })).split('<section title="links">')[1]!);
+    expect(under).toContain("Entraram e esperam você 1");
+    expect(under).toContain("Criar convite para Rita");
   });
 });
 

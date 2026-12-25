@@ -200,45 +200,46 @@ export default async function PortalInvitesPage({
         </p>
       )}
 
-      <PortalWaiting cards={waiting} {...shared} />
+      {/* Os links ficam fora do `key`: a turma recomeça do zero quando muda, e eles não aparecem de novo. E por cima dos dois
+          grupos: em qualquer cartão, o aviso que manda recarregar precisa saber deles. */}
+      <PortalLinksProvider tab={asked} open={list.ok ? list.value.openInvitations : null}>
+        <PortalWaiting cards={waiting} {...shared} />
 
-      <div className="grid min-w-0 gap-4 empty:hidden">
-        {people && view && view.tabs.length > 1 ? (
-          <>
-            <p className="text-muted-foreground text-sm text-pretty">
-              Na academia toda: {portalSummary(countPortalPeople(people))}
-            </p>
-            <FilterNav label="Turmas">
-              {view.tabs.map((tab) => (
-                <ClassPill key={tab.id} slug={slug} tab={tab} active={tab.id === selected?.id} />
-              ))}
-            </FilterNav>
-          </>
-        ) : null}
-      </div>
+        <div className="grid min-w-0 gap-4 empty:hidden">
+          {people && view && view.tabs.length > 1 ? (
+            <>
+              <p className="text-muted-foreground text-sm text-pretty">
+                Na academia toda: {portalSummary(countPortalPeople(people))}
+              </p>
+              <FilterNav label="Turmas">
+                {view.tabs.map((tab) => (
+                  <ClassPill key={tab.id} slug={slug} tab={tab} active={tab.id === selected?.id} />
+                ))}
+              </FilterNav>
+            </>
+          ) : null}
+        </div>
 
-      <div className="grid min-w-0 gap-4">
-        {selected ? (
-          <TabHeading
-            tab={selected}
-            used={used.ok ? used.value : null}
-            timeZone={timezone}
-            now={now}
-          />
-        ) : null}
-        {list.ok && !selected ? (
-          <StudentsEmptyState
-            title="Ninguém para convidar ainda."
-            description="Os alunos adultos e os responsáveis legais das crianças aparecem aqui depois do cadastro."
-            action={
-              <Button asChild variant="outline" className="h-11 rounded-full px-5">
-                <Link href={`/app/${slug}/students`}>Ir para Alunos</Link>
-              </Button>
-            }
-          />
-        ) : (
-          // Os links ficam fora do `key`: a turma recomeça do zero quando muda, e eles não aparecem de novo.
-          <PortalLinksProvider tab={asked} open={list.ok ? list.value.openInvitations : null}>
+        <div className="grid min-w-0 gap-4">
+          {selected ? (
+            <TabHeading
+              tab={selected}
+              used={used.ok ? used.value : null}
+              timeZone={timezone}
+              now={now}
+            />
+          ) : null}
+          {list.ok && !selected ? (
+            <StudentsEmptyState
+              title="Ninguém para convidar ainda."
+              description="Os alunos adultos e os responsáveis legais das crianças aparecem aqui depois do cadastro."
+              action={
+                <Button asChild variant="outline" className="h-11 rounded-full px-5">
+                  <Link href={`/app/${slug}/students`}>Ir para Alunos</Link>
+                </Button>
+              }
+            />
+          ) : (
             <PortalInvites
               key={asked}
               cards={cards}
@@ -246,9 +247,9 @@ export default async function PortalInvitesPage({
               back={backTo(asked)}
               {...shared}
             />
-          </PortalLinksProvider>
-        )}
-      </div>
+          )}
+        </div>
+      </PortalLinksProvider>
     </div>
   );
 }

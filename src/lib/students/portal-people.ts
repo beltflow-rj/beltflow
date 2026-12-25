@@ -46,6 +46,9 @@ export type PortalInvitation = {
   own: boolean;
 };
 
+/** Um vínculo conferido do responsável, pelo aluno. */
+export type VerifiedLink = { id: string; name: string };
+
 export type PortalPerson = {
   key: string;
   kind: PortalPersonKind;
@@ -54,6 +57,11 @@ export type PortalPerson = {
   email: string | null;
   /** Todos os filhos menores, mesmo os de outra turma, cada um com as turmas dele. Vazio para o aluno. */
   children: (PortalChild & { classIds: string[] })[];
+  /**
+   * Os vínculos conferidos, também os que o cartão não mostra (aluno cancelado, arquivado ou adulto, e o vínculo sem a marca
+   * de responsável legal): "Desfazer" volta atrás em todos (revoke_portal_access).
+   */
+  verified: VerifiedLink[];
   /** As turmas em que a pessoa aparece: as do aluno, ou as dos filhos que treinam. */
   classIds: string[];
   /** Conta nas turmas e no total. Sem isto, aparece só enquanto espera a conferência. */
@@ -126,7 +134,7 @@ export const portalPersonKey = (kind: PortalPersonKind, id: string) => `${kind}:
 
 type Draft = Omit<
   PortalPerson,
-  "key" | "situation" | "invitation" | "sameEmailAs" | "former" | "twin" | "lookalike"
+  "key" | "verified" | "situation" | "invitation" | "sameEmailAs" | "former" | "twin" | "lookalike"
 > & {
   phone: string | null;
   profileId: string | null;
@@ -217,6 +225,8 @@ export function portalPeople(
     students: readonly PortalStudentSource[];
     invitations: readonly PortalInvitationSource[];
     former?: readonly PortalFormer[];
+    /** Todos os vínculos conferidos da academia. */
+    verified?: readonly (VerifiedLink & { guardianId: string })[];
   },
   viewer: PortalViewer,
   now: Date = new Date(),
@@ -267,6 +277,10 @@ export function portalPeople(
     return {
       ...p,
       key,
+      verified: (source.verified ?? [])
+        .filter((link) => link.guardianId === p.id)
+        .map(({ id, name }) => ({ id, name }))
+        .sort(byName),
       situation,
       invitation,
       sameEmailAs,
@@ -439,7 +453,8 @@ function surnames(name: string): string[] {
 /**
  * Por que a conferência é uma pergunta por criança; null quando elas vão juntas. Um e-mail repetido na planilha junta
  * duas famílias num responsável só, e um "sim" para as duas abriria o filho de outra. Vão juntas só com o mesmo
- * parentesco escrito ("responsável legal" não diz qual é) e com um sobrenome comum a todas.
+ * parentesco escrito ("responsável legal" não diz qual é) e com um sobrenome comum: a palavra que fecha o nome de uma e
+ * está no de todas. Só no meio, ela pode ser o segundo nome (Ana Clara Souza e Maria Clara Lima).
  */
 export type OneByOneReason = "relationship" | "unknown" | "surname";
 export function oneByOneReason(
@@ -449,10 +464,9 @@ export function oneByOneReason(
   if (!first || others.length === 0) return null;
   if (others.some((c) => c.relationship !== first.relationship)) return "relationship";
   if (VAGUE_RELATIONSHIPS.includes(first.relationship)) return "unknown";
-  const names = others.map((c) => surnames(c.name));
-  return surnames(first.name).some((name) => names.every((own) => own.includes(name)))
-    ? null
-    : "surname";
+  const names = children.map((c) => surnames(c.name));
+  const shared = names.some((own) => names.every((other) => other.includes(own.at(-1) ?? "")));
+  return shared ? null : "surname";
 }
 
 const relationshipWord = (r: GuardianRelationship) =>
@@ -645,6 +659,8 @@ export type PortalCard = {
   relation: string[];
   email: string | null;
   children: PortalChild[];
+  /** O que "Desfazer" volta atrás: também o vínculo com quem não está em `children`. */
+  verified: VerifiedLink[];
   /** O convite que ainda dá para aceitar, também com um irmão por conferir. */
   invitationId: string | null;
   /** A ficha antiga em que se revoga o acesso, quando é ela que impede o convite. */
@@ -673,6 +689,7 @@ export function toPortalCard(
       relationship,
       verified,
     })),
+    verified: p.verified,
     invitationId:
       p.invitation && Date.parse(p.invitation.expiresAt) > now.getTime() ? p.invitation.id : null,
     formerId: p.situation === "same_email" ? (p.former?.id ?? null) : null,

@@ -119,6 +119,7 @@ describe("convidar para o portal", () => {
     expect(result.status).toBe("success");
     const link = `https://beltflow.test/invite/portal/${TOKEN}`;
     expect(result.data).toEqual({
+      invitationId: INVITATION,
       inviteUrl: link,
       message: `Oi! A Academia A usa o BeltFlow. Por ele, você acompanha a sua frequência, a sua graduação e as suas mensalidades. Link: ${link}`,
       expiresAt: null,

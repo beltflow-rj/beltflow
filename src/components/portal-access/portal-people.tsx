@@ -54,7 +54,7 @@ import { cn } from "@/lib/utils";
 import { ConfirmAction, EXIT, ExitText } from "./confirm-action";
 import { CopyMessageButton, InviteReady } from "./invite-ready";
 import { type CreatedLink, useLastLoaded, usePortalLinks } from "./portal-links";
-import { undoVerificationQuestion, verifyGuardianQuestion } from "./view";
+import { undoSeen, undoVerificationQuestion, verifyGuardianQuestion } from "./view";
 
 // Sprint 16 — Alunos → Convidar para o portal: um cartão por pessoa e um passo de cada vez (conferir, criar o convite,
 // mandar). Nada sai sozinho: o WhatsApp abre com o texto pronto, e quem manda é a pessoa.
@@ -262,8 +262,9 @@ function PersonCard({
   }, [state]);
 
   const { situation } = card;
-  const link = links.find((created) => created.key === card.key);
   const entered = situation === "in" || situation === "waiting";
+  const link = entered ? undefined : links.find((created) => created.key === card.key);
+  const unsent = links.some((created) => created.works && !created.used);
   const fix = portalFixLink(card, slug, back);
   const fixLink = fix && (
     <Link href={fix.href} className={situation === "self" ? cn(TEXT_LINK, "-my-2") : undefined}>
@@ -276,7 +277,7 @@ function PersonCard({
     situation === "ready" && card.kind === "guardian" ? VERIFIED_PILL : PILLS[situation];
   const person = { kind: card.kind, personId: card.id };
   const emailHref = portalEmailHref(card, slug, back);
-  const verified = card.children.filter((child) => child.verified);
+  const undoable = card.verified.length > 0 && card.children.some((child) => child.verified);
 
   return (
     <li
@@ -310,6 +311,9 @@ function PersonCard({
           <p>
             O servidor ainda não respondeu. Confira a conexão e recarregue a página para ver se foi
             salvo.
+            {unsent
+              ? " Antes, mande ou copie os convites que estão na tela: eles não aparecem de novo."
+              : null}
           </p>
           <Button
             type="button"
@@ -335,7 +339,7 @@ function PersonCard({
           link={link}
           title="Convite criado. Agora mande."
         />
-      ) : link && !entered ? (
+      ) : link ? (
         <ImportNote tone="warning" role="status">
           O link criado aqui já não funciona: o convite foi revogado ou trocado, ou o cadastro
           mudou. Se você já o mandou, será preciso mandar outro.
@@ -384,19 +388,23 @@ function PersonCard({
       ) : null}
 
       {/* De quem ainda não entrou: tirar o acesso de quem já entrou é na ficha, com a pergunta de lá. */}
-      {verified.length > 0 && !entered && !fix ? (
+      {undoable && !entered && !fix ? (
         <ConfirmAction
           key={`undo:${state.round}`}
           triggerVariant="link"
           triggerAriaLabel={`Conferiu por engano? Desfazer a conferência de ${card.name}`}
           question={undoVerificationQuestion(
-            verified.map((child) => child.name),
+            card.verified.map(({ name }) => name),
             { status: "Falta conferir", openInvitation: card.invitationId !== null },
           )}
           confirmLabel="Sim, desfazer"
           pendingLabel="Desfazendo…"
           action={dispatch}
-          fields={{ op: "undo", personId: card.id }}
+          fields={{
+            op: "undo",
+            personId: card.id,
+            ...undoSeen(card.verified, card.invitationId),
+          }}
         >
           <ExitText question="Conferiu por engano?">Desfazer</ExitText>
         </ConfirmAction>
@@ -408,7 +416,8 @@ function PersonCard({
 const ONE_BY_ONE: Record<OneByOneReason, string> = {
   relationship: "O parentesco não é o mesmo com todas as crianças",
   unknown: "O cadastro não diz o parentesco com estas crianças",
-  surname: "As crianças não têm nenhum sobrenome em comum",
+  // "Nenhum sobrenome em comum" seria falso para meio-irmãos com um só no meio (Theo Souza Almeida e Nina Souza Reis).
+  surname: "As crianças não têm o mesmo sobrenome",
 };
 
 const NOT_THEIRS = "Se alguma não for desta pessoa, acerte o responsável na ficha dela.";
@@ -557,10 +566,13 @@ const TO_DO = [
   ["fix", "Precisa de acerto"],
 ] as const;
 
+const hasEntered = (group: PortalGroup) => group === "in" || group === "waiting";
+
 /**
- * As pessoas de uma turma: o que falta fazer, com convite aberto e, recolhidas, as que já entraram. O cartão em que
- * alguém mexeu fica no grupo em que estava: ele tem o link, e não pode mudar de lugar debaixo do dedo. As contagens
- * seguem a situação de agora.
+ * As pessoas de uma turma: o que falta fazer, com convite aberto e, recolhidas, as que já entraram. Cada cartão fica no
+ * grupo em que apareceu, até recarregar ou trocar de turma: saindo dele, também pelo que outra pessoa fez, a grade andava
+ * e o cartão mudava de lugar debaixo do dedo. Só quem entrou passa para "Já entraram", a menos que alguém tenha mexido no
+ * cartão aqui: ele tem o link e a resposta. As contagens seguem a situação de agora.
  */
 export function PortalInvites({
   cards,
@@ -572,7 +584,17 @@ export function PortalInvites({
   nobodyText: string;
 }) {
   const people = useLastLoaded(cards);
-  const [held, setHeld] = useState<Record<string, PortalGroup>>({});
+  const [held, setHeld] = useState<Record<string, { group: PortalGroup; touched?: true }>>({});
+  // Quem já tinha entrado e perdeu o acesso aparece de novo, no grupo do que falta agora.
+  const appeared = (people ?? []).filter(({ key, situation }) => {
+    const before = held[key]?.group;
+    return !before || (hasEntered(before) && !hasEntered(portalGroup(situation)));
+  });
+  if (appeared.length > 0)
+    setHeld((all) => ({
+      ...all,
+      ...Object.fromEntries(appeared.map((c) => [c.key, { group: portalGroup(c.situation) }])),
+    }));
   const { links } = usePortalLinks();
   const loose = links.filter(
     (link) => link.works && !people?.some((card) => card.key === link.key),
@@ -581,7 +603,8 @@ export function PortalInvites({
   if (!people) return <LooseLinks links={loose} />;
   const groupOf = (card: PortalCard): PortalGroup => {
     const now = portalGroup(card.situation);
-    return now === "waiting" ? now : (held[card.key] ?? now);
+    const { group, touched } = held[card.key] ?? { group: now };
+    return now === "waiting" || (now === "in" && !touched) ? now : group;
   };
   // Pessoas, como no resumo e na pílula da turma: quem treina e é responsável tem dois cartões.
   const count = (group: PortalGroup) =>
@@ -595,12 +618,14 @@ export function PortalInvites({
         key={card.key}
         card={card}
         {...shared}
-        onAct={() => setHeld((all) => ({ ...all, [card.key]: group }))}
+        onAct={() => setHeld((all) => ({ ...all, [card.key]: { group, touched: true } }))}
       />
     ));
   const todo = TO_DO.map(([group, title]) => [group, title, cardsOf(group)] as const).filter(
     ([, , groupCards]) => groupCards.length > 0,
   );
+  // Desfeita a conferência de quem tinha convite aberto, o cartão fica onde estava, e ainda falta conferir alguém.
+  const nobody = todo.length === 0 && TO_DO.every(([group]) => count(group) === 0);
   const open = cardsOf("open");
   const inside = inGroup("in");
 
@@ -619,7 +644,7 @@ export function PortalInvites({
               {groupCards}
             </Group>
           ))}
-          {todo.length === 0 ? (
+          {nobody ? (
             <p className="text-muted-foreground text-sm wrap-anywhere">{nobodyText}</p>
           ) : null}
           {open.length > 0 ? (

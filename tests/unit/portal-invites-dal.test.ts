@@ -245,6 +245,32 @@ describe("quem entra no portal", () => {
     expect(param("students:or", "select")).toBe("id,full_name,email,archived_at");
   });
 
+  it("os vínculos conferidos vêm sem os filtros dos alunos: desfazer mexe também no de quem saiu", async () => {
+    db.tables.students = { rows: [student({ student_guardians: [{ ...mae, verified_at: "x" }] })] };
+    const link = (guardian_id: string, student_id: string, full_name: string): Row => ({
+      ...{ guardian_id, student_id, students: { full_name } },
+    });
+    db.tables.student_guardians = {
+      rows: [
+        link("g-mae", "s-theo", "Theo"),
+        link("g-mae", "s-beto", "Beto Cancelado"),
+        link("g-outra", "s-lia", "Lia"),
+      ],
+    };
+    expect((await load()).people[0]!.verified).toEqual([
+      { id: "s-beto", name: "Beto Cancelado" },
+      { id: "s-theo", name: "Theo" },
+    ]);
+    expect(param("student_guardians", "academy_id")).toBe(`eq.${ACADEMY}`);
+    expect(param("student_guardians", "verified_at")).toBe("not.is.null");
+    // Nada além do que a pergunta precisa, e nenhum filtro que a função do banco não tenha.
+    expect(param("student_guardians", "select")).toBe(
+      "guardian_id,student_id,students!inner(full_name)",
+    );
+    for (const filter of ["is_legal_guardian", "students.status", "students.archived_at"])
+      expect(param("student_guardians", filter), filter).toBeNull();
+  });
+
   it("mais de mil alunos: a leitura não corta", async () => {
     db.tables.students = {
       rows: Array.from({ length: 1203 }, (_, i) =>
@@ -260,7 +286,7 @@ describe("quem entra no portal", () => {
     expect(requests("students")).toHaveLength(2);
   });
 
-  it.each(["students", "students:or", "portal_invitations", "classes"])(
+  it.each(["students", "students:or", "portal_invitations", "student_guardians", "classes"])(
     "falha ao ler %s sobe: a tela não pode dizer que não há ninguém",
     async (table) => {
       db.tables[table] = { status: 500 };

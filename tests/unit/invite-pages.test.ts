@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   rpcCalls: [] as string[],
   preview: null as Record<string, unknown> | null,
   error: null as { message: string } | null,
+  /** O que a conta conectada vê no portal (portal_contexts); "down": não deu para ler. */
+  contexts: [] as Record<string, unknown>[] | "down",
 }));
 
 vi.mock("server-only", () => ({}));
@@ -25,6 +27,10 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     rpc: async (name: string) => {
       mocks.rpcCalls.push(name);
+      if (name === "portal_contexts")
+        return mocks.contexts === "down"
+          ? { data: null, error: { message: "timeout" } }
+          : { data: mocks.contexts, error: null };
       if (mocks.error) return { data: null, error: mocks.error };
       return { data: mocks.preview ? [mocks.preview] : [], error: null };
     },
@@ -82,6 +88,7 @@ beforeEach(() => {
   mocks.rpcCalls = [];
   mocks.preview = null;
   mocks.error = null;
+  mocks.contexts = [];
 });
 
 describe.each(PAGES)("convite da $name aberto sem conta", ({ page, path }) => {
@@ -146,27 +153,33 @@ describe("convite aberto com a conta conectada", () => {
   });
 
   // O e-mail parecido (as mesmas duas letras e o mesmo provedor) passa pela máscara: a saída fica sempre à mão.
-  it("portal: com a conta que pode ser a certa, sair e entrar com outra é só um texto", async () => {
-    show("portal", "pending");
-    const html = await open(PortalInvitePage);
-    expect(text(html)).not.toContain("Este convite é para outro e-mail");
-    expect(text(html).match(/Sair e entrar com outra conta/g)).toHaveLength(1);
-    expect(html).toContain(`name="next" value="/invite/portal/${TOKEN}"`);
-    // Com a conta errada com certeza, vale o aviso, com o botão dele, e não os dois.
-    mocks.user = { id: "u2", email: "superadmin@beltflow.test", fullName: "Equipe" };
-    const other = text(await open(PortalInvitePage));
-    expect(other.match(/Sair e entrar com outra conta/g)).toHaveLength(1);
-  });
+  it.each(PAGES)(
+    "$name: com a conta que pode ser a certa, sair e entrar com outra é só um texto",
+    async ({ name, page, path }) => {
+      show(name, "pending");
+      const html = await open(page);
+      expect(text(html)).not.toContain("Este convite é para outro e-mail");
+      expect(text(html).match(/Sair e entrar com outra conta/g)).toHaveLength(1);
+      expect(html).toContain(`name="next" value="${path}/${TOKEN}"`);
+      // Com a conta errada com certeza, vale o aviso, com o botão dele, e não os dois.
+      mocks.user = { id: "u2", email: "superadmin@beltflow.test", fullName: "Equipe" };
+      const other = text(await open(page));
+      expect(other.match(/Sair e entrar com outra conta/g)).toHaveLength(1);
+    },
+  );
 
-  it("portal: aceito, vencido ou trocado, a tela diz de quem é a conta e deixa sair", async () => {
-    for (const status of ["accepted", "expired", "revoked"]) {
-      show("portal", status);
-      const html = await open(PortalInvitePage);
-      expect(text(html), status).toContain("Você está conectado como professora@beltflow.test.");
-      expect(text(html), status).toContain("Sair e entrar com outra conta");
-      expect(html, status).toContain(`name="next" value="/invite/portal/${TOKEN}"`);
-    }
-  });
+  it.each(PAGES)(
+    "$name: aceito, vencido ou trocado, a tela diz de quem é a conta e deixa sair",
+    async ({ name, page, path }) => {
+      for (const status of ["accepted", "expired", "revoked"]) {
+        show(name, status);
+        const html = await open(page);
+        expect(text(html), status).toContain("Você está conectado como professora@beltflow.test.");
+        expect(text(html), status).toContain("Sair e entrar com outra conta");
+        expect(html, status).toContain(`name="next" value="${path}/${TOKEN}"`);
+      }
+    },
+  );
 
   // "Criar outro link" derruba o de antes: quem toca na mensagem velha já tem a nova no WhatsApp.
   it("portal, link que não vale mais: manda usar a mensagem mais nova antes de pedir outra", async () => {
@@ -259,12 +272,28 @@ describe("convite aberto com a conta conectada", () => {
     },
   );
 
-  it("portal, vencido ou cancelado: a tela também tem saída", async () => {
+  it("portal, vencido ou trocado: Ir para o portal só para quem já entrou", async () => {
+    const academy = { academy_slug: "academia-demo", academy_name: "Academia Demo" };
+    const inside = [
+      { ...academy, student_id: "s1", student_name: "Theo", relation: "guardian" },
+      // Entrou e espera a conferência: o portal explica isso.
+      { ...academy, student_id: null, student_name: null, relation: "pending_guardian" },
+    ];
     for (const status of ["expired", "revoked"]) {
       show("portal", status);
-      expect(buttons(await open(PortalInvitePage))).toMatchObject([
-        { text: "Ir para o portal", href: "/portal" },
-      ]);
+      for (const context of inside) {
+        mocks.contexts = [context];
+        expect(buttons(await open(PortalInvitePage)), status).toMatchObject([
+          { text: "Ir para o portal", href: "/portal" },
+        ]);
+      }
+      // Quem não entrou só leria que a conta não tem acesso. Sem conseguir saber, também não se promete.
+      for (const contexts of [[], "down"] satisfies (typeof mocks.contexts)[]) {
+        mocks.contexts = contexts;
+        const html = await open(PortalInvitePage);
+        expect(buttons(html), status).toEqual([]);
+        expect(text(html), status).toContain("Sair e entrar com outra conta");
+      }
     }
   });
 });

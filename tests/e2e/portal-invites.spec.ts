@@ -28,6 +28,7 @@ import {
   createInviteAcademy,
   createOn,
   cutText,
+  expectInsideCard,
   expireInvitation,
   holdNextAnswer,
   importStudents,
@@ -207,7 +208,7 @@ test("mãe de um e pai de outro: uma pergunta por criança, e o filho da outra f
 
   // Duas mães: o parentesco é o mesmo, e o que separa as famílias é o sobrenome. Quem responde "não" tem por onde ir.
   const mothers = personCard(page, "Marta Alves");
-  await expect(mothers).toContainText("As crianças não têm nenhum sobrenome em comum");
+  await expect(mothers).toContainText("As crianças não têm o mesmo sobrenome");
   await verifyOn(mothers, /com Lucas/, question("Lucas da Silva Alves (mãe)", twoMothers));
   await expect(mothers.getByText("Falta conferir Rafael da Costa Nunes.")).toBeVisible();
   expect(await verifiedChildren(academy.owner, guardians[1]!.id)).toEqual(["Lucas da Silva Alves"]);
@@ -355,6 +356,7 @@ test.describe("regras da tela", () => {
     const kid = (name: string, classId = kids) =>
       addStudent(academy, name, { birthDate: KID, classes: [classId] });
     const zoe = await kid("Zoe Zanin");
+    const beto = await kid("Beto Zanin");
     const theo = await kid("Theo Almeida");
     const ana = await kid("Ana Almeida", adults);
     const lia = await kid("Lia Prado");
@@ -363,8 +365,16 @@ test.describe("regras da tela", () => {
       academy,
       "Amália Zanin",
       { email: mail("amalia") },
-      { [zoe]: "mother" },
+      { [zoe]: "mother", [beto]: "mother" },
     );
+    // O irmão saiu da academia: o cartão não o mostra, e o vínculo conferido com ele continua no banco.
+    await verifyByApi(academy, amalia, [beto]);
+    const left = await owner.rpc("change_student_status", {
+      p_student_id: beto,
+      p_to: "cancelled",
+      p_reason: "Saiu",
+    });
+    expect(left.error, left.error?.message).toBeNull();
     const patricia = await addGuardian(
       academy,
       "Patrícia Almeida",
@@ -379,10 +389,13 @@ test.describe("regras da tela", () => {
     );
     await loginAs(page, academy.ownerEmail, PASSWORD);
     await page.goto(invitesUrl(academy.slug, kids));
-    const names = (title: string) =>
-      group(page, title)
+    const names = async (title: string) => {
+      // Depois de abrir ou recarregar, a lista chega um instante depois da página.
+      await expect(group(page, title)).toBeVisible();
+      return group(page, title)
         .getByRole("listitem")
         .evaluateAll((cards) => cards.map((card) => card.getAttribute("aria-label")));
+    };
     // Lia, Theo e Zoe. A Ana é de outra turma, e a mãe do Theo não vai para o alto por causa dela.
     expect(await names("Falta conferir")).toEqual([
       "Vera Prado",
@@ -417,7 +430,7 @@ test.describe("regras da tela", () => {
     await press(card, /^Conferiu por engano\?/);
     await expect(
       card.getByText(
-        "Desfazer a conferência? O vínculo com Zoe Zanin volta para “Falta conferir”, e o convite aberto deixa de valer.",
+        "Desfazer a conferência? O vínculo com Beto Zanin e Zoe Zanin volta para “Falta conferir”, e o convite aberto deixa de valer.",
       ),
     ).toBeVisible();
     await card.getByRole("button", { name: "Sim, desfazer" }).click();
@@ -432,19 +445,27 @@ test.describe("regras da tela", () => {
     await page.reload();
     expect(await names("Falta conferir")).toContain("Amália Zanin");
 
-    // Em Editar responsável, a mesma volta, para todas as crianças dela.
+    // Em Editar responsável, a mesma volta, para todas as crianças dela. O link criado ali cai junto, e sai da tela.
     await verifyByApi(academy, patricia, [theo, ana]);
     await page.goto(`/app/${academy.slug}/guardians/${patricia}/edit`);
+    const access = page.locator("#portal");
+    await press(access, "Convidar");
+    await expect(access.getByRole("button", { name: "Copiar link" })).toBeVisible();
     const links = page.locator("#vinculos");
     await press(links, /^Conferiu por engano\?/);
     await expect(
-      links.getByText("O vínculo com Ana Almeida e Theo Almeida volta para “Não conferido”."),
+      links.getByText(
+        "O vínculo com Ana Almeida e Theo Almeida volta para “Não conferido”, e o convite aberto deixa de valer.",
+      ),
     ).toBeVisible();
     await links.getByRole("button", { name: "Sim, desfazer" }).click();
     // A resposta fica onde estava o botão, com o foco.
     await expect(links.getByText("Conferência desfeita.")).toBeInViewport();
     await expect(page.locator(":focus")).toContainText("Conferência desfeita.");
     await expect(links.getByText("Não conferido")).toHaveCount(2);
+    await expect(access.getByText(/Convite criado|invite\/portal/)).toHaveCount(0);
+    await expect(access.getByRole("button", { name: "Convidar" })).toBeVisible();
+    expect(await invitationsOf(owner, patricia)).toEqual([false]);
     expect(await verifiedChildren(owner, patricia)).toEqual([]);
 
     // Quem entra com a pergunta aberta não perde o acesso por aqui: para isso há "Revogar acesso".
@@ -463,6 +484,65 @@ test.describe("regras da tela", () => {
     await page.goto(`/app/${academy.slug}/guardians/${vera}/edit`);
     await expect(page.getByRole("button", { name: "Revogar acesso" })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Conferiu por engano/ })).toHaveCount(0);
+  });
+
+  test("duas pessoas na mesma turma: o cartão tocado não muda de coluna, e a pergunta velha não desfaz nada", async ({
+    page,
+  }) => {
+    const id = uniqueSuffix();
+    const academy = await createInviteAcademy(id);
+    const { kids } = academy.classes;
+    const { owner } = academy;
+    const family = async (child: string, mother: string) => {
+      const student = await addStudent(academy, child, { birthDate: KID, classes: [kids] });
+      const email = `${mother.split(" ")[0]!.toLowerCase()}-${id}@beltflow.test`;
+      return [await addGuardian(academy, mother, { email }, { [student]: "mother" }), student];
+    };
+    const [alda, ana] = await family("Ana Um", "Alda Um");
+    const [berta, bia] = await family("Bia Dois", "Berta Dois");
+    await family("Caio Três", "Cida Três");
+    const [dora] = await family("Davi Quatro", "Dora Quatro");
+    await loginAs(page, academy.ownerEmail, PASSWORD);
+    await page.goto(invitesUrl(academy.slug, kids));
+    const order = () =>
+      page
+        .getByRole("listitem")
+        .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")).filter(Boolean));
+    const before = ["Alda Um", "Berta Dois", "Cida Três", "Dora Quatro"];
+
+    // Com a pergunta da Dora aberta, a outra pessoa confere a primeira da lista e convida a segunda.
+    const card = personCard(page, "Dora Quatro");
+    await press(card, /^Confirmar vínculo/);
+    expect(await order()).toEqual(before);
+    await verifyByApi(academy, alda!, [ana!]);
+    await verifyByApi(academy, berta!, [bia!]);
+    await inviteByApi(academy, "guardian", berta!);
+    const column = (await card.boundingBox())!.x;
+    await card.getByRole("button", { name: "Sim, conferi" }).click();
+    await expect(card.getByText("Vínculo confirmado.")).toBeVisible();
+    await expect(personCard(page, "Berta Dois")).toContainText("Criado em");
+    expect(await order()).toEqual(before);
+    expect((await card.boundingBox())!.x).toBe(column);
+    await expect(group(page, "Falta conferir").getByRole("heading")).toHaveText("Falta conferir 1");
+
+    // A pergunta não falava do convite que a outra pessoa acabou de criar: nada é feito, e a de agora fala.
+    await press(card, /^Conferiu por engano\?/);
+    await expect(
+      card.getByText("O vínculo com Davi Quatro volta para “Falta conferir”."),
+    ).toBeVisible();
+    await inviteByApi(academy, "guardian", dora!);
+    await card.getByRole("button", { name: "Sim, desfazer" }).click();
+    await expect(card.getByRole("alert")).toContainText(
+      "O cadastro desta pessoa mudou depois que você abriu a tela, e nada foi feito.",
+    );
+    expect(await invitationsOf(owner, dora!)).toEqual([true]);
+    expect(await verifiedChildren(owner, dora!)).toEqual(["Davi Quatro"]);
+    await press(card, /^Conferiu por engano\?/);
+    await expect(card.getByText(", e o convite aberto deixa de valer.")).toBeVisible();
+    await card.getByRole("button", { name: "Sim, desfazer" }).click();
+    await expect(card.getByText("O convite que estava aberto não vale mais.")).toBeVisible();
+    expect(await invitationsOf(owner, dora!)).toEqual([false]);
+    expect(await verifiedChildren(owner, dora!)).toEqual([]);
   });
 
   test("o e-mail errado com o convite aberto se corrige pelo cartão, e o link novo vai para o certo", async ({
@@ -1031,7 +1111,7 @@ test.describe("regras da tela", () => {
       email: `rita-${id}@beltflow.test`,
       classes: [adults],
     });
-    await addGuardian(
+    const patricia = await addGuardian(
       academy,
       "Patrícia Almeida",
       { email: `patricia-${id}@beltflow.test`, phone: "21955554444" },
@@ -1083,14 +1163,25 @@ test.describe("regras da tela", () => {
     await loginAs(page, SUPER_ADMIN.email, SUPER_ADMIN.password);
     expect((await page.goto(url))!.status()).toBe(404);
 
-    // Suspensa com a tela já aberta: o banco ainda deixa revogar, e não deixa criar. O link de antes não cai.
+    // Suspensa com a tela já aberta: o banco ainda deixa revogar, e não deixa criar nem conferir. O link de antes não cai,
+    // e a conferência não se desfaz.
     await inviteByApi(academy, "student", rita);
+    await verifyByApi(academy, patricia, [theo]);
     await loginAs(page, academy.ownerEmail, PASSWORD);
+    const other = await page.context().newPage();
+    await other.goto(url);
+    const verified = personCard(other, "Patrícia Almeida");
+    await press(verified, /^Conferiu por engano\?/);
     await page.goto(invitesUrl(academy.slug, adults));
     const open = personCard(page, "Rita Lima");
     await press(open, /^Criar outro link/);
     await suspendAcademy(academy.academyId);
     try {
+      await verified.getByRole("button", { name: "Sim, desfazer" }).click();
+      await expect(verified.getByRole("alert")).toContainText("A academia está suspensa");
+      expect(await verifiedChildren(academy.owner, patricia)).toEqual(["Theo Almeida"]);
+      await other.close();
+
       await open.getByRole("button", { name: "Sim, criar outro" }).click();
       await expect(open.getByRole("alert")).toContainText("A academia está suspensa");
       await expect(open.getByRole("alert")).toContainText("O link de antes continua valendo.");
@@ -1195,6 +1286,16 @@ test.describe("do lado da família", () => {
     await expect(page.getByText("Este convite é para outro e-mail")).toHaveCount(0);
     await expect(exit).toHaveCount(1);
     await expectTapTarget(exit);
+    // Sem sinal, o aviso cabe no cartão, que corta o que sobra, e chama o botão pelo nome dele.
+    await waitForHydration(exit);
+    await page.context().setOffline(true);
+    await exit.click();
+    const offline = page.getByRole("alert").filter({ hasText: "Sem conexão" });
+    await expect(offline).toHaveText(
+      "Sem conexão: não foi possível sair. Conecte-se e toque em “Sair e entrar com outra conta” de novo.",
+    );
+    await expectInsideCard(page, offline);
+    await page.context().setOffline(false);
     await acceptInvite(page);
     const refusal = page.getByRole("alert").filter({ hasText: "foi feito para outro e-mail" });
     await expect(refusal).toBeFocused();
@@ -1224,6 +1325,9 @@ test.describe("do lado da família", () => {
     ).toBeVisible();
     await expect(page.getByText(`Você está conectado como ${right}.`)).toBeVisible();
     await expect(exit).toHaveCount(1);
+    // Ela ainda não entrou: o portal só diria que a conta não tem acesso.
+    const enter = page.getByRole("link", { name: "Ir para o portal" });
+    await expect(enter).toHaveCount(0);
 
     // Já vê um filho: o que falta conferir é outro aluno, e não o vínculo dela.
     await page.goto(`/invite/portal/${token}`);
@@ -1237,6 +1341,8 @@ test.describe("do lado da família", () => {
     ).toBeVisible();
     await expect(page.getByText("ainda precisa confirmar o seu vínculo")).toHaveCount(0);
     await expect(page.getByText("Caio Reis")).toHaveCount(0);
+    await page.goto(`/invite/portal/${old}`);
+    await expect(enter).toBeVisible();
   });
 
   test("a avó sem a marca de responsável legal aceita, e a tela não promete confirmação", async ({
@@ -1295,12 +1401,14 @@ test.describe("do lado da família", () => {
       expect(await cutText(page), path).toEqual([]);
       await expectNoHorizontalScroll(page);
     }
-    await page.goto(`/invite/portal/${token}`);
-    for (const control of [
-      page.getByRole("button", { name: "Sair e entrar com outra conta" }),
-      page.getByRole("button", { name: "Aceitar convite" }),
-    ])
-      await expectWithinScreenWidth(page, control);
+    for (const path of [`/invite/portal/${token}`, `/invite/${team}`]) {
+      await page.goto(path);
+      for (const control of [
+        page.getByRole("button", { name: "Sair e entrar com outra conta" }),
+        page.getByRole("button", { name: "Aceitar convite" }),
+      ])
+        await expectWithinScreenWidth(page, control);
+    }
 
     // Com a conta de outra pessoa, o aviso traz um botão comprido, que também não pode alargar a tela.
     await loginAs(page, academy.adminEmail, PASSWORD);
@@ -1308,6 +1416,13 @@ test.describe("do lado da família", () => {
       await page.goto(path);
       await expect(page.getByText("Este convite é para outro e-mail.")).toBeVisible();
       expect(await cutText(page), path).toEqual([]);
+      // Sem sinal, o aviso também não passa da beira.
+      const exit = page.getByRole("button", { name: "Sair e entrar com outra conta" });
+      await waitForHydration(exit);
+      await page.context().setOffline(true);
+      await exit.click();
+      await expectInsideCard(page, page.getByRole("alert").filter({ hasText: "Sem conexão" }));
+      await page.context().setOffline(false);
     }
   });
 });

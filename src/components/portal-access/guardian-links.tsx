@@ -8,12 +8,14 @@ import { InitialsAvatar } from "@/components/app/app-shell";
 import { StatusPill } from "@/components/app/status-pill";
 import { FormMessage, focusReply } from "@/components/forms/form-parts";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
+import type { VerifiedLink } from "@/lib/students/portal-people";
 
 import { ConfirmAction, ExitText } from "./confirm-action";
 import {
   guardianLinkNote,
   guardianLinkVerificationText,
   type PortalFormAction,
+  undoSeen,
   undoVerificationQuestion,
   verifyGuardianQuestion,
 } from "./view";
@@ -56,8 +58,16 @@ export function GuardianLinks({
   timeZone: string;
   /** Sem a ação (professor): só a situação. */
   verify: PortalFormAction | null;
-  /** "Desfazer"; null para quem não confere e quando a pessoa já entrou (aí é "Revogar acesso"). */
-  undo?: { action: PortalFormAction; guardianId: string; openInvitation: boolean } | null;
+  /**
+   * "Desfazer", com tudo o que ela mexe: os vínculos conferidos (também o do aluno arquivado, que não está em `links`) e o
+   * convite aberto. null para quem não confere e quando a pessoa já entrou (aí é "Revogar acesso").
+   */
+  undo?: {
+    action: PortalFormAction;
+    guardianId: string;
+    verified: readonly VerifiedLink[];
+    invitationId: string | null;
+  } | null;
 }) {
   const [verifyState, verifyAction] = useActionState<ActionState, FormData>(
     settledAction(verify ?? (async () => initialActionState)),
@@ -74,9 +84,6 @@ export function GuardianLinks({
     if (undoState.status === "success") focusReply(undone.current);
   }, [undoState]);
   const question = verifyGuardianQuestion(guardianEmail);
-  const verifiedNames = links
-    .filter((link) => link.verifiedAt !== null)
-    .map((link) => link.studentName);
 
   if (links.length === 0) {
     return (
@@ -149,18 +156,18 @@ export function GuardianLinks({
           <FormMessage state={undoState} />
         </div>
       ) : null}
-      {undo && verifiedNames.length > 0 ? (
+      {undo && links.some((link) => link.verifiedAt !== null) ? (
         <div onSubmitCapture={() => setLast("undo")}>
           <ConfirmAction
             triggerVariant="link"
-            question={undoVerificationQuestion(verifiedNames, {
-              status: "Não conferido",
-              openInvitation: undo.openInvitation,
-            })}
+            question={undoVerificationQuestion(
+              undo.verified.map(({ name }) => name),
+              { status: "Não conferido", openInvitation: undo.invitationId !== null },
+            )}
             confirmLabel="Sim, desfazer"
             pendingLabel="Desfazendo…"
             action={undoAction}
-            fields={{ personId: undo.guardianId }}
+            fields={{ personId: undo.guardianId, ...undoSeen(undo.verified, undo.invitationId) }}
           >
             <ExitText question="Conferiu por engano?">Desfazer</ExitText>
           </ConfirmAction>
