@@ -44,6 +44,7 @@ vi.mock("@/features/finance/actions", () => ({
   subscribeStudentAction: reply,
   voidSubscriptionAction: reply,
 }));
+vi.mock("@/features/graduation/actions", () => ({ voidGraduationAction: reply }));
 vi.mock("@/features/platform/actions", () => ({ createAcademyAction: reply }));
 vi.mock("@/features/students/actions", () => ({
   removePhotoAction: reply,
@@ -109,6 +110,8 @@ const { RelationshipStep } =
   await import("../../src/app/app/[academySlug]/students/[studentId]/relationship-step");
 const { StudentPhotoForm } =
   await import("../../src/app/app/[academySlug]/students/[studentId]/student-photo");
+const { VoidGraduation } =
+  await import("../../src/app/app/[academySlug]/students/[studentId]/void-graduation");
 const { CreateAcademyForm } = await import("../../src/app/platform/create-academy-form");
 
 type El = {
@@ -295,6 +298,13 @@ const certificate = () =>
     label: "nº 2026-0001",
     revoked: false,
   });
+const graduation = () =>
+  createElement(VoidGraduation, {
+    slug: "academia-demo",
+    studentId: "s1",
+    graduationId: "g1",
+    label: "faixa azul",
+  });
 const rollInstructor = () =>
   createElement(RollInstructorForm, {
     slug: "academia-demo",
@@ -396,6 +406,8 @@ describe("o foco que se perdeu no envio", () => {
     ["Anular ligação", "reason", () => subscription(true)],
     ["Anular ligação", "reason", () => pastSubscription()],
     ["Corrigir último dia", "endsOn", () => lastDay()],
+    ["Cancelar certificado", "reason", () => certificate()],
+    ["Anular graduação", "reason", () => graduation()],
   ])("%s: o campo só o recebe quando tem erro", async (opens, name, node) => {
     await mount(node());
     await click(opens);
@@ -890,11 +902,16 @@ describe("a resposta que não vem de uma ação de formulário: o foco sai de um
 
   it("a folha da plataforma: fechada pela resposta, o foco fica na confirmação; à mão, volta ao botão", async () => {
     const answer = { status: "success" as const, message: "1 fatura gerada." };
+    let arrive = () => {};
     const Inside = () => {
       const { send } = useSheet();
-      const sending = { run: async () => answer, values: {}, successMessage: "" };
-      const onClick = () => startTransition(() => send(sending));
-      return createElement("button", { onClick }, "a resposta chega");
+      const run = () => new Promise<typeof answer>((done) => (arrive = () => done(answer)));
+      const sending = { run, values: {}, successMessage: "" };
+      return createElement(
+        "button",
+        { onClick: () => startTransition(() => send(sending)) },
+        "enviar",
+      );
     };
     const billing = createElement(
       BillingSheet,
@@ -912,7 +929,8 @@ describe("a resposta que não vem de uma ação de formulário: o foco sai de um
       return preventDefault.mock.calls.length === 0;
     };
     await change(true);
-    await click("a resposta chega");
+    await click("enviar");
+    await act(async () => arrive());
     expect(doc.activeElement.textContent).toBe(answer.message);
     expect(await backToTrigger()).toBe(false);
     expect(doc.activeElement.textContent).toBe(answer.message);
@@ -920,6 +938,18 @@ describe("a resposta que não vem de uma ação de formulário: o foco sai de um
     await change(true);
     await change(false);
     expect(await backToTrigger()).toBe(true);
+
+    // Aberta de novo no meio do envio, a resposta não a fecha. A página nova pode levá-la (a fatura foi paga): aí o foco
+    // também é da confirmação.
+    for (const byHand of [false, true]) {
+      await change(true);
+      await click("enviar");
+      await change(false);
+      await change(true);
+      await act(async () => arrive());
+      if (byHand) await change(false);
+      expect(await backToTrigger()).toBe(byHand);
+    }
   });
 });
 

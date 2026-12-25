@@ -30,11 +30,21 @@ vi.mock("next/navigation", async (importOriginal) => ({
 vi.mock("@/features/finance/actions", () => ({
   cancelInvoiceAction: waits,
   correctSubscriptionEndAction: waits,
+  generateInvoicesAction: waits,
   recordPaymentAction: waits,
   reversePaymentAction: waits,
   subscribeStudentAction: waits,
   endSubscriptionAction: waits,
   voidSubscriptionAction: waits,
+}));
+vi.mock("@/features/certificates/actions", () => ({
+  issueCertificateAction: waits,
+  issueCertificatesForDateAction: waits,
+  revokeCertificateAction: waits,
+}));
+vi.mock("@/features/graduation/actions", () => ({
+  setGraduationApproverAction: waits,
+  voidGraduationAction: waits,
 }));
 vi.mock("@/features/students/actions", () => ({ addNoteAction: waits }));
 vi.mock("@/features/team/actions", () => ({
@@ -86,6 +96,10 @@ const {
   PlanForm,
   TermsForm,
 } = await import("@/components/billing/sheet-forms");
+const { IssueCertificate } = await import("@/components/certificates/issue-certificate");
+const { IssueCertificatesForDate } = await import("@/components/certificates/issue-for-date");
+const { RevokeCertificate } = await import("@/components/certificates/revoke-certificate");
+const { GenerateInvoices } = await import("@/components/finance/invoices/generate-invoices");
 const { InvoiceActions } = await import("@/components/finance/invoices/invoice-actions");
 const { DueDayForm } = await import("@/components/finance/plans/due-day-form");
 const { PlanForm: MembershipPlanForm } = await import("@/components/finance/plans/plan-form");
@@ -97,6 +111,9 @@ const { VoidPastSubscription } = await import("@/components/finance/student/void
 const { BaselineEditor } = await import("@/components/results/baseline-form");
 const { SettingsForm } = await import("../../src/app/app/[academySlug]/settings/settings-form");
 const { NoteForm } = await import("../../src/app/app/[academySlug]/students/[studentId]/note-form");
+const { VoidGraduation } =
+  await import("../../src/app/app/[academySlug]/students/[studentId]/void-graduation");
+const { ApproverSwitch } = await import("../../src/app/app/[academySlug]/team/approver-switch");
 const { InviteForm } = await import("../../src/app/app/[academySlug]/team/team-forms");
 
 type El = {
@@ -483,6 +500,84 @@ describe.each(FORMS)("$name", ({ node, opens, sent }) => {
   });
 });
 
+// Sem campo para parar, ou fora do dinheiro: fechar o passo também não desfaz o que já saiu.
+it.each([
+  [
+    "Gerar mensalidades de dezembro de 2026",
+    "Voltar",
+    () =>
+      createElement(GenerateInvoices, {
+        slug: "academia-demo",
+        month: "2026-12",
+        monthLabel: "dezembro de 2026",
+        preview: null,
+        withoutPlan: [],
+        past: false,
+      }),
+  ],
+  [
+    "Anular graduação",
+    "Cancelar",
+    () =>
+      createElement(VoidGraduation, {
+        slug: "academia-demo",
+        studentId: "s1",
+        graduationId: "g1",
+        label: "faixa azul",
+      }),
+  ],
+  [
+    "Emitir certificado",
+    "Voltar",
+    () =>
+      createElement(IssueCertificate, {
+        slug: "academia-demo",
+        graduationId: "g1",
+        issuable: true,
+        label: "Ana, faixa azul",
+      }),
+  ],
+  [
+    "Emitir todos desta data",
+    "Voltar",
+    () =>
+      createElement(IssueCertificatesForDate, {
+        slug: "academia-demo",
+        date: "2026-12-20",
+        dateLabel: "20/12/2026",
+        pendingCount: 2,
+      }),
+  ],
+  [
+    "Cancelar certificado",
+    "Voltar",
+    () =>
+      createElement(RevokeCertificate, {
+        slug: "academia-demo",
+        certificateId: "c1",
+        label: "nº 2026-0001",
+        revoked: false,
+      }),
+  ],
+  [
+    "Aprova graduações: desligado",
+    "Cancelar",
+    () =>
+      createElement(ApproverSwitch, {
+        slug: "academia-demo",
+        membershipId: "m1",
+        memberName: "Rita (fictícia)",
+        approves: false,
+      }),
+  ],
+])("%s: com o envio no ar, %s para", async (opens, closes, node) => {
+  await mount(node());
+  await click(opens);
+  expect(props(button(closes)).disabled).toBe(false);
+  await send(all("form")[0]!, {});
+  expect(props(button(closes)).disabled).toBe(true);
+});
+
 // A folha da lista fica travada, mas o navegador a fecha com o Esc repetido.
 it("na lista, fechado pelo Esc e aberto de novo no meio do envio: continua parado, e mostra o que está no ar", async () => {
   const opens = "Registrar pagamento: Ana Fictícia, dezembro de 2026";
@@ -587,6 +682,23 @@ describe("a folha da plataforma, fechada e aberta de novo no meio do envio", () 
     await send(all("form")[0]!, { ...sent, discountValue: "30,00" });
     await answer({ status: "success", message: "Desconto salvo." });
     expect(all("form")).toEqual([]);
+  });
+
+  it("deu certo: o que o formulário guardou ao abrir também recomeça, e dá para estender outra vez", async () => {
+    const trial = (trialEndsOn: string) =>
+      inSheet(
+        createElement(ExtendTrialForm, { action: waits, trialEndsOn, partialInvoice: false }),
+      );
+    await mount(trial("2026-12-30"));
+    await click("abrir");
+    await send(all("form")[0]!, { days: "7", reason: "Pediu mais tempo" });
+    await reopen();
+    await act(async () => {
+      server.answer({ status: "success", message: "Teste estendido." });
+      root.render(trial("2027-01-06"));
+    });
+    // A ação recusa quando o fim que vai com o envio já não é o de agora.
+    expect(field("trialEndsOn").value).toBe("2027-01-06");
   });
 
   it("no passo de confirmação, a pergunta continua, com o que foi confirmado e o Voltar parado", async () => {

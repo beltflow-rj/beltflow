@@ -28,7 +28,7 @@ export function ApproverSwitch({
 }) {
   // O valor de destino vai no bind: depois do envio a página é revalidada e o interruptor
   // renasce com o estado novo (e uma ação para o estado seguinte).
-  const [state, action] = useActionState<ActionState, FormData>(
+  const [state, action, pending] = useActionState<ActionState, FormData>(
     settledAction(setGraduationApproverAction.bind(null, slug, membershipId, !approves)),
     initialActionState,
   );
@@ -65,6 +65,7 @@ export function ApproverSwitch({
               type="button"
               variant="ghost"
               className="h-11"
+              disabled={pending}
               onClick={() => setOpenedAt(null)}
             >
               Cancelar

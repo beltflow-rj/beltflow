@@ -93,7 +93,7 @@ function StudentLinks({
  * Monte com key = mês.
  */
 export function GenerateInvoices({ slug, month, monthLabel, preview, withoutPlan, past }: Props) {
-  const [state, formAction] = useActionState<
+  const [state, formAction, pending] = useActionState<
     ActionState<{ created: number; competence: string }>,
     FormData
   >(
@@ -318,7 +318,13 @@ export function GenerateInvoices({ slug, month, monthLabel, preview, withoutPlan
               <FilePlus2 aria-hidden />
               Confirmar geração
             </SubmitButton>
-            <Button type="button" variant="ghost" className="h-11 px-4" onClick={back}>
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-11 px-4"
+              disabled={pending}
+              onClick={back}
+            >
               Voltar
             </Button>
           </div>
