@@ -42,7 +42,7 @@
 | Outras branches `feature/*`, `docs/*` e `fix/*` | Já integradas; são só histórico |
 
 - **Fora do Git, de propósito:** `.impeccable/`, `brand/social/BeltFlow_Social/`, `.env.local` e `backups/`. Nunca adicionar.
-- **Armadilha:** apagar no GitHub a branch base de um PR fecha o PR. Antes, mude a base com `gh pr edit N --base develop`.
+- **Armadilha:** apagar no GitHub a branch base de um PR fecha o PR. Antes, mude a base com `gh pr edit N --base develop`. Mudar a base não roda os testes de novo: feche e reabra o PR antes do merge.
 - **CI:** dois checks decidem o merge, `Lint, typecheck, unit tests, build` (uns 7 minutos) e `Database` (uns 12, com as sabotagens em paralelo). O check "Vercel" é o da prévia da BeltFlow e deve passar: não impede o merge, mas vermelho quer dizer que a prévia não montou. Ver o motivo antes de mesclar.
 - **Merge:** `gh pr merge N --merge --match-head-commit <sha>`, só com os dois checks verdes. O commit do merge leva o e-mail da conta até o fundador ligar "Keep my email addresses private" no GitHub; `--author-email` com o noreply foi recusado em 24/12/2026 ("Invalid email address").
 
