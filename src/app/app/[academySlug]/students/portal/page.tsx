@@ -43,6 +43,7 @@ import {
   portalTabs,
   portalTabText,
   toPortalCard,
+  toPortalCards,
 } from "@/lib/students/portal-people";
 import { cn } from "@/lib/utils";
 
@@ -56,13 +57,14 @@ function ClassPill({ slug, tab, active }: { slug: string; tab: PortalTab; active
       scroll={false}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "focus-visible:ring-ring/50 inline-flex min-h-11 shrink-0 flex-col justify-center rounded-full px-5 py-1.5 text-sm font-semibold transition-colors duration-150 outline-none focus-visible:ring-3",
+        // No celular, um nome comprido não enche a faixa: a ponta da próxima turma continua à vista.
+        "focus-visible:ring-ring/50 inline-flex min-h-11 max-w-[75vw] shrink-0 flex-col justify-center rounded-full px-5 py-1.5 text-sm font-semibold transition-colors duration-150 outline-none focus-visible:ring-3 lg:max-w-none",
         active
           ? "bg-brand text-primary-foreground shadow-[0_6px_16px_-8px_rgb(27_58_107/0.6)]"
           : "bg-card ring-border hover:bg-muted text-foreground ring-1",
       )}
     >
-      <span>{tab.name}</span>{" "}
+      <span className="truncate">{tab.name}</span>{" "}
       <span
         className={cn(
           "text-xs font-medium tabular-nums",
@@ -184,9 +186,7 @@ export default async function PortalInvitesPage({
       .filter((p) => p.situation === "waiting")
       .map((p) => ({ ...toPortalCard(p, timezone, now), back: backTo(portalTabOf(p, asked)) }));
   const cards =
-    people &&
-    selected &&
-    portalPeopleIn(people, selected.id).map((p) => toPortalCard(p, timezone, now));
+    people && selected && toPortalCards(portalPeopleIn(people, selected.id), timezone, now);
 
   return (
     <div className="grid min-w-0 gap-6 lg:gap-8">

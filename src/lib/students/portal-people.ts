@@ -302,15 +302,19 @@ export type PortalCounts = Record<PortalGroup, number> & { total: number };
 /** Do que ainda falta fazer ao que está pronto. */
 const GROUPS: readonly PortalGroup[] = ["verify", "invite", "fix", "waiting", "open", "in"];
 
+/** Quem treina e é responsável tem dois cartões e é uma pessoa só. */
+const personOf = (p: PortalPerson): string =>
+  p.twin?.samePerson ? `${p.email}:${nameKey(p.name)}` : p.key;
+
 /**
- * Quantas pessoas, e não a soma das turmas: a mesma pessoa pode estar em duas. Quem treina e é responsável tem dois
- * cartões e conta uma vez, no que ainda falta dela.
+ * Quantas pessoas, e não a soma das turmas: a mesma pessoa pode estar em duas. Quem tem dois cartões conta uma vez, no
+ * que ainda falta dela.
  */
 export function countPortalPeople(people: readonly PortalPerson[]): PortalCounts {
   const groups = new Map<string, PortalGroup>();
   for (const p of people) {
     if (!p.listed) continue;
-    const who = p.twin?.samePerson ? `${p.email}:${nameKey(p.name)}` : p.key;
+    const who = personOf(p);
     const group = portalGroup(p.situation);
     const other = groups.get(who);
     if (!other || GROUPS.indexOf(group) < GROUPS.indexOf(other)) groups.set(who, group);
@@ -631,6 +635,8 @@ export function portalNotes(p: PortalPerson, now: Date = new Date()): string[] {
  */
 export type PortalCard = {
   key: string;
+  /** De quem é o cartão: igual nos dois de quem treina e é responsável (a chave de um deles). */
+  person: string;
   kind: PortalPersonKind;
   id: string;
   name: string;
@@ -653,6 +659,7 @@ export function toPortalCard(
 ): PortalCard {
   return {
     key: p.key,
+    person: p.key,
     kind: p.kind,
     id: p.id,
     name: p.name,
@@ -671,6 +678,20 @@ export function toPortalCard(
     formerId: p.situation === "same_email" ? (p.former?.id ?? null) : null,
     notes: portalNotes(p, now),
   };
+}
+
+/** Os cartões de uma turma, na ordem. */
+export function toPortalCards(
+  people: readonly PortalPerson[],
+  timeZone: string,
+  now: Date = new Date(),
+): PortalCard[] {
+  const first = new Map<string, string>();
+  return people.map((p) => {
+    const who = personOf(p);
+    if (!first.has(who)) first.set(who, p.key);
+    return { ...toPortalCard(p, timeZone, now), person: first.get(who) ?? p.key };
+  });
 }
 
 // ---------------------------------------------------------------------------- o limite por hora

@@ -41,11 +41,17 @@ export function InviteReady({
   );
 }
 
-export function CopyMessageButton({ message }: { message: string }) {
+/** Com `name`, quem usa leitor de tela sabe de quem é a mensagem: a página pode ter vários destes botões. */
+export function CopyMessageButton({ message, name }: { message: string; name?: string }) {
   return (
     <CopyButton
       value={message}
-      label="Copiar mensagem"
+      label={
+        <>
+          Copiar mensagem
+          {name ? <span className="sr-only"> para {name}</span> : null}
+        </>
+      }
       done="Mensagem copiada."
       icon={<MessageSquareText aria-hidden />}
     />

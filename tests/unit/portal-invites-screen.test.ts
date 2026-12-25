@@ -45,6 +45,7 @@ const child = (name: string, relationship = "mother", verified = false) =>
   ({ id: `id-${name}`, name, relationship, verified }) as PortalCard["children"][number];
 const card = (name: string, over: Partial<PortalCard> = {}): PortalCard => ({
   key: `guardian:${name}`,
+  person: `guardian:${name}`,
   kind: "guardian",
   id: name,
   name,
@@ -213,7 +214,7 @@ describe("o link criado", () => {
     );
     expect(controls("Bia")).toEqual([
       "Abrir WhatsApp para Bia (abre em outra aba)",
-      "Copiar mensagem",
+      "Copiar mensagem para Bia",
     ]);
     const whatsapp = touchable("Bia").find((e) => e.textContent.startsWith("Abrir WhatsApp"))!;
     expect(whatsapp.getAttribute("href")).toBe(LINK.whatsappHref);
@@ -243,7 +244,7 @@ describe("o link criado", () => {
   it("sem telefone ou com 'não quer mensagens': só copiar, com o motivo", async () => {
     await show(list);
     await send("Bia", created({ whatsappHref: null, note: "Pediu para não receber mensagens." }));
-    expect(controls("Bia")).toEqual(["Copiar mensagem"]);
+    expect(controls("Bia")).toEqual(["Copiar mensagem para Bia"]);
     expect(person("Bia").textContent).toContain("Pediu para não receber mensagens.");
   });
 
@@ -295,7 +296,7 @@ describe("o link criado", () => {
     });
     await show([list[0]!, sibling, list[2]!], "turma", ["convite-1"]);
     expect(person("Bia").textContent).toContain(LINK.message);
-    expect(controls("Bia").slice(1)).toEqual(["Copiar mensagem", "Confirmar vínculo"]);
+    expect(controls("Bia").slice(1)).toEqual(["Copiar mensagem para Bia", "Confirmar vínculo"]);
     // A resposta da conferência não apaga o link.
     await tap("Bia", "Confirmar vínculo");
     await send("Bia", { status: "success", message: "O convite continua valendo." });
@@ -393,7 +394,7 @@ describe("o link criado", () => {
     expect(person("Bia").textContent).toContain(LINK.message);
     expect(controls("Bia")).toEqual([
       "Abrir WhatsApp para Bia (abre em outra aba)",
-      "Copiar mensagem",
+      "Copiar mensagem para Bia",
     ]);
   });
 
@@ -435,6 +436,15 @@ describe("quem falta conferir e quem falta convidar", () => {
       "Precisa de acerto 2",
       "Precisa de acerto 2",
     ]);
+  });
+
+  it("a contagem é de pessoas, como no resumo: os dois cartões de quem treina e é responsável valem um", async () => {
+    await show([
+      card("Ana", { kind: "student", children: [], person: "guardian:Ana" }),
+      card("Ana mãe", { person: "guardian:Ana" }),
+      card("Bia"),
+    ]);
+    expect(headings()).toEqual(["Falta convidar 2"]);
   });
 
   it("conferido, o cartão fica onde estava e só a contagem anda; na volta, está em Falta convidar", async () => {

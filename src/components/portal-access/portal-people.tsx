@@ -199,7 +199,7 @@ function LinkReady({
             </a>
           </Button>
         ) : null}
-        <CopyMessageButton message={link.message} />
+        <CopyMessageButton message={link.message} name={link.name} />
       </InviteReady>
     </div>
   );
@@ -583,8 +583,11 @@ export function PortalInvites({
     const now = portalGroup(card.situation);
     return now === "waiting" ? now : (held[card.key] ?? now);
   };
+  // Pessoas, como no resumo e na pílula da turma: quem treina e é responsável tem dois cartões.
   const count = (group: PortalGroup) =>
-    people.filter((card) => portalGroup(card.situation) === group).length;
+    new Set(
+      people.filter((card) => portalGroup(card.situation) === group).map(({ person }) => person),
+    ).size;
   const inGroup = (group: PortalGroup) => people.filter((card) => groupOf(card) === group);
   const cardsOf = (group: PortalGroup) =>
     inGroup(group).map((card) => (

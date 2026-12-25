@@ -29,6 +29,7 @@ import {
   portalTabs,
   portalTabText,
   toPortalCard,
+  toPortalCards,
   verifiedText,
   verifyQuestions,
 } from "@/lib/students/portal-people";
@@ -667,6 +668,24 @@ describe("turmas e total", () => {
     expect(total({ name: "Beto Souza" }, {}).total).toBe(3);
   });
 
+  it("os dois cartões dela dizem que são da mesma pessoa, sem levar o e-mail de quem já entrou", () => {
+    const ana = { name: "Ana Souza", email: "ana@exemplo.test", profileId: "conta-da-ana" };
+    const cards = toPortalCards(
+      people([
+        adult("ana-aluna", ana),
+        child("Theo", [guardian("ana-mae", { ...ana, verified: true })]),
+        child("Davi", [guardian("pai", { relationship: "father" })]),
+      ]),
+      TZ,
+      NOW,
+    );
+    const persons = cards.map(({ person }) => person);
+    expect(cards).toHaveLength(3);
+    expect(new Set(persons).size).toBe(2);
+    expect(persons.every((person) => cards.some(({ key }) => key === person))).toBe(true);
+    expect(JSON.stringify(cards)).not.toContain(ana.email);
+  });
+
   it("abre na primeira turma com algo por fazer, e a pedida ganha, mesmo vazia", () => {
     const done = [adult("Rita", { profileId: "conta" }), child("Theo", [mae])];
     const selected = (asked?: string, extra = CLASSES) =>
@@ -751,6 +770,7 @@ describe("o que vai para o navegador", () => {
       "label",
       "name",
       "notes",
+      "person",
       "relation",
       "situation",
     ]);
