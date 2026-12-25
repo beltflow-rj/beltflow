@@ -46,6 +46,7 @@ import {
   clearMarksText,
   type ClearStatus,
   clearStatus,
+  closeFailureText,
   closeListText,
   failureSummary,
   groupFailedCount,
@@ -59,9 +60,10 @@ import {
   mainSaveCounts,
   type MarkEntry,
   markTapAction,
+  needsTabClock,
   refusedUnmarkedRows,
   removeDropInAction,
-  retriableRows,
+  retryAllRows,
   retryEntries,
   retryEntry,
   type RollEvent,
@@ -73,7 +75,6 @@ import {
   someMainMarked,
   unmarkedMainIds,
   unsavedCountText,
-  unsavedText,
 } from "@/components/classes/roll-state";
 import { postMarks } from "@/components/classes/roll-send";
 import { rollStore } from "@/components/classes/roll-store";
@@ -220,8 +221,9 @@ export function RollCall({
     [main, onLeave, dropIns, others],
   );
   const cancelled = status === "cancelled";
+  const closed = status === "closed";
   // O que a tela mostra antes de a chamada entrar na memória da aba (servidor e hidratação).
-  const [initial] = useState(() => initRollState(groups, { renderedAt, cancelled }));
+  const [initial] = useState(() => initRollState(groups, { renderedAt, cancelled, closed }));
   const state = useSyncExternalStore(
     rollStore.subscribe,
     () => rollStore.getState(sessionId) ?? initial,
@@ -237,9 +239,9 @@ export function RollCall({
 
   // O que a abertura lê sem reabrir a chamada quando muda: reabrir a cada retrato novo
   // reconstruiria o estado à toa (o retrato novo entra pelo "rebase" abaixo).
-  const opening = useRef({ groups, renderedAt, cancelled, title, startTime, endTime });
+  const opening = useRef({ groups, renderedAt, cancelled, closed, title, startTime, endTime });
   useLayoutEffect(() => {
-    opening.current = { groups, renderedAt, cancelled, title, startTime, endTime };
+    opening.current = { groups, renderedAt, cancelled, closed, title, startTime, endTime };
   });
 
   // A chamada entra na memória da aba ao montar, antes de qualquer toque, e sai ao desmontar
@@ -265,6 +267,7 @@ export function RollCall({
       groups: atOpen.groups,
       renderedAt: atOpen.renderedAt,
       cancelled: atOpen.cancelled,
+      closed: atOpen.closed,
       send: (entries) => postMarks(slug, sessionId, userId, entries),
       tabClock: async (tabId) => {
         const clock = await attendanceTabClockAction(slug, sessionId, tabId);
@@ -280,8 +283,8 @@ export function RollCall({
   useLayoutEffect(() => {
     if (seenGroups.current === groups) return;
     seenGroups.current = groups;
-    dispatch({ type: "rebase", groups, renderedAt, cancelled });
-  }, [groups, renderedAt, cancelled, dispatch]);
+    dispatch({ type: "rebase", groups, renderedAt, cancelled, closed });
+  }, [groups, renderedAt, cancelled, closed, dispatch]);
 
   // O controle usado saiu da tela ("Tentar de novo", "Tentar todas", "Marcar todos presentes"):
   // o foco vai para o lugar certo na mesma renderização, e não para o começo da página (quem usa
@@ -371,13 +374,19 @@ export function RollCall({
       const roll = rollStore.getState(sessionId);
       return roll && !live.current.locked && rollIsQuiet(roll) ? roll : null;
     };
-    // A volta pelo navegador pode trazer uma página mais velha que o que a aba já tinha lido.
-    const stale = (quiet()?.snapshotAt ?? 0) > opening.current.renderedAt;
+    // A volta pelo navegador pode trazer uma página mais velha que o que a aba já tinha lido, e só
+    // uma leitura diz se outra pessoa mudou o aluno de uma marcação parada.
+    const opened = quiet();
+    const now =
+      opened !== null &&
+      (opened.snapshotAt > opening.current.renderedAt || rollSync(opened).failed > 0);
     const watch = watchRoll(
       async (signal) => {
-        if (!quiet()) return;
+        const asking = quiet();
+        if (!asking) return;
         const before = sends.current;
-        const snapshot = await fetchRollSnapshot(slug, sessionId, userId, signal);
+        const tabId = needsTabClock(asking) ? rollStore.tabId(sessionId) : null;
+        const snapshot = await fetchRollSnapshot(slug, sessionId, userId, signal, tabId);
         const roll = quiet();
         if (signal.aborted || !snapshot || !roll || sends.current !== before) return;
         if (snapshot.renderedAt <= roll.snapshotAt) return;
@@ -385,15 +394,17 @@ export function RollCall({
           router.refresh();
           return;
         }
-        const { groups: fresh, renderedAt: readAt } = snapshot;
+        const { groups: fresh, renderedAt: readAt, clock } = snapshot;
         dispatch({
           type: "rebase",
           groups: fresh,
           renderedAt: readAt,
           cancelled: snapshot.status === "cancelled",
+          closed: snapshot.status === "closed",
+          clock,
         });
       },
-      { everyMs: rollOpen ? ROLL_REFRESH_MS : null, now: stale },
+      { everyMs: rollOpen ? ROLL_REFRESH_MS : null, now },
     );
     checkNow.current = watch.check;
     return watch.stop;
@@ -478,7 +489,7 @@ export function RollCall({
 
   function retryAll() {
     if (!canEdit || locked) return;
-    const [first] = retriableRows(state);
+    const [first] = retryAllRows(state);
     if (!first) return;
     const status = first.failure?.status ?? null;
     focusNext.current = () => rowControl(first, status);
@@ -576,7 +587,8 @@ export function RollCall({
         editable={canEdit}
         disabled={locked}
         showNoMark={!cancelled}
-        showFailureReason={!failures?.sharedMessage}
+        // O aluno que outra pessoa mudou pergunta na própria linha, mesmo com o motivo comum acima.
+        showFailureReason={!failures?.sharedMessage || row.failure?.system === "changed"}
         onMark={handleMark}
         onRemoveDropIn={handleRemoveDropIn}
         onRetry={handleRetry}
@@ -750,10 +762,7 @@ export function RollCall({
                 disabled={locked}
                 pendingSaves={sync.pending}
                 hungSaves={hung.length}
-                failureText={
-                  failures ? unsavedText(failures.count - sync.unsure, sync.unsure) : null
-                }
-                retriableSaves={failures?.retriable ?? 0}
+                failureText={failures ? closeFailureText(failures) : null}
                 listSize={mainRows.length}
                 unmarked={counts.unmarked}
                 hasOnLeave={onLeaveRows.length > 0}
@@ -906,7 +915,6 @@ function CloseRollControl({
   pendingSaves,
   hungSaves,
   failureText,
-  retriableSaves,
   listSize,
   unmarked,
   hasOnLeave,
@@ -923,10 +931,8 @@ function CloseRollControl({
    * Server Actions do Next atrás dela, com a chamada travada em "Fechando…" sem volta.
    */
   hungSaves: number;
-  /** "1 marcação não foi salva." / "1 marcação está sem confirmação." (null: nada falhou). */
+  /** O que não foi salvo e onde resolver (closeFailureText; null: nada falhou). */
   failureText: string | null;
-  /** Quantas falhas "Tentar de novo" ou "Tentar todas" resolvem agora. */
-  retriableSaves: number;
   /** Alunos da lista principal (0: ninguém leva falta). */
   listSize: number;
   unmarked: number;
@@ -1015,11 +1021,6 @@ function CloseRollControl({
           <p className="text-destructive flex items-start gap-1.5">
             <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
             {failureText}
-            {retriableSaves === 1
-              ? " Para salvá-la, toque em Tentar de novo na lista."
-              : retriableSaves > 1
-                ? " Para salvá-las, toque em Tentar todas, acima da lista."
-                : null}
           </p>
         ) : null}
       </div>

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   loadQueue,
   newTabId,
+  newTap,
   nextSeq,
   type PersistedMark,
   purgeOtherUsers,
@@ -166,6 +167,63 @@ describe("fila guardada", () => {
     ]);
     storage.map.set(`beltflow.roll-queue.v1.${USER_A}.${SESSION}`, "{nao-e-json");
     expect(loadQueue(storage, USER_A, SESSION, T0)).toEqual([]);
+  });
+});
+
+describe("o toque de cada marcação (a trava do envio sozinho)", () => {
+  const seen = { studentId: ANA, status: "present" as const, seq: 7 };
+
+  it("guarda o que o banco tinha e as marcações do aluno ainda sem resposta; a mesma de novo não se conta", () => {
+    expect(newTap("excused", undefined, 1)).toEqual({ before: "excused", mine: [] });
+    const first = { ...seen, tap: newTap(null, undefined, 7) };
+    const second = newTap(null, first, 8);
+    expect(second).toEqual({ before: null, mine: [{ status: "present", seq: 7 }] });
+    const third = newTap("absent", { studentId: ANA, status: null, seq: 8, tap: second }, 9);
+    expect(third).toEqual({
+      before: "absent",
+      mine: [
+        { status: "present", seq: 7 },
+        { status: null, seq: 8 },
+      ],
+    });
+    // "Tentar de novo" (o mesmo seq): as mais velhas continuam, e ela não vira uma mais velha.
+    expect(newTap("excused", { ...seen, seq: 8, tap: second }, 8)).toEqual({
+      before: "excused",
+      mine: [{ status: "present", seq: 7 }],
+    });
+  });
+
+  it("muitos toques seguidos no mesmo aluno: ficam os mais novos", () => {
+    let mark: PersistedMark | undefined;
+    for (let seq = 1; seq <= 40; seq += 1)
+      mark = { studentId: ANA, status: "absent", seq, tap: newTap(null, mark, seq) };
+    expect(mark!.tap!.mine).toHaveLength(20);
+    expect(mark!.tap!.mine.at(-1)).toEqual({ status: "absent", seq: 39 });
+  });
+
+  it("vai e volta na fila guardada; com defeito, a marcação fica sem ele e não sai sozinha", () => {
+    const storage = new MemoryStorage();
+    const mark: PersistedMark = {
+      ...seen,
+      tap: { before: null, mine: [{ status: "absent", seq: 3 }] },
+    };
+    saveQueue(storage, USER_A, SESSION, [mark], T0);
+    expect(loadQueue(storage, USER_A, SESSION, T0)).toEqual([mark]);
+    for (const tap of [
+      undefined,
+      null,
+      {},
+      { before: "late", mine: [] },
+      { before: null },
+      { before: null, mine: [{ status: "present", seq: 0 }] },
+      { before: null, mine: ["present"] },
+    ]) {
+      storage.map.set(
+        `beltflow.roll-queue.v1.${USER_A}.${SESSION}`,
+        JSON.stringify({ savedAt: T0, marks: [{ ...seen, tap }] }),
+      );
+      expect(loadQueue(storage, USER_A, SESSION, T0), JSON.stringify(tap)).toEqual([seen]);
+    }
   });
 });
 

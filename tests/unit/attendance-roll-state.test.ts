@@ -5,11 +5,13 @@ import {
   clearableRows,
   clearMarksText,
   clearStatus,
+  closeFailureText,
   closeListText,
   createRollSender,
   enqueue,
   failedRows,
   failureLabel,
+  failureReason,
   failureSummary,
   failureTitle,
   groupFailedCount,
@@ -28,10 +30,12 @@ import {
   type MarkEntry,
   markTapAction,
   HUNG_ERROR,
+  needsTabClock,
   NETWORK_ERROR,
   type OutboxEntry,
   refusedUnmarkedRows,
   retryEntries,
+  retryEntry,
   type RollEntry,
   type RollEvent,
   rollCounts,
@@ -40,6 +44,7 @@ import {
   removeDropInAction,
   rollHasHung,
   rollSync,
+  rowsToResend,
   someMainMarked,
   type SendTiming,
   takeBatch,
@@ -48,6 +53,7 @@ import {
   unsavedLeaveMessage,
   unsavedText,
 } from "@/components/classes/roll-state";
+import type { MarkTap } from "@/components/classes/roll-tab";
 import type { RecordAttendanceResult } from "@/lib/classes/results";
 import type { AttendanceStatus } from "@/lib/classes/domain";
 import type { RollStudent } from "@/lib/classes/roll";
@@ -1131,6 +1137,7 @@ describe("falhas: resumo, rótulo e tentar todas", () => {
     expect(failureSummary(state)).toEqual({
       count: 2,
       retriable: 2,
+      changed: 0,
       text: "2 marcações estão sem confirmação.",
       sharedMessage: NETWORK_ERROR,
       signIn: false,
@@ -1153,6 +1160,7 @@ describe("falhas: resumo, rótulo e tentar todas", () => {
     expect(failureSummary(failing([[bia, "excused", "Sem conexão."]]))).toEqual({
       count: 1,
       retriable: 1,
+      changed: 0,
       text: "1 marcação está sem confirmação.",
       sharedMessage: "Sem conexão.",
       signIn: false,
@@ -1694,17 +1702,22 @@ describe("Marcar todos presentes com marcação que não foi salva (roll-R5)", (
   });
 
   it("textos no lugar do botão: não começam por Falta (nome de marcação) nem dizem que todos têm marcação quando falta salvar (ux-TEXTO-FALTA-SO-A-MARCACAO)", () => {
-    expect(markAllDoneText({ failed: 0, waiting: 0 })).toBe("Todos da lista têm marcação.");
-    expect(markAllDoneText({ failed: 1, waiting: 0 })).toBe(
+    const none = { failed: 0, changed: 0, waiting: 0 };
+    expect(markAllDoneText(none)).toBe("Todos da lista têm marcação.");
+    expect(markAllDoneText({ ...none, failed: 1 })).toBe(
       "Resta salvar 1 marcação: toque em Tentar de novo.",
     );
-    expect(markAllDoneText({ failed: 3, waiting: 2 })).toBe(
+    expect(markAllDoneText({ failed: 3, changed: 1, waiting: 2 })).toBe(
       "Restam 3 marcações para salvar: toque em Tentar todas.",
     );
-    for (const n of [1, 3]) {
-      expect(markAllDoneText({ failed: n, waiting: 0 })).not.toMatch(/^Falta|Todos/);
-      expect(markAllDoneText({ failed: 0, waiting: n })).not.toMatch(/^Falta|Todos/);
-    }
+    // Só alunos que outra pessoa mudou: não há "Tentar todas" na tela, a pessoa confere um por um.
+    expect(markAllDoneText({ ...none, changed: 1 })).toBe("Resta conferir 1 aluno na lista.");
+    expect(markAllDoneText({ ...none, changed: 2 })).toBe(
+      "Restam 2 alunos para conferir na lista.",
+    );
+    for (const n of [1, 3])
+      for (const key of ["failed", "changed", "waiting"] as const)
+        expect(markAllDoneText({ ...none, [key]: n })).not.toMatch(/^Falta|Todos/);
   });
 
   it("com marcações ainda a caminho ou na fila, nada de 'Todos da lista têm marcação.' (ux-UX3-04)", () => {
@@ -1722,7 +1735,7 @@ describe("Marcar todos presentes com marcação que não foi salva (roll-R5)", (
       },
     );
     expect(unmarkedMainIds(pending)).toEqual([]);
-    expect(mainSaveCounts(pending)).toEqual({ failed: 0, waiting: 2 });
+    expect(mainSaveCounts(pending)).toEqual({ failed: 0, changed: 0, waiting: 2 });
     expect(markAllDoneText(mainSaveCounts(pending))).toBe("2 marcações ainda estão sendo salvas.");
     // A requisição passou do tempo-limite e continua no ar: ainda está sendo salva (sem "Tentar
     // de novo", que só a poria na fila atrás dela).
@@ -1730,8 +1743,10 @@ describe("Marcar todos presentes com marcação que não foi salva (roll-R5)", (
       type: "hang",
       entries: [entry(ana, "present", 1), entry(caio, "present", 1)],
     });
-    expect(mainSaveCounts(hung)).toEqual({ failed: 0, waiting: 2 });
-    expect(markAllDoneText({ failed: 0, waiting: 1 })).toBe("1 marcação ainda está sendo salva.");
+    expect(mainSaveCounts(hung)).toEqual({ failed: 0, changed: 0, waiting: 2 });
+    expect(markAllDoneText({ failed: 0, changed: 0, waiting: 1 })).toBe(
+      "1 marcação ainda está sendo salva.",
+    );
     const done = run(pending, {
       type: "resolve",
       entries: [entry(ana, "present", 1), entry(caio, "present", 1)],
@@ -1779,6 +1794,262 @@ describe("confirmação de fechar a chamada (pages-PAGES-01)", () => {
     expect(closeListText(5, 0)).toBe("Todos os alunos da lista já têm marcação.");
     expect(closeListText(5, 2)).toBe("Sem marcação agora: 2 alunos.");
     expect(closeListText(5, 1)).toBe("Sem marcação agora: 1 aluno.");
+  });
+
+  it("com falha na lista: o que falta e onde resolver", () => {
+    const text = "Falta algo.";
+    const failures = (count: number, retriable: number, changed: number) => ({
+      text,
+      count,
+      retriable,
+      changed,
+    });
+    const one = `${text} Para salvá-la, toque em Tentar de novo na lista.`;
+    expect(closeFailureText(failures(1, 1, 0))).toBe(one);
+    expect(closeFailureText(failures(1, 0, 1))).toBe(one);
+    expect(closeFailureText(failures(3, 3, 0))).toBe(
+      `${text} Para salvá-las, toque em Tentar todas, acima da lista.`,
+    );
+    // Aluno que outra pessoa mudou: "Tentar todas" não o leva.
+    expect(closeFailureText(failures(3, 2, 1))).toBe(`${text} Confira na lista antes de fechar.`);
+    expect(closeFailureText(failures(2, 0, 2))).toBe(`${text} Confira na lista antes de fechar.`);
+    // Só requisição ainda no ar: não há botão a tocar.
+    expect(closeFailureText(failures(1, 0, 0))).toBe(text);
+  });
+});
+
+describe("a trava do envio sozinho: o que a leitura diz do aluno de uma marcação parada (D-S16-3)", () => {
+  const T = Date.parse("2027-02-19T22:00:00Z");
+  const ana = student("Ana");
+  const bia = student("Bia");
+  const davi = student("Davi", null, { studentStatus: "on_leave" });
+  type Marks = Partial<Record<string, AttendanceStatus>>;
+  /** O retrato com as marcações dadas (por nome); os outros, sem marcação. */
+  const groups = (marks: Marks = {}) => {
+    const at = (s: RollStudent) => {
+      const status = marks[s.fullName];
+      return { ...s, mark: status ? { status, dropIn: false } : null };
+    };
+    return { main: [at(ana), at(bia)], onLeave: [at(davi)], dropIns: [], others: [] };
+  };
+  const tapped = (over: Partial<MarkTap> = {}): MarkTap => ({ before: null, mine: [], ...over });
+
+  /** A marcação do aluno falhou sem resposta (ou com a recusa dada), com o toque dela. */
+  function parked(
+    s: RollStudent,
+    status: AttendanceStatus | null,
+    tap: MarkTap | undefined = tapped(),
+    { marks = {}, result = fail(NETWORK_ERROR) as RecordAttendanceResult } = {},
+  ): RollState {
+    return run(
+      initRollState(groups(marks), { renderedAt: T }),
+      { type: "request", request: 1, entries: [{ studentId: s.studentId, status }] },
+      { type: "resolve", entries: [{ ...entry(s, status, 1), seq: 40, tap }], result },
+    );
+  }
+  let clock = T;
+  /** Uma leitura nova do banco. */
+  const read = (marks: Marks, over: Partial<Extract<RollEvent, { type: "rebase" }>> = {}) => {
+    clock += 1_000;
+    return { type: "rebase" as const, groups: groups(marks), renderedAt: clock, ...over };
+  };
+  const names = (state: RollState) => rowsToResend(state).map((r) => r.fullName);
+
+  it("ninguém mudou o aluno: a marcação pode sair sozinha, com o mesmo seq", () => {
+    const failed = parked(ana, "absent");
+    // Antes de uma leitura, ainda não dá para dizer.
+    expect(row(failed, ana).failure!.system).toBeUndefined();
+    expect(names(failed)).toEqual([]);
+    const after = run(failed, read({}));
+    expect(row(after, ana).failure).toMatchObject({ status: "absent", system: "same" });
+    expect(names(after)).toEqual(["Ana"]);
+    expect(retryEntry(row(after, ana))).toEqual({
+      studentId: ana.studentId,
+      status: "absent",
+      seq: 40,
+    });
+  });
+
+  it("a correção da própria pessoa também: Presente já salvo, Falta tocada sem sinal", () => {
+    const before = parked(ana, "absent", tapped({ before: "present" }), {
+      marks: { Ana: "present" },
+    });
+    expect(names(run(before, read({ Ana: "present" })))).toEqual(["Ana"]);
+    // Alguém tirou a marcação: não é mais o que havia no toque.
+    expect(names(run(before, read({})))).toEqual([]);
+  });
+
+  it("outra pessoa mudou: a linha mostra o que está no sistema e pergunta, e nenhuma leitura seguinte a solta", () => {
+    let s = parked(ana, "absent");
+    for (let i = 0; i < 3; i += 1) {
+      s = run(s, read({ Ana: "present" }));
+      expect(row(s, ana)).toMatchObject({
+        shown: "present",
+        saved: "present",
+        sync: "failed",
+        failure: { status: "absent", system: "changed", tap: { before: null } },
+      });
+      expect(names(s)).toEqual([]);
+    }
+    expect(failureReason(row(s, ana).failure!)).toBe(
+      "Este aluno mudou no sistema enquanto você estava sem sinal. Se a sua marcação é a certa, toque em Tentar de novo.",
+    );
+    // O toque troca: é uma decisão nova, com seq novo (o banco ignoraria o de antes, se tivesse chegado).
+    expect(retryEntry(row(s, ana))).toEqual({ studentId: ana.studentId, status: "absent" });
+    // Ficar com o que está no sistema: tocar na marcação mostrada.
+    expect(markTapAction(row(s, ana), "present")).toBe("send");
+  });
+
+  it("o banco já tem a marcação pedida: a falha sai, seja de quem for", () => {
+    const s = run(parked(ana, "absent"), read({ Ana: "absent" }));
+    expect(row(s, ana)).toMatchObject({ shown: "absent", sync: "idle", failure: null });
+  });
+
+  it("a marcação mais velha desta aba que chegou não é mudança de outra pessoa; só o relógio da aba diz", () => {
+    const s = parked(ana, "absent", tapped({ mine: [{ status: "present", seq: 39 }] }));
+    expect(needsTabClock(s)).toBe(true);
+    expect(needsTabClock(parked(ana, "absent"))).toBe(false);
+    const system = (clockOfTab?: Record<string, number>) =>
+      row(run(s, read({ Ana: "present" }, { clock: clockOfTab })), ana).failure!.system;
+    expect(system({ [ana.studentId]: 39 })).toBe("same");
+    // A de antes não chegou: o Presente que está lá é de outra pessoa.
+    expect(system({})).toBe("changed");
+    // Leitura sem o relógio (a da página): ainda não dá para dizer.
+    expect(system()).toBeUndefined();
+    // Outra marcação, que esta aba nunca mandou: não precisa do relógio.
+    expect(row(run(s, read({ Ana: "excused" })), ana).failure!.system).toBe("changed");
+  });
+
+  it("chamada fechada: nada sai sozinho, e a falta que nasceu do fechamento não conta como mudança de outra pessoa", () => {
+    const s = run(parked(ana, "present"), read({ Ana: "absent", Bia: "absent" }, { closed: true }));
+    expect(row(s, ana)).toMatchObject({ shown: "absent", failure: { system: "closed" } });
+    expect(names(s)).toEqual([]);
+    expect(failureReason(row(s, ana).failure!)).toBe(
+      "A chamada foi fechada antes, e quem estava sem marcação levou falta. Para trocar, tente de novo.",
+    );
+    expect(retryEntries(s)).toEqual([{ studentId: ana.studentId, status: "present" }]);
+    // Ninguém mudou, e a chamada está fechada: também espera a pessoa.
+    const same = run(parked(davi, "present"), read({}, { closed: true }));
+    expect(row(same, davi).failure!.system).toBe("same");
+    expect(names(same)).toEqual([]);
+  });
+
+  it("a falta não é do fechamento: já estava lá com a chamada aberta, é de um afastado, ou o aluno tinha marcação", () => {
+    const system = (state: RollState, s: RollStudent) => row(state, s).failure!.system;
+    const seen = run(
+      parked(ana, "present"),
+      read({ Ana: "absent" }),
+      read({ Ana: "absent" }, { closed: true }),
+    );
+    expect(system(seen, ana)).toBe("changed");
+    const onLeave = run(parked(davi, "present"), read({ Davi: "absent" }, { closed: true }));
+    expect(system(onLeave, davi)).toBe("changed");
+    const marked = parked(ana, "excused", tapped({ before: "present" }), {
+      marks: { Ana: "present" },
+    });
+    expect(system(run(marked, read({ Ana: "absent" }, { closed: true })), ana)).toBe("changed");
+    // Desfeita antes de fechar: o aluno estava sem marcação, e a falta é do fechamento.
+    const undone = parked(ana, null, tapped({ before: "present" }), { marks: { Ana: "present" } });
+    expect(system(run(undone, read({ Ana: "absent" }, { closed: true })), ana)).toBe("closed");
+  });
+
+  it("não saem sozinhas: a recusada, a de desfazer ou remover, a sem o toque guardado e a de aula cancelada", () => {
+    const refusal = refused("not_authenticated", "Sua sessão terminou.");
+    expect(names(run(parked(ana, "absent", tapped(), { result: refusal }), read({})))).toEqual([]);
+    const undo = parked(ana, null, tapped({ before: "present" }), { marks: { Ana: "present" } });
+    expect(names(run(undo, read({ Ana: "present" })))).toEqual([]);
+    const old = run(
+      initRollState(groups(), { renderedAt: T }),
+      { type: "request", request: 1, entries: [{ studentId: ana.studentId, status: "absent" }] },
+      { type: "resolve", entries: [entry(ana, "absent", 1)], result: fail(NETWORK_ERROR) },
+      read({}),
+    );
+    expect(row(old, ana).failure!.system).toBeUndefined();
+    expect(names(old)).toEqual([]);
+    expect(names(run(parked(ana, "absent"), read({}, { cancelled: true })))).toEqual([]);
+  });
+
+  it("recusada, com o aluno mudado depois: pergunta sem falar em sinal", () => {
+    const refusal = refused("not_authenticated", "Sua sessão terminou.");
+    const s = run(parked(ana, "absent", tapped(), { result: refusal }), read({ Ana: "present" }));
+    expect(failureReason(row(s, ana).failure!)).toBe(
+      "Este aluno mudou no sistema nesse meio-tempo. Se a sua marcação é a certa, toque em Tentar de novo.",
+    );
+  });
+
+  it("Tentar todas leva o que ninguém mudou, e o aviso diz quantos ficam para conferir um por um", () => {
+    const both = run(
+      parked(ana, "absent"),
+      { type: "request", request: 2, entries: [{ studentId: bia.studentId, status: "present" }] },
+      {
+        type: "resolve",
+        entries: [{ ...entry(bia, "present", 2), seq: 41, tap: tapped() }],
+        result: fail(NETWORK_ERROR),
+      },
+      { type: "request", request: 3, entries: [{ studentId: davi.studentId, status: "present" }] },
+      {
+        type: "resolve",
+        entries: [{ ...entry(davi, "present", 3), seq: 42, tap: tapped() }],
+        result: fail(NETWORK_ERROR),
+      },
+    );
+    const s = run(both, read({ Ana: "present" }));
+    expect(retryEntries(s)).toEqual([
+      { studentId: bia.studentId, status: "present", seq: 41 },
+      { studentId: davi.studentId, status: "present", seq: 42 },
+    ]);
+    expect(failureSummary(s)).toEqual({
+      count: 3,
+      retriable: 2,
+      changed: 1,
+      text: "3 marcações estão sem confirmação.",
+      // O motivo comum é o das que "Tentar todas" leva; a de Ana pergunta na linha dela.
+      sharedMessage: NETWORK_ERROR,
+      signIn: false,
+    });
+    expect(mainSaveCounts(s)).toEqual({ failed: 1, changed: 1, waiting: 0 });
+    // Só a mudada: sem motivo comum e sem "Tentar todas".
+    const alone = run(parked(ana, "absent"), read({ Ana: "present" }));
+    expect(failureSummary(alone)).toMatchObject({ retriable: 0, changed: 1, sharedMessage: null });
+  });
+
+  it("o leitor de tela ouve uma vez que o aluno mudou", () => {
+    const s = run(parked(ana, "absent"), { type: "announce" }, read({ Ana: "present" }));
+    expect(run(s, { type: "announce" }).announcement.text).toBe(
+      "Ana mudou no sistema: confira na lista.",
+    );
+    const again = run(s, { type: "announce" }, read({ Ana: "present" }));
+    expect(run(again, { type: "announce" })).toBe(again);
+    expect(announcementText(0, [], [], 0, ["Ana", "Bia"])).toBe(
+      "2 alunos mudaram no sistema: confira um por um na lista.",
+    );
+    // Sair e voltar para a chamada: a falha e a mudança são ditas de novo.
+    const back = run(again, { type: "restore", groups: groups({ Ana: "present" }) });
+    expect(back.unannounced).toEqual({
+      saved: 0,
+      cleared: 0,
+      failed: [],
+      unsure: ["Ana"],
+      changed: ["Ana"],
+    });
+  });
+
+  it("um retrato mais velho que o último lido não traz de volta o que outra pessoa já trocou", () => {
+    const at = T + 50_000;
+    const newest = run(
+      parked(ana, "absent"),
+      read({ Ana: "present", Bia: "excused" }, { renderedAt: at }),
+    );
+    // A página que cruzou com a leitura, ou a do cache de voltar/avançar.
+    for (const type of ["rebase", "restore"] as const) {
+      const older = run(newest, { type, groups: groups(), renderedAt: at - 1 });
+      expect(row(older, bia)).toMatchObject({ saved: "excused", shown: "excused" });
+      expect(row(older, ana).failure!.system).toBe("changed");
+      expect(older.snapshotAt).toBe(at);
+    }
+    // Com a aula noutra situação, ele vale: é o que a página mostra.
+    const closed = run(newest, read({}, { renderedAt: at - 1, closed: true }));
+    expect(closed.closed).toBe(true);
   });
 });
 

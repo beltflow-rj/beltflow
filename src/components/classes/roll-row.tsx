@@ -18,6 +18,7 @@ import {
 import { MinorBadge, NoMarkBadge, RollPill } from "@/components/classes/roll-badges";
 import {
   failureMayBeSaved,
+  failureReason,
   failureTitle,
   hasLiveHung,
   type RollGroupName,
@@ -179,7 +180,8 @@ function RowBadges({ row }: { row: RollRow }) {
  * salva ("Não salvo: Falta.", o banco recusou) ou não teve confirmação ("Sem confirmação: Falta.",
  * pode ter sido gravada), e "Tentar de novo" manda essa marcação de novo. Enquanto a falha está na
  * linha, ela entra na descrição dos botões, e a marcação que aparece sem confirmação do banco tem
- * a borda tracejada. Com a requisição da linha ainda no ar depois do tempo-limite, a linha não
+ * a borda tracejada. Se outra pessoa mudou o aluno, a linha mostra o que está no sistema e pergunta
+ * (failureReason). Com a requisição da linha ainda no ar depois do tempo-limite, a linha não
  * oferece "Tentar de novo" (a mesma marcação só entraria na fila atrás dela) e diz por que espera.
  */
 export function RollRowItem({
@@ -314,7 +316,7 @@ export function RollRowItem({
             <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
             <span className="wrap-anywhere">
               <span className="font-semibold">{failureTitle(failure, row.group)}</span>
-              {showFailureReason ? ` ${failure.message}` : null}
+              {showFailureReason ? ` ${failureReason(failure)}` : null}
             </span>
           </p>
           {editable && !hasLiveHung(row) ? (

@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { attendanceTabClockAction } from "@/features/attendance/actions";
 import { recordAttendance } from "@/features/attendance/record-attendance";
 import type { RecordAttendanceResult } from "@/lib/classes/results";
 import { requireAcademy } from "@/lib/data/academies";
@@ -57,6 +58,10 @@ export async function POST(
  * O que o banco tem da chamada agora, para a tela aberta mostrar o que outro aparelho mudou
  * (roll-refresh.ts). As mesmas regras da página: a academia vem do slug (requireAcademy) e o papel
  * decide se vê as presenças (getSessionRoll devolve null, e a resposta é 404).
+ *
+ * `?tab=<id da aba>`: devolve também o relógio dessa aba (`clock`), com que a chamada separa a própria
+ * marcação que chegou sem resposta da igual que outra pessoa fez. É lido antes das listas: assim, a
+ * marcação que ele traz já estava no banco quando elas foram lidas.
  */
 export async function GET(
   request: NextRequest,
@@ -66,6 +71,8 @@ export async function GET(
   if (!fromThisSite(request)) return NextResponse.json(null, { status: 403, headers });
   const { academySlug, sessionId } = await params;
   const { academy, membership, user } = await requireAcademy(academySlug);
+  const tab = request.nextUrl.searchParams.get("tab");
+  const read = tab ? await attendanceTabClockAction(academySlug, sessionId, tab) : null;
   const roll = await getSessionRoll(academy.id, sessionId, { role: membership.role });
   if (!roll) return NextResponse.json(null, { status: 404, headers });
   const { main, onLeave, dropIns, others } = roll;
@@ -75,6 +82,7 @@ export async function GET(
       renderedAt: roll.renderedAt,
       status: roll.session.status,
       groups: { main, onLeave, dropIns, others },
+      ...(read?.ok ? { clock: read.clock } : {}),
     },
     { headers },
   );

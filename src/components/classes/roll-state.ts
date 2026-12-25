@@ -1,3 +1,4 @@
+import type { MarkTap } from "@/components/classes/roll-tab";
 import { ATTENDANCE_STATUS_SHORT_LABELS, type AttendanceStatus } from "@/lib/classes/domain";
 import { formatStudentCount } from "@/lib/classes/format";
 import {
@@ -63,6 +64,12 @@ export { NETWORK_ERROR };
 //   "Tentar de novo" numa marcação que não foi desfeita leva um seq novo (retryEntry);
 // - com a aula cancelada no retrato, nada fica sem salvar nem em dúvida, e a chamada recomeça limpa
 //   se ela for reaberta;
+// - a trava do envio sozinho (D-S16-3): cada marcação leva o que o banco tinha do aluno no toque, até
+//   onde a tela sabia (`tap.before`). Sem ninguém tocar, só sai a que ficou sem resposta, é Presente,
+//   Falta ou Justificada, é de chamada aberta e de um aluno que a leitura mostra como no toque
+//   (rowsToResend). O banco guarda quem chegou por último: sem a trava, uma Falta das 19h05 apagaria
+//   sozinha o Presente que outra pessoa marcou às 19h20. O aluno que mudou mostra o que está no
+//   sistema e pergunta (`failure.system`), e só um toque troca;
 // - o estado mora fora do React, na aba (roll-store.ts): sair da chamada não para a fila de envio.
 //   Ao voltar para a mesma chamada, ele se reconstrói sobre o retrato novo ("restore"): as
 //   gravações a caminho e as falhas reaparecem nas linhas, como se a pessoa nunca tivesse saído.
@@ -122,6 +129,15 @@ export type RollRow = {
   hungMax: number;
 };
 
+/**
+ * O que a última leitura do banco diz do aluno de uma marcação que falhou:
+ * - "same": ninguém mudou. O banco tem o que tinha no toque, a própria marcação, ou uma mais velha
+ *   desta aba que acabou chegando;
+ * - "changed": outra pessoa mudou o aluno;
+ * - "closed": a chamada foi fechada, e a falta nasceu do fechamento.
+ */
+export type SystemView = "same" | "changed" | "closed";
+
 /** Marcação que não foi salva: o motivo e o que "Tentar de novo" manda de novo. */
 export type RollFailure = {
   message: string;
@@ -141,6 +157,10 @@ export type RollFailure = {
    * marcação com o mesmo seq (se a primeira chegou ao banco, a segunda não muda nada).
    */
   seq?: number;
+  /** O toque que pediu a marcação: é com ele que systemView compara a leitura. */
+  tap?: MarkTap;
+  /** O que a última leitura diz do aluno. Ausente: ainda não dá para dizer (systemView). */
+  system?: SystemView;
 };
 
 /** Recusas que pedem para entrar de novo: a sessão acabou, ou é de outra conta (outra pessoa). */
@@ -172,14 +192,23 @@ export type RollState = {
   removedHung: Record<string, { hung: number; hungMax: number }>;
   /** A aula está cancelada no último retrato: o banco não tem nem aceita marcação nela. */
   cancelled: boolean;
+  /** A chamada está fechada no último retrato: nada sai sozinho para ela. */
+  closed: boolean;
   /** Muda a cada gravação confirmada: o "Salvo" some um pouco depois da última. */
   savedVersion: number;
   /**
    * Resultados ainda não anunciados ao leitor de tela (juntados para não inundar): quantas
    * marcações foram salvas e quantas foram desfeitas (`cleared`), de quem o banco recusou
-   * (`failed`) e de quem ficou sem confirmação (`unsure`, pode ter sido gravada).
+   * (`failed`), de quem ficou sem confirmação (`unsure`, pode ter sido gravada) e quem outra pessoa
+   * mudou nesse meio-tempo (`changed`).
    */
-  unannounced: { saved: number; cleared: number; failed: string[]; unsure: string[] };
+  unannounced: {
+    saved: number;
+    cleared: number;
+    failed: string[];
+    unsure: string[];
+    changed?: string[];
+  };
   /** Último anúncio (aria-live). `version` deixa repetir o mesmo texto. */
   announcement: { text: string; version: number };
 };
@@ -196,9 +225,14 @@ export type MarkEntry = RollEntry & { seq?: number };
 /**
  * Marcação na fila de envio, com o número da requisição que a pediu e o seq da aba. `resend`: é a
  * mesma marcação de novo, com o mesmo seq ("Tentar de novo", reenvio depois de recarregar): se a
- * primeira já tinha chegado, o banco ignora esta.
+ * primeira já tinha chegado, o banco ignora esta. `tap`: o toque que a pediu, que vai para a falha.
  */
-export type OutboxEntry = RollEntry & { request: number; seq?: number; resend?: boolean };
+export type OutboxEntry = RollEntry & {
+  request: number;
+  seq?: number;
+  resend?: boolean;
+  tap?: MarkTap;
+};
 
 export type RollEvent =
   /** Toque (ou "Marcar todos presentes", ou "Tentar de novo"): mostra na hora e espera o banco. */
@@ -234,16 +268,32 @@ export type RollEvent =
    * o banco tem; as que têm gravação a caminho ou falha continuam como estão na tela. Com
    * `renderedAt` (instante do servidor em que o retrato foi feito), uma linha com gravação
    * confirmada depois dele fica com o que ela sabe; sem ele, o retrato manda. `cancelled`: a aula
-   * está cancelada no retrato (nenhuma falha fica).
+   * está cancelada no retrato (nenhuma falha fica). `closed`: a chamada está fechada nele. `clock`: o
+   * maior seq desta aba que o banco já tinha aplicado em cada aluno antes da leitura, quando ela
+   * trouxe (systemView).
    */
-  | { type: "rebase"; groups: RollGroupsInput; renderedAt?: number; cancelled?: boolean }
+  | ({ type: "rebase"; groups: RollGroupsInput } & SnapshotInfo)
   /**
    * A chamada desta aula volta para a tela (a pessoa saiu e voltou) sobre o estado que ficou na
    * aba. É o "rebase" com o retrato da página que montou, e mais: o "Salvo" passageiro da visita
    * anterior some, e as falhas são anunciadas de novo ao leitor de tela. Cada linha com falha volta
    * com "Não salvo" e "Tentar de novo", como uma falha na tela.
    */
-  | { type: "restore"; groups: RollGroupsInput; renderedAt?: number; cancelled?: boolean };
+  | ({ type: "restore"; groups: RollGroupsInput } & SnapshotInfo)
+  /**
+   * A página recarregou: as marcações que a aba guardou sem confirmação voltam às linhas como falha
+   * sem resposta, já comparadas com o retrato da página. As que ninguém mudou saem em seguida
+   * (rowsToResend).
+   */
+  | { type: "recover"; entries: readonly OutboxEntry[] };
+
+/** O que se sabe do retrato além das listas (ver "rebase"). */
+type SnapshotInfo = {
+  renderedAt?: number;
+  cancelled?: boolean;
+  closed?: boolean;
+  clock?: Readonly<Record<string, number>>;
+};
 
 export type RollGroupsInput = Record<RollGroupName, readonly RollStudent[]>;
 
@@ -356,11 +406,11 @@ export function hungRows(state: RollState): RollRow[] {
 
 /**
  * Estado inicial a partir dos grupos de getSessionRoll (a ordem de cada grupo é mantida), com o
- * instante do servidor em que o retrato foi feito e se a aula está cancelada nele.
+ * instante do servidor em que o retrato foi feito e se a aula está cancelada ou fechada nele.
  */
 export function initRollState(
   groups: RollGroupsInput,
-  snapshot: { renderedAt?: number; cancelled?: boolean } = {},
+  snapshot: Omit<SnapshotInfo, "clock"> = {},
 ): RollState {
   const rows: Record<string, RollRow> = {};
   const order: Record<RollGroupName, string[]> = { main: [], onLeave: [], dropIns: [], others: [] };
@@ -380,6 +430,7 @@ export function initRollState(
     removedAt: {},
     removedHung: {},
     cancelled: snapshot.cancelled ?? false,
+    closed: snapshot.closed ?? false,
     savedVersion: 0,
     unannounced: { saved: 0, cleared: 0, failed: [], unsure: [] },
     announcement: { text: "", version: 0 },
@@ -564,6 +615,7 @@ function settle(state: RollState, outcome: Outcome, result?: RecordAttendanceRes
     ...next,
     savedVersion: saved + cleared > 0 ? state.savedVersion + 1 : state.savedVersion,
     unannounced: {
+      ...state.unannounced,
       saved: state.unannounced.saved + saved,
       cleared: state.unannounced.cleared + cleared,
       failed: [...state.unannounced.failed, ...failed],
@@ -648,6 +700,19 @@ function savedWhenRefused(
   return code === "student_not_eligible" && entries.length === 1 ? null : row.saved;
 }
 
+/** A falha de uma marcação enviada. `code`: a chave da recusa; sem ela, não houve resposta. */
+function failureOf(entry: OutboxEntry, message: string, code?: string): RollFailure {
+  const { status, seq, tap } = entry;
+  return {
+    message,
+    status,
+    unsure: code === undefined,
+    ...(code !== undefined ? { code } : {}),
+    ...(seq !== undefined ? { seq } : {}),
+    ...(tap ? { tap } : {}),
+  };
+}
+
 /** Aula cancelada: o banco não tem nem aceita marcação nela, então nada ficou sem salvar. */
 function cancelledRow(row: RollRow): RollRow {
   return { ...row, shown: row.saved, sync: "idle", failure: null, unsureAfter: null, unsureReq: 0 };
@@ -728,13 +793,7 @@ function resolve(
           saved,
           shown: saved,
           sync: "failed",
-          failure: {
-            message: result.error,
-            status: entry.status,
-            unsure: unanswered,
-            ...(result.code !== undefined ? { code: result.code } : {}),
-            ...(entry.seq !== undefined ? { seq: entry.seq } : {}),
-          },
+          failure: failureOf(entry, result.error, result.code),
         };
         noteFailure(outcome, row, unanswered);
       }
@@ -781,12 +840,7 @@ function hang(state: RollState, entries: readonly OutboxEntry[]): RollState {
       ...counted,
       shown: row.saved,
       sync: "failed",
-      failure: {
-        message: HUNG_ERROR,
-        status: entry.status,
-        unsure: true,
-        ...(entry.seq !== undefined ? { seq: entry.seq } : {}),
-      },
+      failure: failureOf(entry, HUNG_ERROR),
     };
     noteFailure(outcome, row, true);
   }
@@ -883,13 +937,7 @@ function late(
                 ...row,
                 saved,
                 shown: saved,
-                failure: {
-                  message: result.error,
-                  status: entry.status,
-                  unsure: false,
-                  code: result.code,
-                  ...(entry.seq !== undefined ? { seq: entry.seq } : {}),
-                },
+                failure: failureOf(entry, result.error, result.code),
               };
       }
       rows[entry.studentId] = row;
@@ -932,12 +980,45 @@ function settlesDoubt(row: RollRow, renderedAt: number | undefined): boolean {
   return row.unsureAfter === null || renderedAt === undefined || renderedAt > row.unsureAfter;
 }
 
+/** O que a trava precisa saber da leitura: se a chamada está fechada e o relógio desta aba. */
+type ReadView = Required<Pick<SnapshotInfo, "closed">> & Pick<SnapshotInfo, "clock">;
+
+/**
+ * O que a leitura diz do aluno de uma marcação que falhou. `read` é o que ela mostra dele agora.
+ * Não dá para dizer (undefined) sem o toque guardado, nem quando o banco mostra a mesma marcação que
+ * esta aba mandou antes e ficou sem resposta, se a leitura não traz o relógio da aba (`clock`): sem
+ * ele, a dela que chegou e a igual que outra pessoa fez são a mesma coisa. A falta do fechamento só
+ * nasce em quem está na lista principal sem marcação; a que a tela já via com a chamada aberta é de
+ * outra pessoa.
+ */
+function systemView(
+  row: RollRow,
+  read: Pick<RollRow, "saved" | "group">,
+  { closed, clock }: ReadView,
+): SystemView | undefined {
+  const { failure } = row;
+  if (!failure?.tap) return undefined;
+  const { before, mine } = failure.tap;
+  if (read.saved === before || read.saved === failure.status) return "same";
+  const own = mine.filter((mark) => mark.status === read.saved);
+  if (own.length > 0) {
+    if (!clock) return undefined;
+    if (own.some((mark) => mark.seq === clock[row.studentId])) return "same";
+  }
+  const wasUnmarked = [before, failure.status, ...mine.map((mark) => mark.status)].includes(null);
+  const seenOpen = failure.system === "changed" && row.saved === "absent";
+  return closed && read.saved === "absent" && read.group === "main" && wasUnmarked && !seenOpen
+    ? "closed"
+    : "changed";
+}
+
 /**
  * Leva uma linha do estado para o retrato novo (`rows` e `order`, que esta função muda). O que o
  * banco tem (`saved`) vem do retrato, ou da própria linha quando ela confirmou uma gravação
  * depois do retrato. Então:
  * - a caminho: a tela continua mostrando a escolha;
- * - falhou: a tela mostra o que o banco tem, e a falha continua com o "Tentar de novo". Se o banco
+ * - falhou: a tela mostra o que o banco tem, e a falha continua com o "Tentar de novo" e com o que a
+ *   leitura diz do aluno (systemView). Se o banco
  *   já tem a marcação que não foi salva (outro aparelho gravou, ou a gravação chegou e só a
  *   resposta se perdeu), nada ficou sem salvar e a falha sai. Com a linha em dúvida, só um
  *   retrato feito depois da requisição sem resposta pode dizer isso (settlesDoubt);
@@ -957,7 +1038,7 @@ function carry(
   rows: Record<string, RollRow>,
   order: Record<RollGroupName, string[]>,
   row: RollRow,
-  snapshot: { renderedAt: number | undefined; cancelled: boolean },
+  snapshot: ReadView & { renderedAt: number | undefined; cancelled: boolean },
 ): void {
   const id = row.studentId;
   const base = rows[id];
@@ -976,6 +1057,11 @@ function carry(
   const settled = settlesDoubt(row, renderedAt);
   const fresher = confirmedAfter(row, renderedAt);
   const wanted = row.failure?.status ?? null;
+  /** A falha, com o que esta leitura diz do aluno. */
+  const viewed = (read: Pick<RollRow, "saved" | "group">): RollFailure | null =>
+    row.failure && settled
+      ? { ...row.failure, system: systemView(row, read, snapshot) }
+      : row.failure;
   if (!base) {
     const keep =
       row.sync === "pending" ||
@@ -992,7 +1078,8 @@ function carry(
       settled && !fresher
         ? { ...row, saved: null, ...(row.sync === "pending" ? {} : { shown: null }) }
         : row;
-    rows[id] = settled ? { ...known, unsureAfter: null, unsureReq: 0 } : known;
+    const failure = viewed(known);
+    rows[id] = settled ? { ...known, failure, unsureAfter: null, unsureReq: 0 } : known;
     order[row.group] = insertByName(order[row.group], rows, id);
     return;
   }
@@ -1016,7 +1103,12 @@ function carry(
       rows[id] =
         settled && !hasLiveHung(row) && saved === wanted
           ? { ...base, ...kept }
-          : { ...base, ...kept, sync: "failed", failure: row.failure };
+          : {
+              ...base,
+              ...kept,
+              sync: "failed",
+              failure: viewed({ saved, group: base.group }),
+            };
       return;
     case "saved":
       rows[id] = { ...base, ...kept, sync: saved === row.saved ? "saved" : "idle" };
@@ -1055,18 +1147,29 @@ function withoutRemoved(
   };
 }
 
+/**
+ * Um retrato mais velho que o último aplicado (a volta pelo navegador, a página que cruzou com uma
+ * leitura da tela) não sabe de nada que a chamada já não saiba: ele traria de volta a marcação que
+ * outra pessoa já trocou. Só vale quando a aula está noutra situação nele.
+ */
 function rebase(
   state: RollState,
   snapshot: RollGroupsInput,
-  renderedAt?: number,
-  cancelled = false,
+  { renderedAt, cancelled = false, closed = false, clock }: SnapshotInfo,
 ): RollState {
+  const older = renderedAt !== undefined && renderedAt < state.snapshotAt;
+  if (older && cancelled === state.cancelled && closed === state.closed) return state;
   const { groups, removedAt } = withoutRemoved(snapshot, state.removedAt, renderedAt);
   const fresh = initRollState(groups);
   const rows = { ...fresh.rows };
   const order = { ...fresh.order };
+  const changed: string[] = [];
   for (const row of Object.values(state.rows)) {
-    carry(rows, order, row, { renderedAt, cancelled });
+    carry(rows, order, row, { renderedAt, cancelled, closed, clock });
+    const now = rows[row.studentId];
+    if (now?.failure?.system === "changed" && row.failure?.system !== "changed") {
+      changed.push(now.fullName);
+    }
   }
   // Quem saiu (remoção confirmada) com requisição ainda no ar e que o retrato traz de novo
   // (incluído outra vez em outro aparelho): a linha nova herda a contagem. Essas requisições são
@@ -1091,6 +1194,14 @@ function rebase(
     removedAt,
     removedHung,
     cancelled,
+    closed,
+    unannounced:
+      changed.length > 0
+        ? {
+            ...state.unannounced,
+            changed: [...(state.unannounced.changed ?? []), ...changed],
+          }
+        : state.unannounced,
     serverTime:
       renderedAt !== undefined ? Math.max(state.serverTime, renderedAt) : state.serverTime,
     snapshotAt:
@@ -1125,39 +1236,69 @@ function signedInAgain(rows: Record<string, RollRow>): Record<string, RollRow> {
   return next ?? rows;
 }
 
-function restore(
-  state: RollState,
-  groups: RollGroupsInput,
-  renderedAt?: number,
-  cancelled?: boolean,
-): RollState {
-  const rebased = settleSaved(rebase(state, groups, renderedAt, cancelled));
+function restore(state: RollState, groups: RollGroupsInput, snapshot: SnapshotInfo): RollState {
+  const rebased = settleSaved(rebase(state, groups, snapshot));
   const next = { ...rebased, rows: signedInAgain(rebased.rows) };
-  const failures = failedRows(next);
   return {
     ...next,
     // O leitor de tela ouve de novo o que não foi salvo; o que foi salvo enquanto a pessoa
     // estava em outra tela não vira anúncio.
-    unannounced: {
-      saved: 0,
-      cleared: 0,
-      failed: failures.filter((row) => !row.failure?.unsure).map((row) => row.fullName),
-      unsure: failures.filter((row) => row.failure?.unsure).map((row) => row.fullName),
-    },
+    unannounced: failuresToAnnounce(failedRows(next)),
     announcement: { text: "", version: next.announcement.version },
+  };
+}
+
+/**
+ * A página recarregou com marcações sem confirmação guardadas na aba (o evento "recover"). O leitor
+ * de tela ouve só as que ficam esperando a pessoa: as outras saem em seguida.
+ */
+function recover(state: RollState, entries: readonly OutboxEntry[]): RollState {
+  const rows = { ...state.rows };
+  for (const entry of entries) {
+    const row = rows[entry.studentId];
+    if (!row) continue;
+    const failure = failureOf(entry, NETWORK_ERROR);
+    const system = systemView({ ...row, failure }, row, state);
+    rows[entry.studentId] = {
+      ...doubt(row, entry.request, state.serverTime),
+      latest: entry.request,
+      shown: row.saved,
+      sync: "failed",
+      failure: { ...failure, system },
+    };
+  }
+  const next = { ...state, rows };
+  const leaving = new Set(rowsToResend(next).map((row) => row.studentId));
+  const waiting = failedRows(next).filter((row) => !leaving.has(row.studentId));
+  return { ...next, unannounced: failuresToAnnounce(waiting) };
+}
+
+/** As falhas que o leitor de tela ouve (de novo) quando a chamada aparece com elas. */
+function failuresToAnnounce(failures: readonly RollRow[]): RollState["unannounced"] {
+  const names = (which: (failure: RollFailure) => boolean) =>
+    failures.filter((row) => row.failure && which(row.failure)).map((row) => row.fullName);
+  const changed = names((failure) => failure.system === "changed");
+  return {
+    saved: 0,
+    cleared: 0,
+    failed: names((failure) => !failure.unsure),
+    unsure: names((failure) => failure.unsure),
+    ...(changed.length > 0 ? { changed } : {}),
   };
 }
 
 /**
  * Texto do anúncio ao leitor de tela; vazio quando não há nada a dizer. `failed`: quem o banco
  * recusou (nada foi gravado); `unsure`: quem ficou sem confirmação (pode ter sido gravado);
- * `cleared`: quantas foram apagadas. Nunca afirma que não foi salvo o que pode estar no banco.
+ * `cleared`: quantas foram apagadas; `changed`: quem outra pessoa mudou, com a marcação desta tela
+ * ainda sem salvar. Nunca afirma que não foi salvo o que pode estar no banco.
  */
 export function announcementText(
   saved: number,
   failed: readonly string[],
   unsure: readonly string[] = [],
   cleared = 0,
+  changed: readonly string[] = [],
 ): string {
   const parts: string[] = [];
   if (saved === 1) parts.push("Marcação salva.");
@@ -1168,23 +1309,25 @@ export function announcementText(
   else if (failed.length > 1) parts.push(`${failed.length} marcações não foram salvas.`);
   if (unsure.length === 1) parts.push(`A marcação de ${unsure[0]} ficou sem confirmação.`);
   else if (unsure.length > 1) parts.push(`${unsure.length} marcações ficaram sem confirmação.`);
+  if (changed.length === 1) parts.push(`${changed[0]} mudou no sistema: confira na lista.`);
+  else if (changed.length > 1) parts.push(changedCountText(changed.length));
   return parts.join(" ");
 }
 
 /** Há resultado a anunciar ao leitor de tela? */
 export function hasUnannounced(state: RollState): boolean {
-  const { saved, cleared, failed, unsure } = state.unannounced;
-  return saved > 0 || cleared > 0 || failed.length > 0 || unsure.length > 0;
+  const { saved, cleared, failed, unsure, changed = [] } = state.unannounced;
+  return saved + cleared + failed.length + unsure.length + changed.length > 0;
 }
 
 function announce(state: RollState): RollState {
   if (!hasUnannounced(state)) return state;
-  const { saved, cleared, failed, unsure } = state.unannounced;
+  const { saved, cleared, failed, unsure, changed } = state.unannounced;
   return {
     ...state,
     unannounced: { saved: 0, cleared: 0, failed: [], unsure: [] },
     announcement: {
-      text: announcementText(saved, failed, unsure, cleared),
+      text: announcementText(saved, failed, unsure, cleared, changed),
       version: state.announcement.version + 1,
     },
   };
@@ -1223,9 +1366,11 @@ export function rollReducer(state: RollState, event: RollEvent): RollState {
     case "announce":
       return announce(state);
     case "rebase":
-      return rebase(state, event.groups, event.renderedAt, event.cancelled);
+      return rebase(state, event.groups, event);
     case "restore":
-      return restore(state, event.groups, event.renderedAt, event.cancelled);
+      return restore(state, event.groups, event);
+    case "recover":
+      return recover(state, event.entries);
   }
 }
 
@@ -1383,19 +1528,27 @@ export function mainFailedCount(state: RollState): number {
   return groupFailedCount(state, "main");
 }
 
-/**
- * Lista principal, para o aviso no lugar de "Marcar todos presentes": quantas falhas esperam
- * "Tentar de novo" (`failed`) e quantas marcações ainda estão sendo salvas (`waiting`: a caminho,
- * na fila ou com a requisição no ar depois do tempo-limite, que ainda não aceita "Tentar de novo").
- */
-export function mainSaveCounts(state: RollState): { failed: number; waiting: number } {
-  let failed = 0;
-  let waiting = 0;
+/** O que falta salvar na lista principal, para o aviso no lugar de "Marcar todos presentes". */
+export type MainSaveCounts = {
+  /** Falhas que "Tentar de novo" ou "Tentar todas" salvam. */
+  failed: number;
+  /** Alunos que outra pessoa mudou: a pessoa confere um por um. */
+  changed: number;
+  /**
+   * Ainda sendo salvas: a caminho, na fila ou com a requisição no ar depois do tempo-limite, que
+   * ainda não aceita "Tentar de novo".
+   */
+  waiting: number;
+};
+
+export function mainSaveCounts(state: RollState): MainSaveCounts {
+  const counts = { failed: 0, changed: 0, waiting: 0 };
   for (const row of groupRows(state, "main")) {
-    if (row.sync === "pending" || (row.sync === "failed" && hasLiveHung(row))) waiting += 1;
-    else if (row.sync === "failed") failed += 1;
+    if (row.sync === "pending" || (row.sync === "failed" && hasLiveHung(row))) counts.waiting += 1;
+    else if (row.failure?.system === "changed") counts.changed += 1;
+    else if (row.sync === "failed") counts.failed += 1;
   }
-  return { failed, waiting };
+  return counts;
 }
 
 /**
@@ -1410,17 +1563,22 @@ export function unsavedCountText(count: number): string {
 /**
  * No lugar de "Marcar todos presentes", quando não sobra ninguém sem marcação: "Todos da lista
  * têm marcação." só quando tudo foi salvo; antes disso, quantas marcações ainda faltam salvar e o
- * botão que as salva, ou quantas ainda estão sendo salvas (nunca o sinal de sucesso com a fila
+ * botão que as salva, quantos alunos conferir, ou quantas ainda estão sendo salvas (nunca o sinal
+ * de sucesso com a fila
  * parada atrás de uma requisição sem resposta). Não começa por "Falta" (na chamada, Falta é uma
  * marcação) nem diz que todos têm marcação (a primeira marcação de um aluno pode ser a que não foi
  * salva).
  */
-export function markAllDoneText(counts: { failed: number; waiting: number }): string {
-  const { failed, waiting } = counts;
+export function markAllDoneText({ failed, changed, waiting }: MainSaveCounts): string {
   if (failed > 0) {
     return failed === 1
       ? "Resta salvar 1 marcação: toque em Tentar de novo."
       : `Restam ${failed} marcações para salvar: toque em Tentar todas.`;
+  }
+  if (changed > 0) {
+    return changed === 1
+      ? "Resta conferir 1 aluno na lista."
+      : `Restam ${changed} alunos para conferir na lista.`;
   }
   if (waiting > 0) {
     return waiting === 1
@@ -1445,6 +1603,24 @@ export function hungWaitText(count: number, action: "close" | "search" | "instru
     instructor: "trocar o professor",
   }[action];
   return `${what} Dá para ${verb} quando ${count === 1 ? "ela terminar" : "elas terminarem"}.`;
+}
+
+/**
+ * Confirmação de "Fechar chamada" com falha na lista: o que falta e onde resolver. Quem fecha assim dá
+ * falta a quem treinou. Com a requisição ainda no ar, só o que falta: hungWaitText diz o resto.
+ */
+export function closeFailureText(failures: {
+  text: string;
+  count: number;
+  retriable: number;
+  changed: number;
+}): string {
+  const { text, count, retriable, changed } = failures;
+  if (retriable + changed === 0) return text;
+  if (count === 1) return `${text} Para salvá-la, toque em Tentar de novo na lista.`;
+  return retriable === count
+    ? `${text} Para salvá-las, toque em Tentar todas, acima da lista.`
+    : `${text} Confira na lista antes de fechar.`;
 }
 
 /** Confirmação de "Fechar chamada": quem da lista principal ainda leva falta. */
@@ -1514,24 +1690,55 @@ export function retriableRows(state: RollState): RollRow[] {
 }
 
 /**
- * A marcação que "Tentar de novo" manda: a mesma que não foi salva, com o mesmo seq da aba (se a
- * primeira chegou ao banco, a segunda não muda nada; e nunca passa por cima de uma mais nova).
- * Desfazer a marcação de quem está na lista leva um seq novo: se a primeira chegou e a chamada foi
- * fechada depois, o aluno já tem a falta do fechamento, e é ela, a que a tela mostra, que a pessoa
- * quer tirar. Com o mesmo seq, o banco ignoraria o pedido e a tela diria que deu certo.
+ * A próxima leitura precisa trazer o relógio da aba: alguma falha tem uma marcação mais velha desta
+ * aba sem resposta, e só ele diz se ela chegou (systemView).
  */
-export function retryEntry(row: RollRow): MarkEntry | null {
-  const { failure } = row;
-  if (!failure) return null;
-  const undo = failure.status === null && row.group !== "dropIns";
-  return failure.seq !== undefined && !undo
-    ? { studentId: row.studentId, status: failure.status, seq: failure.seq }
-    : { studentId: row.studentId, status: failure.status };
+export function needsTabClock(state: RollState): boolean {
+  return failedRows(state).some(({ failure }) => (failure?.tap?.mine.length ?? 0) > 0);
 }
 
-/** Marcações para "Tentar todas": cada linha com falha manda de novo o que não foi salvo. */
+/**
+ * As marcações paradas que podem sair sem ninguém tocar, na ordem da tela (a trava). A recusada,
+ * "Desfazer marcações" e "Remover avulso" esperam a pessoa, e nada sai sozinho para uma chamada
+ * fechada: quem fechou viu o número de faltas.
+ */
+export function rowsToResend(state: RollState): RollRow[] {
+  if (state.closed || state.cancelled) return [];
+  return retriableRows(state).filter(
+    ({ failure }) => failure?.unsure && failure.status !== null && failure.system === "same",
+  );
+}
+
+/**
+ * As falhas que "Tentar todas" manda: todas, menos as dos alunos que outra pessoa mudou, que a
+ * pessoa confere um por um. A falta do fechamento não conta como mudança: um toque troca todas.
+ */
+export function retryAllRows(state: RollState): RollRow[] {
+  return retriableRows(state).filter((row) => row.failure?.system !== "changed");
+}
+
+/**
+ * A marcação que "Tentar de novo" manda: a mesma que não foi salva, com o mesmo seq da aba (se a
+ * primeira chegou ao banco, a segunda não muda nada; e nunca passa por cima de uma mais nova).
+ * Leva um seq novo quando a pessoa decide sobre o que está no banco agora, e não sobre o de antes:
+ * trocar a marcação que outra pessoa fez ou a falta do fechamento, e desfazer a de quem está na
+ * lista. Com o mesmo seq, se a primeira tivesse chegado, o banco ignoraria o pedido e a tela diria
+ * que deu certo.
+ */
+export function retryEntry(row: RollRow): MarkEntry | null {
+  const { failure, studentId } = row;
+  if (!failure) return null;
+  const { status, seq, system } = failure;
+  const undo = status === null && row.group !== "dropIns";
+  const replaces = system === "changed" || system === "closed";
+  return seq !== undefined && !undo && !replaces
+    ? { studentId, status, seq }
+    : { studentId, status };
+}
+
+/** Marcações para "Tentar todas" (retryAllRows). */
 export function retryEntries(state: RollState): MarkEntry[] {
-  return retriableRows(state).flatMap((row) => {
+  return retryAllRows(state).flatMap((row) => {
     const entry = retryEntry(row);
     return entry ? [entry] : [];
   });
@@ -1583,30 +1790,61 @@ export function unsavedText(refused: number, unconfirmed: number): string {
 }
 
 /**
+ * Outra pessoa mudou o aluno: a linha mostra o que está no sistema e pergunta. Sem o "sem sinal" na
+ * marcação que o banco recusou, porque aí houve resposta.
+ */
+const CHANGED_WHILE_OFFLINE =
+  "Este aluno mudou no sistema enquanto você estava sem sinal. Se a sua marcação é a certa, toque em Tentar de novo.";
+const CHANGED_MEANWHILE =
+  "Este aluno mudou no sistema nesse meio-tempo. Se a sua marcação é a certa, toque em Tentar de novo.";
+/** A falta é do fechamento: vale para uma linha e para o aviso acima da lista. */
+const CLOSED_BEFORE =
+  "A chamada foi fechada antes, e quem estava sem marcação levou falta. Para trocar, tente de novo.";
+
+/** O motivo da falha, como a linha o diz: o que a última leitura mostrou vem antes do da rede. */
+export function failureReason({ message, unsure, system }: RollFailure): string {
+  if (system === "changed") return unsure ? CHANGED_WHILE_OFFLINE : CHANGED_MEANWHILE;
+  return system === "closed" ? CLOSED_BEFORE : message;
+}
+
+/** Quantos alunos outra pessoa mudou com a marcação desta tela sem salvar. Vazio quando nenhum. */
+export function changedCountText(count: number): string {
+  if (count === 0) return "";
+  return count === 1
+    ? "1 aluno mudou no sistema: confira na lista."
+    : `${count} alunos mudaram no sistema: confira um por um na lista.`;
+}
+
+/**
  * Resumo das falhas para o aviso acima da lista: quantas marcações não foram salvas, quantas estão
  * sem confirmação e o motivo, quando é o mesmo para todas (sem conexão, prazo encerrado, servidor
  * sem resposta). Com motivos diferentes, cada linha mostra o seu (`sharedMessage` null). `retriable`:
- * quantas "Tentar todas" manda agora. `signIn`: alguma foi recusada porque a sessão acabou ou é de
- * outra conta (a chamada oferece "Entrar de novo"). null quando nada falhou.
+ * quantas "Tentar todas" manda agora. `changed`: quantos alunos outra pessoa mudou; esses ficam fora
+ * de "Tentar todas" e do motivo comum, e cada linha pergunta a sua. `signIn`: alguma foi recusada
+ * porque a sessão acabou ou é de outra conta (a chamada oferece "Entrar de novo"). null quando nada
+ * falhou.
  */
 export function failureSummary(state: RollState): {
   count: number;
   retriable: number;
+  changed: number;
   text: string;
   sharedMessage: string | null;
   signIn: boolean;
 } | null {
-  const rows = failedRows(state);
-  if (rows.length === 0) return null;
-  const messages = new Set(rows.map((row) => row.failure?.message ?? ""));
-  const [only] = messages;
-  const unsure = rows.filter((row) => row.failure?.unsure).length;
+  const failures = failedRows(state).flatMap(({ failure }) => (failure ? [failure] : []));
+  if (failures.length === 0) return null;
+  const rest = failures.filter((failure) => failure.system !== "changed");
+  const reasons = new Set(rest.map(failureReason));
+  const [only] = reasons;
+  const unsure = failures.filter((failure) => failure.unsure).length;
   return {
-    count: rows.length,
-    retriable: rows.filter((row) => !hasLiveHung(row)).length,
-    text: unsavedText(rows.length - unsure, unsure),
-    sharedMessage: messages.size === 1 && only ? only : null,
-    signIn: rows.some((row) => SIGN_IN_CODES.includes(row.failure?.code ?? "")),
+    count: failures.length,
+    retriable: retryAllRows(state).length,
+    changed: failures.length - rest.length,
+    text: unsavedText(failures.length - unsure, unsure),
+    sharedMessage: reasons.size === 1 && only ? only : null,
+    signIn: failures.some((failure) => SIGN_IN_CODES.includes(failure.code ?? "")),
   };
 }
 

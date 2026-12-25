@@ -27,11 +27,33 @@ export type RollStorage = {
 /** Id e último seq da aba de um usuário. */
 export type TabRecord = { tabId: string; seq: number };
 
+/** Marcação desta aba, mais velha, que estava sem resposta no toque seguinte: pode ter chegado ao banco. */
+export type OwnMark = { status: AttendanceStatus | null; seq: number };
+
+/**
+ * O que a aba guarda do toque até o banco confirmar a marcação. É a trava do envio sozinho: com ela,
+ * a tela sabe se outra pessoa mudou o aluno depois do toque (systemView, roll-state.ts).
+ */
+export type MarkTap = {
+  /**
+   * O que o banco tinha do aluno no toque, até onde esta tela sabia. Uma leitura posterior não mexe
+   * aqui: senão, na segunda leitura, a marcação de outra pessoa passaria pela de antes do toque.
+   */
+  before: AttendanceStatus | null;
+  /** As marcações desta aba para o aluno que estavam sem resposta no toque, da mais velha à mais nova. */
+  mine: OwnMark[];
+};
+
+/** Quantas marcações sem resposta do mesmo aluno a aba guarda (`mine`): só o vaivém de toques sem sinal. */
+const OWN_MARKS_MAX = 20;
+
 /** Marcação ainda a caminho, guardada para recomeçar o envio depois de recarregar a página. */
 export type PersistedMark = {
   studentId: string;
   status: AttendanceStatus | null;
   seq: number;
+  /** O toque que a pediu. Sem ele (guardada por uma versão anterior), ela não sai sozinha. */
+  tap?: MarkTap;
   /** Avulso incluído agora: o retrato depois de recarregar ainda não o traz, e a linha é refeita. */
   dropIn?: { fullName: string; registrationNumber: number; minor: boolean };
 };
@@ -174,17 +196,45 @@ export function saveQueue(
   else write(storage, key, { savedAt: now, label, marks });
 }
 
+function isMarkStatus(value: unknown): value is AttendanceStatus | null {
+  return value === null || ATTENDANCE_STATUSES.some((status) => status === value);
+}
+
+function isOwnMark(value: unknown): value is OwnMark {
+  if (!value || typeof value !== "object") return false;
+  const { status, seq } = value as Record<string, unknown>;
+  return isMarkStatus(status) && isSeq(seq);
+}
+
+function parseTap(value: unknown): MarkTap | null {
+  if (!value || typeof value !== "object") return null;
+  const { before, mine } = value as Record<string, unknown>;
+  if (!isMarkStatus(before) || !Array.isArray(mine) || !mine.every(isOwnMark)) return null;
+  return { before, mine: mine.map(({ status, seq }) => ({ status, seq })) };
+}
+
+/**
+ * O toque de uma marcação nova: `saved` é o que a linha sabe do banco agora, e `last`, a marcação do
+ * aluno que a aba ainda guardava sem confirmação (com o mesmo seq, é ela de novo).
+ */
+export function newTap(
+  saved: AttendanceStatus | null,
+  last: PersistedMark | undefined,
+  seq: number,
+): MarkTap {
+  const older = last?.tap?.mine ?? [];
+  const mine =
+    !last || last.seq === seq ? older : [...older, { status: last.status, seq: last.seq }];
+  return { before: saved, mine: mine.slice(-OWN_MARKS_MAX) };
+}
+
 function parseMark(value: unknown): PersistedMark | null {
   if (!value || typeof value !== "object") return null;
-  const { studentId, status, seq, dropIn } = value as Record<string, unknown>;
+  const { studentId, status, seq, dropIn, tap: rawTap } = value as Record<string, unknown>;
   if (typeof studentId !== "string" || !UUID.test(studentId)) return null;
-  if (status !== null && !ATTENDANCE_STATUSES.some((s) => s === status)) return null;
-  if (!isSeq(seq)) return null;
-  const mark: PersistedMark = {
-    studentId,
-    status: status as AttendanceStatus | null,
-    seq,
-  };
+  if (!isMarkStatus(status) || !isSeq(seq)) return null;
+  const tap = parseTap(rawTap);
+  const mark: PersistedMark = { studentId, status, seq, ...(tap ? { tap } : {}) };
   if (dropIn && typeof dropIn === "object") {
     const { fullName, registrationNumber, minor } = dropIn as Record<string, unknown>;
     if (

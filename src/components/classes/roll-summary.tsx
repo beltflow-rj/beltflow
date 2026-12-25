@@ -4,22 +4,22 @@ import { CheckCheck, CircleAlert, Clock, LogIn, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import type { Ref } from "react";
 
-import { markAllDoneText } from "@/components/classes/roll-state";
+import {
+  changedCountText,
+  type failureSummary,
+  type MainSaveCounts,
+  markAllDoneText,
+} from "@/components/classes/roll-state";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 /** O que failureSummary diz das falhas da chamada (roll-state.ts). */
-export type RollFailures = {
-  count: number;
-  retriable: number;
-  text: string;
-  sharedMessage: string | null;
-  signIn: boolean;
-};
+export type RollFailures = NonNullable<ReturnType<typeof failureSummary>>;
 
 /**
  * Aviso acima da lista quando alguma marcação falhou: quantas não foram salvas e quantas estão sem
- * confirmação, o motivo (quando é o mesmo para todas), "Tentar todas" (só quando mais de uma pode
+ * confirmação, o motivo (quando é o mesmo para todas), quantos alunos outra pessoa mudou (cada um
+ * pergunta na linha dele, e "Tentar todas" não os leva), "Tentar todas" (só quando mais de uma pode
  * ir de novo agora) e "Entrar de novo" quando a sessão acabou ou é de outra conta. O link é
  * navegação suave (a memória da aba fica, e a marcação espera na chamada) e não passa pela
  * pergunta de saída (data-leave-guard="skip", leave-guard.ts): a pessoa volta à chamada pelo
@@ -46,6 +46,7 @@ export function RollFailureSummary({
         <span className="wrap-anywhere">
           <span className="font-semibold">{failures.text}</span>
           {failures.sharedMessage ? ` ${failures.sharedMessage}` : null}
+          {failures.changed > 0 ? ` ${changedCountText(failures.changed)}` : null}
         </span>
       </p>
       {failures.signIn ? (
@@ -74,8 +75,8 @@ export function RollFailureSummary({
 
 /**
  * No lugar de "Marcar todos presentes" quando não sobra ninguém sem marcação. Recebe o foco
- * depois do toque no botão (tabIndex -1), que sai da tela. Com marcação que não foi salva, diz
- * quantas faltam, com o ícone de alerta; com marcação ainda a caminho (ou na fila atrás de uma
+ * depois do toque no botão (tabIndex -1), que sai da tela. Com marcação que não foi salva ou aluno a
+ * conferir, diz quantos, com o ícone de alerta; com marcação ainda a caminho (ou na fila atrás de uma
  * requisição sem resposta), quantas ainda estão sendo salvas, com o relógio. O sinal verde de
  * sucesso só aparece com tudo salvo.
  */
@@ -84,15 +85,15 @@ export function MarkAllDone({
   counts,
 }: {
   ref?: Ref<HTMLParagraphElement>;
-  counts: { failed: number; waiting: number };
+  counts: MainSaveCounts;
 }) {
-  const Icon = counts.failed > 0 ? CircleAlert : counts.waiting > 0 ? Clock : CheckCheck;
-  const tone =
-    counts.failed > 0
-      ? "text-destructive"
-      : counts.waiting > 0
-        ? "text-muted-foreground"
-        : "text-success";
+  const alert = counts.failed + counts.changed > 0;
+  const Icon = alert ? CircleAlert : counts.waiting > 0 ? Clock : CheckCheck;
+  const tone = alert
+    ? "text-destructive"
+    : counts.waiting > 0
+      ? "text-muted-foreground"
+      : "text-success";
   return (
     <p
       ref={ref}

@@ -197,6 +197,18 @@ describe("fetchRollSnapshot", () => {
     expect(markTapAction(after.rows[id]!, "present")).toBe("send");
   });
 
+  it("com uma marcação mais velha sem resposta, pede também o relógio da aba", async () => {
+    const tab = "bbbbbbbb-0000-4000-8000-000000000001";
+    const clock = { [ana(null).studentId]: 12 };
+    const mock = answer({ ...snapshot, clock });
+    const read = await fetchRollSnapshot("academia-demo", SESSION, "u", signal, tab);
+    expect(mock).toHaveBeenCalledWith(
+      `/app/academia-demo/attendance/${SESSION}/marks?tab=${tab}`,
+      expect.anything(),
+    );
+    expect(read!.clock).toEqual(clock);
+  });
+
   it("sem acesso, ou com a sessão de outro usuário na aba: não vale", async () => {
     answer(null, 404);
     await expect(fetchRollSnapshot("a", SESSION, "u", signal)).resolves.toBeNull();

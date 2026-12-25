@@ -13,8 +13,10 @@ const mocks = vi.hoisted(() => ({
     user: { id: "u" },
   })),
   getSessionRoll: vi.fn(),
+  tabClock: vi.fn(),
 }));
 vi.mock("@/features/attendance/record-attendance", () => ({ recordAttendance: mocks.record }));
+vi.mock("@/features/attendance/actions", () => ({ attendanceTabClockAction: mocks.tabClock }));
 
 vi.mock("@/lib/data/academies", () => ({ requireAcademy: mocks.requireAcademy }));
 vi.mock("@/lib/data/attendance", () => ({ getSessionRoll: mocks.getSessionRoll }));
@@ -39,6 +41,7 @@ beforeEach(() => {
   mocks.record.mockClear();
   mocks.requireAcademy.mockClear();
   mocks.getSessionRoll.mockReset();
+  mocks.tabClock.mockReset();
 });
 
 describe("POST .../attendance/[sessionId]/marks", () => {
@@ -104,8 +107,10 @@ describe("POST .../attendance/[sessionId]/marks", () => {
 });
 
 describe("GET .../attendance/[sessionId]/marks (a tela aberta confere o banco)", () => {
-  const read = (headers: Record<string, string> = {}) =>
-    GET(new NextRequest(URL_, { headers: { host: "localhost:3000", ...headers } }), { params });
+  const read = (headers: Record<string, string> = {}, query = "") =>
+    GET(new NextRequest(URL_ + query, { headers: { host: "localhost:3000", ...headers } }), {
+      params,
+    });
 
   it("devolve só as listas, o status e o instante, com a academia da URL e o papel, sem cache", async () => {
     const groups = { main: [{ studentId: "s" }], onLeave: [], dropIns: [], others: [] };
@@ -123,6 +128,30 @@ describe("GET .../attendance/[sessionId]/marks (a tela aberta confere o banco)",
     expect(mocks.getSessionRoll).toHaveBeenCalledWith("academy-1", SESSION, {
       role: "instructor",
     });
+    expect(mocks.tabClock).not.toHaveBeenCalled();
+  });
+
+  it("?tab: devolve o relógio da aba, lido antes das listas; se ele falhar, a leitura vale sem ele", async () => {
+    const TAB = "bbbbbbbb-0000-4000-8000-000000000001";
+    const order: string[] = [];
+    const roll = { main: [], onLeave: [], dropIns: [], others: [], renderedAt: 7 };
+    mocks.getSessionRoll.mockImplementation(async () => {
+      order.push("listas");
+      return { ...roll, session: { status: "open" } };
+    });
+    mocks.tabClock.mockImplementation(async () => {
+      order.push("relógio");
+      return { ok: true, clock: { s: 12 } };
+    });
+    expect(await (await read({}, `?tab=${TAB}`)).json()).toMatchObject({ clock: { s: 12 } });
+    expect(mocks.tabClock).toHaveBeenCalledWith("academia-demo", SESSION, TAB);
+    // Ao contrário, a marcação da aba que chegasse entre as duas pareceria a de outra pessoa.
+    expect(order).toEqual(["relógio", "listas"]);
+
+    mocks.tabClock.mockResolvedValue({ ok: false, error: "Aula inválida." });
+    const body = await (await read({}, "?tab=x")).json();
+    expect(body).toMatchObject({ renderedAt: 7 });
+    expect(body).not.toHaveProperty("clock");
   });
 
   it("aula de outra academia, ou papel que não vê presenças: 404, sem dados", async () => {

@@ -24,6 +24,8 @@ export type RollSnapshot = {
   renderedAt: number;
   status: SessionStatus;
   groups: RollGroupsInput;
+  /** Com `tabId` no pedido: o maior seq dessa aba que o banco já tinha aplicado em cada aluno. */
+  clock?: Record<string, number>;
 };
 
 /** Nada a caminho do banco (na fila, no ar ou preso): só assim a tela busca um retrato novo. */
@@ -32,16 +34,19 @@ export function rollIsQuiet(state: RollState): boolean {
 }
 
 /**
- * Lê a chamada. null: a leitura não vale (sem acesso, ou a sessão da aba é de outro usuário). Falha
- * de rede, redirecionamento para o login ou resposta estranha: rejeita.
+ * Lê a chamada. `tabId`: pede também o relógio dessa aba (needsTabClock). null: a leitura não vale
+ * (sem acesso, ou a sessão da aba é de outro usuário). Falha de rede, redirecionamento para o login
+ * ou resposta estranha: rejeita.
  */
 export async function fetchRollSnapshot(
   slug: string,
   sessionId: string,
   userId: string,
   signal: AbortSignal,
+  tabId: string | null = null,
 ): Promise<RollSnapshot | null> {
-  const response = await fetch(marksPath(slug, sessionId), {
+  const path = marksPath(slug, sessionId);
+  const response = await fetch(tabId ? `${path}?tab=${tabId}` : path, {
     credentials: "same-origin",
     cache: "no-store",
     redirect: "error",
