@@ -34,7 +34,9 @@
 // - a leitura que a tela aberta faz sozinha (GET no caminho das marcações, roll-refresh.ts), feita e
 //   entregue em dois passos: a que cruza com um envio é jogada fora;
 // - a pessoa toca exatamente como os manipuladores de src/components/classes/roll-call.tsx;
-// - relógio falso (vi.useFakeTimers) para o tempo-limite de 20 s de cada requisição;
+// - relógio falso (vi.useFakeTimers) para o corte de 20 s de cada requisição. O corte não alcança o
+//   servidor: a que já tinha saído inteira do navegador chega (antes de qualquer pedido mais novo) e
+//   é processada, sem resposta para ninguém, como a de uma página que recarregou; a outra se perdeu;
 // - outro aparelho (marca, arquiva, fecha a chamada) e o fim do prazo de 48 h do professor;
 // - o envio sozinho (a marcação guardada que sai de novo sem ninguém tocar): o mundo sabe qual envio
 //   foi assim e com qual leitura, e confere no banco que ele não trocou o que a leitura já mostrava.
@@ -59,17 +61,15 @@ import {
   type OutboxEntry,
   refusedUnmarkedRows,
   removeDropInAction,
-  retriableRows,
   retryAllRows,
   retryEntries,
   retryEntry,
+  ROLL_SEND_TIMEOUT_MS,
   type RollEntry,
-  rollHasHung,
   type RollGroupsInput,
   type RollRow,
   type RollState,
   rollSync,
-  type SendTiming,
   unmarkedMainIds,
 } from "@/components/classes/roll-state";
 import { createRollStore, type RollStore, type SentMark } from "@/components/classes/roll-store";
@@ -84,17 +84,12 @@ import type { StudentStatus } from "@/lib/students/domain";
 
 /**
  * O teste embrulha o createRollSender REAL (vi.mock) só para saber qual envio é de qual fila e o
- * que aconteceu com ele ("answer", "hang", "late"), com os números de requisição de cada marcação.
+ * que aconteceu com ele, com os números de requisição de cada marcação.
  */
 export type SenderTap = {
   onCreate: (senderId: number) => void;
   onSend: (senderId: number) => void;
-  onResult: (
-    senderId: number,
-    batch: OutboxEntry[],
-    result: RecordAttendanceResult,
-    timing: SendTiming,
-  ) => void;
+  onResult: (senderId: number, batch: OutboxEntry[], result: RecordAttendanceResult) => void;
 };
 
 // ---------------------------------------------------------------- configuração e ações
@@ -267,6 +262,8 @@ export type Call = {
   sessionUser: string;
   /** Relógio do mundo quando a requisição saiu do navegador. */
   sentClock: number;
+  /** Quantos ms (do relógio falso) tinham passado quando ela saiu: o corte vem 20 s depois. */
+  sentMs: number;
   /** Página (documento) que mandou a requisição. */
   epoch: number;
   /** record: a conta que fez a chamada (recordAttendance confere contra a sessão). */
@@ -275,7 +272,7 @@ export type Call = {
   batch: OutboxEntry[] | null;
   /** close, cancel e reopen: a chamada montada que pediu (o formulário trava a chamada). */
   mountId: number;
-  /** "orphan": a página recarregou com ela no ar; ainda pode chegar ao servidor, sem resposta. */
+  /** "orphan": cortada, ou a página recarregou com ela no ar. O servidor a processa, sem resposta. */
   client: "queued" | "inflight" | "settled" | "orphan";
   /** A navegação tirou a ação da cabeça da fila do Next (ela continua no ar). */
   discarded: boolean;
@@ -290,14 +287,8 @@ export type Call = {
   /** close, cancel e reopen: a página renderizada pela ação que revalida. */
   snapshot: Snap | null;
   respLost: boolean;
-  hang: boolean;
-  late: boolean;
-  /** O remetente já recebeu a resposta (no tempo ou depois do resultado tardio). */
+  /** O remetente já recebeu o resultado. */
   answered: boolean;
-  /** Alunos cuja linha contou esta requisição em `hung` (o tempo-limite chegou com a linha). */
-  hungStudents: string[];
-  /** A tela mostrou a aula cancelada com ela no ar: a linha recomeçou limpa (S-presa). */
-  hushed: boolean;
 };
 
 /** sessionStorage falso da aba (sobrevive a recarregar). */
@@ -369,6 +360,10 @@ export class World {
   markClock = new Map<string, { seq: number; by: string }>();
   sessionStatus: "open" | "closed" | "cancelled" = "open";
   windowExpired = false;
+  /** Quantos ms do relógio falso já passaram. */
+  ms = 0;
+  /** A requisição cortada antes de chegar tinha saído inteira do navegador? */
+  cutArrives = (call: Call) => call.id % 2 === 0;
   students = baseStudents();
   calls: Call[] = [];
   /** Fila de Server Actions e navegações do Next (a cabeça é a que está andando). */
@@ -444,7 +439,7 @@ export class World {
     tap.onSend = (id) => {
       this.sendingSender = id;
     };
-    tap.onResult = (id, batch, result, timing) => this.onSenderResult(id, batch, result, timing);
+    tap.onResult = (id, batch, result) => this.onSenderResult(id, batch, result);
     const preset = options.preset;
     if (preset) {
       for (const s of this.students) {
@@ -639,20 +634,11 @@ export class World {
   makeSend() {
     const userId = this.user;
     const epoch = this.epoch;
-    return (marks: SentMark[]) =>
+    return (marks: SentMark[], signal: AbortSignal) =>
       new Promise<RecordAttendanceResult>((resolve, reject) => {
         // A página que recarregou não roda mais nada (no navegador, o JavaScript dela acabou;
         // aqui, os relógios falsos dela ainda disparam).
         if (epoch !== this.epoch) return;
-        const live = this.calls.some(
-          (c) =>
-            c.kind === "record" &&
-            c.senderId === this.sendingSender &&
-            c.hang &&
-            !c.late &&
-            c.client === "inflight",
-        );
-        if (live) this.count("envio-com-presa-no-ar");
         if (this.aloneAt !== null) this.leftAlone(marks, this.aloneAt);
         const call = this.newCall("record", {
           senderId: this.sendingSender,
@@ -662,6 +648,7 @@ export class World {
           resolve,
           reject,
         });
+        signal.addEventListener("abort", () => this.cut(call));
         this.note(
           `envio #${call.id} [${marks.map((e) => `${this.key(e.studentId)}=${short(e.status)}/s${e.seq}`).join(" ")}]`,
         );
@@ -694,6 +681,7 @@ export class World {
       ),
       sessionUser: this.sessionUser,
       sentClock: this.clock,
+      sentMs: this.ms,
       epoch: this.epoch,
       userId: o.userId ?? this.user,
       batch: null,
@@ -710,23 +698,14 @@ export class World {
       committedInTransit: false,
       snapshot: null,
       respLost: false,
-      hang: false,
-      late: false,
       answered: false,
-      hungStudents: [],
-      hushed: false,
     };
     this.calls.push(call);
     if (kind !== "record") this.enqueue({ call });
     return call;
   }
 
-  onSenderResult(
-    senderId: number,
-    batch: OutboxEntry[],
-    result: RecordAttendanceResult,
-    timing: SendTiming,
-  ) {
+  onSenderResult(senderId: number, batch: OutboxEntry[], result: RecordAttendanceResult) {
     // O remetente de uma página que já recarregou: ninguém mais ouve (a página sumiu).
     if (this.senderEpoch.get(senderId) !== this.epoch) return;
     const same = (c: Call) =>
@@ -739,20 +718,12 @@ export class World {
           m.status === batch[i]!.status &&
           m.seq === batch[i]!.seq,
       );
-    const call = this.calls.find(
-      (c) =>
-        same(c) &&
-        (timing === "hang"
-          ? !c.hang && !c.answered
-          : timing === "late"
-            ? c.hang && !c.late
-            : !c.answered && (!c.hang || c.late)),
-    );
+    const call = this.calls.find((c) => same(c) && !c.answered);
     if (!call) {
-      this.fail("MODELO", `resultado ${timing} sem envio que bata (remetente ${senderId})`);
+      this.fail("MODELO", `resultado sem envio que bata (remetente ${senderId})`);
       return;
     }
-    if (timing === "answer") call.answered = true;
+    call.answered = true;
     // S (seq): na mesma página, um pedido mais novo do mesmo aluno leva um seq maior; ou o mesmo
     // seq com a mesma marcação ("Tentar de novo", reenvio).
     for (const e of batch) {
@@ -772,28 +743,15 @@ export class World {
       if (!prev || e.request >= prev.request)
         this.sentSeq.set(e.studentId, { request: e.request, seq: e.seq, status: e.status });
     }
-    this.count(`fila:${timing}:${result.ok ? "ok" : result.code ? "recusa" : "sem-resposta"}`);
-    if (timing === "late" && !result.ok && result.code && batch.length > 1)
-      this.count("isolamento-depois-do-tempo-limite");
+    this.count(`fila:${result.ok ? "ok" : result.code ? "recusa" : "sem-resposta"}`);
     call.batch = batch;
-    if (timing === "hang") {
-      call.hang = true;
-      // O estado já recebeu o evento (o embrulho chama o gancho depois): quem contou em `hung`.
-      const st = this.state();
-      // Também o avulso que já saiu da chamada: a contagem fica guardada (removedHung). A chamada
-      // fora da tela sem nada a salvar não aparece em getState, mas o estado dela recebeu o evento.
-      const cancelled = st ? st.cancelled : this.clientCancelled;
-      call.hungStudents = cancelled ? [] : batch.map((e) => e.studentId);
-    } else if (timing === "late") {
-      call.late = true;
-    }
     const label = result.ok
       ? `ok@${result.at}`
       : result.code
         ? `recusa(${result.code})`
         : "sem resposta";
     this.note(
-      `fila: ${timing} #${call.id} ${label} [${batch.map((e) => `${this.key(e.studentId)}=${short(e.status)}/r${e.request}`).join(" ")}]`,
+      `fila: #${call.id} ${label} [${batch.map((e) => `${this.key(e.studentId)}=${short(e.status)}/r${e.request}`).join(" ")}]`,
     );
     if (senderId === this.currentSender) {
       for (const e of batch) {
@@ -804,7 +762,7 @@ export class World {
             e.studentId,
             Math.max(this.confirmedNow.get(e.studentId) ?? 0, e.request),
           );
-        else if (!result.ok && result.code === undefined && timing !== "hang") {
+        else if (!result.ok && result.code === undefined) {
           this.unknownReq.set(
             e.studentId,
             Math.max(this.unknownReq.get(e.studentId) ?? 0, e.request),
@@ -1067,6 +1025,32 @@ export class World {
     return !(call.committed && call.committedInTransit);
   }
 
+  /** O navegador corta a requisição sem resposta em 20 s (createRollSender). */
+  cut(call: Call) {
+    if (call.client !== "inflight") return;
+    this.count(`cortada:${call.server}`);
+    if (call.server === "none" && !this.inTransit() && this.cutArrives(call)) this.arrive(call);
+    this.note(`#${call.id} é cortada (${call.server})`);
+    if (call.server === "arrived") call.client = "orphan";
+    else {
+      call.client = "settled";
+      if (call.server === "none") call.server = "lost";
+      else call.respLost = true;
+    }
+    call.reject(new DOMException("cortada", "AbortError"));
+  }
+
+  /** Passar `ms` corta uma requisição que não pode perder a resposta agora (canLoseResponse)? */
+  cutsOutsideModel(ms: number): boolean {
+    return this.inflight().some(
+      (c) =>
+        c.kind === "record" &&
+        c.server !== "none" &&
+        c.sentMs + ROLL_SEND_TIMEOUT_MS <= this.ms + ms &&
+        !this.canLoseResponse(c),
+    );
+  }
+
   netFail(call: Call): boolean {
     if (call.client !== "inflight") return false;
     if (!this.canLoseResponse(call)) {
@@ -1311,11 +1295,6 @@ export class World {
     return [...state.order.main, ...state.order.onLeave, ...state.order.others];
   }
 
-  /** A busca de avulso e a inclusão ficam paradas com uma requisição no ar depois do tempo-limite. */
-  searchOpen(state: RollState): boolean {
-    return !rollHasHung(state);
-  }
-
   // ------------------------------------------------------------ passos
 
   /** Escolhe a próxima ação possível agora, com peso (para gerar sequências). */
@@ -1328,20 +1307,20 @@ export class World {
     if (this.canUi() && st) {
       add({ t: "tap", i: r(8), s: r(3) }, 20);
       if (unmarkedMainIds(st).length > 0) add({ t: "markAll" }, 3);
-      if (retriableRows(st).length > 0) add({ t: "retry", k: r(8) }, 7);
+      if (failedRows(st).length > 0) add({ t: "retry", k: r(8) }, 7);
       if (retryAllRows(st).length > 1) add({ t: "retryAll" }, 3);
-      if (this.searchOpen(st)) add({ t: "addDropIn", i: r(2) }, 4);
+      add({ t: "addDropIn", i: r(2) }, 4);
       if (st.order.dropIns.length > 0) add({ t: "removeDropIn", k: r(4) }, 4);
       if (clearableRows(st).length > 0) add({ t: "clearAll" }, 3);
       const sync = rollSync(st);
-      if (m!.props.canClose && sync.pending === 0 && !rollHasHung(st)) add({ t: "close" }, 1);
+      if (m!.props.canClose && sync.pending === 0) add({ t: "close" }, 1);
       // Só há o que cancelar antes de qualquer marcação: quando dá, a chance é maior.
       if (m!.props.canCancel && !hasAnyMark(st)) add({ t: "cancel" }, 8);
     }
     if (m && m.lockedBy === null && m.props.canReopen) add({ t: "reopen" }, 8);
     if (m && st && Object.values(st.rows).some((x) => x.sync === "saved"))
       add({ t: "settleSaved" }, 1);
-    if (m && m.lockedBy === null && st && this.searchOpen(st)) add({ t: "search" }, 1);
+    if (m && m.lockedBy === null && st) add({ t: "search" }, 1);
     const inflight = this.inflight();
     if (inflight.length > 0) {
       add({ t: "fast", k: r(4) }, 14);
@@ -1354,8 +1333,7 @@ export class World {
     if (this.arrived().length > 0) add({ t: "process" }, 5);
     add({ t: "reload", s: r(8) }, 2);
     add({ t: "time", ms: 1_000 }, 2);
-    if (this.calls.some((c) => c.kind === "record" && c.client !== "settled" && !c.hang))
-      add({ t: "time", ms: 21_000 }, 6);
+    if (inflight.some((c) => c.kind === "record")) add({ t: "time", ms: 21_000 }, 6);
     add({ t: "time", ms: 300_000 }, 1);
     const hp = this.headPage();
     if (hp) add({ t: hp.snap ? "deliver" : "render" }, 8);
@@ -1413,7 +1391,7 @@ export class World {
         break;
       case "retry": {
         if (!this.canUi() || !st) break;
-        const rows = retriableRows(st);
+        const rows = failedRows(st);
         if (rows.length === 0) break;
         const row = rows[a.k % rows.length]!;
         this.submit([retryEntry(row)!]);
@@ -1423,7 +1401,7 @@ export class World {
         if (this.canUi() && st && retryAllRows(st).length > 1) this.submit(retryEntries(st));
         break;
       case "addDropIn": {
-        if (!this.canUi() || !st || !this.searchOpen(st)) break;
+        if (!this.canUi() || !st) break;
         const s = this.students.find((x) => x.key === DROP_KEYS[a.i % 2])!;
         if (st.rows[s.id]) {
           this.handleMark(s.id, "present");
@@ -1478,20 +1456,12 @@ export class World {
         if (this.mount) this.store.dispatch(SESSION, { type: "settleSaved" });
         break;
       case "search":
-        if (this.mount && this.mount.lockedBy === null && st && this.searchOpen(st))
+        if (this.mount && this.mount.lockedBy === null && st)
           this.newCall("search", { mountId: this.mount.id });
         break;
       case "close": {
         const m = this.mount;
-        if (
-          !m ||
-          !this.canUi() ||
-          !m.props.canClose ||
-          !st ||
-          rollSync(st).pending > 0 ||
-          rollHasHung(st)
-        )
-          break;
+        if (!m || !this.canUi() || !m.props.canClose || !st || rollSync(st).pending > 0) break;
         const call = this.newCall("close", { mountId: m.id });
         m.lockedBy = call.id;
         this.note(`Fechar chamada: #${call.id}`);
@@ -1564,8 +1534,10 @@ export class World {
         break;
       }
       case "time":
+        if (this.cutsOutsideModel(a.ms)) break;
         this.note(`(o tempo passa ${a.ms / 1000} s)`);
         await vi.advanceTimersByTimeAsync(a.ms);
+        this.ms += a.ms;
         break;
       case "leave":
         if (!this.mount) break;
@@ -1715,7 +1687,7 @@ export class World {
         c.kind === "record" &&
         c.senderId === this.currentSender &&
         c.entries.some((e) => e.studentId === id) &&
-        (c.client !== "settled" || (c.hang && !c.late)),
+        c.client === "inflight",
     );
   }
 
@@ -1744,10 +1716,7 @@ export class World {
     this.clientClosed = snap.closed;
     // A tela mostrou a aula cancelada, sem marcação: o que a pessoa tinha escolhido nela (e o banco
     // não tem) não vale mais, nem com a aula reaberta.
-    if (snap.cancelled) {
-      this.intent.clear();
-      for (const c of this.calls) if (c.kind === "record" && !c.answered) c.hushed = true;
-    }
+    if (snap.cancelled) this.intent.clear();
     const st = this.state();
     if (!st || !fresh) return;
     // I3 (a dúvida acaba): retrato novo, feito depois da última gravação da linha, e nada vivo
@@ -1761,7 +1730,7 @@ export class World {
       // Retrato feito com uma requisição do aluno ainda podendo gravar: ele não sabe dela.
       if (snap.alive.includes(id)) continue;
       // Retrato feito antes de a chamada saber que a requisição terminou sem resposta: para a
-      // chamada, ela ainda podia gravar depois dele (a requisição presa grava a qualquer momento).
+      // chamada, ela ainda podia gravar depois dele.
       if (snap.renderedAt <= (this.learnedAt.get(id) ?? 0)) continue;
       // Retrato feito antes de a requisição sair (a marcação não espera mais a página em trânsito
       // na fila do Next): ele não tem como saber o que aconteceu com ela.
@@ -1783,74 +1752,13 @@ export class World {
 
   checkStep(before: Map<string, { status: AttendanceStatus | null; unsure: boolean }>) {
     const st = this.state();
-    if (st) {
-      for (const row of Object.values(st.rows)) {
-        // S (estrutura): falha ⟺ "failed"; `hung` conta exatamente as requisições desta fila que
-        // passaram do tempo-limite e ainda não terminaram.
-        if ((row.sync === "failed") !== (row.failure !== null)) {
-          this.fail(
-            "S-falha",
-            `${this.key(row.studentId)} sync=${row.sync} failure=${JSON.stringify(row.failure)}`,
-          );
-        }
-        const expected = this.calls.filter(
-          (c) =>
-            c.kind === "record" &&
-            c.senderId === this.currentSender &&
-            c.hang &&
-            !c.late &&
-            c.hungStudents.includes(row.studentId),
-        ).length;
-        if (row.hung !== expected)
-          this.fail("S-hung", `${this.key(row.studentId)} hung=${row.hung}, esperado ${expected}`);
-        // S (estrutura): com a requisição ainda no ar, a linha está "a caminho" (a escolha mais
-        // nova espera na fila) ou mostra a falha sem confirmação; nunca parece parada e salva. É
-        // isso que deixa a tela honesta mesmo onde o código não olha `hung` (a fila manda uma por
-        // vez). Com o seq, a requisição presa mais velha que a última gravação confirmada da linha
-        // não muda mais nada (o banco a ignora): só a que ainda pode mudar o banco conta aqui. A
-        // que estava no ar quando a aula apareceu cancelada não volta a ser falha com a aula
-        // reaberta: a chamada diz que uma marcação ainda espera a resposta (hungRows), e o
-        // resultado dela atualiza a linha.
-        const liveHung = this.calls.some(
-          (c) =>
-            c.kind === "record" &&
-            c.senderId === this.currentSender &&
-            c.hang &&
-            !c.late &&
-            !c.hushed &&
-            c.hungStudents.includes(row.studentId) &&
-            (c.batch?.find((e) => e.studentId === row.studentId)?.request ?? Infinity) >
-              row.confirmed,
+    // S (estrutura): falha ⟺ "failed".
+    for (const row of Object.values(st?.rows ?? {})) {
+      if ((row.sync === "failed") !== (row.failure !== null)) {
+        this.fail(
+          "S-falha",
+          `${this.key(row.studentId)} sync=${row.sync} failure=${JSON.stringify(row.failure)}`,
         );
-        // Com uma requisição presa que ainda pode mudar o banco, a linha está "a caminho" ou mostra
-        // uma falha (sem confirmação, ou a recusa de uma escolha mais nova, sem desistência nem
-        // "Tentar de novo" enquanto a presa está no ar); nunca parece parada e salva.
-        if (liveHung && !st.cancelled && row.sync !== "pending" && row.sync !== "failed") {
-          this.fail(
-            "S-presa",
-            `${this.key(row.studentId)} tem requisição no ar e aparece ${row.sync} (${JSON.stringify(row)})`,
-          );
-        }
-      }
-    }
-    // S (estrutura): o avulso que saiu da chamada guarda a contagem das requisições dele no ar.
-    if (st) {
-      for (const s of this.students) {
-        if (st.rows[s.id]) continue;
-        const expected = this.calls.filter(
-          (c) =>
-            c.kind === "record" &&
-            c.senderId === this.currentSender &&
-            c.hang &&
-            !c.late &&
-            c.hungStudents.includes(s.id),
-        ).length;
-        const kept = st.removedHung[s.id]?.hung ?? 0;
-        if (kept !== expected && !st.cancelled)
-          this.fail(
-            "S-hung",
-            `${s.key} (fora da chamada) guarda hung=${kept}, esperado ${expected}`,
-          );
       }
     }
     // I2 (nenhuma falha some em silêncio): a falha só sai da tela quando a marcação foi salva,
@@ -2015,8 +1923,6 @@ export class World {
     for (const row of Object.values(st.rows)) {
       if (row.sync === "pending")
         this.fail("I5", `${this.key(row.studentId)} continua "Salvando…" com a fila parada`);
-      if (row.hung !== 0)
-        this.fail("I5", `${this.key(row.studentId)} continua com hung=${row.hung} com nada no ar`);
     }
     if (this.violation) return;
     // Retrato novo com tudo parado: a dúvida acabou, e a tela é o banco.

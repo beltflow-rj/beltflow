@@ -20,7 +20,6 @@ import {
   failureMayBeSaved,
   failureReason,
   failureTitle,
-  hasLiveHung,
   type RollGroupName,
   type RollRow,
 } from "@/components/classes/roll-state";
@@ -181,8 +180,7 @@ function RowBadges({ row }: { row: RollRow }) {
  * pode ter sido gravada), e "Tentar de novo" manda essa marcação de novo. Enquanto a falha está na
  * linha, ela entra na descrição dos botões, e a marcação que aparece sem confirmação do banco tem
  * a borda tracejada. Se outra pessoa mudou o aluno, a linha mostra o que está no sistema e pergunta
- * (failureReason). Com a requisição da linha ainda no ar depois do tempo-limite, a linha não
- * oferece "Tentar de novo" (a mesma marcação só entraria na fila atrás dela) e diz por que espera.
+ * (failureReason).
  */
 export function RollRowItem({
   row,
@@ -319,7 +317,7 @@ export function RollRowItem({
               {showFailureReason ? ` ${failureReason(failure)}` : null}
             </span>
           </p>
-          {editable && !hasLiveHung(row) ? (
+          {editable ? (
             <Button
               type="button"
               variant="outline"

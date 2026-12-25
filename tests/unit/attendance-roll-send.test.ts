@@ -57,13 +57,14 @@ describe("resposta do caminho próprio", () => {
 
 describe("postMarks", () => {
   const marks = [{ studentId: ANA, status: "absent" as const, tabId: TAB, seq: 12 }];
+  const { signal } = new AbortController();
 
   it("manda JSON na mesma origem, sem cache e sem seguir redirecionamento, com o usuário e as marcações", async () => {
     const fetchMock = vi.fn(
       async () => new Response(JSON.stringify({ ok: true, saved: 1, at: 9 })),
     );
     vi.stubGlobal("fetch", fetchMock);
-    await expect(postMarks("academia-demo", SESSION, USER, marks)).resolves.toEqual({
+    await expect(postMarks("academia-demo", SESSION, USER, marks, signal)).resolves.toEqual({
       ok: true,
       saved: 1,
       at: 9,
@@ -78,6 +79,7 @@ describe("postMarks", () => {
       credentials: "same-origin",
       cache: "no-store",
       redirect: "error",
+      signal,
     });
   });
 
@@ -86,11 +88,11 @@ describe("postMarks", () => {
       "fetch",
       vi.fn(async () => new Response("<html>erro</html>", { status: 500 })),
     );
-    await expect(postMarks("academia-demo", SESSION, USER, marks)).rejects.toThrow();
+    await expect(postMarks("academia-demo", SESSION, USER, marks, signal)).rejects.toThrow();
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))),
     );
-    await expect(postMarks("academia-demo", SESSION, USER, marks)).rejects.toThrow();
+    await expect(postMarks("academia-demo", SESSION, USER, marks, signal)).rejects.toThrow();
   });
 });

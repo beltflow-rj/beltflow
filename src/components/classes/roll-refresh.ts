@@ -1,10 +1,5 @@
 import { marksPath } from "@/components/classes/roll-send";
-import {
-  type RollGroupsInput,
-  rollHasHung,
-  type RollState,
-  rollSync,
-} from "@/components/classes/roll-state";
+import { type RollGroupsInput, type RollState, rollSync } from "@/components/classes/roll-state";
 import type { SessionStatus } from "@/lib/classes/domain";
 
 // A mesma chamada em dois aparelhos: a tela busca de tempos em tempos o que o banco tem e mostra a
@@ -28,9 +23,9 @@ export type RollSnapshot = {
   clock?: Record<string, number>;
 };
 
-/** Nada a caminho do banco (na fila, no ar ou preso): só assim a tela busca um retrato novo. */
+/** Nada a caminho do banco (na fila ou no ar): só assim a tela busca um retrato novo. */
 export function rollIsQuiet(state: RollState): boolean {
-  return rollSync(state).pending === 0 && !rollHasHung(state);
+  return rollSync(state).pending === 0;
 }
 
 /**

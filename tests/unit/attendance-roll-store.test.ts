@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import { clearRollStorage } from "@/components/app/sign-out-form";
 import {
-  HUNG_ERROR,
   initRollState,
   markTapAction,
   NETWORK_ERROR,
@@ -676,12 +675,19 @@ function seqServer(initial: Record<string, AttendanceStatus> = {}) {
   const db = new Map<string, AttendanceStatus>(Object.entries(initial));
   const clock = new Map<string, number>();
   let at = T0;
-  type Call = { marks: SentMark[]; settle: () => void; drop: () => void; done: boolean };
+  type Call = {
+    marks: SentMark[];
+    signal: AbortSignal;
+    settle: () => void;
+    drop: () => void;
+    done: boolean;
+  };
   const calls: Call[] = [];
-  const send: RollSend = (marks) =>
+  const send: RollSend = (marks, signal) =>
     new Promise<RecordAttendanceResult>((resolve, reject) => {
       const call: Call = {
         marks,
+        signal,
         done: false,
         settle: () => {
           call.done = true;
@@ -725,8 +731,8 @@ function seqServer(initial: Record<string, AttendanceStatus> = {}) {
   };
 }
 
-describe("roll-store: requisição pendurada ao sair e voltar (roll-R2, roll-ROLL2-01)", () => {
-  it("depois do tempo-limite, a falha aparece, e o toque feito na volta sai na hora, sem esperar a pendurada", async () => {
+describe("roll-store: a requisição presa é cortada, e a que chega depois não vence uma marcação mais nova (o seq da aba; roll-R2, roll-ROLL2-01)", () => {
+  it("ao sair e voltar: a falha aparece no corte, e o toque feito na volta sai em seguida e é salvo", async () => {
     vi.useFakeTimers();
     try {
       const store = createRollStore({ sendTimeoutMs: 1_000 });
@@ -740,34 +746,22 @@ describe("roll-store: requisição pendurada ao sair e voltar (roll-R2, roll-ROL
       openRoll(store, server.send);
       tap(store, bia, "present");
       await vi.advanceTimersByTimeAsync(1_000);
+      expect(server.calls[0]!.signal.aborted).toBe(true);
       expect(rowOf(store, ana)).toMatchObject({
         sync: "failed",
-        hung: 1,
-        failure: { status: "absent", message: HUNG_ERROR, unsure: true },
+        failure: { status: "absent", message: NETWORK_ERROR, unsure: true },
       });
-      // Antes: Bia esperava a de Ana "na fila". Agora sai e é salva com a de Ana ainda no ar.
-      await vi.advanceTimersByTimeAsync(0);
       expect(server.calls).toHaveLength(2);
       server.deliver(1);
-      await vi.advanceTimersByTimeAsync(0);
-      expect(rowOf(store, bia)).toMatchObject({ saved: "present", sync: "saved" });
-      // A pendurada continua mostrando "Sem confirmação" até a resposta dela.
-      expect(rowOf(store, ana)).toMatchObject({ sync: "failed", hung: 1 });
-
-      // A de Ana chega (gravada): a falha vira Salvo.
-      server.deliver(0);
       await store.idle(SESSION);
-      expect(rowOf(store, ana)).toMatchObject({ saved: "absent", sync: "saved", hung: 0 });
-      expect(server.db.get(ana.studentId)).toBe("absent");
-      expect(server.db.get(bia.studentId)).toBe("present");
+      expect(rowOf(store, bia)).toMatchObject({ saved: "present", sync: "saved" });
+      expect(rollSync(store.getState(SESSION)!)).toEqual({ pending: 0, failed: 1, unsure: 1 });
     } finally {
       vi.useRealTimers();
     }
   });
-});
 
-describe("roll-store: a requisição pendurada não vence uma marcação mais nova (o seq da aba; roll-ROLL2-01, ROLL3-02/03)", () => {
-  it("Falta pendurada, Presente tocado e um link: o Presente sai na hora, a Falta chega depois e é ignorada, e o banco e a tela ficam com o Presente", async () => {
+  it("Falta cortada, Presente tocado e um link: a Falta que ainda chega ao servidor é ignorada, e o banco e a tela ficam com o Presente", async () => {
     vi.useFakeTimers();
     try {
       const server = seqServer({ [ana.studentId]: "present" });
@@ -778,20 +772,19 @@ describe("roll-store: a requisição pendurada não vence uma marcação mais no
       tap(store, ana, "absent");
       await vi.advanceTimersByTimeAsync(1_000);
       expect(rowOf(store, ana)).toMatchObject({ sync: "failed", failure: { status: "absent" } });
+      // Tocar no Presente que a tela mostra manda de novo: a Falta pode ter chegado.
+      expect(markTapAction(rowOf(store, ana), "present")).toBe("send");
       tap(store, ana, "present");
       store.close(SESSION);
-      await vi.advanceTimersByTimeAsync(0);
       expect(server.calls).toHaveLength(2);
       // O seq do Presente é maior que o da Falta (a ordem dos toques).
       expect(server.calls[1]!.marks[0]!.seq).toBeGreaterThan(server.calls[0]!.marks[0]!.seq);
       expect(server.calls[1]!.marks[0]!.tabId).toBe(server.calls[0]!.marks[0]!.tabId);
 
       server.deliver(1); // o Presente grava primeiro
-      await vi.advanceTimersByTimeAsync(0);
-      server.deliver(0); // a Falta chega por último: o banco a ignora
       await store.idle(SESSION);
+      server.deliver(0); // a Falta chega por último: o banco a ignora
       expect(server.db.get(ana.studentId)).toBe("present");
-      // A tela também: a resposta antiga não volta a linha para a Falta.
       expect(store.getLeftRolls()).toEqual([]);
       const back = server.snapshot();
       openRoll(store, server.send, { snapshot: back.groups, renderedAt: back.renderedAt });
@@ -799,67 +792,7 @@ describe("roll-store: a requisição pendurada não vence uma marcação mais no
         saved: "present",
         shown: "present",
         failure: null,
-        hung: 0,
       });
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("voltar com a Falta pendurada: o retrato novo não encerra a dúvida, tocar no Presente mostrado manda de novo na hora, e o banco acerta mesmo com a Falta chegando depois", async () => {
-    vi.useFakeTimers();
-    try {
-      const server = seqServer({ [ana.studentId]: "present" });
-      const store = createRollStore({ sendTimeoutMs: 1_000 });
-      const first = server.snapshot();
-      openRoll(store, server.send, { snapshot: first.groups, renderedAt: first.renderedAt });
-      tap(store, ana, "absent");
-      await vi.advanceTimersByTimeAsync(1_000);
-      store.close(SESSION);
-      // Volta: retrato novo, feito com a Falta ainda no ar (o banco ainda tem Presente).
-      const back = server.snapshot();
-      openRoll(store, server.send, { snapshot: back.groups, renderedAt: back.renderedAt });
-      const r = rowOf(store, ana);
-      expect(r).toMatchObject({ shown: "present", sync: "failed", hung: 1 });
-      // Antes: a dúvida acabava aqui, e tocar no Presente só desistia (nada ia ao banco).
-      expect(markTapAction(r, "present")).toBe("send");
-      tap(store, ana, "present");
-      await vi.advanceTimersByTimeAsync(0);
-
-      server.deliver(1); // o Presente
-      await vi.advanceTimersByTimeAsync(0);
-      expect(rowOf(store, ana)).toMatchObject({ saved: "present", sync: "saved", hung: 1 });
-      server.deliver(0); // a Falta, por último
-      await store.idle(SESSION);
-      expect(server.db.get(ana.studentId)).toBe("present");
-      expect(rowOf(store, ana)).toMatchObject({ saved: "present", shown: "present", hung: 0 });
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("com uma gravação pendurada, a marcação seguinte sai na hora e é salva, sem virar Não salvo sem ter saído (roll-ROLL2-03)", async () => {
-    vi.useFakeTimers();
-    try {
-      const server = seqServer();
-      const store = createRollStore({ sendTimeoutMs: 1_000 });
-      const first = server.snapshot();
-      openRoll(store, server.send, { snapshot: first.groups, renderedAt: first.renderedAt });
-      tap(store, ana, "absent");
-      await vi.advanceTimersByTimeAsync(100);
-      tap(store, bia, "present");
-      await vi.advanceTimersByTimeAsync(900);
-      // Ana pendurou: Bia sai agora (antes: esperava atrás dela).
-      expect(server.calls).toHaveLength(2);
-      server.deliver(1);
-      await vi.advanceTimersByTimeAsync(0);
-      expect(rowOf(store, bia)).toMatchObject({ saved: "present", sync: "saved", failure: null });
-
-      server.deliver(0);
-      await store.idle(SESSION);
-      // Nenhuma falha falsa: as duas foram gravadas, e a tela diz isso.
-      expect(rowOf(store, ana)).toMatchObject({ saved: "absent", sync: "saved" });
-      expect(rollSync(store.getState(SESSION)!)).toEqual({ pending: 0, failed: 0, unsure: 0 });
     } finally {
       vi.useRealTimers();
     }
@@ -1132,7 +1065,7 @@ describe("roll-store: a fila a caminho sobrevive a recarregar a página (O3)", (
     expect(none.calls).toEqual([]);
   });
 
-  it("fica guardada a marcação sem confirmação (a caminho, pendurada ou sem resposta); a salva e a recusada saem", async () => {
+  it("fica guardada a marcação sem confirmação (a caminho, cortada ou sem resposta); a salva e a recusada saem", async () => {
     vi.useFakeTimers();
     try {
       const storage = new MemoryStorage();
@@ -1149,7 +1082,8 @@ describe("roll-store: a fila a caminho sobrevive a recarregar a página (O3)", (
         return (value?.marks ?? []).map((m) => m.studentId).sort();
       };
       tap(store, ana, "absent");
-      await vi.advanceTimersByTimeAsync(1_000); // pendurou: continua a caminho
+      expect(stored()).toEqual([ana.studentId]);
+      await vi.advanceTimersByTimeAsync(1_000); // cortada: pode ter sido gravada, continua
       expect(stored()).toEqual([ana.studentId]);
       tap(store, bia, "present");
       await vi.advanceTimersByTimeAsync(0);
@@ -1164,9 +1098,6 @@ describe("roll-store: a fila a caminho sobrevive a recarregar a página (O3)", (
         error: "Recusado.",
         code: "correction_window_expired",
       });
-      await vi.advanceTimersByTimeAsync(0);
-      expect(stored()).toEqual([ana.studentId]);
-      server.calls[0]!.drop(); // a pendurada termina sem resposta: pode ter sido gravada, continua
       await vi.advanceTimersByTimeAsync(0);
       expect(stored()).toEqual([ana.studentId]);
       expect(rowOf(store, ana)).toMatchObject({ sync: "failed", failure: { unsure: true } });

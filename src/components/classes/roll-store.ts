@@ -1,7 +1,6 @@
 import {
   createRollSender,
   failedRows,
-  isEntryFailure,
   type OutboxEntry,
   type RollEvent,
   retryEntry,
@@ -11,7 +10,6 @@ import {
   type RollState,
   rollSync,
   rowsToResend,
-  type SendTiming,
   unsavedText,
 } from "@/components/classes/roll-state";
 import {
@@ -50,9 +48,8 @@ import { formatRegistration } from "@/lib/students/domain";
 //   depois do retrato que a página trouxe (cache de voltar/avançar, ou a página feita enquanto a
 //   gravação chegava ao banco) continua valendo quando a pessoa volta.
 // Cada marcação vai com o id da aba e um seq que só cresce (roll-tab.ts): o banco ignora a marcação
-// mais velha da mesma aba que chegar depois, então a fila não espera a requisição presa. As
-// marcações sem confirmação (a caminho, presas ou sem resposta) ficam também no sessionStorage da
-// aba, cada uma com o que o banco tinha do aluno no toque: ao recarregar a página na mesma aba, as
+// mais velha da mesma aba que chegar depois. As marcações sem confirmação (a caminho ou sem
+// resposta) ficam também no sessionStorage da aba, cada uma com o que o banco tinha do aluno no toque: ao recarregar a página na mesma aba, as
 // dos alunos que ninguém mudou saem de novo (com o mesmo seq) quando a chamada abre, e as outras
 // voltam às linhas à espera da pessoa. Até lá, o aviso do layout diz de qual chamada elas são (sem
 // conexão, o Next troca o link por uma navegação que recarrega a aba). Com a aula cancelada, elas saem da
@@ -135,8 +132,11 @@ export type SentMark = {
   seq: number;
 };
 
-/** Envio de uma parte da fila ao servidor (postMarks da aula: roll-send.ts). */
-export type RollSend = (entries: SentMark[]) => Promise<RecordAttendanceResult>;
+/** Envio de uma parte da fila ao servidor (postMarks da aula: roll-send.ts). `signal`: o corte. */
+export type RollSend = (
+  entries: SentMark[],
+  signal: AbortSignal,
+) => Promise<RecordAttendanceResult>;
 
 /** Maior seq que o banco já aplicou desta aba na aula (attendanceTabClockAction); null: não deu. */
 export type RollTabClock = (tabId: string) => Promise<number | null>;
@@ -218,8 +218,8 @@ type Session = {
   /** Id da aba do usuário da chamada (o mesmo em todas as chamadas dele nesta aba). */
   tabId: string;
   /**
-   * Marcações sem confirmação, por aluno: a caminho, presas ou sem resposta (guardadas no
-   * sessionStorage para recarregar). Saem com a gravação confirmada ou a recusa do banco.
+   * Marcações sem confirmação, por aluno: a caminho ou sem resposta (guardadas no sessionStorage
+   * para recarregar). Saem com a gravação confirmada ou a recusa do banco.
    */
   pending: Map<string, PersistedMark>;
 };
@@ -260,20 +260,14 @@ function markOf(session: Session, entry: OutboxEntry): PersistedMark | undefined
  * gravada, e continua guardada: recarregar a página manda de novo (o mesmo seq não muda nada se a
  * primeira chegou).
  */
-function settlesMark(
-  batch: readonly OutboxEntry[],
-  result: RecordAttendanceResult,
-  timing: SendTiming,
-) {
-  if (timing === "hang" || (!result.ok && result.code === undefined)) return false;
-  // Tardio de um envio de vários alunos recusado por UM deles: as partes ainda vão sair.
-  return !(timing === "late" && batch.length > 1 && isEntryFailure(result));
+function settlesMark(result: RecordAttendanceResult): boolean {
+  return result.ok || result.code !== undefined;
 }
 
 /**
  * Cria a memória de chamadas de uma aba. `browserOnly` (a instância do app): abrir uma chamada
  * fora do navegador é um erro, porque no servidor este módulo é compartilhado entre requisições.
- * `sendTimeoutMs`: espera máxima de cada requisição (createRollSender; os testes encurtam).
+ * `sendTimeoutMs`: quando cada requisição é cortada (createRollSender; os testes encurtam).
  * `storage`: onde ficam o id e o seq da aba e a fila a caminho (o sessionStorage da aba; null: só
  * na memória). `now`: relógio do aparelho em ms (o seq novo fica no mínimo nele; ver nextSeq).
  */
@@ -552,7 +546,7 @@ export function createRollStore(
           tabId,
           pending: new Map(),
           sender: createRollSender(
-            (entries) =>
+            (entries, signal) =>
               send(
                 entries.map(({ studentId, status, seq }) => ({
                   studentId,
@@ -560,15 +554,16 @@ export function createRollStore(
                   tabId,
                   seq: seq ?? takeSeq(label.userId),
                 })),
+                signal,
               ),
-            (sent, result, timing) => {
+            (sent, result) => {
               if (sessions.get(sessionId) !== created) return;
               // A falha leva o toque que a aba guardou: é com ele que a trava compara a leitura.
               const entries = sent.map((entry) => {
                 const tap = markOf(created, entry)?.tap;
                 return tap ? { ...entry, tap } : entry;
               });
-              if (settlesMark(entries, result, timing)) {
+              if (settlesMark(result)) {
                 let changed = false;
                 for (const entry of entries) {
                   if (!markOf(created, entry)) continue;
@@ -577,12 +572,7 @@ export function createRollStore(
                 }
                 if (changed) persist(sessionId, created);
               }
-              dispatch(
-                sessionId,
-                timing === "hang"
-                  ? { type: "hang", entries }
-                  : { type: timing === "late" ? "late" : "resolve", entries, result },
-              );
+              dispatch(sessionId, { type: "resolve", entries, result });
             },
             undefined,
             undefined,

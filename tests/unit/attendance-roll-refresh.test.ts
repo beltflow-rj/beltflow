@@ -143,7 +143,7 @@ describe("watchRoll", () => {
   });
 });
 
-describe("rollIsQuiet: com marcação a caminho ou presa, a tela não busca o banco", () => {
+describe("rollIsQuiet: com marcação a caminho, a tela não busca o banco", () => {
   const start = initRollState(groupsWith(null), { renderedAt: 1_000 });
   const entries = [{ studentId: ana(null).studentId, status: "present" as const, request: 1 }];
   const pending = rollReducer(start, { type: "request", request: 1, entries });
@@ -156,9 +156,8 @@ describe("rollIsQuiet: com marcação a caminho ou presa, a tela não busca o ba
     expect(rollIsQuiet(resolve({ ok: false, error: NETWORK_ERROR }))).toBe(true);
   });
 
-  it("a caminho, ou no ar depois do tempo-limite: não", () => {
+  it("a caminho: não", () => {
     expect(rollIsQuiet(pending)).toBe(false);
-    expect(rollIsQuiet(rollReducer(pending, { type: "hang", entries }))).toBe(false);
   });
 });
 

@@ -53,9 +53,6 @@ import {
   groupRows,
   hasAnyMark,
   hasUnannounced,
-  hungRows,
-  hungWaitText,
-  hasLiveHung,
   initRollState,
   mainSaveCounts,
   type MarkEntry,
@@ -268,7 +265,7 @@ export function RollCall({
       renderedAt: atOpen.renderedAt,
       cancelled: atOpen.cancelled,
       closed: atOpen.closed,
-      send: (entries) => postMarks(slug, sessionId, userId, entries),
+      send: (entries, signal) => postMarks(slug, sessionId, userId, entries, signal),
       tabClock: async (tabId) => {
         const clock = await attendanceTabClockAction(slug, sessionId, tabId);
         return clock.ok ? Math.max(0, ...Object.values(clock.clock)) : null;
@@ -316,11 +313,6 @@ export function RollCall({
   const sync = rollSync(state);
   const unmarked = unmarkedMainIds(state);
   const failures = failureSummary(state);
-  // Uma requisição passou do tempo-limite, continua no ar e ainda pode ser gravada: fechar,
-  // cancelar, trocar o professor e buscar avulso esperam por ela, com o motivo à vista. As
-  // marcações seguintes não esperam (o banco ignora a mais velha da aba que chegar depois).
-  const hung = hungRows(state);
-  const waitingOnHung = hung.length > 0;
 
   // "Salvo" some um pouco depois da última gravação confirmada.
   const hasSaved = Object.values(state.rows).some((row) => row.sync === "saved");
@@ -478,9 +470,7 @@ export function RollCall({
 
   function handleRetry(studentId: string) {
     const row = editableRow(studentId);
-    // Com a requisição da linha ainda no ar, o resultado dela decide (ela ainda pode ser gravada).
-    if (!row?.failure || hasLiveHung(row)) return;
-    const entry = retryEntry(row);
+    const entry = row && retryEntry(row);
     if (!entry) return;
     focusNext.current = () => rowControl(row, entry.status);
     // A mesma marcação, com o mesmo seq: se a primeira chegou ao banco, esta não muda nada.
@@ -715,7 +705,6 @@ export function RollCall({
                 sessionId={sessionId}
                 exclude={new Set(Object.keys(state.rows))}
                 disabled={locked}
-                blockedReason={waitingOnHung ? hungWaitText(hung.length, "search") : null}
                 onAdd={addDropIn}
               />
             ) : null}
@@ -761,7 +750,6 @@ export function RollCall({
                 state={close.state}
                 disabled={locked}
                 pendingSaves={sync.pending}
-                hungSaves={hung.length}
                 failureText={failures ? closeFailureText(failures) : null}
                 listSize={mainRows.length}
                 unmarked={counts.unmarked}
@@ -913,7 +901,6 @@ function CloseRollControl({
   state,
   disabled,
   pendingSaves,
-  hungSaves,
   failureText,
   listSize,
   unmarked,
@@ -926,11 +913,6 @@ function CloseRollControl({
   state: ActionState<{ absences: number }>;
   disabled: boolean;
   pendingSaves: number;
-  /**
-   * Marcações com a requisição no ar depois do tempo-limite: fechar agora entraria na fila de
-   * Server Actions do Next atrás dela, com a chamada travada em "Fechando…" sem volta.
-   */
-  hungSaves: number;
   /** O que não foi salvo e onde resolver (closeFailureText; null: nada falhou). */
   failureText: string | null;
   /** Alunos da lista principal (0: ninguém leva falta). */
@@ -948,7 +930,7 @@ function CloseRollControl({
   const confirmRef = useRef<HTMLButtonElement>(null);
   const backRef = useRef<HTMLButtonElement>(null);
   const descriptionId = useId();
-  const waiting = pendingSaves > 0 || hungSaves > 0;
+  const waiting = pendingSaves > 0;
   const { message, dismiss } = useFormError(state);
   // Academia suspensa ou encerrada (09a): o aviso no lugar de "Fechar chamada".
   const readOnly = useAcademyReadOnly();
@@ -1006,12 +988,7 @@ function CloseRollControl({
             {sessionNotEndedText(endTime)}
           </p>
         ) : null}
-        {hungSaves > 0 ? (
-          <p className="text-muted-foreground flex items-start gap-1.5">
-            <Clock className="mt-0.5 size-4 shrink-0" aria-hidden />
-            {hungWaitText(hungSaves, "close")}
-          </p>
-        ) : waiting ? (
+        {waiting ? (
           <p className="text-muted-foreground flex items-start gap-1.5">
             <LoaderCircle className="mt-0.5 size-4 shrink-0 animate-spin" aria-hidden />
             Salvando as últimas marcações. Já dá para fechar quando terminar.
