@@ -17,7 +17,7 @@ Leva ao `main` tudo o que está no `develop`, para a Vercel publicar a primeira 
 - [ ] `npm run cloud:preflight -- --env-file .env.cloud.local` verde: variáveis certas e as migrations já aplicadas no `beltflow-prod` (as migrations vão antes do app).
 - [ ] Variáveis de Production e Preview na Vercel; Preview aponta para o `beltflow-dev`.
 - [ ] `npm run cloud:preflight -- --env-file .env.preview.local --preview <ref-do-beltflow-dev>` verde: as prévias não alcançam o banco de produção.
-- [ ] CI deste PR verde (`Lint, typecheck, unit tests, build` e `Database`).
+- [ ] CI deste PR verde (`Lint, typecheck, unit tests, build` e `Database`) e os cinco `Browser tests` também: o GitHub não os exige para o merge, e é aqui que a suíte inteira do navegador tem de passar.
 
 ### Depois do merge
 - [ ] `npm run cloud:smoke -- https://beltflow-wheat.vercel.app` verde.

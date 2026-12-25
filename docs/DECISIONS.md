@@ -786,3 +786,15 @@ O fundador quer recados e lembretes de mensalidade saindo pelo WhatsApp, e pediu
 | K2 | O esquema da conferência vem da **própria cópia** (`schema.sql`), e não das migrations | Não depende da versão do repositório nem da versão do Auth deste computador, e leva junto o que alguém tiver mudado à mão na nuvem. **Custo:** não ensaia o caminho de um projeto novo, que é migrations e depois dados |
 | K3 | Cópia que não diz de onde veio vale como real: não entra no banco local | Só as locais de antes de 24/12/2026 não dizem. São de dados fictícios, e refazer leva segundos |
 | K4 | A cópia da nuvem fica em `beltflow-copias`, na pasta do usuário, e não mais em `backups/`. O script recusa a pasta do projeto e a do OneDrive | As IAs trabalham na pasta do projeto, e neste computador Documentos, Imagens e Área de Trabalho são do OneDrive: os dados reais iriam para a internet. O `backup-local`, só de dados fictícios, continua em `backups/` |
+
+## Testes do GitHub dentro da cota (25/12/2026, técnicas, tomadas sem o fundador)
+O teto de gasto é dele: `docs/FOUNDER_CHECKLIST.md`, item 8c.
+
+| # | Decisão | Por quê |
+|---|---|---|
+| Q1 | Quem decide o que roda é um script testado (`scripts/ci-plan.mjs`), pela visibilidade que vem no evento do GitHub. Público, roda tudo, como antes | Muda sozinho no dia em que o repositório ficar privado, e volta sozinho se ele voltar a ser público |
+| Q2 | Os dois checks obrigatórios sempre começam e terminam: o que se pula são os passos de dentro | O GitHub deixa o check do workflow pulado esperando para sempre, e conta o trabalho pulado como aprovado |
+| Q3 | Documento que um teste lê conta como código, e a lista do Security Advisor conta como banco. Um teste cobra a regra de cada um | Sem isso, um PR "só de documento" passaria verde e quebraria o seguinte |
+| Q4 | A versão do Supabase (`package-lock.json`) também faz o banco ser testado, além de `supabase/`, `scripts/` e do próprio workflow | Trocar a versão muda o banco que os testes sobem |
+| Q5 | Depois do merge no `develop`, só não repete se o que entrou é, arquivo por arquivo, o que o PR testou, e se as duas rodadas de antes passaram | É o que prova que nada novo entrou. **Custo:** dois merges em cima da hora um do outro podem rodar tudo de novo |
+| Q6 | No `main`, a rodada depois do merge continua completa | É o que está no ar. Custa de 18 a 32 minutos por publicação |

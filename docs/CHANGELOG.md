@@ -9,6 +9,15 @@
 - **Falha ao salvar deixa rastro:** o log do servidor guarda o código do erro do banco, sem nenhum dado da pessoa. Antes, só a frase genérica aparecia na tela, e não havia como investigar.
 - **`scripts/watch-server.mjs`** sobe o app de novo quando o Node cai no Windows e avisa se a versão tem o defeito (`docs/research/NODE_CRASH_24_12_2026.md`).
 
+## Não lançado — Testes do GitHub dentro da cota
+> 25/12/2026. Nada muda no app. A conta dos minutos: `docs/GITHUB_TRANSFER.md`.
+### Adicionado
+- **Quando o repositório ficar privado, os testes passam sozinhos a rodar só o que a mudança pode ter quebrado.** Quem decide é `scripts/ci-plan.mjs`, com uma tabela de casos, e na dúvida roda tudo. Enquanto for público, os testes são os mesmos.
+- **Etiqueta `browser-tests`:** pede os testes no navegador num PR.
+### Mudou
+- **Os testes no navegador rodam também no PR para o `main`**, o da publicação. Antes, só nos do `develop`.
+- **Trabalho travado para sozinho:** gastaria 6 horas da cota.
+
 ## Não lançado — Conferência da cópia da nuvem
 > 24/12/2026. Roteiro: `docs/OPERATIONS.md`, seção 1. Sem mudança no app.
 ### Corrigido

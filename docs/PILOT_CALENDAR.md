@@ -23,7 +23,7 @@
 | 21 dias antes | 25/01 (seg) | Você e Claude | Resend criado e domínio verificado no DNS | Trava os e-mails de cadastro |
 | 14 dias antes | 01/02 (seg) | Claude | Textos do advogado no app, testados | Entram antes da subida |
 | 14 dias antes | 01/02 (seg) | Você e o mestre | Termo assinado. O mestre começa a avisar alunos e responsáveis, com o texto aprovado | Sem isso ele não manda nenhum dado |
-| 14 dias antes | 01/02 (seg) | Você | BitLocker ligado; GitHub Pro e, depois, repositório privado | Condições para dado real |
+| 14 dias antes | 01/02 (seg) | Você | BitLocker ligado; GitHub Pro e, depois, repositório privado. No mesmo dia, o teto de gasto do GitHub (`docs/FOUNDER_CHECKLIST.md`, item 8c) | Condições para dado real. Dali em diante, os testes gastam os minutos do plano |
 | 10 dias antes | 05/02 (sex) | Você e Claude | **Dia da subida**, 3 a 4 horas (`docs/CLOUD_RUNBOOK.md`): Supabase, Vercel Pro, conferência, cópia testada e exclusão ensaiada | Trava o cadastro |
 | 9 dias antes | 06/02 (sáb) | O mestre | Aceita o convite, confirma por escrito que avisou todos e põe a planilha e as fotos na pasta | — |
 | 9 dias antes | 06/02 (sáb) | Você | Começar o cadastro inicial (`docs/ASSISTED_SETUP.md`): três alunos primeiro, depois todos | Cinco dias de folga |
