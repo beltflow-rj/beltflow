@@ -48,6 +48,15 @@ export function ExportDownload({
   );
   const messageRef = useRef<HTMLParagraphElement>(null);
 
+  // Só a resposta de um envio leva o foco, e não o aviso com que a página abre. Num efeito, a mensagem já está na tela:
+  // no requestAnimationFrame logo depois do setStatus ela às vezes ainda não estava, quase sempre no Safari.
+  const seen = useRef(status);
+  useEffect(() => {
+    if (seen.current === status) return;
+    seen.current = status;
+    if (status.kind !== "pending") focusReply(messageRef.current);
+  }, [status]);
+
   // Mostrado o aviso da URL, o parâmetro sai dela.
   useEffect(() => {
     if (initialError && window.location.search.includes("erro="))
@@ -88,7 +97,6 @@ export function ExportDownload({
       next = { kind: "error", message: NETWORK_ERROR };
     }
     setStatus(next);
-    requestAnimationFrame(() => focusReply(messageRef.current));
   };
 
   const pending = status.kind === "pending";

@@ -53,9 +53,31 @@ vi.mock("@/features/students/actions", () => ({
 vi.mock("@/lib/students/shrink-photo", () => ({
   shrinkPhoto: () => Promise.reject(new Error("imagem quebrada")),
 }));
+// A folha da plataforma usa o Radix, que precisa de um navegador: aqui, só o que ela pede ao abrir e ao sair da tela.
+type SheetParts = {
+  onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus: (event: { preventDefault: () => void }) => void;
+};
+const sheet = vi.hoisted(() => ({}) as SheetParts);
+vi.mock("@/components/ui/sheet", () => {
+  const Pass = ({ children, ...all }: { children: ReactNode } & Partial<SheetParts>) => {
+    if (all.onOpenChange) sheet.onOpenChange = all.onOpenChange;
+    if (all.onCloseAutoFocus) sheet.onCloseAutoFocus = all.onCloseAutoFocus;
+    return children;
+  };
+  return {
+    Sheet: Pass,
+    SheetTrigger: () => null,
+    SheetContent: Pass,
+    SheetTitle: Pass,
+    SheetDescription: Pass,
+  };
+});
 
 const { ContactForm } = await import("@/components/actions/alert-actions");
 const { RowResults, useReportRow } = await import("@/components/app/row-results");
+const { BillingFeedbackProvider, BillingSheet, useSheet } =
+  await import("@/components/billing/billing-sheet");
 const { RevokeCertificate } = await import("@/components/certificates/revoke-certificate");
 const { ResultForm } = await import("@/components/championships/result-form");
 const { ClassArchiveControl } = await import("@/components/classes/class-archive-control");
@@ -68,11 +90,14 @@ const { PlanForm } = await import("@/components/finance/plans/plan-form");
 const { RecordPayment } = await import("@/components/finance/student/payment-controls");
 const { SubscriptionControls } = await import("@/components/finance/student/subscription-controls");
 const { ConfirmTwice } = await import("@/components/leads/confirm-twice");
+const { LeadForm } = await import("@/components/site/lead-form");
 const { ForgotPasswordForm } =
   await import("../../src/app/(auth)/forgot-password/forgot-password-form");
 const { LoginForm } = await import("../../src/app/(auth)/login/login-form");
 const { ExtraSessionForm } =
   await import("../../src/app/app/[academySlug]/attendance/extra-session-form");
+const { ExportDownload } =
+  await import("../../src/app/app/[academySlug]/settings/export/export-download");
 const { ArchiveControl } =
   await import("../../src/app/app/[academySlug]/students/[studentId]/archive-control");
 const { RelationshipStep } =
@@ -728,12 +753,116 @@ describe("a resposta de uma linha chega com a pessoa em outra", () => {
   });
 });
 
+// Logo depois do setState, a mensagem nem sempre está na tela: no Safari, "Arquivo baixado" chegou a sair sem o foco 4
+// vezes em 5. Aqui o requestAnimationFrame roda na hora, antes de o React desenhar: quem depende dele não a acha.
+describe("a resposta que não vem de uma ação de formulário: o foco sai de um efeito, com a mensagem já na tela", () => {
+  const submit = () =>
+    act(async () => form().onSubmit({ preventDefault() {}, currentTarget: null }));
+  const alertText = () => find((el) => el.getAttribute("role") === "alert").textContent;
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("Baixar os dados: a cada recusa, e nunca o aviso com que a página abre", async () => {
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
+    Object.assign(window, { location: new URL("https://localhost/exportar") });
+    await mount(
+      createElement(ExportDownload, {
+        action: "/exportar",
+        last: { kind: "none" },
+        initialError: "Só o dono da academia pode exportar os dados.",
+      }),
+    );
+    expect(alertText()).toContain("Só o dono");
+    expect(doc.activeElement).toBe(doc.body);
+    for (const attempt of [1, 2]) {
+      doc.activeElement = doc.body;
+      await submit();
+      expect(doc.activeElement.getAttribute("role"), `envio ${attempt}`).toBe("alert");
+      expect(doc.activeElement.textContent).toContain("Não foi possível falar com o servidor.");
+    }
+  });
+
+  it("o pedido de aula no site: a cada recusa, e quem já escreve fica onde está", async () => {
+    const filled = {
+      full_name: "Pessoa Fictícia",
+      phone: "20999990000",
+      for_minor: "self",
+      participant_age: "30",
+      consent: "on",
+    };
+    vi.stubGlobal(
+      "FormData",
+      class extends FormData {
+        constructor() {
+          super();
+          for (const [name, value] of Object.entries(filled)) this.set(name, value);
+        }
+      },
+    );
+    vi.stubGlobal("fetch", async () => Response.json({ ok: false, error: "limite" }));
+    await mount(
+      createElement(LeadForm, {
+        slug: "academia-demo",
+        classOptions: [],
+        startedAt: 1,
+        startedSig: "x",
+        initialError: "falha",
+      }),
+    );
+    expect(doc.activeElement).toBe(doc.body);
+    for (const attempt of [1, 2]) {
+      doc.activeElement = doc.body;
+      await submit();
+      expect(doc.activeElement.getAttribute("role"), `envio ${attempt}`).toBe("alert");
+      expect(doc.activeElement.textContent).toContain("Muitas tentativas agora.");
+    }
+    doc.emit("submit");
+    field("message").focus();
+    doc.emit("input");
+    await submit();
+    expect(doc.activeElement.name).toBe("message");
+  });
+
+  it("a folha da plataforma: fechada pela resposta, o foco fica na confirmação; à mão, volta ao botão", async () => {
+    const answer = { status: "success" as const, message: "1 fatura gerada." };
+    const Inside = () => {
+      const { settled } = useSheet();
+      return createElement("button", { onClick: () => settled(answer, "") }, "a resposta chega");
+    };
+    const billing = createElement(
+      BillingSheet,
+      // O TypeScript pede `children` nas props; quem vale é o terceiro argumento.
+      { triggerLabel: "Gerar fatura", title: "Gerar fatura" } as Parameters<typeof BillingSheet>[0],
+      createElement(Inside),
+    );
+    await mount(createElement(BillingFeedbackProvider, null as never, billing));
+    const change = (open: boolean) => act(async () => sheet.onOpenChange(open));
+    /** A folha acabou de sair da tela, com o foco que estava nela. Diz se ele volta para o botão que a abriu. */
+    const backToTrigger = async () => {
+      const preventDefault = vi.fn();
+      doc.activeElement = doc.body;
+      await act(async () => sheet.onCloseAutoFocus({ preventDefault }));
+      return preventDefault.mock.calls.length === 0;
+    };
+    await change(true);
+    await click("a resposta chega");
+    expect(doc.activeElement.textContent).toBe(answer.message);
+    expect(await backToTrigger()).toBe(false);
+    expect(doc.activeElement.textContent).toBe(answer.message);
+    // A confirmação de antes continua no topo.
+    await change(true);
+    await change(false);
+    expect(await backToTrigger()).toBe(true);
+  });
+});
+
 // Quem leva o foco pergunta antes (focusReply). A lista é do que responde ao toque da própria pessoa.
 it("nenhuma tela leva o foco com a resposta sem perguntar", () => {
   const DIRECT = [
     /\bautoFocus(?:=|$)/gm,
     /use(?:Layout)?Effect\(\(\) => \{(?:(?!\n {2}\}).)*(?:\.focus|\bsetFocus)\(/gs,
     /requestAnimationFrame\(\(\) => \w+\.current\?\.focus\(/g,
+    // Pergunta, mas cedo demais: a mensagem pode ainda não estar na tela.
+    /requestAnimationFrame\([^;]*focusReply\(/g,
   ];
   const found: Record<string, number> = {};
   for (const name of readdirSync("src", { recursive: true, encoding: "utf8" })) {
@@ -753,8 +882,6 @@ it("nenhuma tela leva o foco com a resposta sem perguntar", () => {
     // Abriu o formulário ou a folha.
     "components/actions/alert-actions.tsx": 1,
     "components/finance/invoices/finance-sheet.tsx": 1,
-    // Conferência antes de enviar.
-    "components/import/student-import-flow.tsx": 1,
     // Tocou em "Trocar aluno" ou escolheu um.
     "components/students/photo-batch.tsx": 3,
   });
