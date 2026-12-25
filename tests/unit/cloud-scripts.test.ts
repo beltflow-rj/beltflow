@@ -380,6 +380,37 @@ describe("cloud-preflight", () => {
   );
 });
 
+describe("o roteiro da subida e o arquivo de produção (decisão K5)", () => {
+  const FILE = '"$HOME\\beltflow-copias\\.env.cloud.local"';
+  const runbook = readFileSync("docs/CLOUD_RUNBOOK.md", "utf8");
+  /** As linhas que mandam ler o arquivo de produção. As das prévias têm --preview. */
+  const readers = (text: string) =>
+    text.split("\n").filter((line) => line.includes("--env-file") && !line.includes("--preview"));
+
+  it("quem lê o arquivo é o fundador, no terminal dele, e o caminho é o de fora do projeto", () => {
+    const steps = readers(runbook);
+    expect(steps.length).toBeGreaterThan(0);
+    for (const line of steps) expect(line).toMatch(/^\| [\d.]+ \| Você, no seu terminal\b/);
+    const prMain = readers(readFileSync("docs/sprints/sprint-10/PR_MAIN.md", "utf8"));
+    for (const line of [...steps, ...prMain]) expect(line).toContain(`--env-file ${FILE}`);
+  });
+
+  it("ele nasce antes do primeiro uso e, depois do último, é apagado e conferido", () => {
+    const use = `--env-file ${FILE}`;
+    // Com o `*`, some também a cópia que o editor tenha deixado (.env.cloud.local.txt).
+    const all = FILE.replace(".cloud.local", "*");
+    const order = [
+      runbook.indexOf(`New-Item -ItemType File ${FILE}`),
+      runbook.indexOf(use),
+      runbook.lastIndexOf(use),
+      runbook.indexOf(`Remove-Item ${all}`),
+      runbook.indexOf(`Test-Path ${all}`),
+    ];
+    expect(order).not.toContain(-1);
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
+  });
+});
+
 describe("backup-cloud", () => {
   /** A pasta que o script escolhe sozinho, e o que ficou nela. */
   const copies = () => join(home, "beltflow-copias");
