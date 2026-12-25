@@ -42,7 +42,8 @@ As do contrato da Sprint 15 (`docs/sprints/sprint-15/CONTRACT.md`, "Regras comun
 - O aviso amarelo do alto só aparece quando o **nome** é outro. Um item por e-mail, com as linhas; muitos nomes viram três e "mais N". Ele avisa e não trava: a frase diz que, se for a mesma pessoa, pode importar.
 - **Dois alunos adultos com o mesmo e-mail** entram no mesmo aviso: `familia@exemplo.test aparece em 12 alunos. No BeltFlow, cada e-mail é de uma pessoa só: deixe em branco quem não tem.`
 - Pai que treina, com o mesmo e-mail no aluno adulto e no responsável do filho: sem aviso. Está certo assim.
-- **Telefone com ramal:** se há dígito depois de letra, o texto vai como veio, o banco recusa e a linha diz por quê. `(21) 99999-0001 Ana` continua passando.
+- **Telefone com ramal:** se há letra **entre** dígitos (`(21) 3333-4444 ramal 2`), o texto vai como veio, o banco recusa e a linha diz por quê. Rótulo antes ou nome depois não muda qual é o número: `Cel. (21) 99999-0001`, `(21) 99999-0001 Ana` e `(0xx21) 99999-0001` continuam passando. O primeiro desenho recusava qualquer dígito depois de letra e deixava criança de fora.
+- **Dígito a mais sem letra** (`(20) 3333-4444 (2)`): entra como o banco grava, e a linha mostra o número que vai para a ficha e pede para conferir. Não trava.
 - **18 anos ou mais** com responsável na planilha: `Tem 18 anos ou mais: o responsável da planilha não entra.`
 - Se a leitura dos responsáveis falhar, a prévia não aparece, e a tela pede para tentar de novo.
 - Os dois arquivos baixados levam o motivo com o número da linha, **sem** nome, e-mail nem telefone de responsável.
