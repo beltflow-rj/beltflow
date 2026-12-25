@@ -10,6 +10,7 @@ import {
   competenceOf,
   formatCompetence,
   type GenerationCandidate,
+  generationTotal,
   INVOICE_FILTERS,
   invoiceDisplayStatus,
   isCompetence,
@@ -397,6 +398,8 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
     expect(result).toMatchObject({ toCreate: 3, zeroAmount: 1, alreadyGenerated: 1 });
     // A cancelada fica fora do total do mês: só volta em "Gerar de novo", com o valor dela.
     expect(result.cancelled.map((s) => s.amountCents)).toEqual([10001 - 5001]);
+    expect(generationTotal(result, false)).toEqual({ count: 3, cents: result.totalCents });
+    expect(generationTotal(result, true)).toEqual({ count: 4, cents: result.totalCents + 5000 });
   });
 
   it("os vencimentos são os que o banco grava, do primeiro ao último, com quantas em cada um", () => {

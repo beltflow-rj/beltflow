@@ -7,6 +7,7 @@ import {
   formatCompetence,
   type GenerationDueDate,
   type GenerationPreview,
+  generationTotal,
   INVOICE_FILTERS,
   type InvoiceFilter,
   type InvoiceStatus,
@@ -291,7 +292,7 @@ export function cancelledStudentsLine(count: number): string {
 export function regenerateConfirmLines(preview: GenerationPreview): string[] {
   const n = preview.cancelled.length;
   const moved = preview.moved + preview.cancelled.filter((s) => s.moved).length;
-  const totalCents = preview.cancelled.reduce((sum, s) => sum + s.amountCents, preview.totalCents);
+  const total = generationTotal(preview, true);
   return [
     n === 1
       ? "Gerar de novo para o aluno que teve a mensalidade cancelada? A cancelada continua na lista, e ele recebe uma nova, com o valor de hoje do primeiro plano dele neste mês."
@@ -301,7 +302,7 @@ export function regenerateConfirmLines(preview: GenerationPreview): string[] {
       : preview.toCreate === 1
         ? "Junto, sai 1 mensalidade que ainda falta neste mês."
         : `Junto, saem ${preview.toCreate} mensalidades que ainda faltam neste mês.`,
-    `Total: ${formatBRL(totalCents)} em ${plural(n + preview.toCreate, "mensalidade", "mensalidades")}.`,
+    `Total: ${formatBRL(total.cents)} em ${plural(total.count, "mensalidade", "mensalidades")}.`,
     movedDueLine(moved, preview.movedDueOn),
   ].filter((line) => line !== null);
 }

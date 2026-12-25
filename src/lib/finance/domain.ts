@@ -334,3 +334,15 @@ export function previewGeneration(
   preview.cancelled.sort(byName);
   return preview;
 }
+
+/** Quantas saem e quanto somam: as do mês e, em "Gerar de novo", também as de quem teve a dele cancelada. */
+export function generationTotal(
+  preview: GenerationPreview,
+  again: boolean,
+): { count: number; cents: number } {
+  const cancelled = again ? preview.cancelled : [];
+  return {
+    count: preview.toCreate + cancelled.length,
+    cents: cancelled.reduce((sum, s) => sum + s.amountCents, preview.totalCents),
+  };
+}

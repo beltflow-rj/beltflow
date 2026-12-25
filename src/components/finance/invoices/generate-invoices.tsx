@@ -10,8 +10,17 @@ import { FormMessage, SubmitButton, useFormError } from "@/components/forms/form
 import { Button } from "@/components/ui/button";
 import { generateInvoicesAction } from "@/features/finance/actions";
 import { studentPath } from "@/lib/classes/paths";
-import type { GenerationPreview, GenerationStudent } from "@/lib/finance/domain";
-import { CANCELLED_INVOICE_FIELD, GENERATE_FIELDS } from "@/lib/finance/form-data";
+import {
+  type GenerationPreview,
+  type GenerationStudent,
+  generationTotal,
+} from "@/lib/finance/domain";
+import {
+  CANCELLED_INVOICE_FIELD,
+  GENERATE_FIELDS,
+  SHOWN_TOTAL_FIELD,
+  shownTotal,
+} from "@/lib/finance/form-data";
 import { formatBRL } from "@/lib/finance/money";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 import { cn } from "@/lib/utils";
@@ -78,7 +87,8 @@ function StudentLinks({
  *
  * Quem teve a do mês cancelada fica à parte, com os nomes e "Gerar de novo para eles", que confirma
  * sozinho: cancelar de propósito não volta a cobrar na geração de sempre. A confirmação leva as
- * canceladas que estão na tela: se elas mudaram, a ação recusa e a lista se atualiza aqui mesmo.
+ * canceladas que estão na tela e a conta que a pergunta mostrou: se algo mudou, a ação recusa, e a lista
+ * e a pergunta se atualizam aqui mesmo.
  * Monte com key = mês.
  */
 export function GenerateInvoices({ slug, month, monthLabel, preview, withoutPlan, past }: Props) {
@@ -251,6 +261,14 @@ export function GenerateInvoices({ slug, month, monthLabel, preview, withoutPlan
       {step ? (
         <form action={formAction} className="grid gap-2">
           <input type="hidden" name="competence" value={month} />
+          {preview ? (
+            <input
+              type="hidden"
+              readOnly
+              name={SHOWN_TOTAL_FIELD}
+              value={shownTotal(generationTotal(preview, step === "cancelled"))}
+            />
+          ) : null}
           {step === "cancelled"
             ? cancelled
                 .flatMap((s) => s.invoiceIds)

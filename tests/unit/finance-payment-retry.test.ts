@@ -18,7 +18,7 @@ const server = vi.hoisted(() => ({
   script: [] as ("lose" | "generic" | "field" | "mismatch" | "hang" | "hang-lose")[],
   release: null as null | (() => void),
   generated: [] as string[][],
-  /** A geração é recusada porque a lista mudou. */
+  /** A geração é recusada porque a lista ou a conta mudou. */
   stale: false,
 }));
 const nav = vi.hoisted(() => ({ refresh: vi.fn() }));
@@ -405,6 +405,38 @@ describe("Gerar mensalidades", () => {
     // Ligado o plano, o nome sai.
     await act(async () => root.render(element({ alreadyGenerated: 1 }, false, [])));
     expect(reads("Ativos sem plano")).toBe(false);
+  });
+
+  it("a confirmação leva a conta que a pessoa leu; recusada, a pergunta passa a valer para a nova", async () => {
+    const shown = () => box.all().find((e) => e.name === "shownTotal")?.value;
+    await generate({ toCreate: 1, totalCents: 15000, cancelled: [cancelled] });
+    await click("Gerar de novo para ele");
+    expect(shown()).toBe("2/30000");
+    await click("Voltar");
+    await click("Gerar mensalidades de");
+    expect(shown()).toBe("1/15000");
+    server.stale = true;
+    await send({ competence: "2026-12" });
+    await act(async () => root.render(element({ toCreate: 2, totalCents: 114000 })));
+    expect(reads("A lista mudou.")).toBe(true);
+    expect(reads("Confirma a geração de 2 mensalidades")).toBe(true);
+    expect(shown()).toBe("2/114000");
+  });
+
+  it("sem conseguir conferir antes, não há conta para comparar", async () => {
+    await mount(
+      createElement(GenerateInvoices, {
+        slug: "academia-demo",
+        month: "2026-12",
+        monthLabel: "dezembro de 2026",
+        past: false,
+        withoutPlan: null,
+        preview: null,
+      }),
+    );
+    await click("Gerar mensalidades de");
+    expect(button("Confirmar geração")).toBeDefined();
+    expect(box.all().some((e) => e.name === "shownTotal")).toBe(false);
   });
 
   it("a geração de sempre não pede as canceladas; Gerar de novo pede, depois de confirmar", async () => {

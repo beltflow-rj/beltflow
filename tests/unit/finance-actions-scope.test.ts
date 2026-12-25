@@ -37,8 +37,9 @@ const mocks = vi.hoisted(() => ({
   /** O plano gravado, como a edição o relê, e os pagamentos que a mensalidade já tem. */
   savedPlan: { name: "Adulto", amountCents: 15000, description: null, updatedAt: "v1" },
   paymentIds: [] as string[],
-  /** As canceladas do mês, por aluno, como a prévia as relê. */
-  cancelled: [] as { invoiceIds: string[] }[],
+  /** As canceladas do mês, por aluno, como a prévia as relê, e a conta do mês. */
+  cancelled: [] as { invoiceIds: string[]; amountCents?: number }[],
+  month: { toCreate: 0, totalCents: 0 },
 }));
 
 vi.mock("server-only", () => ({}));
@@ -90,7 +91,7 @@ vi.mock("@/lib/data/finance", () => {
     },
     previewInvoiceGeneration: async () => {
       if (mocks.scope.throws) throw new Error("db");
-      return { cancelled: mocks.cancelled };
+      return { cancelled: mocks.cancelled, ...mocks.month };
     },
     invoiceStudentId: owner,
     paymentStudentId: owner,
@@ -128,6 +129,7 @@ beforeEach(() => {
   mocks.savedPlan = { name: "Adulto", amountCents: 15000, description: null, updatedAt: "v1" };
   mocks.paymentIds = [];
   mocks.cancelled = [];
+  mocks.month = { toCreate: 0, totalCents: 0 };
 });
 
 /** Chama cada ação com dados válidos. */
@@ -615,6 +617,60 @@ describe("gerar de novo: só para quem a tela mostrou", () => {
     expect((await again("x")).status).toBe("error");
     mocks.scope.throws = true;
     expect((await again(I1)).status).toBe("error");
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("gerar: só a conta que a pessoa confirmou", () => {
+  const ID = "77777777-0000-4000-8000-000000000001";
+  const confirm = (shownTotal: string, ...cancelledIds: string[]) => {
+    const data = form({ competence: competenceMonth(competenceOf(today())), shownTotal });
+    for (const id of cancelledIds) data.append("cancelledInvoice", id);
+    return actions.generateInvoicesAction("academia-a", idle, data);
+  };
+  beforeEach(() => {
+    mocks.rpc.mockResolvedValue({ data: 2, error: null });
+    mocks.month = { toCreate: 2, totalCents: 30000 };
+  });
+
+  it("a mesma: gera", async () => {
+    expect((await confirm("2/30000")).status).toBe("success");
+    mocks.cancelled = [{ invoiceIds: [ID], amountCents: 15000 }];
+    // Quem teve a dele cancelada só entra na conta de "Gerar de novo".
+    expect((await confirm("2/30000")).status).toBe("success");
+    expect((await confirm("3/45000", ID)).status).toBe("success");
+    expect(mocks.rpc).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    ["alguém ligou mais um aluno", "1/15000", []],
+    ["mudou só o preço de um plano", "2/29000", []],
+    ["em Gerar de novo, mudou o valor da nova", "3/44000", [ID]],
+    ["valor malformado", "x", []],
+  ])("outra (%s): nada é gerado, e a tela se atualiza", async (_name, shown, ids) => {
+    mocks.cancelled = [{ invoiceIds: [ID], amountCents: 15000 }];
+    const result = await confirm(shown, ...ids);
+    expect(result).toMatchObject({
+      status: "error",
+      message:
+        "As mensalidades deste mês mudaram depois que você abriu a tela, e nada foi gerado. O total já está atualizado: confira antes de confirmar.",
+    });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/app/academia-a/finance");
+  });
+
+  it("nada mais a gerar (a resposta se perdeu, ou outra pessoa gerou): quem responde é o banco", async () => {
+    mocks.month = { toCreate: 0, totalCents: 0 };
+    mocks.rpc.mockResolvedValue({ data: 0, error: null });
+    expect(await confirm("2/30000")).toMatchObject({
+      status: "success",
+      message: expect.stringMatching(/^Nenhuma mensalidade nova: não havia nada a gerar em /),
+    });
+  });
+
+  it("falha ao conferir: nada é gerado", async () => {
+    mocks.scope.throws = true;
+    expect((await confirm("2/30000")).status).toBe("error");
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 });
