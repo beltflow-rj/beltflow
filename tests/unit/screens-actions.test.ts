@@ -17,8 +17,9 @@ import {
   snoozeRange,
   subjectLabel,
   thresholdLabel,
-  thresholdValueText,
   THRESHOLDS,
+  thresholdValueText,
+  watchedText,
 } from "@/components/actions/view";
 import {
   baselineFor,
@@ -28,7 +29,12 @@ import {
   monthTitle,
   windowText,
 } from "@/components/results/view";
-import type { AlertDetails, AlertItem, AlertKind } from "@/lib/actions/domain";
+import {
+  ALERT_KINDS,
+  type AlertDetails,
+  type AlertItem,
+  type AlertKind,
+} from "@/lib/actions/domain";
 import { RESULT_METRICS, type ResultMetric } from "@/lib/actions/metrics";
 
 // Sprint 08a — a apresentação das Ações e dos Resultados (frente TELAS): a frase de cada aviso, a
@@ -164,6 +170,12 @@ describe("grupos e urgência", () => {
     expect(alertScopeText("admin", false)).toBe(
       "Você vê tudo, menos quem está pronto para avaliação (só o mestre e os aprovadores).",
     );
+  });
+
+  it("todo tipo de aviso está na frase da tela vazia", () => {
+    for (const kind of ALERT_KINDS) {
+      expect(watchedText([kind]), kind).toMatch(/^O app olha (a|as|os) \S+\. Quando /);
+    }
   });
 
   it("a frase sob o título: 'nada pedindo ação' só sem aviso e sem ninguém em 'Ainda não vieram'", () => {

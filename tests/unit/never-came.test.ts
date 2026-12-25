@@ -147,7 +147,7 @@ const open = async (...args: Parameters<typeof html>) => seen(await html(...args
 const NEVER = { show: "never" };
 const LABEL = "Ainda não vieram";
 const EXPLANATION =
-  "Alunos ativos que já levaram falta e ainda não tiveram nenhuma presença. Quem parou de vez, mude a situação na ficha; quem vai voltar fica aqui até o primeiro treino.";
+  "Alunos ativos que já levaram falta e ainda não tiveram nenhuma presença. Quem parou de vez, mude o status na ficha; quem vai voltar fica aqui até o primeiro treino.";
 const ALL_CLEAR = /tudo em dia|nada pedindo ação/i;
 /** O texto da pílula da lista na faixa de filtros; null sem a pílula. */
 const pill = (markup: string) => {
@@ -401,14 +401,14 @@ describe("a tela, para dono e administrador", () => {
   });
 
   it.each(["suspended", "cancelled"] as const)(
-    "academia somente leitura (%s): a lista continua, sem mandar mudar a situação",
+    "academia somente leitura (%s): a lista continua, sem mandar mudar o status",
     async (kind) => {
       db.rows = [student(1)];
       for (const search of [{}, NEVER]) {
         const text = await open(search, kind);
         expect(text).toContain("Aluno 01 (fictício)");
         expect(text).toContain("ainda não tiveram nenhuma presença.");
-        expect(text).not.toContain("mude a situação");
+        expect(text).not.toContain("mude o status");
       }
     },
   );

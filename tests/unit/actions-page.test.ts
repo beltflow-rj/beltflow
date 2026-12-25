@@ -18,6 +18,7 @@ const MEMBERSHIP = "99999999-0000-4000-8000-000000000001";
 
 const mocks = vi.hoisted(() => ({
   role: "instructor" as string,
+  permissions: [] as string[],
   linked: false,
   alerts: [] as unknown[],
   /** De quem a página perguntou a ficha: [academia, vínculo]. */
@@ -38,7 +39,7 @@ vi.mock("next/link", () => ({
 vi.mock("@/lib/data/academies", () => ({
   requireAcademy: async () => ({
     academy: ACADEMY,
-    membership: { id: MEMBERSHIP, role: mocks.role, permissions: [] },
+    membership: { id: MEMBERSHIP, role: mocks.role, permissions: mocks.permissions },
   }),
 }));
 vi.mock("@/lib/data/students", () => ({
@@ -96,6 +97,7 @@ const ALL_CLEAR = /tudo em dia|nada pedindo ação/i;
 
 beforeEach(() => {
   mocks.role = "instructor";
+  mocks.permissions = [];
   mocks.linked = false;
   mocks.alerts = [];
   mocks.asked = [];
@@ -151,4 +153,21 @@ describe("quem vê tudo o que lhe cabe", () => {
       expect(mocks.asked).toEqual([]);
     },
   );
+
+  it.each<[AcademyRole, string[], string]>([
+    [
+      "owner",
+      [],
+      "a frequência, as mensalidades, os interessados, as graduações e os certificados",
+    ],
+    ["admin", [], "a frequência, as mensalidades, os interessados e os certificados"],
+    ["instructor", [], "a frequência e os certificados"],
+    ["instructor", ["graduation.approve"], "a frequência, as graduações e os certificados"],
+    ["financial", [], "as mensalidades"],
+  ])("tela vazia do %s (%s): só cita o que ele recebe", async (role, permissions, watched) => {
+    Object.assign(mocks, { role, permissions, linked: true });
+    expect(await open()).toContain(
+      `Tudo em dia por aqui O app olha ${watched}. Quando algo pedir ação, aparece aqui.`,
+    );
+  });
 });
