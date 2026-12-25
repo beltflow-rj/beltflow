@@ -4,7 +4,7 @@ import { searchDropInCandidatesAction } from "@/features/attendance/actions";
 import type { CandidateSearchResult, DropInCandidate } from "@/lib/classes/results";
 import { fromThisSite } from "@/lib/http/same-origin";
 
-/** Maior corpo aceito, em caracteres: o nome procurado tem até 80 (SEARCH_QUERY_MAX). */
+/** Maior corpo aceito: o nome procurado tem até 80 letras (SEARCH_QUERY_MAX). */
 export const SEARCH_BODY_MAX = 1024;
 
 /**
@@ -22,6 +22,11 @@ export async function POST(
   const type = request.headers.get("content-type") ?? "";
   if (!type.toLowerCase().startsWith("application/json")) {
     return reply({ ok: false, error: "Pedido inválido." }, 415);
+  }
+  // Como nas marcações: o tamanho declarado e, porque ele pode faltar ou mentir, também o texto lido.
+  const declared = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declared) && declared > SEARCH_BODY_MAX) {
+    return reply({ ok: false, error: "Pedido grande demais." }, 413);
   }
   let query: unknown;
   try {

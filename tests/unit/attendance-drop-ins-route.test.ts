@@ -56,6 +56,8 @@ describe("POST .../attendance/[sessionId]/drop-ins", () => {
     expect((await post("{")).status).toBe(400);
     const big = JSON.stringify({ query: "x".repeat(route.SEARCH_BODY_MAX) });
     expect((await post(big)).status).toBe(413);
+    // O tamanho declarado já basta: o corpo nem é lido.
+    expect((await post(body, { "content-length": "999999" })).status).toBe(413);
     expect(mocks.search).not.toHaveBeenCalled();
   });
 
