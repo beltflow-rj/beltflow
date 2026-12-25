@@ -13,6 +13,7 @@ import {
   PORTAL_LINK_DROPPED,
   PORTAL_LINK_KEPT,
   PORTAL_PERSON_CHANGED,
+  PORTAL_UNDO_ENTERED,
   PORTAL_VERIFY_FIRST,
   portalAlreadyOpenText,
   portalInviteMessage,
@@ -22,7 +23,11 @@ import {
   replaceLinkSchema,
   verifyPersonSchema,
 } from "@/features/portal/form-data";
-import { portalInviteMessage as inviteMessageFor } from "@/components/portal-access/view";
+import {
+  isExpired,
+  portalInviteMessage as inviteMessageFor,
+  undoneVerificationText,
+} from "@/components/portal-access/view";
 import { WELCOME_PARAM } from "@/components/portal/view";
 import { whatsappMessageHref } from "@/lib/actions/messages";
 import { readAccountName, saveAccountName } from "@/lib/auth/account-name";
@@ -30,6 +35,7 @@ import { requireUser } from "@/lib/auth/session";
 import { requireAcademy } from "@/lib/data/academies";
 import {
   countInvitesThisHour,
+  getGuardianPortalAccess,
   getInviteContact,
   isAcademySuspended,
   listPortalPeople,
@@ -45,12 +51,12 @@ import {
   inviteContactNote,
   inviteLimitReachedText,
   inviteReplaceBlock,
+  oneByOneReason,
   portalInvitesPath,
   type PortalPerson,
   portalPersonKey,
   portalValidUntil,
   type PortalViewer,
-  sameRelationship,
   verifiedText,
 } from "@/lib/students/portal-people";
 import { createClient } from "@/lib/supabase/server";
@@ -255,6 +261,51 @@ export async function verifyGuardianLinkAction(
   return { status: "success", message: "Vínculo confirmado." };
 }
 
+/**
+ * "Conferiu por engano? Desfazer" (dono e admin), em Convidar para o portal e em Editar responsável: a
+ * conferência volta atrás em todas as crianças da pessoa, e o convite aberto cai. A função do banco é a de
+ * "Revogar acesso", que também desliga a conta de quem já entrou: por isso, quem já entrou é recusado aqui.
+ */
+export async function undoVerificationAction(
+  slug: string,
+  _prev: ActionState<unknown>,
+  formData: FormData,
+): Promise<ActionState<never>> {
+  const { academy, membership } = await requireAcademy(slug);
+  const guardian = uuidSchema.safeParse(formData.get("personId"));
+  if (!guardian.success) return { status: "error", message: PORTAL_INVALID };
+  if (!can.verifyGuardianLink(membership.role))
+    return { status: "error", message: PORTAL_FORBIDDEN };
+
+  const read = await loadSection(getGuardianPortalAccess(academy.id, guardian.data));
+  if (!read.ok) return { status: "error", message: GENERIC_ERROR };
+  const { access, links } = read.value;
+  revalidateGuardianLink(
+    academy.slug,
+    guardian.data,
+    links.map((link) => link.studentId),
+  );
+  if (access.state === "active") return { status: "error", message: PORTAL_UNDO_ENTERED };
+  const undone = links.filter((link) => link.verifiedAt !== null);
+  // Outra pessoa já desfez: a função derrubaria o convite sem ter o que desfazer.
+  if (undone.length === 0) return { status: "error", message: PORTAL_PERSON_CHANGED };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("revoke_portal_access", {
+    p_academy_id: academy.id,
+    p_kind: "guardian",
+    p_target_id: guardian.data,
+  });
+  if (error) return { status: "error", message: translateDbError(error) };
+  return {
+    status: "success",
+    message: undoneVerificationText(
+      undone.map((link) => link.studentName),
+      access.state === "pending" && !isExpired(access.expiresAt),
+    ),
+  };
+}
+
 // ---------------------------------------------------------------------------------------------
 // Alunos → Convidar para o portal (Sprint 16). As três ações releem a pessoa pela mesma regra da tela
 // (listPortalPeople): a tela pode ter aberto antes de alguém conferir, convidar ou trocar o e-mail, e
@@ -281,9 +332,8 @@ async function currentPerson(
 }
 
 /**
- * "Sim, conferi": um registro por filho (verify_guardian_link). Irmãos vão juntos só com o mesmo
- * parentesco em todos: um e-mail repetido na planilha junta duas famílias num responsável, e um "sim"
- * só abriria os dados do filho de outra.
+ * "Sim, conferi": um registro por filho (verify_guardian_link). Os irmãos vão juntos só quando a tela os
+ * junta (oneByOneReason): um "sim" para duas famílias com o mesmo e-mail abriria os dados do filho de outra.
  */
 export async function verifyPortalPersonAction(
   slug: string,
@@ -311,7 +361,7 @@ export async function verifyPortalPersonAction(
   const sameQuestion =
     asked.length === new Set(childIds).size &&
     asked.every((c) => c.relationship === relationship) &&
-    (asked.length === 1 || sameRelationship(person.children));
+    (asked.length === 1 || !oneByOneReason(person.children));
   if (!sameQuestion) return refusePerson(academy.slug, PORTAL_PERSON_CHANGED);
 
   const supabase = await createClient();
@@ -475,6 +525,9 @@ export async function replacePortalLinkAction(
   return { status: "success", message: CREATED_TEXT, data: result.link };
 }
 
+/** Por que o aceite não valeu, quando a tela tem o que oferecer: sair e entrar com a conta do convite. */
+export type PortalAcceptRefusal = { otherAccount: true };
+
 /**
  * Aceite do convite do portal (/invite/portal/[token]). Exige a conta (anônimo vai ao login e
  * volta para o convite); a pessoa marca que leu os termos, e a versão registrada é a que a tela
@@ -483,9 +536,9 @@ export async function replacePortalLinkAction(
  */
 export async function acceptPortalInvitationAction(
   token: string,
-  _prev: ActionState,
+  _prev: ActionState<unknown>,
   formData: FormData,
-): Promise<ActionState> {
+): Promise<ActionState<PortalAcceptRefusal>> {
   const parsedToken = readInvitationToken(token);
   if (!parsedToken) return { status: "error", message: "Convite inválido." };
   const user = await requireUser(`/invite/portal/${parsedToken}`);
@@ -509,7 +562,15 @@ export async function acceptPortalInvitationAction(
     p_token: parsedToken,
     p_terms_version: terms.data.version,
   });
-  if (error) return { status: "error", message: translateDbError(error), values: name.values };
+  if (error)
+    return {
+      status: "error",
+      message: translateDbError(error),
+      values: name.values,
+      ...(error.message === "portal_invitation_email_mismatch"
+        ? { data: { otherAccount: true } }
+        : {}),
+    };
   await saveAccountName(user, name.name);
 
   // Sempre a entrada do portal, que decide pelo que a conta vê agora (portal_contexts): o aluno

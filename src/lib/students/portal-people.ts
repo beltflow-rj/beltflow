@@ -1,4 +1,9 @@
-import { type GuardianRelationship, nameKey, RELATIONSHIP_LABELS } from "@/lib/students/domain";
+import {
+  type GuardianRelationship,
+  nameKey,
+  RELATIONSHIP_LABELS,
+  withBrazilCode,
+} from "@/lib/students/domain";
 
 // Sprint 16 — "Convidar para o portal": quem entra, em que pé está cada pessoa e o que a tela diz dela. Sem dependência
 // de servidor: as mesmas regras valem na página, nas ações (que recusam o que a tela não ofereceria) e nos testes. Quem
@@ -47,8 +52,8 @@ export type PortalPerson = {
   id: string;
   name: string;
   email: string | null;
-  /** Todos os filhos menores, mesmo os de outra turma. Vazio para o aluno. */
-  children: PortalChild[];
+  /** Todos os filhos menores, mesmo os de outra turma, cada um com as turmas dele. Vazio para o aluno. */
+  children: (PortalChild & { classIds: string[] })[];
   /** As turmas em que a pessoa aparece: as do aluno, ou as dos filhos que treinam. */
   classIds: string[];
   /** Conta nas turmas e no total. Sem isto, aparece só enquanto espera a conferência. */
@@ -62,6 +67,8 @@ export type PortalPerson = {
   former: PortalFormer | null;
   /** O outro cadastro com este e-mail (aluno e responsável): a mesma conta abre os dois. */
   twin: { name: string; samePerson: boolean } | null;
+  /** O outro cadastro com este nome e este telefone, e com outro e-mail: viram duas contas, e nenhuma vê os dois. */
+  lookalike: { name: string; email: string | null } | null;
   /** Criança que a planilha trouxe inativa: vincular o responsável legal não muda o status dela. */
   inactive: boolean;
 };
@@ -77,12 +84,15 @@ export type PortalStudentSource = {
    */
   stage: "training" | "new" | "away";
   email: string | null;
+  /** Só para achar a mesma pessoa em duas fichas: não vai para o cartão. O do responsável também. */
+  phone: string | null;
   profileId: string | null;
   classIds: string[];
   guardians: {
     id: string;
     name: string;
     email: string | null;
+    phone: string | null;
     profileId: string | null;
     relationship: GuardianRelationship;
     verified: boolean;
@@ -101,15 +111,24 @@ export type PortalInvitationSource = Omit<PortalInvitation, "own"> & {
 
 export type PortalViewer = { id: string; email: string };
 
+const compareNames = (a: string, b: string) => a.localeCompare(b, "pt-BR", { sensitivity: "base" });
+
 const byName = (a: { name: string; id: string }, b: { name: string; id: string }) =>
-  a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }) || (a.id < b.id ? -1 : 1);
+  compareNames(a.name, b.name) || (a.id < b.id ? -1 : 1);
+
+type Named = Pick<PortalPerson, "id" | "name" | "children">;
+
+/** Quem está na porta do treino conhece a criança: o cartão do responsável segue o nome dela, e o do adulto, o dele. */
+const byChild = (a: Named, b: Named) =>
+  compareNames(a.children[0]?.name ?? a.name, b.children[0]?.name ?? b.name) || byName(a, b);
 
 export const portalPersonKey = (kind: PortalPersonKind, id: string) => `${kind}:${id}`;
 
 type Draft = Omit<
   PortalPerson,
-  "key" | "situation" | "invitation" | "sameEmailAs" | "former" | "twin"
+  "key" | "situation" | "invitation" | "sameEmailAs" | "former" | "twin" | "lookalike"
 > & {
+  phone: string | null;
   profileId: string | null;
   /** Na criança: já tem responsável legal. */
   guarded?: boolean;
@@ -124,6 +143,7 @@ function drafts(students: readonly PortalStudentSource[]): Draft[] {
       id: s.id,
       name: s.name,
       email: s.email,
+      phone: s.phone,
       children: [],
       classIds: trains ? s.classIds : [],
       profileId: s.profileId,
@@ -144,6 +164,7 @@ function drafts(students: readonly PortalStudentSource[]): Draft[] {
         id: g.id,
         name: g.name,
         email: g.email,
+        phone: g.phone,
         children: [],
         classIds: [],
         listed: false,
@@ -157,6 +178,7 @@ function drafts(students: readonly PortalStudentSource[]): Draft[] {
         name: s.name,
         relationship: g.relationship,
         verified: g.verified,
+        classIds: own.classIds,
       });
       if (trains) {
         person.listed = true;
@@ -165,7 +187,7 @@ function drafts(students: readonly PortalStudentSource[]): Draft[] {
     }
   }
   for (const g of guardians.values()) people.push({ ...g, children: g.children.sort(byName) });
-  return people.sort(byName);
+  return people.sort(byChild);
 }
 
 function situationOf(
@@ -187,8 +209,8 @@ function situationOf(
 }
 
 /**
- * Uma pessoa por cartão, por nome: o aluno adulto, cada responsável legal de criança (irmãos no mesmo cartão) e a
- * criança sem responsável legal. A criança nunca aparece como quem falta entrar: ela não tem conta.
+ * Uma pessoa por cartão, na ordem do nome da criança: o aluno adulto, cada responsável legal de criança (irmãos no mesmo
+ * cartão) e a criança sem responsável legal. A criança nunca aparece como quem falta entrar: ela não tem conta.
  */
 export function portalPeople(
   source: {
@@ -214,8 +236,14 @@ export function portalPeople(
     const key = `${p.kind}:${p.email}`;
     sharing.set(key, [...(sharing.get(key) ?? []), p]);
   }
+  // A mesma pessoa, quase sempre: o mesmo nome e o mesmo telefone, com o +55 escrito ou não.
+  const contactKey = (kind: PortalPersonKind, p: Draft) =>
+    `${kind}:${nameKey(p.name)}:${withBrazilCode(p.phone)}`;
+  const contacts = new Map(
+    all.filter((p) => p.phone && p.kind !== "child").map((p) => [contactKey(p.kind, p), p]),
+  );
   return all.flatMap((draft) => {
-    const { profileId, guarded, ...p } = draft;
+    const { profileId, guarded, phone, ...p } = draft;
     const key = portalPersonKey(p.kind, p.id);
     const sameEmailAs = (sharing.get(`${p.kind}:${p.email}`) ?? [])
       .filter((other) => other.id !== p.id)
@@ -224,14 +252,14 @@ export function portalPeople(
       p.kind === "student" && p.email && sameEmailAs.length === 0
         ? (source.former?.find((f) => f.email === p.email) ?? null)
         : null;
-    const twin =
-      p.kind === "child"
-        ? undefined
-        : sharing.get(`${p.kind === "student" ? "guardian" : "student"}:${p.email}`)?.[0];
+    const otherKind = p.kind === "student" ? "guardian" : "student";
+    const twin = p.kind === "child" ? undefined : sharing.get(`${otherKind}:${p.email}`)?.[0];
+    const alike =
+      p.kind === "child" || !phone || twin ? undefined : contacts.get(contactKey(otherKind, draft));
     const invitation = invitations.get(key) ?? null;
     const mine = profileId === viewer.id || (p.email !== null && p.email === viewerEmail);
     const situation = situationOf(
-      { ...p, profileId, guarded, invitation, sameEmailAs, former },
+      { ...p, profileId, guarded, phone, invitation, sameEmailAs, former },
       mine,
       now,
     );
@@ -244,21 +272,35 @@ export function portalPeople(
       sameEmailAs,
       former,
       twin: twin ? { name: twin.name, samePerson: nameKey(twin.name) === nameKey(p.name) } : null,
+      lookalike: alike && alike.email !== p.email ? { name: alike.name, email: alike.email } : null,
     };
   });
 }
 
 // ---------------------------------------------------------------------------- grupos e contagens
-export type PortalGroup = "waiting" | "todo" | "open" | "in";
+/** O que falta: conferir ("verify"), convidar ("invite") ou resolver antes o que impede ("fix"). */
+export type PortalGroup = "verify" | "invite" | "fix" | "waiting" | "open" | "in";
 
-export function portalGroup(situation: PortalSituation): PortalGroup {
-  return situation === "waiting" || situation === "open" || situation === "in" ? situation : "todo";
-}
+const GROUP_OF: Record<PortalSituation, PortalGroup> = {
+  waiting: "waiting",
+  unverified: "verify",
+  ready: "invite",
+  expired: "invite",
+  no_email: "fix",
+  same_email: "fix",
+  no_guardian: "fix",
+  inactive: "fix",
+  self: "fix",
+  open: "open",
+  in: "in",
+};
+
+export const portalGroup = (situation: PortalSituation): PortalGroup => GROUP_OF[situation];
 
 export type PortalCounts = Record<PortalGroup, number> & { total: number };
 
 /** Do que ainda falta fazer ao que está pronto. */
-const GROUPS: readonly PortalGroup[] = ["todo", "waiting", "open", "in"];
+const GROUPS: readonly PortalGroup[] = ["verify", "invite", "fix", "waiting", "open", "in"];
 
 /**
  * Quantas pessoas, e não a soma das turmas: a mesma pessoa pode estar em duas. Quem treina e é responsável tem dois
@@ -273,22 +315,47 @@ export function countPortalPeople(people: readonly PortalPerson[]): PortalCounts
     const other = groups.get(who);
     if (!other || GROUPS.indexOf(group) < GROUPS.indexOf(other)) groups.set(who, group);
   }
-  const counts: PortalCounts = { total: groups.size, waiting: 0, todo: 0, open: 0, in: 0 };
+  const counts = { total: groups.size, verify: 0, invite: 0, fix: 0, waiting: 0, open: 0, in: 0 };
   for (const group of groups.values()) counts[group]++;
   return counts;
 }
 
-/** "24 pessoas. 6 já entraram, 4 com convite aberto, 14 por fazer." O que é zero não aparece. */
+/** Os dois passos que a pessoa dá nesta tela, com quantos faltam em cada um. */
+const missing = (c: PortalCounts) =>
+  [
+    c.verify > 0 ? `conferir ${c.verify}` : null,
+    c.invite > 0 ? `convidar ${c.invite}` : null,
+  ].filter((part) => part !== null);
+
+/**
+ * "24 pessoas. 5 já entraram, 4 com convite aberto, 1 precisa de acerto. Falta conferir 9 e convidar 5." O que é zero
+ * não aparece.
+ */
 export function portalSummary(c: PortalCounts): string {
-  const parts = [
+  const others = [
     c.in > 0 ? `${c.in} já ${c.in === 1 ? "entrou" : "entraram"}` : null,
     c.waiting > 0
       ? `${c.waiting} ${c.waiting === 1 ? "entrou e espera" : "entraram e esperam"} você`
       : null,
     c.open > 0 ? `${c.open} com convite aberto` : null,
-    c.todo > 0 ? `${c.todo} por fazer` : null,
+    c.fix > 0 ? `${c.fix} ${c.fix === 1 ? "precisa" : "precisam"} de acerto` : null,
   ].filter((part) => part !== null);
-  return `${c.total === 1 ? "1 pessoa" : `${c.total} pessoas`}. ${parts.join(", ")}.`;
+  const left = missing(c);
+  return [
+    c.total === 1 ? "1 pessoa" : `${c.total} pessoas`,
+    ...(others.length > 0 ? [others.join(", ")] : []),
+    ...(left.length > 0 ? [`Falta ${left.join(" e ")}`] : []),
+  ]
+    .map((sentence) => `${sentence}.`)
+    .join(" ");
+}
+
+/** O que a pílula da turma diz dela: "Conferir 9, convidar 5". */
+export function portalTabText(c: PortalCounts): string {
+  const left = missing(c).join(", ");
+  if (left) return left.charAt(0).toLocaleUpperCase("pt-BR") + left.slice(1);
+  if (c.fix > 0) return `Acertar ${c.fix}`;
+  return c.total > 0 ? "Todos com convite" : "Ninguém";
 }
 
 /** A pílula de quem não está em nenhuma turma. */
@@ -296,16 +363,21 @@ export const NO_CLASS = "none";
 
 export type PortalTab = { id: string; name: string; counts: PortalCounts };
 
+/** As pessoas da pílula. O filho que treina nesta turma vem antes do irmão de outra: é por ele que se procura aqui. */
 export function portalPeopleIn(people: readonly PortalPerson[], tab: string): PortalPerson[] {
-  return people.filter(
-    (p) => p.listed && (tab === NO_CLASS ? p.classIds.length === 0 : p.classIds.includes(tab)),
-  );
+  const elsewhere = (c: PortalPerson["children"][number]) => (c.classIds.includes(tab) ? 0 : 1);
+  return people
+    .filter(
+      (p) => p.listed && (tab === NO_CLASS ? p.classIds.length === 0 : p.classIds.includes(tab)),
+    )
+    .map((p) => ({ ...p, children: p.children.toSorted((a, b) => elsewhere(a) - elsewhere(b)) }))
+    .sort(byChild);
 }
 
 /**
  * As pílulas: cada turma com alguém e, no fim, "Sem turma". `asked` é o que veio no endereço: a turma pedida aparece
  * mesmo vazia, porque pode ter esvaziado com a tela aberta. `selected` é ela ou, sem pedido que valha, a primeira com
- * gente por fazer; null sem ninguém na academia.
+ * alguém por conferir, convidar ou acertar; null sem ninguém na academia.
  */
 export function portalTabs(
   people: readonly PortalPerson[],
@@ -321,7 +393,7 @@ export function portalTabs(
     .filter((tab) => tab.counts.total > 0 || tab.id === asked);
   const selected =
     tabs.find((tab) => tab.id === asked) ??
-    tabs.find((tab) => tab.counts.todo > 0) ??
+    tabs.find(({ counts }) => counts.verify + counts.invite + counts.fix > 0) ??
     tabs[0] ??
     null;
   return { tabs, selected };
@@ -348,14 +420,35 @@ export function listNames(names: readonly string[]): string {
 /** Não dizem quem a pessoa é: "responsável legal" é o que a planilha grava quando não traz o parentesco. */
 const VAGUE_RELATIONSHIPS: readonly GuardianRelationship[] = ["legal_guardian", "other"];
 
+/** Partículas e o que vem depois do sobrenome: duas crianças com "da" ou "Filho" não são da mesma família por isso. */
+const NOT_SURNAMES =
+  /^(?:.|d[aeiou]s?|del|von|van|filh[oa]|net[oa]|j(?:unio)?r|sobrinh[oa]|segund[oa]|terceir[oa])$/;
+
+/** Os sobrenomes, sem acento nem maiúscula: tudo depois do primeiro nome que começa com letra. */
+function surnames(name: string): string[] {
+  const [, ...rest] = nameKey(name)
+    .split(/[\s-]+/)
+    .filter((word) => /^\p{L}/u.test(word));
+  return rest.map((word) => word.replace(/\.$/, "")).filter((word) => !NOT_SURNAMES.test(word));
+}
+
 /**
- * O parentesco é o mesmo com todas as crianças? Só assim os irmãos vão numa pergunta só. Sem o parentesco escrito não dá
- * para dizer que é o mesmo: duas famílias com o mesmo e-mail entram como "responsável legal" das duas crianças.
+ * Por que a conferência é uma pergunta por criança; null quando elas vão juntas. Um e-mail repetido na planilha junta
+ * duas famílias num responsável só, e um "sim" para as duas abriria o filho de outra. Vão juntas só com o mesmo
+ * parentesco escrito ("responsável legal" não diz qual é) e com um sobrenome comum a todas.
  */
-export function sameRelationship(children: readonly Pick<PortalChild, "relationship">[]): boolean {
-  const [first, ...others] = children.map((c) => c.relationship);
-  if (!first || others.length === 0) return true;
-  return !VAGUE_RELATIONSHIPS.includes(first) && others.every((r) => r === first);
+export type OneByOneReason = "relationship" | "unknown" | "surname";
+export function oneByOneReason(
+  children: readonly Pick<PortalChild, "name" | "relationship">[],
+): OneByOneReason | null {
+  const [first, ...others] = children;
+  if (!first || others.length === 0) return null;
+  if (others.some((c) => c.relationship !== first.relationship)) return "relationship";
+  if (VAGUE_RELATIONSHIPS.includes(first.relationship)) return "unknown";
+  const names = others.map((c) => surnames(c.name));
+  return surnames(first.name).some((name) => names.every((own) => own.includes(name)))
+    ? null
+    : "surname";
 }
 
 const relationshipWord = (r: GuardianRelationship) =>
@@ -369,16 +462,12 @@ export type VerifyQuestion = {
   subject: string;
 };
 
-/**
- * As perguntas que faltam. O parentesco é de cada vínculo, e não da pessoa: um e-mail repetido na planilha junta duas
- * famílias, e aí a mesma pessoa vira mãe de um e pai de outro. Nesse caso (e quando o cadastro não diz o parentesco) é uma
- * pergunta por criança, com o parentesco.
- */
+/** As perguntas que faltam: uma para os irmãos ou, se houver motivo (oneByOneReason), uma por criança, com o parentesco. */
 export function verifyQuestions(children: readonly PortalChild[]): VerifyQuestion[] {
   const pending = children.filter((c) => !c.verified);
   const [first] = pending;
   if (!first) return [];
-  if (!sameRelationship(children))
+  if (oneByOneReason(children))
     return pending.map((c) => ({
       childIds: [c.id],
       relationship: c.relationship,
@@ -398,7 +487,9 @@ export function verifyQuestions(children: readonly PortalChild[]): VerifyQuestio
 
 /** O que dizer depois da conferência, com o passo que falta. `p` é a pessoa antes dela, e `asked`, os conferidos agora. */
 export function verifiedText(
-  p: Pick<PortalPerson, "name" | "children" | "hasAccount" | "invitation">,
+  p: Pick<PortalPerson, "name" | "hasAccount" | "invitation"> & {
+    children: readonly PortalChild[];
+  },
   asked: readonly Pick<PortalChild, "id">[],
   now: Date = new Date(),
 ): string {
@@ -410,7 +501,7 @@ export function verifiedText(
     return `Vínculo confirmado. ${p.name} já vê ${listNames(p.children.map((c) => c.name))} no portal.`;
   if (p.invitation && Date.parse(p.invitation.expiresAt) > now.getTime())
     return "Vínculo confirmado. O convite que já estava aberto continua valendo.";
-  return "Vínculo confirmado. Agora crie o convite.";
+  return "Vínculo confirmado. Já dá para criar o convite.";
 }
 
 // ---------------------------------------------------------------------------- textos do cartão
@@ -454,18 +545,20 @@ export function openInvitationText(invitation: PortalInvitation, timeZone: strin
 
 /** A etiqueta do cartão. */
 export function portalLabel(
-  p: Pick<PortalPerson, "situation" | "invitation" | "sameEmailAs" | "former">,
+  p: Pick<PortalPerson, "kind" | "situation" | "invitation" | "sameEmailAs" | "former">,
   timeZone: string,
 ): string {
+  // O responsável só chega a estas duas situações depois de conferido, e o cartão diz isso.
+  const verified = p.kind === "guardian";
   switch (p.situation) {
     case "waiting":
       return "Entrou, falta conferir";
     case "unverified":
       return "Falta conferir";
     case "ready":
-      return "Sem convite";
+      return verified ? "Conferido, sem convite" : "Sem convite";
     case "expired":
-      return "Convite vencido";
+      return verified ? "Conferido, convite vencido" : "Convite vencido";
     case "open":
       return p.invitation ? openInvitationText(p.invitation, timeZone) : "Convite aberto";
     case "in":
@@ -516,21 +609,25 @@ export function portalNotes(p: PortalPerson, now: Date = new Date()): string[] {
     notes.push(
       "O responsável legal já está vinculado, e a criança continua inativa. Mude o status para Ativo na ficha: aí quem entra no portal aparece aqui.",
     );
-  if (p.twin && p.situation !== "in") {
-    const role = p.kind === "student" ? "responsável" : "aluno";
+  const role = p.kind === "student" ? "responsável" : "aluno";
+  if (p.twin && p.situation !== "in")
     notes.push(
       p.twin.samePerson
         ? `Também é ${role}: são dois convites, com a mesma conta.`
         : `O e-mail é o mesmo de ${p.twin.name} (${role}), e a mesma conta abre os dois cadastros. Confira se é a mesma pessoa.`,
     );
-  }
+  // Também em quem já entrou: com duas contas, cada uma vê a metade, e a tela parecia pronta.
+  if (p.lookalike)
+    notes.push(
+      `Parece ser a mesma pessoa que ${p.lookalike.name} (${role}), que está ${p.lookalike.email ? `com o e-mail ${p.lookalike.email}` : "sem e-mail"}. Para uma conta só ver os dois, o e-mail precisa ser o mesmo nas duas fichas.`,
+    );
   return notes;
 }
 
 // ---------------------------------------------------------------------------- o cartão no navegador
 /**
- * O que vai para o navegador, campo a campo: sem telefone e sem data de nascimento, e com o e-mail só de quem ainda está
- * por fazer (é ele que se confere). O da criança não vai: ela não entra no portal.
+ * O que vai para o navegador, campo a campo: sem telefone e sem data de nascimento, e com o e-mail só de quem ainda não
+ * entrou ou espera a conferência (é ele que se confere e se corrige). O da criança não vai: ela não entra no portal.
  */
 export type PortalCard = {
   key: string;
@@ -542,6 +639,7 @@ export type PortalCard = {
   relation: string[];
   email: string | null;
   children: PortalChild[];
+  /** O convite que ainda dá para aceitar, também com um irmão por conferir. */
   invitationId: string | null;
   /** A ficha antiga em que se revoga o acesso, quando é ela que impede o convite. */
   formerId: string | null;
@@ -553,8 +651,6 @@ export function toPortalCard(
   timeZone: string,
   now: Date = new Date(),
 ): PortalCard {
-  const group = portalGroup(p.situation);
-  const showEmail = p.kind !== "child" && (group === "waiting" || group === "todo");
   return {
     key: p.key,
     kind: p.kind,
@@ -563,9 +659,15 @@ export function toPortalCard(
     situation: p.situation,
     label: portalLabel(p, timeZone),
     relation: relationLines(p),
-    email: showEmail ? p.email : null,
-    children: p.children,
-    invitationId: p.situation === "open" ? (p.invitation?.id ?? null) : null,
+    email: p.kind === "child" || p.situation === "in" ? null : p.email,
+    children: p.children.map(({ id, name, relationship, verified }) => ({
+      id,
+      name,
+      relationship,
+      verified,
+    })),
+    invitationId:
+      p.invitation && Date.parse(p.invitation.expiresAt) > now.getTime() ? p.invitation.id : null,
     formerId: p.situation === "same_email" ? (p.former?.id ?? null) : null,
     notes: portalNotes(p, now),
   };
@@ -623,7 +725,8 @@ export type InviteContact = { phone: string | null; optedOut: boolean };
 
 /** Por que o cartão não abre o WhatsApp; null quando abre. */
 export function inviteContactNote(contact: InviteContact, opensWhatsapp: boolean): string | null {
-  if (contact.optedOut) return "Pediu para não receber mensagens. Entregue o link pessoalmente.";
+  if (contact.optedOut)
+    return "Pediu para não receber mensagens. Combine com a pessoa por onde mandar o link.";
   if (opensWhatsapp) return null;
   const why = contact.phone
     ? "O telefone do cadastro não abre no WhatsApp"
@@ -648,6 +751,12 @@ const EMAIL_FIXES: Partial<Record<PortalSituation, string>> = {
   self: "Não é você? Corrigir o e-mail",
 };
 
+/** Onde se troca o e-mail: o responsável volta para a tela (`back`), e o aluno adulto cai na própria ficha. */
+export const portalEmailHref = (p: Pick<PortalCard, "kind" | "id">, slug: string, back: string) =>
+  p.kind === "guardian"
+    ? `/app/${slug}/guardians/${p.id}/edit?from=${encodeURIComponent(back)}`
+    : `/app/${slug}/students/${p.id}/edit`;
+
 /** Onde se conserta o que impede o convite; null quando não é o cadastro. `back`: a tela, para voltar a ela. */
 export function portalFixLink(
   p: Pick<PortalCard, "kind" | "id" | "situation" | "formerId">,
@@ -660,12 +769,5 @@ export function portalFixLink(
   if (p.formerId)
     return { href: `/app/${slug}/students/${p.formerId}#portal`, label: "Abrir a ficha antiga" };
   const label = EMAIL_FIXES[p.situation];
-  if (!label) return null;
-  return {
-    href:
-      p.kind === "guardian"
-        ? `/app/${slug}/guardians/${p.id}/edit?from=${encodeURIComponent(back)}`
-        : `${student}/edit`,
-    label,
-  };
+  return label ? { href: portalEmailHref(p, slug, back), label } : null;
 }

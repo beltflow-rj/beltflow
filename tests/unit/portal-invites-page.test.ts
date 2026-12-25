@@ -63,6 +63,7 @@ vi.mock("@/features/support/actions", () => ({ sendSupportMessageAction: async (
 vi.mock("@/features/portal/actions", () => ({
   createPortalLinkAction: async () => ({ status: "idle" }),
   replacePortalLinkAction: async () => ({ status: "idle" }),
+  undoVerificationAction: async () => ({ status: "idle" }),
   verifyPortalPersonAction: async () => ({ status: "idle" }),
 }));
 vi.mock("@/lib/auth/session", () => ({ isPlatformAdmin: async () => false }));
@@ -124,6 +125,7 @@ const student = (name: string, over: Partial<PortalStudentSource> = {}): PortalS
   minor: false,
   stage: "training",
   email: `${name.toLowerCase()}@exemplo.test`,
+  phone: null,
   profileId: null,
   classIds: [ADULTO],
   guardians: [],
@@ -139,6 +141,7 @@ const kid = (name: string, guardian: object = {}) =>
         id: "mae",
         name: "Patrícia",
         email: "patricia@exemplo.test",
+        phone: null,
         profileId: null,
         relationship: "mother",
         verified: false,
@@ -209,7 +212,7 @@ describe("quem entra na página", () => {
 });
 
 describe("a turma", () => {
-  it("sem turma no endereço, vai para a primeira com gente por fazer, e a escolha fica no endereço", async () => {
+  it("sem turma no endereço, vai para a primeira com algo por fazer, e a escolha fica no endereço", async () => {
     await expect(page()).rejects.toThrow(`REDIRECT ${portalInvitesPath(SLUG, ADULTO)}`);
     mocks.students = [student("Rita", { profileId: "conta" }), kid("Theo")];
     await expect(page()).rejects.toThrow(`REDIRECT ${portalInvitesPath(SLUG, INFANTIL)}`);
@@ -217,23 +220,54 @@ describe("a turma", () => {
       `REDIRECT ${portalInvitesPath(SLUG, INFANTIL)}`,
     );
     // Pedida, ela não muda sozinha quando a última pessoa fica pronta: o link criado está na tela.
-    expect(text(await page({ class: ADULTO }))).toContain("Ninguém por fazer em Adulto Noite.");
+    const done = text(await page({ class: ADULTO }));
+    expect(done).toContain("Em Adulto Noite, todos já têm convite.");
+    expect(done).toContain("Adulto Noite Todos com convite");
   });
 
-  it("as pílulas com quantos faltam, a escolhida marcada, e o total sem contar ninguém duas vezes", async () => {
+  it("as pílulas e o resumo dizem quantos faltam conferir e convidar, sem contar ninguém duas vezes", async () => {
     mocks.students = [student("Rita"), student("Paulo", { classIds: [] }), kid("Theo")];
     const html = await page({ class: INFANTIL });
     const nav = /<nav aria-label="Turmas".*?<\/nav>/s.exec(html)![0];
-    expect(text(nav)).toBe("Adulto Noite 1 por fazer Infantil 1 por fazer Sem turma 1 por fazer");
+    expect(text(nav)).toBe("Adulto Noite Convidar 1 Infantil Conferir 1 Sem turma Convidar 1");
     expect(nav).toMatch(
       new RegExp(
         `<a href="${portalInvitesPath(SLUG, INFANTIL).replace("?", "\\?")}"[^>]*aria-current="page"`,
       ),
     );
-    expect(text(html)).toContain("Na academia toda: 3 pessoas. 3 por fazer.");
-    expect(text(html)).toContain("Infantil 1 pessoa. 1 por fazer.");
+    expect(text(html)).toContain("Na academia toda: 3 pessoas. Falta conferir 1 e convidar 2.");
+    expect(text(html)).toContain("Infantil 1 pessoa. Falta conferir 1.");
     expect(text(html)).toContain("Patrícia Mãe de Theo");
     expect(html).not.toContain("Rita");
+    // Conferida, a contagem anda, e o cartão diz isso no grupo seguinte.
+    mocks.students = [student("Rita"), kid("Theo", { verified: true })];
+    const verified = text(await page({ class: INFANTIL }));
+    expect(verified).toContain("Infantil 1 pessoa. Falta convidar 1.");
+    expect(verified).toMatch(/Falta convidar 1 .*Patrícia Mãe de Theo .*Conferido, sem convite/);
+    expect(verified).not.toContain("Falta conferir");
+  });
+
+  it("os cartões seguem o nome da criança", async () => {
+    mocks.students = [
+      kid("Zoe", { id: "a", name: "Amália" }),
+      kid("Ana", { id: "z", name: "Zélia" }),
+    ];
+    const html = text(await page({ class: INFANTIL }));
+    expect(html.indexOf("Mãe de Ana")).toBeGreaterThan(0);
+    expect(html.indexOf("Mãe de Ana")).toBeLessThan(html.indexOf("Mãe de Zoe"));
+  });
+
+  it("a mesma pessoa com dois e-mails: o aviso sai, e o telefone não", async () => {
+    const phone = "21988887777";
+    mocks.students = [
+      student("Marcos", { phone }),
+      kid("Enzo", { name: "Marcos", email: "outro@exemplo.test", phone }),
+    ];
+    for (const tab of [ADULTO, INFANTIL]) {
+      const html = await page({ class: tab });
+      expect(text(html)).toContain("Parece ser a mesma pessoa que Marcos");
+      expect(html).not.toContain(phone);
+    }
   });
 
   it("a turma pedida pela página dela aparece mesmo sem ninguém", async () => {
@@ -244,7 +278,7 @@ describe("a turma", () => {
 
   it("'Sem turma' que esvaziou com a tela aberta não leva para outra turma: o link criado está nela", async () => {
     const html = text(await page({ class: "none" }));
-    expect(html).toContain("Sem turma 0 por fazer");
+    expect(html).toContain("Sem turma Ninguém");
     expect(html).toContain("Ninguém sem turma.");
     expect(html).not.toContain("treinando nesta turma");
   });
@@ -260,7 +294,7 @@ describe("no alto, quem espera a conferência", () => {
     mocks.students = [student("Rita"), kid("Theo", { profileId: "conta-da-mae" })];
     const inAdult = text(await page({ class: ADULTO }));
     expect(inAdult).toContain("Entraram e esperam você 1");
-    expect(inAdult).toContain("Patrícia Mãe de Theo patricia@exemplo.test Entrou, falta conferir");
+    expect(inAdult).toMatch(/Patrícia Mãe de Theo patricia@exemplo\.test .*Entrou, falta conferir/);
     const inKids = text(await page({ class: INFANTIL }));
     expect(inKids.match(/Entrou, falta conferir/g)).toHaveLength(1);
     expect(inKids).toContain("1 pessoa. 1 entrou e espera você.");

@@ -120,7 +120,7 @@ describe("convidar para o portal", () => {
     const link = `https://beltflow.test/invite/portal/${TOKEN}`;
     expect(result.data).toEqual({
       inviteUrl: link,
-      message: `Oi! A Academia A te convidou para acompanhar seus treinos na BeltFlow. Link: ${link}`,
+      message: `Oi! A Academia A usa o BeltFlow. Por ele, você acompanha a sua frequência, a sua graduação e as suas mensalidades. Link: ${link}`,
       expiresAt: null,
     });
     expect(mocks.revalidated).toContain(`/app/${ACADEMY.slug}/students/${STUDENT}`);
@@ -128,7 +128,7 @@ describe("convidar para o portal", () => {
 
   it("a mensagem pronta só tem o nome da academia e o link (nem nome nem e-mail)", () => {
     expect(portalInviteMessage("  Academia A ", "student", "https://x.test/l")).toBe(
-      "Oi! A Academia A te convidou para acompanhar seus treinos na BeltFlow. Link: https://x.test/l",
+      "Oi! A Academia A usa o BeltFlow. Por ele, você acompanha a sua frequência, a sua graduação e as suas mensalidades. Link: https://x.test/l",
     );
   });
 
@@ -372,17 +372,22 @@ describe("aceitar o convite do portal", () => {
     ).rejects.toThrow(`NEXT_REDIRECT /login?next=${encodeURIComponent(`/invite/portal/${TOKEN}`)}`);
   });
 
-  it("e-mail de outra conta: a recusa do banco chega traduzida", async () => {
-    mocks.rpcResult = { data: null, error: { message: "portal_invitation_email_mismatch" } };
-    const result = await actions.acceptPortalInvitationAction(
-      TOKEN,
-      idle,
-      acceptForm("on", PORTAL_TERMS_VERSION),
-    );
-    expect(result).toEqual({
+  it("e-mail de outra conta: a recusa chega traduzida, e a tela sabe oferecer a troca de conta", async () => {
+    const refused = async (message: string) => {
+      mocks.rpcResult = { data: null, error: { message } };
+      return actions.acceptPortalInvitationAction(
+        TOKEN,
+        idle,
+        acceptForm("on", PORTAL_TERMS_VERSION),
+      );
+    };
+    expect(await refused("portal_invitation_email_mismatch")).toEqual({
       status: "error",
       message: translateDbError({ message: "portal_invitation_email_mismatch" }),
+      data: { otherAccount: true },
     });
+    // Nas outras recusas, outra conta não resolve.
+    expect((await refused("portal_invitation_closed")).data).toBeUndefined();
   });
 
   it("slug fora do formato na resposta: vai à entrada do portal", async () => {

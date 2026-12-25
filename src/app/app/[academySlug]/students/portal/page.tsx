@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import {
   createPortalLinkAction,
   replacePortalLinkAction,
+  undoVerificationAction,
   verifyPortalPersonAction,
 } from "@/features/portal/actions";
 import { requireAcademy } from "@/lib/data/academies";
@@ -40,13 +41,14 @@ import {
   type PortalTab,
   portalTabOf,
   portalTabs,
+  portalTabText,
   toPortalCard,
 } from "@/lib/students/portal-people";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Convidar para o portal" };
 
-/** A turma, com quantos faltam (o mesmo desenho das pílulas das Ações). A faixa fica onde está ao trocar de turma. */
+/** A turma, com o que falta nela embaixo do nome. A faixa fica onde está ao trocar de turma. */
 function ClassPill({ slug, tab, active }: { slug: string; tab: PortalTab; active: boolean }) {
   return (
     <Link
@@ -54,21 +56,20 @@ function ClassPill({ slug, tab, active }: { slug: string; tab: PortalTab; active
       scroll={false}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "focus-visible:ring-ring/50 inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full pr-2 pl-4 text-sm font-semibold transition-colors duration-150 outline-none focus-visible:ring-3",
+        "focus-visible:ring-ring/50 inline-flex min-h-11 shrink-0 flex-col justify-center rounded-full px-5 py-1.5 text-sm font-semibold transition-colors duration-150 outline-none focus-visible:ring-3",
         active
           ? "bg-brand text-primary-foreground shadow-[0_6px_16px_-8px_rgb(27_58_107/0.6)]"
           : "bg-card ring-border hover:bg-muted text-foreground ring-1",
       )}
     >
-      {tab.name}
+      <span>{tab.name}</span>{" "}
       <span
         className={cn(
-          "grid min-w-7 place-items-center rounded-full px-1.5 py-0.5 text-xs font-bold tabular-nums",
-          active ? "bg-white/20" : "bg-muted",
+          "text-xs font-medium tabular-nums",
+          active ? "text-primary-foreground" : "text-muted-foreground",
         )}
       >
-        {tab.counts.todo}
-        <span className="sr-only"> por fazer</span>
+        {portalTabText(tab.counts)}
       </span>
       <LinkPending />
     </Link>
@@ -105,12 +106,13 @@ function TabHeading({
   );
 }
 
+/** Sem ninguém por conferir, convidar ou acertar: quem está na turma já tem o convite. */
 function nobodyText({ id, name, counts }: PortalTab): string {
   if (id === NO_CLASS)
-    return counts.total === 0 ? "Ninguém sem turma." : "Ninguém por fazer sem turma.";
+    return counts.total === 0 ? "Ninguém sem turma." : "Quem está sem turma já tem convite.";
   return counts.total === 0
     ? "Nenhum aluno treinando nesta turma."
-    : `Ninguém por fazer em ${name}.`;
+    : `Em ${name}, todos já têm convite.`;
 }
 
 /**
@@ -171,6 +173,7 @@ export default async function PortalInvitesPage({
     studentReturnPath(slug, portalInvitesPath(slug, tab)) ?? portalInvitesPath(slug);
   const actions: PortalPeopleActions = {
     verify: verifyPortalPersonAction.bind(null, slug),
+    undo: undoVerificationAction.bind(null, slug),
     create: createPortalLinkAction.bind(null, slug),
     replace: replacePortalLinkAction.bind(null, slug),
   };

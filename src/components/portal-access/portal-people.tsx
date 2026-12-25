@@ -38,21 +38,23 @@ import { Button } from "@/components/ui/button";
 import type { PortalNewLink } from "@/features/portal/actions";
 import { type ActionState, initialActionState, settleFormAction } from "@/lib/forms";
 import {
+  type OneByOneReason,
+  oneByOneReason,
   type PortalCard,
+  portalEmailHref,
   portalFixLink,
   type PortalGroup,
   portalGroup,
   portalPersonAnchor,
   type PortalSituation,
-  sameRelationship,
   verifyQuestions,
 } from "@/lib/students/portal-people";
 import { cn } from "@/lib/utils";
 
-import { ConfirmAction } from "./confirm-action";
+import { ConfirmAction, EXIT, ExitText } from "./confirm-action";
 import { CopyMessageButton, InviteReady } from "./invite-ready";
 import { type CreatedLink, useLastLoaded, usePortalLinks } from "./portal-links";
-import { verifyGuardianQuestion } from "./view";
+import { undoVerificationQuestion, verifyGuardianQuestion } from "./view";
 
 // Sprint 16 — Alunos → Convidar para o portal: um cartão por pessoa e um passo de cada vez (conferir, criar o convite,
 // mandar). Nada sai sozinho: o WhatsApp abre com o texto pronto, e quem manda é a pessoa.
@@ -63,7 +65,7 @@ type PersonAction = (
 ) => Promise<ActionState<PortalNewLink>>;
 
 /** As ações do servidor, já com a academia no bind. O campo `op` do formulário escolhe uma. */
-export type PortalPeopleActions = Record<"verify" | "create" | "replace", PersonAction>;
+export type PortalPeopleActions = Record<"verify" | "undo" | "create" | "replace", PersonAction>;
 
 type Shared = {
   slug: string;
@@ -88,6 +90,8 @@ const PILLS: Record<PortalSituation, [StatusTone, LucideIcon]> = {
   inactive: ["paused", UserRoundX],
   self: ["info", UserRound],
 };
+/** O responsável conferido e sem convite: o que já foi feito, com o ícone da conferência. */
+const VERIFIED_PILL: (typeof PILLS)["ready"] = ["active", ShieldCheck];
 
 /** No celular, o botão toma a largura do cartão; um nome comprido quebra a linha. */
 const WIDE = "h-auto min-h-11 w-full py-2 wrap-anywhere whitespace-normal sm:w-fit";
@@ -95,7 +99,16 @@ const PRIMARY = "bg-brand text-primary-foreground dark:hover:bg-brand/85 hover:b
 const TEXT_LINK =
   "text-action-ink focus-visible:ring-ring/50 inline-flex min-h-11 w-fit items-center rounded-full text-sm font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3";
 
-function Who({ card, children }: { card: PortalCard; children?: ReactNode }) {
+function Who({
+  card,
+  emailExit,
+  children,
+}: {
+  card: PortalCard;
+  /** Embaixo do e-mail: por onde se corrige. */
+  emailExit?: ReactNode;
+  children?: ReactNode;
+}) {
   return (
     <div className="grid grid-cols-[2.75rem_minmax(0,1fr)] items-start gap-x-3">
       <InitialsAvatar name={card.name} className="size-11" />
@@ -103,16 +116,51 @@ function Who({ card, children }: { card: PortalCard; children?: ReactNode }) {
         <div className="grid gap-0.5">
           <p className="text-[0.9375rem] font-bold wrap-anywhere">{card.name}</p>
           {card.relation.map((line) => (
-            <p key={line} className="text-muted-foreground text-sm wrap-anywhere">
+            // A lista segue o nome da criança: é ele que se procura na porta do treino.
+            <p
+              key={line}
+              className={cn(
+                "text-sm wrap-anywhere",
+                card.kind === "guardian" ? "font-semibold" : "text-muted-foreground",
+              )}
+            >
               {line}
             </p>
           ))}
-          {card.email ? <p className="text-sm wrap-anywhere">{card.email}</p> : null}
+          {card.email ? (
+            <p className="text-muted-foreground text-sm wrap-anywhere">{card.email}</p>
+          ) : null}
         </div>
+        {emailExit}
         {children}
       </div>
     </div>
   );
+}
+
+function Notes({ notes }: { notes: readonly string[] }) {
+  return notes.map((note) => (
+    <p key={note} className="text-muted-foreground text-sm text-pretty wrap-anywhere">
+      {note}
+    </p>
+  ));
+}
+
+/** O prazo da chamada para uma requisição presa (Wi-Fi ligado, sem internet). */
+const NO_ANSWER_MS = 20_000;
+
+/** O envio passou do prazo sem resposta. Não dá para cortá-lo: as ações do servidor saem uma de cada vez. */
+function useNoAnswer(pending: boolean): boolean {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setTimeout(() => setLate(true), NO_ANSWER_MS);
+    return () => {
+      clearTimeout(timer);
+      setLate(false);
+    };
+  }, [pending]);
+  return pending && late;
 }
 
 /** O link criado, com os botões de quem manda. Com `ref`, recebe o foco que estava no botão de criar. */
@@ -189,7 +237,7 @@ function PersonCard({
 }: Shared & { card: PortalCard; onAct?: () => void }) {
   const report = useReportRow();
   const { links, keep } = usePortalLinks();
-  const [state, dispatch] = useActionState<CardState, FormData>(
+  const [state, dispatch, pending] = useActionState<CardState, FormData>(
     async (prev, formData) => {
       const action = actions[formData.get("op") as keyof PortalPeopleActions];
       const next = await settleFormAction(() => action(initialActionState, formData));
@@ -199,6 +247,7 @@ function PersonCard({
     },
     { status: "idle", round: 0 },
   );
+  const noAnswer = useNoAnswer(pending);
   const item = useRef<HTMLLIElement>(null);
   const result = useRef<HTMLDivElement>(null);
 
@@ -223,8 +272,11 @@ function PersonCard({
       <LinkPending />
     </Link>
   );
-  const [tone, icon] = PILLS[situation];
+  const [tone, icon] =
+    situation === "ready" && card.kind === "guardian" ? VERIFIED_PILL : PILLS[situation];
   const person = { kind: card.kind, personId: card.id };
+  const emailHref = portalEmailHref(card, slug, back);
+  const verified = card.children.filter((child) => child.verified);
 
   return (
     <li
@@ -234,16 +286,42 @@ function PersonCard({
       className="bg-card shadow-card ring-foreground/[0.06] grid min-w-0 scroll-mt-20 content-start gap-4 rounded-2xl p-4 ring-1 sm:p-5 lg:scroll-mt-6"
       onSubmitCapture={onAct}
     >
-      <Who card={card}>
+      <Who
+        card={card}
+        emailExit={
+          card.email && fix?.href !== emailHref ? (
+            <Link href={emailHref} className={EXIT}>
+              <ExitText question="O e-mail está errado?">
+                Corrigir<span className="sr-only"> o e-mail de {card.name}</span>
+              </ExitText>
+              <LinkPending />
+            </Link>
+          ) : null
+        }
+      >
         <StatusPill tone={tone} icon={icon} className="whitespace-normal">
           {card.label}
         </StatusPill>
-        {card.notes.map((note) => (
-          <p key={note} className="text-muted-foreground text-sm text-pretty wrap-anywhere">
-            {note}
-          </p>
-        ))}
+        <Notes notes={card.notes} />
       </Who>
+
+      {noAnswer ? (
+        <ImportNote as="div" tone="warning" role="status">
+          <p>
+            O servidor ainda não respondeu. Confira a conexão e recarregue a página para ver se foi
+            salvo.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            className="bg-card mt-2 h-11 rounded-full px-4"
+            onClick={() => window.location.reload()}
+          >
+            <RefreshCw aria-hidden />
+            Recarregar a página
+          </Button>
+        </ImportNote>
+      ) : null}
 
       {state.status !== "idle" && !state.data ? (
         <div ref={result} tabIndex={-1} className="rounded-lg">
@@ -266,7 +344,7 @@ function PersonCard({
 
       {/* Com o link à vista, o cartão não oferece criar outro. O que falta no cadastro continua oferecido. */}
       {situation === "waiting" || situation === "unverified" ? (
-        <VerifyStep card={card} slug={slug} back={back} action={dispatch} round={state.round} />
+        <VerifyStep card={card} slug={slug} action={dispatch} round={state.round} />
       ) : fixLink ? (
         // "É você" não tem botão: é só a saída de quem não é.
         situation === "self" ? (
@@ -304,56 +382,83 @@ function PersonCard({
           Criar outro link
         </ConfirmAction>
       ) : null}
+
+      {/* De quem ainda não entrou: tirar o acesso de quem já entrou é na ficha, com a pergunta de lá. */}
+      {verified.length > 0 && !entered && !fix ? (
+        <ConfirmAction
+          key={`undo:${state.round}`}
+          triggerVariant="link"
+          triggerAriaLabel={`Conferiu por engano? Desfazer a conferência de ${card.name}`}
+          question={undoVerificationQuestion(
+            verified.map((child) => child.name),
+            { status: "Falta conferir", openInvitation: card.invitationId !== null },
+          )}
+          confirmLabel="Sim, desfazer"
+          pendingLabel="Desfazendo…"
+          action={dispatch}
+          fields={{ op: "undo", personId: card.id }}
+        >
+          <ExitText question="Conferiu por engano?">Desfazer</ExitText>
+        </ConfirmAction>
+      ) : null}
     </li>
   );
 }
 
+const ONE_BY_ONE: Record<OneByOneReason, string> = {
+  relationship: "O parentesco não é o mesmo com todas as crianças",
+  unknown: "O cadastro não diz o parentesco com estas crianças",
+  surname: "As crianças não têm nenhum sobrenome em comum",
+};
+
+const NOT_THEIRS = "Se alguma não for desta pessoa, acerte o responsável na ficha dela.";
+
+/** Onde se acerta o responsável de cada criança. */
+function ChildRecords({ card, slug }: { card: PortalCard; slug: string }) {
+  return (
+    <div className="-mb-2 flex flex-wrap gap-x-5">
+      {card.children.map((child) => (
+        <Link
+          key={child.id}
+          href={`/app/${slug}/students/${child.id}#responsaveis`}
+          className={cn(TEXT_LINK, "wrap-anywhere")}
+        >
+          Ficha de {child.name}
+          <LinkPending />
+        </Link>
+      ))}
+    </div>
+  );
+}
+
 /**
- * "Confirmar vínculo", com a pergunta no próprio cartão. Irmãos com o mesmo parentesco vão juntos. Com parentescos
- * diferentes, ou sem o parentesco escrito, uma pergunta por criança e o aviso: um e-mail repetido na planilha junta duas
- * famílias num responsável só, e um "sim" abriria os dados do filho de outra.
+ * "Confirmar vínculo", com a pergunta no próprio cartão. Os irmãos vão juntos; havendo motivo (oneByOneReason), uma
+ * pergunta por criança e o aviso. Um e-mail repetido na planilha junta duas famílias num responsável só, e um "sim"
+ * abriria os dados do filho de outra: por isso, com mais de uma criança, a saída de quem responde "não" está sempre à mão.
  */
 function VerifyStep({
   card,
   slug,
-  back,
   action,
   round,
 }: {
   card: PortalCard;
   slug: string;
-  back: string;
   action: (formData: FormData) => void;
   round: number;
 }) {
-  const mixed = !sameRelationship(card.children);
-  // Todos iguais e mesmo assim um por um: o que está escrito não é um parentesco.
-  const unknown = new Set(card.children.map((c) => c.relationship)).size === 1;
+  const reason = oneByOneReason(card.children);
   return (
     <div className="grid gap-3">
-      {mixed ? (
+      {reason ? (
         <div className="bg-warning-soft flex items-start gap-2.5 rounded-2xl px-4 py-3 text-sm">
           <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
           <div className="grid min-w-0 gap-1">
             <p className="text-pretty">
-              {unknown
-                ? "O cadastro não diz o parentesco com estas crianças"
-                : "O parentesco não é o mesmo com todas as crianças"}
-              : pode ser outra família com o mesmo e-mail. Confira uma por uma. Se alguma não for
-              desta pessoa, acerte o responsável na ficha dela.
+              {ONE_BY_ONE[reason]}: pode ser outra família com o mesmo e-mail. Confira uma por uma.{" "}
+              {NOT_THEIRS}
             </p>
-            <div className="-mb-2 flex flex-wrap gap-x-5">
-              {card.children.map((child) => (
-                <Link
-                  key={child.id}
-                  href={`/app/${slug}/students/${child.id}`}
-                  className={cn(TEXT_LINK, "wrap-anywhere")}
-                >
-                  Ficha de {child.name}
-                  <LinkPending />
-                </Link>
-              ))}
-            </div>
+            <ChildRecords card={card} slug={slug} />
           </div>
         </div>
       ) : null}
@@ -375,17 +480,16 @@ function VerifyStep({
             email: card.email ?? "",
           }}
           aside={
-            <Link
-              href={`/app/${slug}/guardians/${card.id}/edit?from=${encodeURIComponent(back)}`}
-              className={cn(TEXT_LINK, "-my-2")}
-            >
-              O e-mail está errado? Corrigir
-              <LinkPending />
-            </Link>
+            !reason && card.children.length > 1 ? (
+              <div className="grid gap-1 text-sm">
+                <p className="text-pretty">{NOT_THEIRS}</p>
+                <ChildRecords card={card} slug={slug} />
+              </div>
+            ) : undefined
           }
         >
           <ShieldCheck aria-hidden />
-          {mixed ? `Confirmar vínculo com ${q.names}` : "Confirmar vínculo"}
+          {reason ? `Confirmar vínculo com ${q.names}` : "Confirmar vínculo"}
         </ConfirmAction>
       ))}
     </div>
@@ -446,10 +550,17 @@ export function PortalWaiting({
   );
 }
 
+/** O que falta fazer, na ordem da tela: o passo de agora, o seguinte e quem não anda sem um acerto no cadastro. */
+const TO_DO = [
+  ["verify", "Falta conferir"],
+  ["invite", "Falta convidar"],
+  ["fix", "Precisa de acerto"],
+] as const;
+
 /**
- * As pessoas de uma turma: por fazer, com convite aberto e, recolhidas, as que já entraram. O cartão em que alguém mexeu
- * fica no grupo em que estava: ele tem o link, e não pode mudar de lugar debaixo do dedo. As contagens seguem a situação
- * de agora.
+ * As pessoas de uma turma: o que falta fazer, com convite aberto e, recolhidas, as que já entraram. O cartão em que
+ * alguém mexeu fica no grupo em que estava: ele tem o link, e não pode mudar de lugar debaixo do dedo. As contagens
+ * seguem a situação de agora.
  */
 export function PortalInvites({
   cards,
@@ -484,7 +595,9 @@ export function PortalInvites({
         onAct={() => setHeld((all) => ({ ...all, [card.key]: group }))}
       />
     ));
-  const todo = cardsOf("todo");
+  const todo = TO_DO.map(([group, title]) => [group, title, cardsOf(group)] as const).filter(
+    ([, , groupCards]) => groupCards.length > 0,
+  );
   const open = cardsOf("open");
   const inside = inGroup("in");
 
@@ -498,13 +611,14 @@ export function PortalInvites({
       >
         <div className="grid min-w-0 gap-6">
           <LooseLinks links={loose} />
-          {todo.length > 0 ? (
-            <Group title="Por fazer" count={count("todo")}>
-              {todo}
+          {todo.map(([group, title, groupCards]) => (
+            <Group key={group} title={title} count={count(group)}>
+              {groupCards}
             </Group>
-          ) : (
+          ))}
+          {todo.length === 0 ? (
             <p className="text-muted-foreground text-sm wrap-anywhere">{nobodyText}</p>
-          )}
+          ) : null}
           {open.length > 0 ? (
             <Group title="Convite aberto" count={count("open")}>
               {open}
@@ -527,7 +641,9 @@ export function PortalInvites({
               <ul className="bg-card shadow-card ring-foreground/[0.06] divide-border/70 mt-3 divide-y rounded-2xl ring-1">
                 {inside.map((card) => (
                   <li key={card.key} className="px-4 py-3 sm:px-5">
-                    <Who card={card} />
+                    <Who card={card}>
+                      <Notes notes={card.notes} />
+                    </Who>
                   </li>
                 ))}
               </ul>

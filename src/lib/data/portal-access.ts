@@ -12,6 +12,7 @@ import {
   adultBornUntil,
   type GuardianRelationship,
   isMinor,
+  nameKey,
   type StudentStatus,
   todayIn,
 } from "@/lib/students/domain";
@@ -33,10 +34,14 @@ import { createClient } from "@/lib/supabase/server";
 // tem grant. O academyId vem de requireAcademy (a URL), nunca do formulário.
 
 /** A situação do acesso (o mesmo formato de PortalAccessState, em components/portal-access/view). */
-export type PortalAccess =
+export type PortalAccess = (
   | { state: "none" }
   | { state: "pending"; invitationId: string; expiresAt: string }
-  | { state: "active"; since: string | null };
+  | { state: "active"; since: string | null }
+) & {
+  /** O outro cadastro da mesma pessoa na academia, com este e-mail: a mesma conta abre os dois. */
+  twin?: "student" | "guardian";
+};
 
 type InvitationRow = {
   id: string;
@@ -91,6 +96,40 @@ async function invitationsFor(
 const NO_ACCESS: PortalAccess = { state: "none" };
 
 /**
+ * A mesma pessoa no outro cadastro (o aluno adulto que também é responsável), com o mesmo nome e o mesmo
+ * e-mail. Só para a frase embaixo do e-mail, nos formulários (emailChangeNote): se a leitura falhar, a frase
+ * sai sem isso, e a ficha continua.
+ */
+async function twinOf(
+  academyId: string,
+  kind: "student" | "guardian",
+  person: { full_name: string; email: string | null },
+): Promise<PortalAccess["twin"]> {
+  if (!person.email) return undefined;
+  const supabase = await createClient();
+  const guardians = () =>
+    supabase
+      .from("guardians")
+      .select("full_name")
+      .eq("academy_id", academyId)
+      .eq("email", person.email!);
+  const students = async () => {
+    const { timezone } = await getAcademySettings(academyId);
+    return supabase
+      .from("students")
+      .select("full_name")
+      .eq("academy_id", academyId)
+      .eq("email", person.email!)
+      .is("archived_at", null)
+      .neq("status", "cancelled")
+      .lte("birth_date", adultBornUntil(todayIn(timezone)));
+  };
+  const { data } = await (kind === "student" ? guardians() : students());
+  const same = data?.some((other) => nameKey(other.full_name) === nameKey(person.full_name));
+  return same ? (kind === "student" ? "guardian" : "student") : undefined;
+}
+
+/**
  * Situação do acesso de um aluno ao portal. Aluno que não é desta academia (ou id inválido) dá
  * "sem acesso": a página já confere o aluno antes, e isto não revela nada de outra academia.
  */
@@ -102,16 +141,17 @@ export async function getStudentPortalAccess(
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("students")
-    .select("profile_id")
+    .select("profile_id, full_name, email")
     .eq("academy_id", academyId)
     .eq("id", studentId)
     .maybeSingle();
   if (error) throw new Error("Falha ao carregar o acesso ao portal.");
   if (!data) return NO_ACCESS;
-  return portalAccessFrom(
-    data.profile_id,
-    await invitationsFor(academyId, "student_id", studentId),
-  );
+  const [invitations, twin] = await Promise.all([
+    invitationsFor(academyId, "student_id", studentId),
+    twinOf(academyId, "student", data),
+  ]);
+  return { ...portalAccessFrom(data.profile_id, invitations), twin };
 }
 
 /** Um vínculo do responsável com um aluno, com a conferência (plano, 3.2). */
@@ -143,15 +183,16 @@ export async function getGuardianPortalAccess(
   const supabase = await createClient();
   const { data: guardian, error } = await supabase
     .from("guardians")
-    .select("profile_id")
+    .select("profile_id, full_name, email")
     .eq("academy_id", academyId)
     .eq("id", guardianId)
     .maybeSingle();
   if (error) throw new Error("Falha ao carregar o acesso ao portal.");
   if (!guardian) return { access: NO_ACCESS, links: [] };
 
-  const [invitations, settings, linksResult] = await Promise.all([
+  const [invitations, twin, settings, linksResult] = await Promise.all([
     invitationsFor(academyId, "guardian_id", guardianId),
+    twinOf(academyId, "guardian", guardian),
     getAcademySettings(academyId),
     supabase
       .from("student_guardians")
@@ -191,7 +232,7 @@ export async function getGuardianPortalAccess(
     }))
     .sort((a, b) => a.studentName.localeCompare(b.studentName, "pt-BR"));
 
-  return { access: portalAccessFrom(guardian.profile_id, invitations), links };
+  return { access: { ...portalAccessFrom(guardian.profile_id, invitations), twin }, links };
 }
 
 /**
@@ -231,9 +272,10 @@ function stageOf(status: StudentStatus, changed: boolean): PortalStudentSource["
 }
 
 /**
- * Quem entra no portal, com a situação de cada um, e as turmas de agora. O telefone não é lido aqui:
- * ele só entra no link do WhatsApp, depois de criar o convite (getInviteContact). `openInvitations`: os
- * convites que ainda dá para aceitar, por onde a tela sabe se um link que ela criou continua valendo.
+ * Quem entra no portal, com a situação de cada um, e as turmas de agora. O telefone só serve para achar a
+ * mesma pessoa em duas fichas: portalPeople não o devolve, e para o navegador ele só vai no link do WhatsApp,
+ * depois de criar o convite (getInviteContact). `openInvitations`: os convites que ainda dá para aceitar, por
+ * onde a tela sabe se um link que ela criou continua valendo.
  */
 export async function listPortalPeople(
   academyId: string,
@@ -247,7 +289,7 @@ export async function listPortalPeople(
         supabase
           .from("students")
           .select(
-            "id, full_name, birth_date, status, email, profile_id, class_enrollments(class_id), student_status_events(id), student_guardians(relationship, verified_at, guardians!inner(id, full_name, email, profile_id))",
+            "id, full_name, birth_date, status, email, phone, profile_id, class_enrollments(class_id), student_status_events(id), student_guardians(relationship, verified_at, guardians!inner(id, full_name, email, phone, profile_id))",
             { count: "exact" },
           )
           .eq("academy_id", academyId)
@@ -304,12 +346,14 @@ export async function listPortalPeople(
         minor: isMinor(s.birth_date, today),
         stage: stageOf(s.status, s.student_status_events.length > 0),
         email: s.email,
+        phone: s.phone,
         profileId: s.profile_id,
         classIds: s.class_enrollments.map((e) => e.class_id).filter((id) => current.has(id)),
         guardians: s.student_guardians.map((link) => ({
           id: link.guardians.id,
           name: link.guardians.full_name,
           email: link.guardians.email,
+          phone: link.guardians.phone,
           profileId: link.guardians.profile_id,
           relationship: link.relationship,
           verified: link.verified_at !== null,
@@ -434,7 +478,7 @@ export async function countGuardiansWaiting(
  */
 export async function getInviteContact(
   academyId: string,
-  person: Pick<PortalPerson, "kind" | "id" | "children">,
+  person: Pick<PortalPerson, "kind" | "id"> & { children: readonly { id: string }[] },
 ): Promise<InviteContact | null> {
   const supabase = await createClient();
   const [own, children] = await Promise.all([

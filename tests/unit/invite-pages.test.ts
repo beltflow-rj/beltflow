@@ -145,6 +145,47 @@ describe("convite aberto com a conta conectada", () => {
     expect(html).toMatch(/<input[^>]*name="fullName"/);
   });
 
+  // O e-mail parecido (as mesmas duas letras e o mesmo provedor) passa pela máscara: a saída fica sempre à mão.
+  it("portal: com a conta que pode ser a certa, sair e entrar com outra é só um texto", async () => {
+    show("portal", "pending");
+    const html = await open(PortalInvitePage);
+    expect(text(html)).not.toContain("Este convite é para outro e-mail");
+    expect(text(html).match(/Sair e entrar com outra conta/g)).toHaveLength(1);
+    expect(html).toContain(`name="next" value="/invite/portal/${TOKEN}"`);
+    // Com a conta errada com certeza, vale o aviso, com o botão dele, e não os dois.
+    mocks.user = { id: "u2", email: "superadmin@beltflow.test", fullName: "Equipe" };
+    const other = text(await open(PortalInvitePage));
+    expect(other.match(/Sair e entrar com outra conta/g)).toHaveLength(1);
+  });
+
+  it("portal: aceito, vencido ou trocado, a tela diz de quem é a conta e deixa sair", async () => {
+    for (const status of ["accepted", "expired", "revoked"]) {
+      show("portal", status);
+      const html = await open(PortalInvitePage);
+      expect(text(html), status).toContain("Você está conectado como professora@beltflow.test.");
+      expect(text(html), status).toContain("Sair e entrar com outra conta");
+      expect(html, status).toContain(`name="next" value="/invite/portal/${TOKEN}"`);
+    }
+  });
+
+  // "Criar outro link" derruba o de antes: quem toca na mensagem velha já tem a nova no WhatsApp.
+  it("portal, link que não vale mais: manda usar a mensagem mais nova antes de pedir outra", async () => {
+    show("portal", "revoked");
+    expect(text(await open(PortalInvitePage))).toContain(
+      "Este link não vale mais. Se a academia mandou outro depois, use a mensagem mais nova. Se não mandou, peça um novo.",
+    );
+  });
+
+  // Em 320 px, um e-mail sem hífen alargava a tela inteira, e o cartão cortava os termos.
+  it.each(PAGES)("$name: o e-mail comprido quebra a linha", async (p) => {
+    const long = "mariaaparecidadossantosalbuquerquecavalcanti@academia.test";
+    mocks.user = { id: "u1", email: long, fullName: "Maria" };
+    show(p.name, "pending", { email_hint: "ma***@academia.test" });
+    const paragraph =
+      /<div data-slot="card-description" class="([^"]*)">(?:(?!<\/div>).)*conectado/s;
+    expect(paragraph.exec(await open(p.page))![1]).toContain("wrap-anywhere");
+  });
+
   it.each(PAGES)("$name: diz para quem o convite foi feito, não que foi enviado", async (p) => {
     show(p.name, "pending");
     const read = text(await open(p.page));

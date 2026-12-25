@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
+import { PORTAL_TERMS_VERSION } from "@/components/portal/terms";
 import type { Database, Json } from "@/types/database";
 
 import type { BillingAcademy } from "./billing-helpers";
@@ -157,6 +158,32 @@ export async function inviteByApi(
   return row!.token;
 }
 
+/** O vínculo conferido pela API, com cada criança dada. */
+export async function verifyByApi(
+  { owner }: InviteAcademy,
+  guardianId: string,
+  studentIds: string[],
+) {
+  for (const studentId of studentIds) {
+    const { error } = await owner.rpc("verify_guardian_link", {
+      p_student_id: studentId,
+      p_guardian_id: guardianId,
+    });
+    expect(error, error?.message).toBeNull();
+  }
+}
+
+/** O convite aceito pela API, com a conta da pessoa já criada (confirmedAccount). */
+export async function acceptByApi(email: string, token: string) {
+  const account = await supabaseAs(email, PASSWORD);
+  ok(
+    await account.rpc("accept_portal_invitation", {
+      p_token: token,
+      p_terms_version: PORTAL_TERMS_VERSION,
+    }),
+  );
+}
+
 /** Os convites de uma pessoa no banco, do mais antigo ao mais novo: abertos (true) ou revogados. */
 export async function invitationsOf(owner: Client, id: string): Promise<boolean[]> {
   const rows = ok(
@@ -209,6 +236,43 @@ export async function verifiedChildren(owner: Client, guardianId: string): Promi
 }
 
 // ------------------------------------------------------------------------------ a tela
+/**
+ * O que não cabe na página: o texto que passa da caixa dele, da tela ou de quem corta o que sobra, e o botão que passa da
+ * margem do cartão. A rolagem lateral não mostra isso: o cartão esconde o que passa dele, e a página parece caber.
+ */
+export async function cutText(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const cut: string[] = [];
+    const texts = document.createTreeWalker(document.querySelector("main")!, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const text = texts.currentNode;
+      const parent = text.parentElement!;
+      if (!text.textContent!.trim() || parent.closest(".sr-only")) continue;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const right = Math.max(...[...range.getClientRects()].map((rect) => rect.right));
+      let edge = document.documentElement.clientWidth;
+      let own = true;
+      for (let box: Element | null = parent; box; box = box.parentElement) {
+        const { display, overflowX } = getComputedStyle(box);
+        if (display === "inline") continue;
+        if (own || overflowX !== "visible")
+          edge = Math.min(edge, box.getBoundingClientRect().right);
+        own = false;
+      }
+      if (right > edge + 0.5) cut.push(text.textContent!.trim().slice(0, 60));
+    }
+    for (const card of document.querySelectorAll('main [data-slot="card-content"]')) {
+      const edge =
+        card.getBoundingClientRect().right - parseFloat(getComputedStyle(card).paddingRight);
+      for (const control of card.querySelectorAll("button, a, input:not([type=hidden])"))
+        if (control.getBoundingClientRect().right > edge + 0.5)
+          cut.push(`fora da margem: ${control.textContent!.trim()}`);
+    }
+    return cut;
+  });
+}
+
 export const personCard = (page: Page, name: string) =>
   page.getByRole("listitem", { name, exact: true });
 

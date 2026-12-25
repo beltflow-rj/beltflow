@@ -2,18 +2,19 @@
 
 import { ChevronRight, ShieldCheck, ShieldQuestion } from "lucide-react";
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 
 import { InitialsAvatar } from "@/components/app/app-shell";
 import { StatusPill } from "@/components/app/status-pill";
-import { FormMessage } from "@/components/forms/form-parts";
+import { FormMessage, focusReply } from "@/components/forms/form-parts";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 
-import { ConfirmAction } from "./confirm-action";
+import { ConfirmAction, ExitText } from "./confirm-action";
 import {
   guardianLinkNote,
   guardianLinkVerificationText,
   type PortalFormAction,
+  undoVerificationQuestion,
   verifyGuardianQuestion,
 } from "./view";
 
@@ -35,7 +36,8 @@ export type GuardianLinkView = {
  * Os alunos ligados ao responsável, cada um com a situação da conferência do vínculo e, para quem
  * pode (can.verifyGuardianLink), "Confirmar vínculo" com a pergunta da seção 3.2 do plano. Só o
  * vínculo de responsável legal, conferido, com aluno menor que não foi cancelado, abre o portal: a
- * tela diz isso em cada caso, sem esconder o botão de quem pode conferir.
+ * tela diz isso em cada caso, sem esconder o botão de quem pode conferir. Embaixo da lista, a volta de
+ * quem conferiu por engano: ela vale para todas as crianças da pessoa, e só para quem ainda não entrou.
  */
 export function GuardianLinks({
   slug,
@@ -44,6 +46,7 @@ export function GuardianLinks({
   guardianAccess = null,
   timeZone,
   verify,
+  undo = null,
 }: {
   slug: string;
   links: GuardianLinkView[];
@@ -53,13 +56,27 @@ export function GuardianLinks({
   timeZone: string;
   /** Sem a ação (professor): só a situação. */
   verify: PortalFormAction | null;
+  /** "Desfazer"; null para quem não confere e quando a pessoa já entrou (aí é "Revogar acesso"). */
+  undo?: { action: PortalFormAction; guardianId: string; openInvitation: boolean } | null;
 }) {
-  const [state, action] = useActionState<ActionState, FormData>(
+  const [verifyState, verifyAction] = useActionState<ActionState, FormData>(
     settledAction(verify ?? (async () => initialActionState)),
     initialActionState,
   );
-  const [touched, setTouched] = useState(false);
+  const [undoState, undoAction] = useActionState<ActionState, FormData>(
+    settledAction(undo?.action ?? (async () => initialActionState)),
+    initialActionState,
+  );
+  const [last, setLast] = useState<"verify" | "undo" | null>(null);
+  const undone = useRef<HTMLDivElement>(null);
+  // Desfeita, o botão some: a resposta fica no lugar dele, com o foco, se a pessoa não estiver em outro campo da página.
+  useEffect(() => {
+    if (undoState.status === "success") focusReply(undone.current);
+  }, [undoState]);
   const question = verifyGuardianQuestion(guardianEmail);
+  const verifiedNames = links
+    .filter((link) => link.verifiedAt !== null)
+    .map((link) => link.studentName);
 
   if (links.length === 0) {
     return (
@@ -71,7 +88,7 @@ export function GuardianLinks({
 
   return (
     <div className="grid gap-3">
-      {touched ? <FormMessage state={state} /> : null}
+      {last === "verify" ? <FormMessage state={verifyState} /> : null}
       <ul className="grid gap-3">
         {links.map((link) => {
           const verified = link.verifiedAt !== null;
@@ -108,14 +125,14 @@ export function GuardianLinks({
                 </div>
               </div>
               {verify && !verified ? (
-                <div onSubmitCapture={() => setTouched(true)}>
+                <div onSubmitCapture={() => setLast("verify")}>
                   <ConfirmAction
                     tone="brand"
                     triggerAriaLabel={`Confirmar vínculo com ${link.studentName}`}
                     question={question}
                     confirmLabel="Sim, conferi"
                     pendingLabel="Registrando…"
-                    action={action}
+                    action={verifyAction}
                     fields={{ studentId: link.studentId, email: guardianEmail ?? "" }}
                   >
                     <ShieldCheck aria-hidden />
@@ -127,6 +144,28 @@ export function GuardianLinks({
           );
         })}
       </ul>
+      {last === "undo" ? (
+        <div ref={undone} tabIndex={-1} className="rounded-lg">
+          <FormMessage state={undoState} />
+        </div>
+      ) : null}
+      {undo && verifiedNames.length > 0 ? (
+        <div onSubmitCapture={() => setLast("undo")}>
+          <ConfirmAction
+            triggerVariant="link"
+            question={undoVerificationQuestion(verifiedNames, {
+              status: "Não conferido",
+              openInvitation: undo.openInvitation,
+            })}
+            confirmLabel="Sim, desfazer"
+            pendingLabel="Desfazendo…"
+            action={undoAction}
+            fields={{ personId: undo.guardianId }}
+          >
+            <ExitText question="Conferiu por engano?">Desfazer</ExitText>
+          </ConfirmAction>
+        </div>
+      ) : null}
     </div>
   );
 }

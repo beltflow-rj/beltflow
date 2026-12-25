@@ -135,6 +135,51 @@ describe("aluno cancelado ou arquivado", () => {
   });
 });
 
+describe("Editar responsável: conferiu por engano", () => {
+  const link = (studentName: string, verifiedAt: string | null) => ({
+    studentId: `id-${studentName}`,
+    studentName,
+    relationshipLabel: "Mãe",
+    isLegal: true,
+    minor: true,
+    verifiedAt,
+    verifiedByName: "Ana Dona",
+  });
+  const undo = { action: noop, guardianId: "g-1", openInvitation: true };
+  const render = (props: Partial<Parameters<typeof GuardianLinks>[0]> = {}) =>
+    renderToStaticMarkup(
+      createElement(GuardianLinks, {
+        slug: "academia-demo",
+        links: [link("Nina", "2026-12-19T13:05:00Z"), link("Theo", "2026-12-19T13:05:00Z")],
+        guardianEmail: "mae@exemplo.test",
+        guardianAccess: "pending",
+        timeZone: "America/Sao_Paulo",
+        verify: noop,
+        undo,
+        ...props,
+      }),
+    );
+  const OFFER = "Conferiu por engano? Desfazer";
+
+  it("uma saída só, embaixo dos vínculos, que diz o que acontece com todos eles", () => {
+    expect(text(render()).match(/Conferiu por engano/g)).toHaveLength(1);
+    secondStep.open = true;
+    const html = render();
+    expect(text(html)).toContain(
+      "Desfazer a conferência? O vínculo com Nina e Theo volta para “Não conferido”, e o convite aberto deixa de valer.",
+    );
+    expect(html).toContain('name="personId" value="g-1"');
+    expect(text(render({ undo: { ...undo, openInvitation: false } }))).not.toContain(
+      "deixa de valer",
+    );
+  });
+
+  it("nada conferido, quem já entrou ou quem não confere: sem a saída", () => {
+    expect(text(render({ links: [link("Nina", null)] }))).not.toContain(OFFER);
+    expect(text(render({ undo: null }))).not.toContain(OFFER);
+  });
+});
+
 describe("aluno que passou a constar como menor, com a conta ligada", () => {
   // A data de nascimento foi corrigida depois do aceite: o banco fecha o portal na hora.
   it.each([
