@@ -1615,6 +1615,23 @@ describe("roll-store: a página recarregou longe da chamada (sair sem sinal derr
     expect(server.calls).toHaveLength(1);
   });
 
+  it("o aluno saiu da lista com a pessoa marcando: a parada dele fica guardada até a linha sair da tela", async () => {
+    const storage = new MemoryStorage();
+    const store = page(storage);
+    const server = fakeServer();
+    openRoll(store, server.send);
+    tap(store, ana, "present");
+    server.calls[0]!.drop();
+    await tick();
+    const without = { ...groups, main: [bia, caio] };
+    const read = { type: "rebase" as const, groups: without, renderedAt: T0 + 60_000 };
+    store.dispatch(SESSION, { ...read, hold: true });
+    expect(queueKeys(storage)).toHaveLength(1);
+    store.dispatch(SESSION, { type: "releasePlaces" });
+    expect(store.getState(SESSION)!.rows[ana.studentId]).toBeUndefined();
+    expect(queueKeys(storage)).toEqual([]);
+  });
+
   it("retrato novo que já traz a marcação sem confirmação: ela sai da aba", async () => {
     const storage = new MemoryStorage();
     const store = page(storage);

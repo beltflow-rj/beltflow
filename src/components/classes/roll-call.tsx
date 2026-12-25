@@ -305,12 +305,13 @@ export function RollCall({
   }, [userId, slug, sessionId, initial]);
 
   // Retrato novo do banco (fechar, cancelar, outro aparelho, revalidação): a chamada se reconstrói
-  // com ele, antes de a tela ser pintada.
+  // com ele, antes de a tela ser pintada. Se a lista de alunos é outra, ela espera a da tela parar (`hold`).
   const seenGroups = useRef(groups);
   useLayoutEffect(() => {
     if (seenGroups.current === groups) return;
     seenGroups.current = groups;
-    dispatch({ type: "rebase", groups, renderedAt, cancelled, closed, canSend, changedAt });
+    const snapshot = { groups, renderedAt, cancelled, closed, canSend, changedAt };
+    dispatch({ type: "rebase", ...snapshot, hold: true });
   }, [groups, renderedAt, cancelled, closed, canSend, changedAt, dispatch]);
 
   // O controle usado saiu da tela ("Tentar de novo", "Tentar todas", "Marcar todos presentes"):
@@ -380,8 +381,9 @@ export function RollCall({
     window.addEventListener("scroll", touches.scrolled, { passive: true });
     return () => window.removeEventListener("scroll", touches.scrolled);
   }, [touches]);
-  // Quando a lista para, os avisos que chegaram abrem, e os que terminaram devolvem o lugar. Antes disso, as
-  // linhas andariam debaixo do dedo de quem segue marcando, e o toque cairia noutro aluno.
+  // Quando a lista para, os avisos que chegaram abrem, os que terminaram devolvem o lugar, e os alunos novos
+  // entram (e os que saíram, saem). Antes disso, as linhas andariam debaixo do dedo de quem segue marcando, e o
+  // toque cairia noutro aluno.
   const held = heldForCalm(state);
   useLayoutEffect(() => {
     if (held === null) return;
@@ -475,6 +477,8 @@ export function RollCall({
           canSend: live.current.canSend,
           changedAt: snapshot.changedAt,
           clock: snapshot.clock,
+          // Quem fecha a chamada precisa da lista de agora: a confirmação diz quem ainda leva falta.
+          hold: !live.current.savingToClose,
         });
         setRetrying((now) => (now?.status === "unreachable" ? null : now));
         return "shown";
@@ -644,6 +648,8 @@ export function RollCall({
    * não chegou. O que não der continua no aviso da confirmação.
    */
   async function saveBeforeClosing() {
+    // O toque foi no rodapé: o que esperava a lista parar entra já, e a confirmação conta com isso.
+    dispatch({ type: "releasePlaces" });
     if (savingToClose || sync.pending + sync.failed === 0) return;
     setSavingToClose(true);
     await rollStore.idle(sessionId);

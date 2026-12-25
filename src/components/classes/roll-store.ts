@@ -323,7 +323,8 @@ export function createRollStore(
     const next = rollReducer(session.state, event);
     if (next === session.state) return;
     session.state = next;
-    if (event.type === "rebase") settleQueue(sessionId, session);
+    // Com a lista parada, a de um retrato que esperava entra: é outro retrato para a fila também.
+    if (event.type === "rebase" || event.type === "releasePlaces") settleQueue(sessionId, session);
     emit(!session.mounted);
   }
 

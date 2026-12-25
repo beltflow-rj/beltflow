@@ -29,7 +29,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 //   leem antes e também não trocam o que outro aparelho marcou (L-botao), nem a falta que ele deu antes
 //   de fechar a chamada: quem troca é o toque que responde à pergunta da linha.
 // - P (a lista não anda debaixo do dedo): o aviso de falha só libera o lugar dele na linha com um toque
-//   nela ou com a lista parada.
+//   nela ou com a lista parada. As linhas também: o aluno que entra, sai ou troca de grupo em outro
+//   aparelho só muda a lista com ela parada, e a marcação dele aparece já.
 // - R (o envio sozinho acontece): no fim, com a rede boa, uma leitura basta para sair tudo o que a
 //   trava deixa.
 //
@@ -177,6 +178,8 @@ const MIN_COVERAGE_EXTERNAL: Record<string, number> = {
   "tentar:uma": 50,
   "tentar:todas": 20,
   "tentar:deixou-para-a-pessoa": 5,
+  "lista:espera-parar": 100,
+  "lista:entrou": 30,
 };
 
 /** Situações que a exploração precisa visitar (senão ela não prova nada sobre elas). */
@@ -610,6 +613,7 @@ describe("modelo da chamada: cenários da rodada 3", () => {
     await w.apply({ t: "rerender" });
     await w.apply({ t: "render" });
     await w.apply({ t: "deliver" });
+    await w.apply({ t: "settleSaved" }); // a lista para, e a linha vai para "Saíram da lista"
     expect(rowOf(w, "B")).toMatchObject({ group: "others", saved: "excused" });
     await w.apply({ t: "other", i: 1, s: 3 }); // outro aparelho apaga a marcação
     await w.apply({ t: "rerender" });

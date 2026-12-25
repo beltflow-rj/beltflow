@@ -2305,6 +2305,95 @@ describe("a lista não anda debaixo do dedo: a falha que chega depois do toque e
   });
 });
 
+describe("a lista não anda debaixo do dedo: os alunos só entram, saem ou trocam de lugar com ela parada", () => {
+  const T = Date.parse("2027-02-17T22:00:00Z");
+  const ana = student("Ana");
+  const bia = student("Bia");
+  const caio = student("Caio");
+  const aline = student("Aline", "present");
+  const marked = (s: RollStudent, status: AttendanceStatus): RollStudent => ({
+    ...s,
+    mark: { status, dropIn: false },
+  });
+  const lists = (main: RollStudent[], onLeave: RollStudent[] = []) => ({
+    main,
+    onLeave,
+    dropIns: [],
+    others: [],
+  });
+  const screen = initRollState(lists([ana, bia, caio]), { renderedAt: T });
+  const read = (groups: ReturnType<typeof lists>, over: Partial<RollEvent> = {}, at = T + 1_000) =>
+    ({ type: "rebase", groups, renderedAt: at, hold: true, ...over }) as RollEvent;
+  const still: RollEvent = { type: "releasePlaces" };
+  const main = (state: RollState) => groupRows(state, "main").map((r) => [r.fullName, r.shown]);
+
+  it("matricularam uma aluna: as marcações entram já, e a linha dela, quando a lista para", () => {
+    const s = run(screen, read(lists([aline, ana, marked(bia, "absent"), caio])));
+    // Antes: a linha da Aline entrava aqui, e o toque na Falta de um aluno caía no de cima.
+    expect(main(s)).toEqual([
+      ["Ana", null],
+      ["Bia", "absent"],
+      ["Caio", null],
+    ]);
+    expect(heldForCalm(s)).not.toBeNull();
+    const now = run(s, still);
+    expect(main(now)).toEqual([
+      ["Aline", "present"],
+      ["Ana", null],
+      ["Bia", "absent"],
+      ["Caio", null],
+    ]);
+    expect(heldForCalm(now)).toBeNull();
+    // Um toque no meio da espera continua valendo depois dela.
+    const tap = [{ studentId: caio.studentId, status: "absent" as const }];
+    const tapped = run(s, { type: "request", request: 1, entries: tap }, still);
+    expect(row(tapped, caio)).toMatchObject({ shown: "absent", sync: "pending" });
+  });
+
+  it("afastaram um aluno: ele continua no lugar dele até a lista parar", () => {
+    const away = { ...marked(bia, "present"), studentStatus: "on_leave" as const };
+    const s = run(screen, read(lists([ana, caio], [away])));
+    expect(main(s).map(([name]) => name)).toEqual(["Ana", "Bia", "Caio"]);
+    expect(row(s, bia)).toMatchObject({ group: "main", shown: "present" });
+    const now = run(s, still);
+    expect(groupRows(now, "onLeave").map((r) => r.fullName)).toEqual(["Bia"]);
+    expect(row(now, bia)).toMatchObject({ group: "onLeave", shown: "present" });
+  });
+
+  it("inativaram um aluno: a linha fica sem marcação, como está no banco, e a parada dele não sai sozinha", () => {
+    const tap = { before: null, mine: [], at: T, sends: 0 };
+    const parked = run(
+      screen,
+      { type: "request", request: 1, entries: [{ studentId: bia.studentId, status: "present" }] },
+      {
+        type: "resolve",
+        entries: [{ ...entry(bia, "present", 1), seq: 40, tap }],
+        result: fail(NETWORK_ERROR),
+      },
+      read(lists([ana, bia, caio])),
+    );
+    expect(rowsToResend(parked).map((r) => r.fullName)).toEqual(["Bia"]);
+    const s = run(parked, read(lists([ana, caio]), {}, T + 2_000));
+    expect(row(s, bia)).toMatchObject({ shown: null, saved: null, sync: "failed" });
+    expect(rowsToResend(s)).toEqual([]);
+    expect(run(s, still).rows[bia.studentId]).toBeUndefined();
+  });
+
+  it("a mesma lista não espera nada; um retrato mais novo decide, e a aula cancelada ou a volta à chamada entram já", () => {
+    expect(run(screen, read(lists([ana, marked(bia, "absent"), caio]))).list).toBeNull();
+    const waiting = run(screen, read(lists([aline, ana, bia, caio])));
+    // Tiraram a Aline antes de a lista parar.
+    const undone = run(waiting, read(lists([ana, bia, caio]), {}, T + 2_000));
+    expect(undone.list).toBeNull();
+    expect(main(run(undone, still)).map(([name]) => name)).toEqual(["Ana", "Bia", "Caio"]);
+    for (const event of [
+      read(lists([ana, caio]), { cancelled: true } as Partial<RollEvent>),
+      { type: "restore", groups: lists([ana, caio]), renderedAt: T + 1_000 } as RollEvent,
+    ])
+      expect(main(run(screen, event)).map(([name]) => name)).toEqual(["Ana", "Caio"]);
+  });
+});
+
 describe("a lista não anda debaixo do dedo: o aviso que sai sem um toque na linha guarda o lugar", () => {
   const T = Date.parse("2027-02-19T22:00:00Z");
   const ana = student("Ana");

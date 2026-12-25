@@ -610,6 +610,12 @@ export class World {
     return true;
   }
 
+  /** A lista está parada (ou a pessoa foi fechar a chamada): o que esperava por isso entra. */
+  releaseList() {
+    if (this.state()?.list) this.count("lista:entrou");
+    this.store.dispatch(SESSION, { type: "releasePlaces" });
+  }
+
   /** A leitura da tela aberta volta. Depois da que vale, sai o que ficou parado (RollCall: parked). */
   screenReadBack(reading: Reading) {
     if (!this.applyReading(reading)) return;
@@ -1317,7 +1323,10 @@ export class World {
     }
   }
 
-  /** Um retrato novo na tela. `read`: veio da leitura da tela aberta, e a página do Next não muda. */
+  /**
+   * Um retrato novo na tela. `read`: veio da leitura da tela aberta, e a página do Next não muda. A lista de
+   * alunos, se for outra, espera a da tela parar (settleSaved, Fechar chamada).
+   */
   applyRebase(snap: Snap, read?: { clock: Record<string, number> | undefined }) {
     if (!this.mount) return;
     this.count("rebase");
@@ -1330,7 +1339,9 @@ export class World {
       canSend: read ? this.mount.props.canEdit : snap.props.canEdit,
       changedAt: snap.changedAt,
       clock: read?.clock,
+      hold: true,
     });
+    if (this.state()?.list) this.count("lista:espera-parar");
     if (!read) {
       this.mount.props = snap.props;
       this.bfRoll = snap;
@@ -1623,7 +1634,7 @@ export class World {
         // O tempo de "Salvo" passa, e a lista fica parada.
         if (!this.mount) break;
         this.store.dispatch(SESSION, { type: "settleSaved" });
-        this.store.dispatch(SESSION, { type: "releasePlaces" });
+        this.releaseList();
         released = true;
         break;
       case "search":
@@ -1632,12 +1643,16 @@ export class World {
         break;
       case "beforeClose": {
         if (!this.canUi() || !this.mount!.props.canClose) break;
+        this.releaseList();
+        released = true;
         if (this.readForButton()) this.sendBeforeClosing();
         break;
       }
       case "close": {
         const m = this.mount;
         if (!m || !this.canUi() || !m.props.canClose || !st || rollSync(st).pending > 0) break;
+        this.releaseList();
+        released = true;
         const call = this.newCall("close", { mountId: m.id });
         m.lockedBy = call.id;
         this.note(`Fechar chamada: #${call.id}`);
@@ -1846,23 +1861,30 @@ export class World {
 
   // ------------------------------------------------------------ invariantes
 
-  /** Os alunos com um aviso de falha na tela, também o que só guarda o lugar, nesta visita à chamada. */
-  noticesNow(): { mountId: number; ids: string[] } {
-    const rows = this.mount ? Object.values(this.state()?.rows ?? {}) : [];
-    return { mountId: this.mount?.id ?? 0, ids: rows.filter(noticeOf).map((r) => r.studentId) };
+  /** Os alunos com um aviso de falha na tela, também o que só guarda o lugar, e a ordem das linhas, nesta visita à chamada. */
+  noticesNow(): { mountId: number; ids: string[]; order: RollState["order"] | undefined } {
+    const st = this.mount ? this.state() : null;
+    const ids = Object.values(st?.rows ?? {}).filter(noticeOf);
+    return { mountId: this.mount?.id ?? 0, ids: ids.map((r) => r.studentId), order: st?.order };
   }
 
   /**
    * P (a lista não anda sozinha): o aviso de falha só libera o lugar na linha com um toque nela, com a
-   * lista parada, com a aula cancelada ou com a chamada montando de novo.
+   * lista parada, com a aula cancelada ou com a chamada montando de novo. E a linha de quem ninguém tocou só
+   * entra, sai ou troca de lugar nessas mesmas horas (o avulso sai quando a remoção dele é confirmada).
    */
-  checkPlaces(noticed: { mountId: number; ids: string[] }) {
+  checkPlaces(noticed: { mountId: number; ids: string[]; order: RollState["order"] | undefined }) {
     const st = this.state();
     if (!st || this.mount?.id !== noticed.mountId || st.cancelled) return;
     for (const id of noticed.ids) {
       const row = st.rows[id];
       if (row && !noticeOf(row) && !this.touched.has(id))
         this.fail("P-lugar", `o aviso de ${this.key(id)} saiu, e as linhas de baixo subiram`);
+    }
+    for (const group of ["main", "onLeave"] as const) {
+      const before = noticed.order?.[group].join();
+      if (before !== undefined && before !== st.order[group].join())
+        this.fail("P-linhas", `as linhas de ${group} mudaram com a pessoa na lista`);
     }
   }
 
@@ -2159,6 +2181,7 @@ export class World {
     await this.apply({ t: "rerender" });
     await this.apply({ t: "render" });
     await this.apply({ t: "deliver" });
+    await this.apply({ t: "settleSaved" });
     if (this.violation) return;
     const fin = this.state()!;
     for (const row of Object.values(fin.rows)) {

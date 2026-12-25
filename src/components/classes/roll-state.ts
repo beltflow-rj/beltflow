@@ -74,7 +74,9 @@ export { NETWORK_ERROR };
 // - a lista não anda sozinha debaixo do dedo: o aviso de falha só entra ou sai na hora como resposta a um
 //   toque. A falha que chega depois dele espera a lista parar para abrir o aviso (`waits`), e até lá a
 //   linha só a mostra no espaço fixo dela. Quando a marcação sai de novo sem um toque na linha, o aviso
-//   continua na tela até a resposta, e o lugar dele fica guardado até a lista parar (`place`);
+//   continua na tela até a resposta, e o lugar dele fica guardado até a lista parar (`place`). O retrato que
+//   traz outra lista (aluno matriculado, afastado ou arquivado agora) atualiza as marcações na hora, e as
+//   linhas só entram, saem ou trocam de lugar com a lista parada (`list`);
 // - o estado mora fora do React, na aba (roll-store.ts): sair da chamada não para a fila de envio.
 //   Ao voltar para a mesma chamada, ele se reconstrói sobre o retrato novo ("restore"): as
 //   gravações a caminho e as falhas reaparecem nas linhas, como se a pessoa nunca tivesse saído.
@@ -208,6 +210,8 @@ export type RollState = {
   changedAt?: string;
   /** Por que o servidor negou a última leitura (null: não negou). Com isso, nada sai sozinho. */
   denied: Denial | null;
+  /** O último retrato, quando a lista de alunos dele é outra e ainda espera a da tela parar (rebase: hold). */
+  list: ({ groups: RollGroupsInput } & SnapshotInfo) | null;
   /** Muda a cada gravação confirmada: o "Salvo" some um pouco depois da última. */
   savedVersion: number;
   /**
@@ -280,7 +284,10 @@ export type RollEvent =
     }
   /** O "Salvo" passageiro volta ao normal. */
   | { type: "settleSaved" }
-  /** A lista está parada: os avisos que já terminaram devolvem o lugar deles, e os que esperavam abrem. */
+  /**
+   * A lista está parada: os avisos que já terminaram devolvem o lugar deles, os que esperavam abrem, e a
+   * lista de alunos que esperava entra.
+   */
   | { type: "releasePlaces" }
   /** Junta os resultados pendentes num anúncio só. */
   | { type: "announce" }
@@ -292,9 +299,10 @@ export type RollEvent =
    * está cancelada no retrato (nenhuma falha fica). `closed`: a chamada está fechada nele. `canSend`:
    * a tela pode gravar (ausente: pode). `changedAt`: a última mudança da aula. `clock`: o maior seq
    * desta aba que o banco já tinha aplicado em cada aluno antes da leitura, quando ela trouxe
-   * (systemView).
+   * (systemView). `hold`: a chamada está na tela, e o retrato não é a resposta a um toque na lista. As
+   * marcações entram já, e a lista de alunos, se for outra, espera "releasePlaces".
    */
-  | ({ type: "rebase"; groups: RollGroupsInput } & SnapshotInfo)
+  | ({ type: "rebase"; groups: RollGroupsInput; hold?: boolean } & SnapshotInfo)
   /**
    * A chamada desta aula volta para a tela (a pessoa saiu e voltou) sobre o estado que ficou na
    * aba. É o "rebase" com o retrato da página que montou, e mais: o "Salvo" passageiro da visita
@@ -455,6 +463,7 @@ export function initRollState(
     canSend: snapshot.canSend ?? true,
     changedAt: snapshot.changedAt,
     denied: null,
+    list: null,
     savedVersion: 0,
     unannounced: { saved: 0, cleared: 0, failed: [], unsure: [] },
     announcement: { text: "", version: 0 },
@@ -1061,6 +1070,32 @@ function withoutRemoved(
   };
 }
 
+const sameList = (a: RollState["order"], b: RollState["order"]) =>
+  (Object.keys(a) as RollGroupName[]).every((group) => a[group].join() === b[group].join());
+
+/**
+ * As linhas que já estão na tela, com o que o retrato diz de cada uma. Quem saiu da lista fica sem marcação,
+ * como está no banco, e a parada dele não sai sozinha: o retrato não diz que o aluno está como no toque.
+ */
+function stay(shown: RollState["rows"], read: RollState["rows"]): RollState["rows"] {
+  return Object.fromEntries(
+    Object.entries(shown).map(([id, row]): [string, RollRow] => {
+      const now = read[id];
+      if (now) return [id, { ...now, group: row.group }];
+      const failure = row.failure && { ...row.failure, system: undefined };
+      const sync = failure ? "failed" : "idle";
+      const nothing = {
+        saved: null,
+        fromClosing: false,
+        shown: null,
+        unsureAfter: null,
+        unsureReq: 0,
+      };
+      return [id, { ...row, ...nothing, sync, failure }];
+    }),
+  );
+}
+
 /**
  * Um retrato mais velho que o último aplicado (a volta pelo navegador, a página que cruzou com uma
  * leitura da tela) não sabe de nada que a chamada já não saiba: ele traria de volta a marcação que
@@ -1076,7 +1111,8 @@ function rebase(
     canSend = true,
     changedAt = state.changedAt,
     clock,
-  }: SnapshotInfo,
+    hold = false,
+  }: SnapshotInfo & { hold?: boolean },
 ): RollState {
   const older = renderedAt !== undefined && renderedAt < state.snapshotAt;
   if (older && cancelled === state.cancelled && closed === state.closed) return state;
@@ -1100,7 +1136,7 @@ function rebase(
       changed.push(now.fullName);
     }
   }
-  return {
+  const next: RollState = {
     ...state,
     rows,
     order,
@@ -1110,6 +1146,7 @@ function rebase(
     canSend,
     changedAt,
     denied: null,
+    list: null,
     unannounced:
       changed.length > 0
         ? {
@@ -1122,6 +1159,9 @@ function rebase(
     snapshotAt:
       renderedAt !== undefined ? Math.max(state.snapshotAt, renderedAt) : state.snapshotAt,
   };
+  if (!hold || cancelled || sameList(order, state.order)) return next;
+  const list = { groups: snapshot, renderedAt, cancelled, closed, canSend, changedAt, clock };
+  return { ...next, rows: stay(state.rows, rows), order: state.order, list };
 }
 
 function settleSaved(state: RollState): RollState {
@@ -1134,7 +1174,9 @@ function settleSaved(state: RollState): RollState {
   return rows ? { ...state, rows } : state;
 }
 
-function releasePlaces(state: RollState): RollState {
+function releasePlaces(held: RollState): RollState {
+  const { list, denied } = held;
+  const state = list ? { ...rebase(held, list.groups, list), denied } : held;
   let rows: Record<string, RollRow> | null = null;
   for (const [id, row] of Object.entries(state.rows)) {
     const waits = row.failure?.waits;
@@ -1620,6 +1662,7 @@ export function noticeRows(state: RollState): RollRow[] {
 export function heldForCalm(state: RollState): string | null {
   const rows = noticeRows(state);
   const arrived = rows.filter((row) => row.failure && noticeWaits(row)).map((row) => row.studentId);
+  if (state.list) arrived.push(`lista ${state.list.renderedAt}`);
   if (arrived.length > 0) return arrived.join();
   return rows.some(noticeIsOver) ? "" : null;
 }
