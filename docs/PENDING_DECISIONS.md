@@ -49,9 +49,11 @@
 | 47 | **A cópia da semana** só apaga com o seu "sim", não roda com o BitLocker desligado e sempre sai da conta (S6 a S8) | Protege os dados dos alunos e nunca deixa você sem uma cópia boa |
 | 48 | **Alunos para completar,** na Visão geral: quem está Ativo sem turma ou sem plano (S9) | Aluno treinava sem ser cobrado, ou era cobrado sem estar na chamada |
 | 49 | **Sem resposta em 30 segundos, o formulário volta** com o que foi digitado (S4) | A tela ficava presa, e nem o menu funcionava |
-| 50 | **Pagamento e abertura de chamada só na conta que abriu a aba** (S5) | Sairiam no nome de quem não os fez |
+| 50 | **A chamada e tudo do Financeiro só na conta que abriu a aba** (S5) | Sairiam no nome de quem não os fez |
 | 51 | **O "Salvo" flutua na tela** quando a mensagem está fora da vista, sem rolar a página (S10) | Quem salvava no fim de um formulário comprido não via se deu certo |
 | 52 | **Cadastro igual repetido em menos de 30 minutos conta como um só** (S11) | Evita professor, interessado ou recado em dobro |
+| 53 | **Com aula hoje, o dia vem antes de Primeiros passos** na Visão geral (S12) | No celular, a lista empurrava a aula para fora da tela |
+| 54 | **Marcação recusada pela suspensão da academia fica guardada** na aba por até 12 horas (S13) | Ela se perdia |
 
 ## Como os dados reais são cuidados
 

@@ -13,9 +13,10 @@
 - **A busca do Financeiro** acha pelo responsável.
 ### Corrigido
 - **Sem resposta do servidor,** o formulário volta em 30 segundos, com o que foi digitado, e o menu funciona.
-- **Pagamento e chamada** não saem mais no nome de quem entrou depois no mesmo aparelho.
+- **A chamada e o Financeiro** não gravam mais no nome de quem entrou depois no mesmo aparelho.
 - **Repetir um cadastro** que ficou sem resposta não grava duas vezes.
 - **Marcar todos presentes** não pergunta de quem já estava marcado.
+- **Academia suspensa:** a chamada aberta fica só para ver.
 - **Cópia da nuvem interrompida** não deixa mais um programa lendo o banco no Docker.
 
 ## Não lançado — Sprint 17: da matrícula ao pagamento

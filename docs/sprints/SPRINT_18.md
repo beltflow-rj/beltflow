@@ -1,6 +1,6 @@
 # Sprint 18 — O primeiro mês sem atrito
 
-> 25/12/2026. Escolhida e construída pelo Claude com a permissão geral que o fundador deu ao sair ("Pode fazer os sprints"). Plano em `docs/sprints/SPRINT_18_PLAN.md`. Uma migration pequena, `20270101002100`. **As escolhas S1 a S11 esperam a confirmação dele** (`docs/DECISIONS.md`).
+> 25/12/2026. Escolhida e construída pelo Claude com a permissão geral que o fundador deu ao sair ("Pode fazer os sprints"). Plano em `docs/sprints/SPRINT_18_PLAN.md`. Uma migration pequena, `20270101002100`. **As escolhas S1 a S13 esperam a confirmação dele** (`docs/DECISIONS.md`).
 
 ## O que entrou
 - **Aviso respondido descansa 3 dias.** Depois de "Sim, mandei" ou de registrar o contato, ele vai para **Lembrar depois**, e a tela diz quando volta. Dá para escolher outro prazo.
@@ -8,9 +8,10 @@
 - **Alunos para completar.** A Visão geral diz quantos alunos Ativos estão sem turma ou sem plano, e **Alunos** ganhou o filtro **Para completar**. O administrador só vê os sem turma.
 - **O convite do portal vale 30 dias,** e não 7. O da equipe continua em 7. O convite que já existia fica com a data que tinha.
 - **O "Salvo" aparece onde a pessoa está,** também no fim de um formulário comprido.
-- **A tela não prende.** Sem resposta em 30 segundos, o formulário volta com o que foi digitado, e o menu funciona.
-- **Cada um com a sua conta.** Pagamento e abertura de chamada são recusados se outra pessoa entrou no aparelho depois de a aba ser aberta.
+- **A tela não prende.** Sem resposta em 30 segundos, o formulário volta com o que foi digitado, e o menu funciona. A página pedida pelo menu que não chega tem o mesmo prazo.
+- **Cada um com a sua conta.** A chamada inteira e as gravações do Financeiro são recusadas se outra pessoa entrou no aparelho depois de a aba ser aberta. O que ficou parado não some.
 - **O Financeiro acha pelo responsável,** e a linha diz quem ele é.
+- **Academia suspensa:** a chamada fica só para ver, em vez de deixar marcar e recusar depois.
 - **Marcar todos presentes** não pergunta mais de quem já estava marcado.
 - **`npm run cloud:weekly`:** a cópia de segurança da semana num comando só, que sai da conta sempre, testa a cópia e oferece apagar as que vencem.
 
@@ -27,5 +28,7 @@
 - **Aula logo depois da meia-noite** não aparece em destaque antes da virada.
 - **Ainda pode repetir,** depois de um envio sem resposta: contato em Ações, mensagem do Fale com a BeltFlow, versão de plano da BeltFlow e evento do catálogo. A frase manda conferir antes.
 - **Dois envios iguais no mesmo instante exato** ainda podem passar: só o banco fecharia isso.
+- **Tocar no menu durante a espera, sem internet,** pode levar à página nova ainda vazia, e o que foi digitado se perde. O menu continua funcionando.
+- **Aluno novo com plano** também liga o plano, mas não confere a conta que abriu a aba.
 - **Não provado:** iPhone de verdade, leitor de tela e os prazos na nuvem.
 - **`cloud:weekly` nunca rodou na nuvem.** O ensaio é em janeiro, com `-- --dev`, no terminal do fundador.
