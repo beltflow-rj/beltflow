@@ -9,6 +9,7 @@ import { ActionLink, PageHeader } from "@/components/app/page-header";
 import { StatCard } from "@/components/app/stat-card";
 import { DaySlotSummary } from "@/components/classes/day-slot-card";
 import { DaySlotOpenForm } from "@/components/classes/day-slot-open-form";
+import { RollNotice } from "@/components/classes/roll-notice";
 import { AcademyDashboard } from "@/components/finance/dashboard/dashboard-cards";
 import { LeadsHomeCard, LeadsSpamNotice } from "@/components/leads/home-card";
 import { DismissOnboardingForm } from "@/components/onboarding/dismiss-form";
@@ -27,11 +28,16 @@ import { alertPath } from "@/lib/actions/domain";
 import { dismissOnboardingAction } from "@/features/onboarding/actions";
 import { todayIn } from "@/lib/classes/domain";
 import { formatDateLong, formatTimeRange } from "@/lib/classes/format";
-import { attendancePath, classesPath, rollPath } from "@/lib/classes/paths";
-import { pickHomeSlots } from "@/lib/classes/slots";
+import { attendancePath, classesPath, missedRollsPath, rollPath } from "@/lib/classes/paths";
+import { MISSED_ROLLS_DAYS, pickHomeSlots } from "@/lib/classes/slots";
 import { getTeam, requireAcademy } from "@/lib/data/academies";
 import { alertCounts, listAlerts, refreshAlerts } from "@/lib/data/actions";
-import { type DaySlot, listDaySlots, listOpenSessionsBefore } from "@/lib/data/attendance";
+import {
+  type DaySlot,
+  listDaySlots,
+  listMissedRolls,
+  listOpenSessionsBefore,
+} from "@/lib/data/attendance";
 import { getLeadsSummary } from "@/lib/data/leads";
 import { academyOnboarding, onboardingVisible } from "@/lib/data/onboarding";
 import { countStudents, getAcademySettings } from "@/lib/data/students";
@@ -50,9 +56,10 @@ export const metadata: Metadata = { title: "Visão geral" };
 const HOME_SLOTS = 4;
 
 /**
- * Aulas de hoje no fuso da academia, com a ação de cada uma para o papel, e quantas chamadas de outros
- * dias ninguém fechou (as mesmas de "Chamadas em aberto"), só para quem fecha a de qualquer dia. Na
- * academia somente leitura o banco recusa fechar: o Início não pede (0).
+ * Aulas de hoje no fuso da academia, com a ação de cada uma para o papel, e, só para quem abre e fecha a
+ * chamada de qualquer dia, quantas de outros dias ninguém fechou (as mesmas de "Chamadas em aberto") e quantas
+ * aulas ficaram sem chamada (as de "Aulas sem chamada"; null quando não deu para conferir). Na academia
+ * somente leitura o banco recusa abrir e fechar: o Início não pede (0).
  */
 async function todaySlots(
   academyId: string,
@@ -63,21 +70,23 @@ async function todaySlots(
   slots: DaySlot[];
   shown: DaySlot[];
   openBefore: number;
+  missed: number | null;
   readOnly: boolean;
 }> {
   const { timezone } = await getAcademySettings(academyId);
   const date = todayIn(timezone, now);
-  const [{ slots }, openBefore] = await Promise.all([
+  const manages = can.manageClasses(role);
+  const [{ slots }, openBefore, missedRolls] = await Promise.all([
     listDaySlots(academyId, timezone, date, { role, now }),
     // Falha sozinha: sem elas, o cartão de destaque segue como antes.
-    can.manageClasses(role)
-      ? loadSection(listOpenSessionsBefore(academyId, date, { role, now }))
-      : null,
+    manages ? loadSection(listOpenSessionsBefore(academyId, date, { role, now })) : null,
+    manages ? loadSection(listMissedRolls(academyId, date, { role, now })) : null,
   ]);
   const open = openBefore?.ok ? openBefore.value.length : 0;
+  const missed = missedRolls?.ok === false ? null : (missedRolls?.value.length ?? 0);
   // Só pergunta quando o texto depende disso: há chamada por abrir ou por fechar.
   const readOnly =
-    (open > 0 || slots.some((slot) => slot.action === "open")) &&
+    (open > 0 || missed !== 0 || slots.some((slot) => slot.action === "open")) &&
     (await isAcademyReadOnly(academyId));
   // No card, primeiro o que pede ação agora (chamada aberta, aula acontecendo ou por vir); as
   // aulas que já passaram ficam para o "Ver todas" quando não cabem.
@@ -86,6 +95,7 @@ async function todaySlots(
     slots,
     shown: pickHomeSlots(slots, now, HOME_SLOTS),
     openBefore: readOnly ? 0 : open,
+    missed: readOnly ? 0 : missed,
     readOnly,
   };
 }
@@ -274,6 +284,27 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
               </ul>
             </CardContent>
           ) : null}
+          {today.missed === 0 ? null : (
+            <CardContent>
+              <RollNotice tone="warning">
+                {today.missed === null ? (
+                  "Não foi possível conferir as aulas sem chamada agora. Recarregue a página para tentar de novo."
+                ) : (
+                  <>
+                    {today.missed === 1
+                      ? `1 aula dos últimos ${MISSED_ROLLS_DAYS} dias ficou sem chamada.`
+                      : `${today.missed} aulas dos últimos ${MISSED_ROLLS_DAYS} dias ficaram sem chamada.`}{" "}
+                    <Link
+                      href={missedRollsPath(slug)}
+                      className="text-action-ink focus-visible:ring-ring/50 -my-3 inline-flex min-h-11 items-center rounded-full font-bold underline underline-offset-4 outline-none focus-visible:ring-3"
+                    >
+                      {today.missed === 1 ? "Ver qual foi" : "Ver quais foram"}
+                    </Link>
+                  </>
+                )}
+              </RollNotice>
+            </CardContent>
+          )}
         </Card>
       </div>
 

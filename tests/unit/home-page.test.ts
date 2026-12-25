@@ -2,15 +2,21 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Visão geral: as chamadas abertas de outros dias pedem para fechar, menos na academia somente
-// leitura (suspensa ou encerrada), em que o banco recusa o fechamento.
+// leitura (suspensa ou encerrada), em que o banco recusa o fechamento. As aulas sem chamada (Sprint 15)
+// aparecem na Agenda de hoje, só para dono e administrador.
 
-const mocks = vi.hoisted(() => ({ readOnly: false, fullName: "Rafael Dono" }));
+const mocks = vi.hoisted(() => ({
+  readOnly: false,
+  fullName: "Rafael Dono",
+  role: "owner",
+  missed: vi.fn(),
+}));
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/data/academies", () => ({
   requireAcademy: async () => ({
     academy: { id: "a", name: "Academia A", slug: "academia-a" },
-    membership: { id: "m", role: "owner" },
+    membership: { id: "m", role: mocks.role },
     user: { id: "u", email: "dono@beltflow.test", fullName: mocks.fullName },
   }),
   getTeam: async () => [],
@@ -23,6 +29,7 @@ vi.mock("@/lib/data/actions", () => ({
 vi.mock("@/lib/data/attendance", () => ({
   listDaySlots: async () => ({ slots: [] }),
   listOpenSessionsBefore: async () => [{}, {}],
+  listMissedRolls: mocks.missed,
 }));
 vi.mock("@/lib/data/leads", () => ({
   getLeadsSummary: async () => {
@@ -66,6 +73,9 @@ const ASK = "2 chamadas de outros dias continuam abertas. Feche-as";
 beforeEach(() => {
   mocks.readOnly = false;
   mocks.fullName = "Rafael Dono";
+  mocks.role = "owner";
+  mocks.missed.mockReset();
+  mocks.missed.mockResolvedValue([]);
 });
 
 describe("chamadas abertas de outros dias no Início do dono", () => {
@@ -76,6 +86,57 @@ describe("chamadas abertas de outros dias no Início do dono", () => {
   it("academia somente leitura: não pede o que o banco recusaria", async () => {
     mocks.readOnly = true;
     expect(await render()).not.toContain(ASK);
+  });
+});
+
+describe("aulas sem chamada, na Agenda de hoje", () => {
+  const LINK =
+    /<a[^>]*href="\/app\/academia-a\/attendance#aulas-sem-chamada"[^>]*>Ver qua(l foi|is foram)<\/a>/;
+
+  it("diz quantas são e leva à lista da Frequência; sem nenhuma, não aparece", async () => {
+    expect(await render()).not.toMatch(/sem chamada/);
+    mocks.missed.mockResolvedValue([{}]);
+    const one = await render();
+    expect(one).toContain("1 aula dos últimos 7 dias ficou sem chamada.");
+    expect(one).toMatch(LINK);
+    mocks.missed.mockResolvedValue([{}, {}, {}]);
+    const three = await render();
+    expect(three).toContain("3 aulas dos últimos 7 dias ficaram sem chamada.");
+    expect(three).toMatch(LINK);
+    // O cartão de destaque continua com as chamadas abertas de outros dias.
+    expect(three).toContain(ASK);
+  });
+
+  it("só dono e administrador: o professor e o financeiro não recebem, e a lista nem é pedida", async () => {
+    mocks.missed.mockResolvedValue([{}]);
+    mocks.role = "admin";
+    expect(await render()).toMatch(LINK);
+    mocks.missed.mockClear();
+    for (const role of ["instructor", "financial"]) {
+      mocks.role = role;
+      expect(await render(), role).not.toMatch(/sem chamada|sem-chamada/);
+    }
+    expect(mocks.missed).not.toHaveBeenCalled();
+  });
+
+  it("academia somente leitura: não aparece, nem com a leitura falhando", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.readOnly = true;
+    mocks.missed.mockResolvedValue([{}]);
+    expect(await render()).not.toMatch(/sem chamada/);
+    mocks.missed.mockRejectedValue(new Error("Falha ao carregar as aulas sem chamada."));
+    expect(await render()).not.toMatch(/sem chamada/);
+    error.mockRestore();
+  });
+
+  it("não deu para conferir: diz isso, e a página continua", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.missed.mockRejectedValue(new Error("Falha ao carregar as aulas sem chamada."));
+    const html = await render();
+    expect(html).toContain("Não foi possível conferir as aulas sem chamada agora.");
+    expect(html).not.toMatch(LINK);
+    expect(html).toContain(ASK);
+    error.mockRestore();
   });
 });
 
