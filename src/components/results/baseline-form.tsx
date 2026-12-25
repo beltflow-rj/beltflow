@@ -4,7 +4,13 @@ import { Trash2 } from "lucide-react";
 import { type ComponentProps, type ReactNode, useActionState, useEffect, useRef } from "react";
 
 import { ConfirmStep } from "@/app/app/[academySlug]/students/[studentId]/confirm-step";
-import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
+import {
+  Field,
+  FormFields,
+  FormMessage,
+  focusReply,
+  SubmitButton,
+} from "@/components/forms/form-parts";
 import { BASELINE_FIELDS } from "@/features/results/schemas";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 
@@ -37,7 +43,10 @@ export function BaselineEditor({
   /** Há números gravados. */
   saved: boolean;
 }) {
-  const [cleared, clearAction] = useActionState<{ times: number; state: ActionState }, FormData>(
+  const [cleared, clearAction, clearing] = useActionState<
+    { times: number; state: ActionState },
+    FormData
+  >(
     async (prev, formData) => {
       const state = await settledAction(clear)(prev.state, formData);
       return { state, times: prev.times + (state.status === "success" ? 1 : 0) };
@@ -46,7 +55,13 @@ export function BaselineEditor({
   );
   return (
     <div className="grid max-w-3xl gap-8">
-      <BaselineForm key={cleared.times} action={save} initial={initial} saved={saved} />
+      <BaselineForm
+        key={cleared.times}
+        action={save}
+        initial={initial}
+        saved={saved}
+        clearing={clearing}
+      />
       <ClearBaseline state={cleared.state} action={clearAction} hasBaseline={saved} />
     </div>
   );
@@ -56,16 +71,25 @@ function BaselineForm({
   action,
   initial,
   saved,
+  clearing,
 }: {
   action: FormAction;
   /** Há números gravados: depois de apagar, "salvos" deixa de ser verdade. */
   saved: boolean;
   initial: Record<string, string>;
+  /** Apagar está no ar: a folha para, porque ela renasce vazia na resposta, e o que se digitasse agora sumiria. */
+  clearing: boolean;
 }) {
-  const [state, formAction] = useActionState<ActionState, FormData>(
+  const [state, formAction, saving] = useActionState<ActionState, FormData>(
     settledAction(action, BASELINE_FIELDS),
     initialActionState,
   );
+  // O "salvos" pode chegar à tela depois da resposta, com os números que ela atualizou: o foco espera por ele.
+  const done = state.status === "success" && saved ? state : null;
+  const doneRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (done) focusReply(doneRef.current);
+  }, [done]);
   const values = state.status === "error" ? (state.values ?? initial) : initial;
   const field = (
     name: string,
@@ -85,57 +109,65 @@ function BaselineForm({
   return (
     <form action={formAction} noValidate className="grid gap-7">
       {state.status === "error" ? <FormMessage state={state} /> : null}
-      <Group title="De onde vêm">
-        {field("period", "De quando são os números", {
-          inputMode: "text",
-          maxLength: 60,
-          placeholder: "Ex.: dezembro de 2026",
-        })}
-        {field("source", "De onde saíram", {
-          inputMode: "text",
-          maxLength: 120,
-          placeholder: "Ex.: caderno de presença",
-          hint: "Sem nomes de alunos.",
-        })}
-      </Group>
-      <Group title="Frequência">
-        {field("attendanceRate", "Frequência média (%)", {
-          hint: "De cada 100 presenças esperadas, quantas vieram. Se só souber alunos por aula, deixe vazio.",
-        })}
-      </Group>
-      <Group
-        title="Mensalidades vencidas sem pagamento"
-        hint="Preencha a porcentagem ou as quantidades, o que souber."
-      >
-        {field("delinquencyRate", "Em porcentagem (%)", {
-          hint: "O valor sem pagar dividido por tudo o que venceu no mês.",
-          className: "sm:col-span-2 sm:max-w-[calc(50%-0.5rem)]",
-        })}
-        {field("overdueCount", "Quantas ficaram sem pagar", { inputMode: "numeric" })}
-        {field("dueCount", "Quantas venceram no mês", { inputMode: "numeric" })}
-      </Group>
-      <Group title="Alunos">
-        {field("activeStudents", "Alunos ativos", {
-          inputMode: "numeric",
-          hint: "Aparece nos Resultados junto com quantos saíram.",
-        })}
-        {field("leftStudents", "Alunos que saíram por mês", {
-          inputMode: "numeric",
-          hint: "Com os ativos, dá a retenção aproximada.",
-        })}
-        {field("newEnrollments", "Matrículas novas por mês", { inputMode: "numeric" })}
-      </Group>
-      <Group
-        title="Horas de administração por semana"
-        hint="Chamada, cobrança, planilhas e certificados. O app não mede tempo: as duas são informadas por você."
-      >
-        {field("adminHours", "Antes do BeltFlow")}
-        {field("adminHoursNow", "Com o BeltFlow", { hint: "Preencha depois de algumas semanas." })}
-      </Group>
+      <FormFields locked={saving || clearing} legend="Números de antes" className="gap-7">
+        <Group title="De onde vêm">
+          {field("period", "De quando são os números", {
+            inputMode: "text",
+            maxLength: 60,
+            placeholder: "Ex.: dezembro de 2026",
+          })}
+          {field("source", "De onde saíram", {
+            inputMode: "text",
+            maxLength: 120,
+            placeholder: "Ex.: caderno de presença",
+            hint: "Sem nomes de alunos.",
+          })}
+        </Group>
+        <Group title="Frequência">
+          {field("attendanceRate", "Frequência média (%)", {
+            hint: "De cada 100 presenças esperadas, quantas vieram. Só sabe alunos por aula? Divida pelos matriculados na turma: 15 de 30 dá 50.",
+          })}
+        </Group>
+        <Group
+          title="Mensalidades vencidas sem pagamento"
+          hint="Preencha a porcentagem ou as quantidades, o que souber."
+        >
+          {field("delinquencyRate", "Em porcentagem (%)", {
+            hint: "O valor sem pagar dividido por tudo o que venceu no mês.",
+            className: "sm:col-span-2 sm:max-w-[calc(50%-0.5rem)]",
+          })}
+          {field("overdueCount", "Quantas ficaram sem pagar", { inputMode: "numeric" })}
+          {field("dueCount", "Quantas venceram no mês", { inputMode: "numeric" })}
+        </Group>
+        <Group title="Alunos">
+          {field("activeStudents", "Alunos ativos", {
+            inputMode: "numeric",
+            hint: "Aparece nos Resultados junto com quantos saíram.",
+          })}
+          {field("leftStudents", "Alunos que saíram por mês", {
+            inputMode: "numeric",
+            hint: "Com os ativos, dá a retenção aproximada.",
+          })}
+          {field("newEnrollments", "Matrículas novas por mês", { inputMode: "numeric" })}
+        </Group>
+        <Group
+          title="Horas de administração por semana"
+          hint="Chamada, cobrança, planilhas e certificados. O app não mede tempo: as duas são informadas por você."
+        >
+          {field("adminHours", "Antes do BeltFlow")}
+          {field("adminHoursNow", "Com o BeltFlow", {
+            hint: "Preencha depois de algumas semanas.",
+          })}
+        </Group>
+      </FormFields>
       {/* O "salvos" ao lado do botão: no celular, o alto da folha está fora da tela nessa hora. */}
       <div className="grid justify-items-start gap-3">
-        {state.status === "success" && saved ? <FormMessage state={state} /> : null}
-        <SubmitButton pendingLabel="Salvando…">Salvar números</SubmitButton>
+        <div ref={doneRef} tabIndex={-1} className="rounded-lg empty:hidden">
+          {done ? <FormMessage state={done} /> : null}
+        </div>
+        <SubmitButton pendingLabel="Salvando…" disabled={clearing}>
+          Salvar números
+        </SubmitButton>
       </div>
     </form>
   );
@@ -153,7 +185,7 @@ function ClearBaseline({
 }) {
   const resultRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (state.status !== "idle") resultRef.current?.focus();
+    if (state.status !== "idle") focusReply(resultRef.current);
   }, [state]);
   // "Apagados" só enquanto continua verdade: salvar de novo traz os números de volta.
   const shown = state.status === "error" || !hasBaseline;

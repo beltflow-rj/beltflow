@@ -16,6 +16,7 @@
 ## Passo a passo
 | Quando | Data | Quem | O quê | Por que nesta hora |
 |---|---|---|---|---|
+| 42 dias antes | 04/01 (seg) | Você e Claude | Conferir se os três anexos do advogado são os últimos, e gerar de novo se não forem | Eles não mudam sozinhos quando um documento muda |
 | 42 dias antes | 04/01 (seg) | Você | Mandar o pacote ao advogado (`docs/legal/lawyer/MESSAGE.md`) | Trava tudo o que tem dado real |
 | 42 dias antes | 04/01 (seg) | Você | Comprar o domínio | Trava o Resend |
 | 28 dias antes | 18/01 (seg) | Você e o mestre | Conversa com a folha impressa (`docs/guides/folha-conversa-mestre.pdf`) e a data confirmada por ele | Trava os números de antes e a data |
@@ -23,16 +24,18 @@
 | 21 dias antes | 25/01 (seg) | Você e Claude | Resend criado e domínio verificado no DNS | Trava os e-mails de cadastro |
 | 14 dias antes | 01/02 (seg) | Claude | Textos do advogado no app, testados | Entram antes da subida |
 | 14 dias antes | 01/02 (seg) | Você e o mestre | Termo assinado. O mestre começa a avisar alunos e responsáveis, com o texto aprovado | Sem isso ele não manda nenhum dado |
-| 14 dias antes | 01/02 (seg) | Você | BitLocker ligado; GitHub Pro e, depois, repositório privado | Condições para dado real |
-| 10 dias antes | 05/02 (sex) | Você e Claude | **Dia da subida**, 3 a 4 horas (`docs/CLOUD_RUNBOOK.md`): Supabase, Vercel Pro, conferência, cópia testada e exclusão ensaiada | Trava o cadastro |
+| 14 dias antes | 01/02 (seg) | Você | BitLocker ligado. No GitHub, nesta ordem: assinar o Pro, pôr o teto de gasto (`docs/FOUNDER_CHECKLIST.md`, item 8c) e só então tornar o repositório privado | Condições para dado real. Dali em diante, os testes gastam os minutos do plano |
+| 14 dias antes | 01/02 (seg) | Você e Claude | Logo depois de tornar o repositório privado, avisar o Claude. Ele cria a etiqueta dos testes no navegador e confere dois PRs, um só de documento e um de tela (`docs/GITHUB_TRANSFER.md`, "Para o Claude") | Os testes nunca rodaram com o repositório privado. Se algo sair errado, há quatro dias até a subida |
+| 10 dias antes | 05/02 (sex) | Você e Claude | **Dia da subida**, 3 a 4 horas (`docs/CLOUD_RUNBOOK.md`): Supabase, Vercel Pro, conferência, cópia testada, e os pedidos de ver e de apagar os dados ensaiados | Trava o cadastro |
 | 9 dias antes | 06/02 (sáb) | O mestre | Aceita o convite, confirma por escrito que avisou todos e põe a planilha e as fotos na pasta | — |
-| 9 dias antes | 06/02 (sáb) | Você | Começar o cadastro inicial (`docs/ASSISTED_SETUP.md`): três alunos primeiro, depois todos | Cinco dias de folga |
-| 3 dias antes | 12/02 (sex) | Você e o mestre | Sentar juntos: faixas, planos, critérios, página. Ele remove o seu acesso | Só ele confirma faixa |
+| 9 dias antes | 06/02 (sáb) | Você | Começar o cadastro inicial (`docs/ASSISTED_SETUP.md`): três alunos primeiro, depois todos. Se a prévia avisar de e-mail repetido, perguntar ao mestre antes de importar | Cinco dias de folga |
+| 3 dias antes | 12/02 (sex) | Você e o mestre | Sentar juntos: faixas, planos, critérios, página. Se o mestre treina ou tem filho na academia, conferir e convidar o mestre para o portal, porque ninguém confere a si mesmo. Depois, ele remove o seu acesso | Só ele confirma faixa |
 | 3 dias antes | 12/02 (sex) | Você e a equipe | Termo da equipe assinado, convites aceitos e treino de professores e financeiro (`docs/PILOT_TRAINING.md`) | — |
 | **O primeiro dia** | 15/02 (seg) | Todos | Primeira chamada no BeltFlow, com você no tatame. O controle antigo continua em paralelo | — |
 | 4 dias depois | 19/02 (sex) | Você | Antes da conversa, baixar a cópia das fotos que estão no app, pelo painel do Supabase (Storage), e guardar com a cópia do banco (`docs/OPERATIONS.md`, seção 1) | A cópia do banco não traz as fotos: apagadas as originais, as do app seriam as únicas |
 | 4 dias depois | 19/02 (sex) | Você e o mestre | Primeira conversa semanal, e apagar juntos a planilha e as fotos recebidas | Vence o prazo de 7 dias |
-| 7 dias depois | 22/02 (seg) | O mestre | Convidar alunos e responsáveis para o portal, turma por turma | Depois que a chamada pegou o ritmo |
+| 0 a 7 dias depois | 15 a 22/02 | O mestre | Conferir os responsáveis na porta do treino, em **Alunos → Convidar para o portal**: perguntar quem é responsável por quem, olhando a pessoa. Quem quiser já pode convidar na hora; o convite vale 7 dias | Quem é conferido antes do convite entra e já vê o filho |
+| 7 dias depois | 22/02 (seg) | O mestre | Convidar alunos e responsáveis, turma por turma, na mesma tela: ela cria o link e abre o WhatsApp com o texto pronto. São 30 convites por hora | Depois que a chamada pegou o ritmo |
 | 28 dias depois | 15/03 (seg) | Você e o mestre | Fim das 4 semanas: preencher as horas de administração "Com o BeltFlow", comparar em Resultados com os números de antes e decidir se continua | — |
 
 ## Se atrasar

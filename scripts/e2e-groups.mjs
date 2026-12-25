@@ -24,7 +24,9 @@ const OWN = [
   "mural",
   "never-came",
   "photo-and-signature",
+  "portal-invites",
   "reported-baseline",
+  "roll-offline",
 ].map((name) => `${name}.spec.ts`);
 
 const [base, logs = mkdtempSync(path.join(tmpdir(), "e2e-"))] = process.argv.slice(2);

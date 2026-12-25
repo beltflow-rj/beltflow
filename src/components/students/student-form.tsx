@@ -68,6 +68,8 @@ type Props = {
   beltLock?: string;
   /** Aviso na data de nascimento (regra 12, aluno com histórico). */
   birthDateHint?: string;
+  /** Edição: o que a troca do e-mail desfaz no portal (emailChangeNote). */
+  emailHint?: string;
   /**
    * "Virou aluno" de criança: mostra a seção "Responsável", já preenchida (editável), com o
    * parentesco e "responsável legal" marcado. O aluno, o responsável e o vínculo nascem juntos.
@@ -84,6 +86,7 @@ export function StudentForm({
   cancelHref,
   beltLock,
   birthDateHint,
+  emailHint,
   guardian,
 }: Props) {
   // isPending (e não useFormStatus): o envio passa pela validação assíncrona do React Hook Form
@@ -266,6 +269,7 @@ export function StudentForm({
           type="email"
           inputMode="email"
           autoComplete="off"
+          hint={emailHint}
           errors={err("email")}
           {...register("email")}
         />

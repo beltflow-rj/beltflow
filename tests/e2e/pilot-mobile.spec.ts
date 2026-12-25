@@ -9,6 +9,7 @@ import {
   PASSWORD,
   SUPER_ADMIN,
   uniqueSuffix,
+  waitForHydration,
 } from "./helpers";
 import {
   createPilotAcademy,
@@ -91,6 +92,10 @@ test.describe("Sprint 10a — pronto para o piloto em 375 px", () => {
     const download = page.getByRole("button", { name: "Baixar os dados" });
     await expectWithinScreenWidth(page, download);
     await expectTapTarget(download);
+    // Quem só espera recebe o foco na resposta, que nasce acima do botão.
+    await waitForHydration(download);
+    await download.click();
+    await expect(page.locator("[data-export-done]")).toBeFocused();
   });
 
   test("Fale com a BeltFlow pelo menu do celular e a lista da plataforma", async ({ page }) => {

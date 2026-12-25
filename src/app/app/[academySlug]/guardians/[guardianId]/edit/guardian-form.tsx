@@ -15,9 +15,11 @@ type Props = {
   /** A ficha de onde saíram os `defaults` (guardianVersion): a ação recusa se ela já mudou. */
   version: string;
   cancelHref: string;
+  /** O que a troca do e-mail desfaz no portal (emailChangeNote). */
+  emailHint?: string;
 };
 
-export function GuardianForm({ action, defaults, version, cancelHref }: Props) {
+export function GuardianForm({ action, defaults, version, cancelHref, emailHint }: Props) {
   const [state, formAction] = useActionState<ActionState, FormData>(
     settledAction(action, ["fullName", "phone", "email"]),
     initialActionState,
@@ -60,6 +62,7 @@ export function GuardianForm({ action, defaults, version, cancelHref }: Props) {
           type="email"
           inputMode="email"
           autoComplete="off"
+          hint={emailHint}
           defaultValue={value("email")}
           errors={state.fieldErrors?.email}
         />

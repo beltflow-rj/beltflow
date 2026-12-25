@@ -28,8 +28,9 @@
 
 import { CircleAlert, LoaderCircle } from "lucide-react";
 import Link from "next/link";
-import { type FormEvent, useId, useRef, useState, useSyncExternalStore } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
+import { focusReply } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -98,6 +99,8 @@ export function LeadForm({
   const messageRef = useRef<HTMLDivElement>(null);
   const [errors, setErrors] = useState<LeadFormErrors>({});
   const [formError, setFormError] = useState<LeadErrorCode | null>(initialError);
+  // Quantas vezes a mensagem saiu: a segunda igual também leva o foco; a do `?erro=`, com que a página abre, não.
+  const [timesShown, setTimesShown] = useState(0);
   const [status, setStatus] = useState<Status>("idle");
   const [forMinor, setForMinor] = useState<string | null>(null);
   const [age, setAge] = useState("");
@@ -149,10 +152,15 @@ export function LeadForm({
     requestAnimationFrame(() => document.getElementById(id("participant_first_name"))?.focus());
   }
 
+  // Num efeito, a mensagem já está na tela para receber o foco. No requestAnimationFrame ela às vezes ainda não estava
+  // (Safari), e a recusa parecia um toque sem resposta: a mensagem nasce no alto, fora da tela.
+  useEffect(() => {
+    if (timesShown > 0) focusReply(messageRef.current);
+  }, [timesShown]);
+
   function showFormError(code: LeadErrorCode) {
     setFormError(code);
-    // Depois da pintura: a mensagem precisa existir para receber o foco.
-    requestAnimationFrame(() => messageRef.current?.focus());
+    setTimesShown((n) => n + 1);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {

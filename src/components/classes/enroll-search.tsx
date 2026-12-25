@@ -13,7 +13,7 @@ import {
 } from "react";
 
 import { EnrollStartField } from "@/components/classes/enroll-start-field";
-import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
+import { FormMessage, focusReply, SubmitButton } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -104,7 +104,7 @@ export function EnrollSearch({ slug, classId, ageWarning, startRange = null }: P
 
   // Depois de matricular, a linha do aluno some: o foco volta para a busca, pronta para o próximo.
   useEffect(() => {
-    if (state.status === "success") inputRef.current?.focus();
+    if (state.status === "success") focusReply(inputRef.current);
   }, [state]);
 
   useEffect(() => {

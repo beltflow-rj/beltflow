@@ -15,6 +15,8 @@ export default defineConfig({
   retries: 0,
   reporter: [["list"], ["html", { open: "never" }]],
   timeout: 60_000,
+  // Na chamada, os avisos esperam 3 segundos de lista parada: com os 5 do padrão, uma máquina lenta não chega.
+  expect: { timeout: 10_000 },
   use: {
     baseURL,
     locale: "pt-BR",
@@ -33,6 +35,8 @@ export default defineConfig({
     // As aulas sem chamada (15): inteiras nos dois.
     // "Ainda não vieram" (15): a equipe no "desktop"; a lista cheia, só no "mobile".
     // A conferência das mensalidades (15): a tela nos dois; as regras no "desktop".
+    // Convidar para o portal (16): os dois fluxos inteiros nos dois; as regras no "desktop", as medidas no "mobile".
+    // A chamada com o sinal ruim (16): inteira nos dois.
     // Spec que se pula fora do celular entra nas duas expressões: tests/unit/e2e-projects.test.ts confere.
     {
       name: "desktop",
@@ -44,7 +48,7 @@ export default defineConfig({
       name: "mobile",
       use: { ...devices["Pixel 7"] },
       testMatch:
-        /(responsive|tap-targets|mural|missed-rolls|photo-batch|import-undo|reported-baseline|attendance-mobile|finance-mobile|certificates-mobile|graduation|audit|portal|portal-mobile|site-mobile|actions-mobile|championships-mobile|billing-mobile|never-came|invoice-review)\.spec\.ts/,
+        /(responsive|tap-targets|mural|missed-rolls|photo-batch|import-undo|reported-baseline|attendance-mobile|finance-mobile|certificates-mobile|graduation|audit|portal|portal-mobile|site-mobile|actions-mobile|championships-mobile|billing-mobile|never-came|invoice-review|portal-invites|roll-offline|new-student|batch-payments)\.spec\.ts/,
     },
   ],
   webServer: running

@@ -46,7 +46,7 @@ As 63 primeiras migrations estão no `beltflow-dev`, aplicadas pelo Claude com o
 ### 4. Vercel (você)
 1. No projeto da BeltFlow: Framework Preset **Next.js**, Node.js **24**, funções em **São Paulo (gru1)**.
 2. **Environment Variables**, só no ambiente **Preview**, as seis do `CLOUD_RUNBOOK.md` (seção 1), com as chaves do `beltflow-dev` e segredos gerados para o teste. `NEXT_PUBLIC_SITE_URL` é o endereço fixo da prévia do `develop` (`https://<projeto>-git-develop-<conta>.vercel.app`), sem barra no fim.
-3. Copie as seis também para `.env.preview.local` (fora do Git) e rode, sem mostrar o arquivo a ninguém: `npm run cloud:preflight -- --env-file .env.preview.local --preview <ref> --target local --skip-migrations`. Tem de sair "Pronto para publicar.".
+3. Copie as seis também para `.env.preview.local` (fora do Git) e rode, sem mostrar o arquivo a ninguém: `npm run cloud:preflight -- --env-file .env.preview.local --preview <ref> --target local --skip-migrations`. Tem de sair "Variáveis certas. Falta conferir as migrations (passo 2.4).". O 2.4 é do roteiro da subida: aqui, elas já foram conferidas no passo 2.
 4. **Deployment Protection** continua ligada (Vercel Authentication). É ela que deixa o teste fechado.
 5. Publique de novo a última versão do `develop` (Deployments → Redeploy).
 6. No Supabase, **Authentication → URL Configuration:** Site URL com o endereço da prévia.
@@ -58,7 +58,7 @@ As 63 primeiras migrations estão no `beltflow-dev`, aplicadas pelo Claude com o
 1. Abra o endereço da prévia, entre com a sua conta e crie a academia de teste na Plataforma, com o e-mail do "mestre". Copie o link do convite.
 2. Numa janela anônima, abra o link, toque em **Já tenho conta**, entre como mestre, escreva o nome (a tela pede, porque conta criada no painel nasce sem ele) e aceite.
 3. Crie as turmas **Adulto Noite** e **Infantil** e os planos **Adulto mensal** e **Infantil mensal**.
-4. **Alunos → Importar planilha:** `docs/test-data/alunos-ficticios.csv`, com 10 alunos inventados.
+4. **Alunos → Importar planilha:** `docs/test-data/alunos-ficticios.csv`, com 11 alunos inventados. Dois avisos e um erro são de propósito: entram 10.
 5. No celular, abra o mesmo endereço e entre com a conta da Vercel. É o melhor lugar para testar a chamada.
 
 ## O que não dá para testar assim

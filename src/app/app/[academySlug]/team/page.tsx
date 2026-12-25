@@ -385,7 +385,7 @@ export default async function TeamPage({ params }: PageProps<"/app/[academySlug]
                             <MailPlus />
                           </StatIcon>
                           <div className="grid min-w-0">
-                            <p className="truncate text-sm font-bold">{i.email}</p>
+                            <p className="text-sm font-bold wrap-anywhere">{i.email}</p>
                             <p className="text-muted-foreground text-sm">
                               {ROLE_LABELS[i.role]}, expira em{" "}
                               {dateFormatter.format(new Date(i.expiresAt))}

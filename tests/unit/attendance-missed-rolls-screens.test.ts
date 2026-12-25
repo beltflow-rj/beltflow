@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   missed: vi.fn(),
   open: [] as unknown[],
   openFails: false,
+  day: vi.fn(),
   slots: [] as unknown[],
   classes: [] as unknown[],
   answer: { status: "idle" } as object,
@@ -37,7 +38,7 @@ vi.mock("next/link", () => ({
   useLinkStatus: () => ({ pending: false }),
 }));
 vi.mock("@/features/attendance/actions", () => ({
-  openSessionAction: async () => ({ status: "idle" }),
+  openSessionAction: async () => mocks.answer,
   skipMissedRollAction: async () => mocks.answer,
 }));
 vi.mock("@/lib/data/academies", () => ({
@@ -47,15 +48,15 @@ vi.mock("@/lib/data/academies", () => ({
   }),
 }));
 vi.mock("@/lib/data/attendance", () => ({
-  listDaySlots: async () => ({
-    slots: mocks.slots,
-    emptyReason: mocks.slots.length === 0 ? "no_schedule" : null,
-  }),
+  listDaySlots: async (...args: unknown[]) => {
+    mocks.day(...args);
+    return { slots: mocks.slots, emptyReason: mocks.slots.length === 0 ? "no_schedule" : null };
+  },
   listOpenSessionsBefore: async () => {
     if (mocks.openFails) throw new Error("Falha ao carregar as chamadas em aberto.");
     return mocks.open;
   },
-  listMissedRolls: mocks.missed,
+  listMissedRolls: async (...args: unknown[]) => mocks.missed(...args),
 }));
 vi.mock("@/lib/data/classes", () => ({ listClassOptions: async () => mocks.classes }));
 vi.mock("@/lib/data/subscription", () => ({ isAcademyReadOnly: async () => mocks.readOnly }));
@@ -64,7 +65,9 @@ vi.mock("@/lib/data/students", () => ({
 }));
 
 const { AcademyReadOnlyProvider } = await import("@/components/app/academy-read-only");
+const { DaySlotCard, DaySlotSummary } = await import("@/components/classes/day-slot-card");
 const { MissedRolls } = await import("@/components/classes/missed-rolls");
+const { RowResults } = await import("@/components/app/row-results");
 const { default: AttendancePage } = await import("@/app/app/[academySlug]/attendance/page");
 
 const item = (over: Partial<MissedRoll> = {}): MissedRoll => ({
@@ -77,6 +80,7 @@ const item = (over: Partial<MissedRoll> = {}): MissedRoll => ({
   endTime: "18:30",
   durationMinutes: 60,
   offGrid: false,
+  maybeDoneAt: null,
   instructor: { id: "i1", fullName: "Rita Nogueira (fictícia)", active: true },
   action: "open",
   ...over,
@@ -159,6 +163,21 @@ describe("a seção", () => {
     expect(expired).not.toContain("<button");
   });
 
+  it("a que pode ser a mesma aula de uma chamada já feita avisa, e só manda tocar no botão que está lá", () => {
+    const done = "A turma já tem a chamada das 18:00 deste dia.";
+    const same = "Se for a mesma aula, toque em Não houve aula.";
+    const doubt = item({ maybeDoneAt: "18:00" });
+    expect(textOf(html([doubt, item({ key: "b" })])).split(`${done} ${same}`)).toHaveLength(2);
+    for (const markup of [
+      html([{ ...doubt, action: "expired" }]),
+      html([doubt], "suspended"),
+      html([doubt], "cancelled"),
+    ]) {
+      expect(textOf(markup)).toContain(done);
+      expect(textOf(markup)).not.toContain("toque em");
+    }
+  });
+
   it("academia suspensa ou encerrada: lê a lista, sem botões e sem frase que mande usá-los", () => {
     for (const kind of ["suspended", "cancelled"] as const) {
       const markup = html([item(), item({ key: "velha", action: "expired" })], kind);
@@ -182,8 +201,134 @@ describe("a seção", () => {
   });
 });
 
+const today = todayIn("America/Sao_Paulo");
+/** Aula do Infantil, neste dia e nesta hora, sem chamada. */
+const daySlot = (over: Partial<DaySlot> = {}): DaySlot => ({
+  key: "s1",
+  classId: "turma-1",
+  className: "Infantil",
+  classArchived: false,
+  scheduleId: "horario-1",
+  isExtra: false,
+  date: today,
+  startTime: "07:00",
+  endTime: "08:00",
+  startsAt: `${today}T10:00:00+00:00`,
+  durationMinutes: 60,
+  instructor: null,
+  session: null,
+  enrolledCount: 0,
+  counts: null,
+  action: "open",
+  maybeDoneAt: null,
+  sameAs: null,
+  movedFrom: null,
+  offGrid: false,
+  ...over,
+});
+
+describe("a aula do dia, na Frequência e na Agenda de hoje", () => {
+  /** O cartão da Frequência e a linha da Agenda de hoje, na academia que grava ou não. */
+  const both = (slot: DaySlot, kind: AcademyReadOnlyKind = null) =>
+    [DaySlotCard, DaySlotSummary].map((Component) =>
+      renderToStaticMarkup(
+        createElement(
+          AcademyReadOnlyProvider,
+          { kind } as Parameters<typeof AcademyReadOnlyProvider>[0],
+          createElement(Component, { slug: "academia-a", slot }),
+        ),
+      ),
+    );
+
+  it("a hora nova de uma aula já respondida diz qual é, sem botão e sem dizer que não foi aberta", () => {
+    const sameAs = { startTime: "19:00", cancelled: false, ahead: false };
+    for (const markup of both(daySlot({ sameAs, action: "none" }))) {
+      expect(textOf(markup)).toContain("É a mesma aula das 19:00, que já tem chamada.");
+      expect(textOf(markup)).not.toMatch(/Não aberta|na chamada|Prazo/);
+      expect(markup).not.toMatch(/<button|<form|<a /);
+    }
+    for (const markup of both(
+      daySlot({ sameAs: { ...sameAs, cancelled: true }, action: "none" }),
+    )) {
+      expect(textOf(markup)).toContain("É a mesma aula das 19:00, que foi cancelada.");
+    }
+  });
+
+  it("se pode ter havido treino nas duas horas, ela diz a saída e leva ao formulário, só a quem abre uma extra", () => {
+    const same = "É a mesma aula das 19:00, que já tem chamada.";
+    const slot = daySlot({
+      sameAs: { startTime: "19:00", cancelled: false, ahead: true },
+      action: "extra",
+    });
+    const [card, summary] = both(slot);
+    for (const [markup, href] of [
+      [card!, "#aula-extra"],
+      [summary!, "/app/academia-a/attendance#aula-extra"],
+    ] as const) {
+      expect(textOf(markup)).toContain(`${same} Se for outro treino, abra uma aula extra .`);
+      expect(markup).toMatch(new RegExp(`<a[^>]*href="${href}"[^>]*>abra uma aula extra</a>`));
+      // Um caminho só: abrir a da grade seria abrir a mesma aula de novo.
+      expect(markup).not.toMatch(/<button|<form/);
+      expect(textOf(markup)).not.toContain("Não aberta");
+    }
+    for (const markup of [...both({ ...slot, action: "none" }), ...both(slot, "suspended")]) {
+      expect(textOf(markup)).toContain(same);
+      expect(markup).not.toMatch(/outro treino|<a /);
+    }
+  });
+
+  it("a que pode ser a mesma avisa antes do botão; quem não pode abrir só lê o aviso", () => {
+    const warning = "A turma já tem a chamada das 19:30 deste dia.";
+    const ask = "Se for a mesma aula, não abra outra.";
+    const doubt = daySlot({ maybeDoneAt: "19:30" });
+    for (const markup of both(doubt)) {
+      expect(textOf(markup)).toMatch(/Não aberta .*Abrir chamada/);
+      expect(textOf(markup)).toContain(`${warning} ${ask} Abrir chamada`);
+    }
+    for (const markup of [
+      ...both({ ...doubt, action: "none" }),
+      ...both({ ...doubt, action: "expired" }),
+      ...both(doubt, "suspended"),
+    ]) {
+      expect(textOf(markup)).toContain(warning);
+      expect(textOf(markup)).not.toContain(ask);
+    }
+  });
+
+  it("a de um horário que saiu da grade diz isso, e abre como extra; a que mudou de hora diz qual era", () => {
+    for (const markup of both(daySlot({ offGrid: true, durationMinutes: 75 }))) {
+      expect(textOf(markup)).toContain(
+        "Este horário já saiu da grade. Só abra se houve aula. Abrir chamada",
+      );
+      expect(markup).toContain('name="startTime" value="07:00"');
+      expect(markup).toContain('name="durationMinutes" value="75"');
+      expect(markup).not.toContain('name="scheduleId"');
+    }
+    for (const markup of [
+      ...both(daySlot({ offGrid: true, action: "none" })),
+      ...both(daySlot({ offGrid: true }), "suspended"),
+    ]) {
+      expect(textOf(markup)).toContain("Este horário já saiu da grade.");
+      expect(textOf(markup)).not.toContain("Só abra");
+    }
+    // A que mudou de hora no dia abre na nova, e diz a antiga, que é a da lista. Com a dúvida, o aviso basta.
+    for (const markup of both(daySlot({ movedFrom: "06:30" }))) {
+      expect(textOf(markup)).toContain("Mudou de hora: era às 06:30. Abrir chamada");
+      expect(markup).toContain('name="scheduleId" value="horario-1"');
+    }
+    for (const markup of both(daySlot({ movedFrom: "06:30", maybeDoneAt: "09:00" }))) {
+      expect(textOf(markup)).toContain("A turma já tem a chamada das 09:00 deste dia.");
+      expect(textOf(markup)).not.toContain("Mudou de hora");
+    }
+    for (const markup of both(daySlot())) {
+      expect(textOf(markup)).not.toMatch(/saiu da grade|Mudou de hora/);
+      expect(markup).toContain('name="scheduleId" value="horario-1"');
+      expect(markup).not.toMatch(/name="(startTime|durationMinutes)"/);
+    }
+  });
+});
+
 describe("a página da Frequência", () => {
-  const today = todayIn("America/Sao_Paulo");
   const page = async (date?: string) =>
     renderToStaticMarkup(
       await AttendancePage({
@@ -192,26 +337,6 @@ describe("a página da Frequência", () => {
       }),
     );
 
-  /** Aula do Infantil, neste dia e nesta hora, sem chamada. */
-  const daySlot = (over: Partial<DaySlot> = {}): DaySlot => ({
-    key: "s1",
-    classId: "turma-1",
-    className: "Infantil",
-    classArchived: false,
-    scheduleId: "horario-1",
-    isExtra: false,
-    date: today,
-    startTime: "07:00",
-    endTime: "08:00",
-    startsAt: `${today}T10:00:00+00:00`,
-    durationMinutes: 60,
-    instructor: null,
-    session: null,
-    enrolledCount: 0,
-    counts: null,
-    action: "open",
-    ...over,
-  });
   const closed = (over: Partial<DaySlot> = {}) =>
     daySlot({
       session: { id: "s1", status: "closed", cancelReason: null },
@@ -355,13 +480,54 @@ describe("a página da Frequência", () => {
     error.mockRestore();
   });
 
-  it("a esquecida do próprio dia, com o horário fora da grade, não conta como de outro dia", async () => {
+  it("a esquecida do próprio dia, com o horário fora da grade, abre ali mesmo, e não conta como de outro dia", async () => {
     const date = addDaysIso(today, -1);
-    mocks.slots = [closed({ date })];
+    mocks.slots = [closed({ date }), daySlot({ key: "fora", date, offGrid: true })];
     mocks.missed.mockResolvedValue([missedOn(1, { offGrid: true }), missedOn(3)]);
-    expect(textOf(highlight(await page(date)))).toContain(
-      "1 aula do dia sem chamada Ela não aparece abaixo: o horário saiu da grade. Ver qual foi",
+    const markup = await page(date);
+    expect(textOf(highlight(markup))).toContain(
+      "1 aula do dia sem chamada A aula de Infantil das 07:00 ficou sem chamada, mas o horário saiu da grade. Confira na lista se houve aula. Ver qual foi",
     );
+    expect(markup).toContain('name="startTime" value="07:00"');
+    // Hoje, a lista ainda não a tem, e o destaque não traz o botão: ele está só na aula.
+    mocks.slots = [daySlot({ offGrid: true })];
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${today}T12:00:00Z`) });
+    const now = await page();
+    expect(textOf(highlight(now))).toContain("Confira se houve aula antes de abrir.");
+    expect(highlight(now)).not.toContain("<form");
+    expect(now).toContain('name="startTime" value="07:00"');
+  });
+
+  it("a turma mudou de hora depois da chamada: em dia, e a hora nova não pede outra", async () => {
+    for (const date of [undefined, addDaysIso(today, -1), addDaysIso(today, -20)]) {
+      mocks.slots = [
+        closed({ date: date ?? today }),
+        daySlot({
+          date: date ?? today,
+          key: "nova",
+          scheduleId: "das-07:30",
+          startTime: "07:30",
+          sameAs: { startTime: "07:00", cancelled: false, ahead: false },
+          action: "none",
+        }),
+      ];
+      mocks.missed.mockResolvedValue([]);
+      const markup = await page(date);
+      expect(textOf(highlight(markup))).toContain("Chamada em dia");
+      expect(textOf(markup)).toContain("É a mesma aula das 07:00, que já tem chamada.");
+      expect(textOf(markup)).not.toMatch(/Abrir chamada|Não aberta/);
+    }
+  });
+
+  it("as aulas do dia e o destaque usam o mesmo relógio", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${today}T10:59:59Z`) });
+    const now = new Date();
+    mocks.slots = [daySlot()];
+    await page();
+    expect(mocks.day).toHaveBeenLastCalledWith("academia", "America/Sao_Paulo", today, {
+      role: "owner",
+      now,
+    });
   });
 
   it("na hora do treino, o destaque traz o Abrir chamada da aula de agora", async () => {
@@ -394,10 +560,42 @@ describe("a página da Frequência", () => {
     expect(highlight(await page())).not.toContain("<form");
   });
 
+  it("se a turma já tem chamada que pode ser a da aula de agora, o destaque não traz o botão, e o cartão avisa antes dele", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${today}T10:20:00Z`) });
+    mocks.slots = [daySlot({ maybeDoneAt: "06:30" })];
+    const markup = await page();
+    expect(textOf(highlight(markup))).toContain(
+      "Infantil está acontecendo agora, até as 08:00, mas a turma já tem a chamada das 06:30. Confira se não é a mesma aula antes de abrir.",
+    );
+    expect(highlight(markup)).not.toMatch(/<form|<button|<a /);
+    expect(textOf(markup)).toContain(
+      "A turma já tem a chamada das 06:30 deste dia. Se for a mesma aula, não abra outra. Abrir chamada",
+    );
+  });
+
+  it("o caminho da aula extra, no cartão, leva ao formulário que está na tela", async () => {
+    mocks.classes = [{ id: "turma-1", name: "Infantil" }];
+    mocks.slots = [
+      closed(),
+      daySlot({
+        key: "nova",
+        startTime: "19:00",
+        sameAs: { startTime: "07:00", cancelled: false, ahead: true },
+        action: "extra",
+      }),
+    ];
+    for (const date of [undefined, addDaysIso(today, -1)]) {
+      const markup = await page(date);
+      expect(markup).toMatch(/<a[^>]*href="#aula-extra"[^>]*>abra uma aula extra<\/a>/);
+      expect(markup.match(/id="aula-extra"/g)).toHaveLength(1);
+    }
+  });
+
   it("fora do prazo do professor, o destaque e a aula dizem a quem pedir", async () => {
     const date = addDaysIso(today, -4);
     mocks.role = "instructor";
     mocks.slots = [daySlot({ date, action: "expired" })];
+    mocks.missed.mockResolvedValue([missedOn(4, { action: "expired" })]);
     const text = textOf(await page(date));
     expect(text).toContain(
       "1 aula do dia sem chamada Prazo do professor encerrado. Peça ao dono ou a um administrador para abrir.",
@@ -426,8 +624,12 @@ describe("registrar que não houve aula, na tela", () => {
     localName: string;
     name: string;
     value: string;
+    defaultValue: string;
+    selectionStart: number;
+    selectionEnd: number;
     textContent: string;
     getAttribute: (name: string) => string | null;
+    all: () => El[];
   };
   let box: { all: () => El[]; textContent: string };
   let root: Root;
@@ -454,6 +656,18 @@ describe("registrar que não houve aula, na tela", () => {
     await act(async () => startTransition(() => props(form).action(data)));
   };
   const focused = () => doc.activeElement.textContent as string;
+  /** Toca em "Abrir chamada" da primeira aula, e a resposta é esta. */
+  const open = async (answer: object) => {
+    mocks.answer = answer;
+    const form = find((el) => el.localName === "form");
+    doc.activeElement = doc.body;
+    await act(async () => startTransition(() => props(form).action(new FormData())));
+  };
+  const GRID_CHANGED = {
+    status: "error",
+    message:
+      "A grade da turma mudou, e a tela já foi atualizada. Se ainda faltar a chamada, toque de novo em Abrir chamada.",
+  };
 
   beforeEach(async () => {
     const el = doc.createElement("div");
@@ -478,6 +692,16 @@ describe("registrar que não houve aula, na tela", () => {
     expect(focused()).toMatch(/^Não houve aula: Infantil/);
   });
 
+  it("na que pode ser a mesma aula de outra chamada, o motivo já vem escrito, e quem digita troca", async () => {
+    await show([item({ maybeDoneAt: "18:00" }), item({ key: "outra", className: "Adulto" })]);
+    await click("Não houve aula: Infantil");
+    const written = "A aula deste dia foi às 18:00.";
+    expect(reason().defaultValue).toBe(written);
+    // Selecionado: digitar por cima troca, em vez de emendar.
+    expect(doc.activeElement).toBe(reason());
+    expect([reason().selectionStart, reason().selectionEnd]).toEqual([0, written.length]);
+  });
+
   it("recusa: o erro fica na linha, com o foco no motivo ou na mensagem", async () => {
     await click("Não houve aula: Infantil");
     await send({
@@ -491,6 +715,98 @@ describe("registrar que não houve aula, na tela", () => {
     expect(focused()).toBe("Alguém já abriu a chamada desta aula.");
     // Uma mensagem só: a linha ainda está na tela, e a resposta é dela.
     expect(box.textContent.match(/Alguém já abriu/g)).toHaveLength(1);
+  });
+
+  it("a turma mudou de hora com a lista aberta: a aula volta como extra, com a resposta na linha", async () => {
+    const hidden = (name: string) => box.all().find((el) => el.name === name)?.value;
+    expect(hidden("scheduleId")).toBe("horario-1");
+    await open(GRID_CHANGED);
+    await show([item({ offGrid: true }), item({ key: "outra", className: "Adulto" })]);
+    expect(focused()).toBe(GRID_CHANGED.message);
+    expect([hidden("startTime"), hidden("durationMinutes")]).toEqual(["17:30", "60"]);
+    expect(button("Abrir chamada: Infantil").textContent).toContain("Infantil");
+  });
+
+  it("no dia mostrado, a aula sai da tela, e a resposta fica no lugar", async () => {
+    const card = (key: string, startTime: string) => {
+      const slot = {
+        ...item({ startTime }),
+        key,
+        date: "2026-12-24",
+        session: null,
+        enrolledCount: 0,
+        counts: null,
+      } as unknown as DaySlot;
+      return createElement(DaySlotCard, { key, slug: "academia-a", slot });
+    };
+    const day = (key: string, startTime: string) => {
+      const list = { present: [key] } as unknown as Parameters<typeof RowResults>[0];
+      return act(async () => root.render(createElement(RowResults, list, card(key, startTime))));
+    };
+    await day("velha", "17:30");
+    await open(GRID_CHANGED);
+    expect(box.textContent.match(/A grade da turma mudou/g)).toHaveLength(1);
+    await day("nova", "18:00");
+    expect(focused()).toBe(GRID_CHANGED.message);
+    expect(box.textContent).toContain("18:00");
+    expect(box.textContent).not.toContain("17:30");
+  });
+
+  describe("Abrir chamada no destaque, com a tela velha", () => {
+    const visit = async (...slots: DaySlot[]) => {
+      mocks.slots = slots;
+      const page = await AttendancePage({
+        params: Promise.resolve({ academySlug: "academia-a" }),
+        searchParams: Promise.resolve({}),
+      });
+      await act(async () => root.render(page));
+    };
+    const highlightCard = () => find((el) => el.getAttribute("data-slot") === "highlight-card");
+    const formIn = (el: El) => el.all().find(({ localName }) => localName === "form");
+    /** Toca no botão do destaque, e o horário já saiu da grade. */
+    const tap = async () => {
+      mocks.answer = GRID_CHANGED;
+      doc.activeElement = doc.body;
+      await act(async () =>
+        startTransition(() => props(formIn(highlightCard())).action(new FormData())),
+      );
+    };
+    const answers = () => box.textContent.match(/A grade da turma mudou/g);
+
+    beforeEach(async () => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${today}T10:20:00Z`) });
+      Object.assign(mocks, { role: "instructor", readOnly: false, open: [], classes: [] });
+      mocks.missed.mockReset();
+      mocks.missed.mockResolvedValue([]);
+      await visit(daySlot());
+      await tap();
+      // Enquanto a aula está no destaque, a resposta é do formulário dele.
+      expect(focused()).toBe(GRID_CHANGED.message);
+      expect(answers()).toHaveLength(1);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("a aula sai dele, e a resposta fica no lugar, com o foco, mesmo que não sobre destaque nenhum", async () => {
+      const later = { startTime: "12:00", startsAt: `${today}T15:00:00+00:00` };
+      await visit(daySlot({ key: "nova", scheduleId: "das-12:00", ...later }));
+      expect(highlightCard().textContent).toContain("Próxima: Infantil às 12:00.");
+      expect(formIn(highlightCard())).toBeUndefined();
+      expect(focused()).toBe(GRID_CHANGED.message);
+      expect(answers()).toHaveLength(1);
+      await visit();
+      expect(() => highlightCard()).toThrow();
+      expect(answers()).toHaveLength(1);
+    });
+
+    it("outra aula toma o lugar dela: a resposta fica fora do botão novo, uma vez só", async () => {
+      await visit(daySlot({ key: "outra", className: "Adulto", scheduleId: "da-outra" }));
+      expect(formIn(highlightCard())!.textContent).toContain("Adulto");
+      expect(highlightCard().textContent).not.toContain("A grade da turma mudou");
+      expect(focused()).toBe(GRID_CHANGED.message);
+      expect(answers()).toHaveLength(1);
+    });
   });
 
   it("deu certo: a linha sai, e a resposta fica na tela, com o foco", async () => {

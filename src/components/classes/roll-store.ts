@@ -1,21 +1,29 @@
 import {
+  checkQueued,
   createRollSender,
+  type Denial,
   failedRows,
-  isEntryFailure,
+  type LostMark,
   type OutboxEntry,
+  type QueueReading,
   type RollEvent,
+  retryEntry,
+  ROLL_FRESH_MS,
   type RollGroupsInput,
   rollReducer,
   type RollSender,
   type RollState,
   rollSync,
-  type SendTiming,
+  rowsToResend,
+  tapIsRecent,
+  UNANSWERED,
   unsavedText,
 } from "@/components/classes/roll-state";
 import {
   browserStorage,
   loadQueue,
   newTabId,
+  newTap,
   nextSeq,
   type PersistedMark,
   purgeOtherUsers,
@@ -47,13 +55,14 @@ import { formatRegistration } from "@/lib/students/domain";
 //   depois do retrato que a página trouxe (cache de voltar/avançar, ou a página feita enquanto a
 //   gravação chegava ao banco) continua valendo quando a pessoa volta.
 // Cada marcação vai com o id da aba e um seq que só cresce (roll-tab.ts): o banco ignora a marcação
-// mais velha da mesma aba que chegar depois, então a fila não espera a requisição presa. As
-// marcações sem confirmação (a caminho, presas ou sem resposta) ficam também no sessionStorage da
-// aba: recarregar a página na mesma aba recomeça o envio delas (com o mesmo seq) quando a chamada
-// abre de novo, e até lá o aviso do layout diz de qual chamada elas são (sem conexão, o próprio
-// Next troca o link por uma navegação que recarrega a aba). Com a aula cancelada, elas saem da
-// fila: o banco não as aceita, e a aula pode ser reaberta. As recusas do banco e o resto do estado
-// são da memória da página: recarregar ou fechar perde isso, e por isso o navegador pergunta antes,
+// mais velha da mesma aba que chegar depois. As marcações sem confirmação (a caminho ou sem
+// resposta) ficam também no sessionStorage da aba, cada uma com o que o banco tinha do aluno no
+// toque: ao recarregar a página na mesma aba, elas voltam às linhas quando a chamada abre, e as dos
+// alunos que ninguém mudou saem de novo (com o mesmo seq) assim que a tela lê o banco. Até lá, o aviso
+// do layout diz de qual chamada elas são (sem conexão, o Next troca o link por uma navegação que
+// recarrega a aba). Com a aula cancelada, elas saem da fila: o banco não as aceita, e a aula pode ser
+// reaberta. As recusas do banco e o resto do estado são da memória da página: recarregar ou fechar
+// perde isso, e por isso o navegador pergunta antes,
 // em qualquer página (beforeunload: unsaved-rolls-guard.tsx, no layout raiz). Um link para fora da
 // academia também pergunta (unsaved-rolls-notice.tsx): lá o aviso não aparece. "Sair" recarrega a
 // página (POST /auth/sign-out), então a memória não passa para quem entra depois na mesma aba; e
@@ -131,11 +140,26 @@ export type SentMark = {
   seq: number;
 };
 
-/** Envio de uma parte da fila ao servidor (postMarks da aula: roll-send.ts). */
-export type RollSend = (entries: SentMark[]) => Promise<RecordAttendanceResult>;
+/** Envio de uma parte da fila ao servidor (postMarks da aula: roll-send.ts). `signal`: o corte. */
+export type RollSend = (
+  entries: SentMark[],
+  signal: AbortSignal,
+) => Promise<RecordAttendanceResult>;
 
-/** Maior seq que o banco já aplicou desta aba na aula (attendanceTabClockAction); null: não deu. */
+/**
+ * Lê a chamada no banco, com o relógio da aba `tabId`, para a fila decidir o que sai (createRollStore: check).
+ * Um texto: o servidor negou a leitura. Sem resposta: rejeita. Quem passa a função dá um corte a ela.
+ */
+export type RollRead = (tabId: string) => Promise<QueueReading | Denial>;
+
+/** Maior seq que o banco já aplicou desta aba na aula (readTabClock); null: não deu. */
 export type RollTabClock = (tabId: string) => Promise<number | null>;
+
+/**
+ * A leitura sem resposta que passou disto (ms) atravessou o aparelho dormindo, porque ela é cortada bem antes
+ * (ROLL_REFRESH_TIMEOUT_MS): a internet pode ter voltado, e a fila lê de novo.
+ */
+const READING_MAX_MS = 15_000;
 
 export type RollStore = {
   subscribe(listener: () => void): () => void;
@@ -156,6 +180,8 @@ export type RollStore = {
   hasUnsaved(): boolean;
   /** Chamadas da aba com gravação a caminho, falha ou marcação guardada, na tela ou fora dela. */
   unsavedRolls(): UnsavedRoll[];
+  /** Há uma chamada na tela? */
+  onScreen(): boolean;
   /**
    * A chamada da aula montou. Na primeira visita, o estado começa em `initial` (o mesmo objeto que
    * a tela já mostra). Numa visita seguinte do mesmo usuário, o estado guardado se reconstrói sobre
@@ -163,8 +189,11 @@ export type RollStore = {
    * ("restore"; `cancelled`: a aula está cancelada nele), e a fila é a mesma (`send` fica de fora:
    * as respostas antigas ainda chegam). Guardado por outro usuário: descartado, com a fila, e a
    * chamada começa em `initial`. Sem nada na memória (primeira visita, ou a página recarregou), as
-   * marcações a caminho guardadas na aba por este usuário saem de novo, com o mesmo seq (menos na
-   * aula cancelada, que não aceita marcação: a fila é descartada). `tabClock` (opcional) lê o
+   * marcações sem confirmação guardadas na aba por este usuário voltam às linhas e esperam a primeira
+   * leitura da tela (resume). Na aula cancelada, que não aceita
+   * marcação, a fila é descartada. `closed`: a chamada está fechada no retrato. `canSend`: esta tela
+   * pode gravar (ausente: pode). `changedAt`: a última mudança da aula. `read` lê a chamada antes de sair a
+   * marcação que esperou na fila ou que veio de "Marcar todos presentes". `tabClock` (opcional) lê o
    * relógio da aba no banco, e o seq das marcações novas fica acima dele.
    */
   open(
@@ -175,7 +204,11 @@ export type RollStore = {
       groups: RollGroupsInput;
       renderedAt: number;
       cancelled?: boolean;
+      closed?: boolean;
+      canSend?: boolean;
+      changedAt?: string;
       send: RollSend;
+      read: RollRead;
       tabClock?: RollTabClock;
     },
   ): void;
@@ -185,11 +218,18 @@ export type RollStore = {
   dispatch(sessionId: string, event: RollEvent): void;
   /** Próximo número de requisição, crescente na aba inteira. */
   nextRequest(): number;
+  /** Id de aba com que as marcações da aula saem; null: a aba não guarda essa chamada. */
+  tabId(sessionId: string): string | null;
   /**
    * Põe marcações na fila de envio da aula (ver createRollSender). Sem `seq`, a marcação é nova e
    * ganha o próximo seq da aba; com `seq`, é a mesma marcação de novo ("Tentar de novo").
    */
   send(sessionId: string, entries: readonly OutboxEntry[]): void;
+  /**
+   * Depois de uma leitura que deu certo ("rebase"), manda de novo as marcações paradas que podem sair
+   * sem ninguém tocar (rowsToResend), num envio só. Devolve quantas saíram.
+   */
+  resend(sessionId: string): number;
   /** Termina quando a fila da aula esvazia (na hora, se não há nada nela). */
   idle(sessionId: string): Promise<void>;
   /**
@@ -209,9 +249,11 @@ type Session = {
   mounted: boolean;
   /** Id da aba do usuário da chamada (o mesmo em todas as chamadas dele nesta aba). */
   tabId: string;
+  /** A leitura para a fila, da última tela que abriu a chamada: continua valendo fora dela. */
+  read: RollRead;
   /**
-   * Marcações sem confirmação, por aluno: a caminho, presas ou sem resposta (guardadas no
-   * sessionStorage para recarregar). Saem com a gravação confirmada ou a recusa do banco.
+   * Marcações sem confirmação, por aluno: a caminho ou sem resposta (guardadas no sessionStorage
+   * para recarregar). Saem com a gravação confirmada ou a recusa do banco.
    */
   pending: Map<string, PersistedMark>;
 };
@@ -240,28 +282,29 @@ function leftRoll(sessionId: string, session: Session): LeftRoll {
   };
 }
 
+/** A marcação guardada desta entrada (nada, quando a aba já guarda uma mais nova do aluno). */
+function markOf(session: Session, entry: OutboxEntry): PersistedMark | undefined {
+  const mark = session.pending.get(entry.studentId);
+  return mark?.seq === entry.seq ? mark : undefined;
+}
+
 /**
  * O resultado encerra a marcação: ela sai da fila guardada. Só a gravação confirmada ou a recusa
  * do banco (com a chave do erro) dizem o que aconteceu; sem resposta, ela pode ou não ter sido
  * gravada, e continua guardada: recarregar a página manda de novo (o mesmo seq não muda nada se a
  * primeira chegou).
  */
-function settlesMark(
-  batch: readonly OutboxEntry[],
-  result: RecordAttendanceResult,
-  timing: SendTiming,
-) {
-  if (timing === "hang" || (!result.ok && result.code === undefined)) return false;
-  // Tardio de um envio de vários alunos recusado por UM deles: as partes ainda vão sair.
-  return !(timing === "late" && batch.length > 1 && isEntryFailure(result));
+function settlesMark(result: RecordAttendanceResult): boolean {
+  return result.ok || result.code !== undefined;
 }
 
 /**
  * Cria a memória de chamadas de uma aba. `browserOnly` (a instância do app): abrir uma chamada
  * fora do navegador é um erro, porque no servidor este módulo é compartilhado entre requisições.
- * `sendTimeoutMs`: espera máxima de cada requisição (createRollSender; os testes encurtam).
+ * `sendTimeoutMs`: quando cada requisição é cortada (createRollSender; os testes encurtam).
  * `storage`: onde ficam o id e o seq da aba e a fila a caminho (o sessionStorage da aba; null: só
- * na memória). `now`: relógio do aparelho em ms (o seq novo fica no mínimo nele; ver nextSeq).
+ * na memória). `now`: relógio do aparelho em ms (o seq novo fica no mínimo nele, ver nextSeq; e é ele que
+ * diz quanto cada marcação esperou na fila).
  */
 export function createRollStore(
   options: {
@@ -303,7 +346,8 @@ export function createRollStore(
     const next = rollReducer(session.state, event);
     if (next === session.state) return;
     session.state = next;
-    if (event.type === "rebase") settleQueue(sessionId, session);
+    // Com a lista parada, a de um retrato que esperava entra: é outro retrato para a fila também.
+    if (event.type === "rebase" || event.type === "releasePlaces") settleQueue(sessionId, session);
     emit(!session.mounted);
   }
 
@@ -381,8 +425,17 @@ export function createRollStore(
     persist(sessionId, session);
   }
 
-  /** Põe na fila (com o seq de cada marcação) e guarda o que está a caminho. */
-  function enqueue(sessionId: string, session: Session, entries: readonly OutboxEntry[]) {
+  /**
+   * Põe na fila (com o seq de cada marcação) e guarda o que está a caminho. `alone`: ninguém tocou, e a
+   * marcação continua com o toque de antes, com mais um envio na conta; senão, o toque é agora, sobre o
+   * que a linha sabe do banco.
+   */
+  function enqueue(
+    sessionId: string,
+    session: Session,
+    entries: readonly OutboxEntry[],
+    alone = false,
+  ) {
     const out = entries.map((entry): OutboxEntry & { seq: number } =>
       entry.seq === undefined
         ? { ...entry, seq: takeSeq(session.label.userId) }
@@ -390,10 +443,13 @@ export function createRollStore(
     );
     for (const entry of out) {
       const row = session.state.rows[entry.studentId];
+      const last = session.pending.get(entry.studentId);
+      const kept = alone && last?.tap ? { ...last.tap, sends: last.tap.sends + 1 } : null;
       session.pending.set(entry.studentId, {
         studentId: entry.studentId,
         status: entry.status,
         seq: entry.seq,
+        tap: kept ?? newTap(row?.saved ?? null, last, entry.seq, now(), session.state.changedAt),
         // Avulso: o retrato depois de recarregar pode não trazê-lo (a inclusão ainda no ar, ou
         // removido e incluído de novo), e a linha é refeita com estes dados.
         ...(row && row.group === "dropIns"
@@ -412,20 +468,99 @@ export function createRollStore(
   }
 
   /**
+   * Lê o banco antes de um envio com marcação que esperou na fila ou que veio de "Marcar todos presentes", e
+   * devolve as que podem sair (checkQueued). Vale também com a chamada fora da tela. Sem resposta, todas voltam
+   * à linha e esperam o sinal, como as outras. Se o servidor nega a leitura, elas saem assim mesmo: ele nega a
+   * gravação também, e a recusa diz à pessoa o que fazer. `report`: a resposta de um envio.
+   */
+  async function check(
+    sessionId: string,
+    session: Session,
+    batch: readonly OutboxEntry[],
+    report: (batch: OutboxEntry[], result: RecordAttendanceResult) => void,
+  ): Promise<OutboxEntry[]> {
+    let reading: QueueReading | Denial | null = null;
+    for (let tries = 0; tries < 2; tries += 1) {
+      const started = now();
+      reading = await session.read(session.tabId).catch(() => null);
+      // Enquanto uma resposta lenta volta, outra pessoa pode marcar o aluno: ela já não diz que ninguém mudou. Duas
+      // lentas seguidas valem, como nas leituras da tela (watchRoll): senão, com o 3G ruim, nada sairia.
+      if (now() - started <= (reading === null ? READING_MAX_MS : ROLL_FRESH_MS)) break;
+    }
+    if (sessions.get(sessionId) !== session) return [];
+    // A que a aba já não guarda foi superada por um toque mais novo, ou a pessoa saiu da conta.
+    const live = batch.flatMap((entry) => {
+      const tap = markOf(session, entry)?.tap;
+      return tap ? [{ ...entry, tap }] : [];
+    });
+    if (reading === null) {
+      if (live.length > 0) report(live, UNANSWERED);
+      return [];
+    }
+    if (typeof reading === "string") {
+      // O motivo já: a recusa da gravação nem sempre o diz, e a próxima leitura da tela pode demorar.
+      dispatch(sessionId, { type: "denied", reason: reading });
+      return live;
+    }
+    const { send, ask, yielded } = checkQueued(live, reading);
+    if (yielded.length > 0) {
+      for (const { studentId } of yielded) session.pending.delete(studentId);
+      persist(sessionId, session);
+      dispatch(sessionId, { type: "yield", entries: yielded });
+    }
+    if (ask.length > 0) {
+      report(
+        ask.map((entry) => ({ ...entry, unsent: true })),
+        UNANSWERED,
+      );
+    }
+    return send;
+  }
+
+  /**
+   * Manda de novo, sem ninguém tocar, as marcações paradas que a trava deixa (rowsToResend), com o
+   * mesmo seq: se a primeira chegou ao banco, a de agora não muda nada. As de um toque antigo demais
+   * passam a esperar a pessoa. O aviso que já está na tela continua até a resposta.
+   */
+  function resend(sessionId: string, session: Session): number {
+    const rows = rowsToResend(session.state);
+    const old = rows.filter((row) => !tapIsRecent(row, now()));
+    if (old.length > 0) {
+      dispatch(sessionId, { type: "holdForTap", studentIds: old.map((row) => row.studentId) });
+    }
+    const marks = rows.filter((row) => !old.includes(row)).flatMap((row) => retryEntry(row) ?? []);
+    if (marks.length === 0) return 0;
+    const request = ++lastRequest;
+    dispatch(sessionId, {
+      type: "request",
+      request,
+      entries: marks.map(({ studentId, status }) => ({ studentId, status })),
+      keepPlace: true,
+    });
+    enqueue(
+      sessionId,
+      session,
+      marks.map((mark) => ({ ...mark, request })),
+      true,
+    );
+    return marks.length;
+  }
+
+  /**
    * A página recarregou (ou a chamada abre pela primeira vez na aba) com marcações deste usuário
-   * guardadas sem confirmação: elas aparecem nas linhas como "a caminho" e saem de novo, com o mesmo seq
-   * (se a primeira chegou ao banco, a de agora não muda nada). O avulso incluído antes de recarregar
-   * (ainda sem confirmação) volta como linha, também com "Remover avulso" a caminho: o retrato não
-   * traz o avulso cuja inclusão ainda pode chegar ao banco, e a remoção, com seq maior, fica à vista
-   * até a resposta. Uma marcação de quem o retrato não traz e não é um avulso assim fica de fora: o
-   * aluno não pode mais ser marcado nesta chamada (ou já foi removido).
+   * guardadas sem confirmação: elas voltam às linhas, comparadas com o retrato da página ("recover"). O
+   * avulso incluído antes de recarregar (ainda sem confirmação) volta como linha, também com "Remover
+   * avulso" pedido: o retrato não traz o avulso cuja inclusão ainda pode chegar ao banco. Uma marcação de
+   * quem o retrato não traz e não é um avulso assim fica de fora, e a tela diz isso: o aluno não pode mais
+   * ser marcado nesta chamada.
+   * Nada sai daqui: a tela lê o banco antes (RollCall). O retrato da página não traz o relógio da aba, e
+   * só ele diz se a marcação já tinha chegado. Se tinha, e outra pessoa a desfez depois, o banco ignoraria
+   * a de agora, e a linha diria "Salvo" com ele vazio.
    */
   function resume(sessionId: string, session: Session) {
-    const marks = loadQueue(storage(), session.label.userId, sessionId, now());
-    if (marks.length === 0) return;
     const request = ++lastRequest;
-    const resumed: OutboxEntry[] = [];
-    for (const mark of marks) {
+    const gone: LostMark[] = [];
+    for (const mark of loadQueue(storage(), session.label.userId, sessionId, now())) {
       if (!session.state.rows[mark.studentId] && mark.dropIn) {
         dispatch(sessionId, {
           type: "addDropIn",
@@ -433,16 +568,16 @@ export function createRollStore(
           student: { id: mark.studentId, ...mark.dropIn },
         });
       }
-      if (!session.state.rows[mark.studentId]) continue;
-      resumed.push({ studentId: mark.studentId, status: mark.status, request, seq: mark.seq });
+      const { studentId, status } = mark;
+      if (session.state.rows[studentId]) session.pending.set(studentId, mark);
+      else if (status) gone.push({ studentId, fullName: null, status });
     }
+    if (session.pending.size + gone.length === 0) return;
     dispatch(sessionId, {
-      type: "request",
-      request,
-      entries: resumed.map(({ studentId, status }) => ({ studentId, status })),
+      type: "recover",
+      entries: [...session.pending.values()].map((mark) => ({ ...mark, request })),
+      gone,
     });
-    if (resumed.length > 0) enqueue(sessionId, session, resumed);
-    else persist(sessionId, session);
   }
 
   return {
@@ -480,7 +615,9 @@ export function createRollStore(
       return [...inMemory, ...stored];
     },
 
-    open(sessionId, { label, initial, groups, renderedAt, cancelled, send, tabClock }) {
+    onScreen: () => [...sessions.values()].some((session) => session.mounted),
+
+    open(sessionId, { label, initial, groups, send, read, tabClock, ...snapshot }) {
       if (options.browserOnly && typeof window === "undefined") {
         throw new Error("A chamada só guarda estado no navegador.");
       }
@@ -493,13 +630,9 @@ export function createRollStore(
       if (stored && stored.label.userId === label.userId) {
         session = stored;
         stored.label = label;
+        stored.read = read;
         stored.mounted = true;
-        stored.state = rollReducer(stored.state, {
-          type: "restore",
-          groups,
-          renderedAt,
-          cancelled,
-        });
+        stored.state = rollReducer(stored.state, { type: "restore", groups, ...snapshot });
       } else {
         // A fila de outro usuário não sai mais: o que já está no ar volta e é ignorado.
         stored?.sender.clear();
@@ -509,9 +642,10 @@ export function createRollStore(
           state: initial,
           mounted: true,
           tabId,
+          read,
           pending: new Map(),
           sender: createRollSender(
-            (entries) =>
+            (entries, signal) =>
               send(
                 entries.map(({ studentId, status, seq }) => ({
                   studentId,
@@ -519,34 +653,37 @@ export function createRollStore(
                   tabId,
                   seq: seq ?? takeSeq(label.userId),
                 })),
+                signal,
               ),
-            (entries, result, timing) => {
+            (sent, result) => {
               if (sessions.get(sessionId) !== created) return;
-              if (settlesMark(entries, result, timing)) {
+              // A falha leva o toque que a aba guardou: é com ele que a trava compara a leitura.
+              const entries = sent.map((entry) => {
+                const tap = markOf(created, entry)?.tap;
+                return tap ? { ...entry, tap } : entry;
+              });
+              if (settlesMark(result)) {
                 let changed = false;
                 for (const entry of entries) {
-                  if (created.pending.get(entry.studentId)?.seq !== entry.seq) continue;
+                  if (!markOf(created, entry)) continue;
                   created.pending.delete(entry.studentId);
                   changed = true;
                 }
                 if (changed) persist(sessionId, created);
               }
-              dispatch(
-                sessionId,
-                timing === "hang"
-                  ? { type: "hang", entries }
-                  : { type: timing === "late" ? "late" : "resolve", entries, result },
-              );
+              dispatch(sessionId, { type: "resolve", entries, result, now: now() });
             },
             undefined,
             undefined,
             options.sendTimeoutMs,
+            now,
+            (batch, report) => check(sessionId, created, batch, report),
           ),
         };
         session = created;
         sessions.set(sessionId, created);
         // Aula cancelada: o que ficou guardado não vale mais (settleQueue apaga).
-        if (!cancelled) resume(sessionId, created);
+        if (!snapshot.cancelled) resume(sessionId, created);
       }
       settleQueue(sessionId, session);
       if (tabClock) {
@@ -576,9 +713,16 @@ export function createRollStore(
       return lastRequest;
     },
 
+    tabId: (sessionId) => sessions.get(sessionId)?.tabId ?? null,
+
     send(sessionId, entries) {
       const session = sessions.get(sessionId);
       if (session) enqueue(sessionId, session, entries);
+    },
+
+    resend(sessionId) {
+      const session = sessions.get(sessionId);
+      return session ? resend(sessionId, session) : 0;
     },
 
     idle(sessionId) {

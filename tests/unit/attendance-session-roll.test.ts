@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // getSessionRoll (src/lib/data/attendance.ts) com um Supabase falso cujas leituras levam tempo
 // (tests-T4). O instante do retrato (`renderedAt`) é tirado ANTES da primeira leitura do banco:
-// uma gravação confirmada depois dele (o `at` de recordAttendanceAction) vale mais que o retrato.
+// uma gravação confirmada depois dele (o `at` de recordAttendance) vale mais que o retrato.
 // Com o instante tirado depois das leituras, um retrato que começou antes da gravação pareceria
 // mais novo que ela, e a chamada desfaria a marcação salva (a corrida que o E2E achou).
 
@@ -13,7 +13,11 @@ const T0 = Date.parse("2026-12-18T22:00:00Z");
 /** Quanto cada leitura do banco "demora" (o relógio avança). */
 const READ_MS = 1_000;
 
-const mocks = vi.hoisted(() => ({ reads: 0 }));
+const mocks = vi.hoisted(() => ({
+  reads: 0,
+  session: {} as Record<string, unknown>,
+  attendance: [] as unknown[],
+}));
 
 /** Consulta falsa do PostgREST: qualquer filtro devolve ela mesma; o await avança o relógio. */
 function query(result: unknown) {
@@ -43,6 +47,7 @@ const SESSION_ROW = {
   status: "open",
   cancel_reason: null,
   closed_at: null,
+  updated_at: "2026-12-18T21:55:00.000001+00:00",
   instructors: null,
   classes: {
     id: CLASS_ID,
@@ -58,8 +63,11 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     from: (table: string) => {
-      if (table === "class_sessions") return query({ data: SESSION_ROW, error: null });
-      return query({ data: [], error: null, count: 0 });
+      if (table === "class_sessions") {
+        return query({ data: { ...SESSION_ROW, ...mocks.session }, error: null });
+      }
+      const data = table === "attendance" ? mocks.attendance : [];
+      return query({ data, error: null, count: data.length });
     },
   }),
 }));
@@ -76,7 +84,7 @@ const { getSessionRoll } = await import("@/lib/data/attendance");
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(T0);
-  mocks.reads = 0;
+  Object.assign(mocks, { reads: 0, session: {}, attendance: [] });
 });
 
 afterEach(() => {
@@ -96,5 +104,45 @@ describe("getSessionRoll: instante do retrato", () => {
   it("o financeiro não recebe o retrato (nenhuma leitura)", async () => {
     expect(await getSessionRoll(ACADEMY_ID, SESSION_ID, { role: "financial" })).toBeNull();
     expect(mocks.reads).toBe(0);
+  });
+});
+
+describe("getSessionRoll: o que a tela aberta não tem como deduzir", () => {
+  const CLOSED_AT = "2026-12-18T22:10:00.123456+00:00";
+  let next = 0;
+  const mark = (name: string, status: string, recordedAt: string) => ({
+    student_id: `44444444-0000-4000-8000-${String((next += 1)).padStart(12, "0")}`,
+    status,
+    drop_in: false,
+    recorded_at: recordedAt,
+    students: {
+      id: `44444444-0000-4000-8000-${String(next).padStart(12, "0")}`,
+      full_name: name,
+      registration_number: next,
+      birth_date: "1995-05-20",
+      status: "active",
+      archived_at: null,
+    },
+  });
+
+  it("separa a falta que nasceu do fechamento da que alguém marcou, sem mandar o horário de nenhuma", async () => {
+    mocks.session = { status: "closed", closed_at: CLOSED_AT };
+    mocks.attendance = [
+      mark("Ana", "absent", "2026-12-18T22:09:59.123456+00:00"),
+      mark("Bia", "absent", CLOSED_AT),
+      mark("Caio", "present", "2026-12-18T22:00:00+00:00"),
+    ];
+    const roll = await getSessionRoll(ACADEMY_ID, SESSION_ID, { role: "instructor" });
+    expect(roll?.others.map((s) => [s.fullName, s.mark])).toEqual([
+      ["Ana", { status: "absent", dropIn: false }],
+      ["Bia", { status: "absent", dropIn: false, fromClosing: true }],
+      ["Caio", { status: "present", dropIn: false }],
+    ]);
+    expect(JSON.stringify(roll?.others)).not.toContain("2026-12-18T22:");
+  });
+
+  it("diz quando a aula mudou por último (cancelar, reabrir)", async () => {
+    const roll = await getSessionRoll(ACADEMY_ID, SESSION_ID, { role: "instructor" });
+    expect(roll?.session.changedAt).toBe(SESSION_ROW.updated_at);
   });
 });

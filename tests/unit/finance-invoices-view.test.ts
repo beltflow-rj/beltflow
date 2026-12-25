@@ -32,6 +32,7 @@ const preview = (over: Partial<GenerationPreview> = {}): GenerationPreview => ({
   movedDueOn: "2026-12-29",
   left: [],
   onLeave: [],
+  toCancel: [],
   cancelled: [],
   alreadyGenerated: 0,
   zeroAmount: 0,
@@ -172,8 +173,11 @@ describe("textos", () => {
     ).toEqual([
       "3 mensalidades serão geradas.",
       "2 alunos já têm a mensalidade deste mês.",
-      "1 aluno com bolsa ou desconto total não recebe mensalidade.",
+      "1 aluno com bolsa ou desconto total não paga este mês.",
     ]);
+    expect(generationPreviewLines(preview({ toCreate: 1, zeroAmount: 2 }))[1]).toBe(
+      "2 alunos com bolsa ou desconto total não pagam este mês.",
+    );
   });
 
   it("prévia da geração: quantas mudam de vencimento, e para quando", () => {
@@ -197,14 +201,18 @@ describe("textos", () => {
     };
     expect(regenerateConfirmLines(preview({ cancelled: [{ ...one, moved: false }] }))).toEqual([
       "Gerar de novo para o aluno que teve a mensalidade cancelada? A cancelada continua na lista, e ele recebe uma nova, com o valor de hoje do primeiro plano dele neste mês.",
-      "Total: R$ 150,00 em 1 mensalidade.",
+      "Total: R$ 150,00 em 1 mensalidade. Vencimento: 29/12.",
     ]);
-    // O total é o de tudo o que sai ali: as duas de novo e as três que faltavam.
+    // O total e os vencimentos são os de tudo o que sai ali: as duas de novo e as três que faltavam.
     expect(
       regenerateConfirmLines(
         preview({
           toCreate: 3,
           totalCents: 41050,
+          dueDates: [
+            { dueOn: "2026-12-20", count: 2 },
+            { dueOn: "2026-12-29", count: 1 },
+          ],
           moved: 1,
           cancelled: [one, { ...one, id: "a2", amountCents: 9950, moved: false }],
         }),
@@ -212,7 +220,7 @@ describe("textos", () => {
     ).toEqual([
       expect.stringMatching(/^Gerar de novo para os 2 alunos que tiveram/),
       "Junto, saem 3 mensalidades que ainda faltam neste mês.",
-      "Total: R$ 660,00 em 5 mensalidades.",
+      "Total: R$ 660,00 em 5 mensalidades. Vencimentos: 2 em 20/12 e 3 em 29/12.",
       "O vencimento de 2 seria hoje ou já passou: elas vencem em 29/12/2026.",
     ]);
   });
@@ -246,6 +254,14 @@ describe("textos", () => {
     expect(generateConfirmText(null, "março de 2027")).toBe(
       "Confirma a geração das mensalidades de março de 2027? O número aparece em seguida.",
     );
+  });
+
+  it("ativos sem plano: fala só do mês da tela, porque o plano que acabou antes ainda pode cobrar", () => {
+    const none = { left: [], onLeave: [], past: false };
+    expect(reviewTexts("2027-01-01", none).withoutPlan).toEqual({
+      reason: "Sem plano, a mensalidade de janeiro de 2027 não sai.",
+      next: "Ligue um plano na ficha do aluno. Para quem treina de graça, escolha o desconto “Bolsa”.",
+    });
   });
 
   describe("quem é cobrado sem treinar: o porquê e a saída que a ficha tem", () => {
@@ -307,8 +323,9 @@ describe("textos", () => {
           next: `Se ele não vai pagar, ${CORRECT}`,
         },
       });
-      expect(onLeave(charged("void", "2027-03-10")).next).toBe(
-        "Se ele não vai pagar, use “Anular ligação” na ficha, em Planos anteriores: encerrar o plano não tira o primeiro mês da conta.",
+      // O que só vale para um aluno, o plano ou o dia, quem diz é a ficha dele.
+      expect(onLeave(charged("notice", "2027-03-10")).next).toBe(
+        "Se ele não vai pagar, siga o aviso da ficha.",
       );
     });
 
@@ -338,10 +355,11 @@ describe("textos", () => {
     it("quem já tem mensalidade de um mês depois: nem a data nem o botão, que o banco recusa", () => {
       const ahead = charged("ahead");
       expect(onLeave(ahead).next).toBe("Se ele não vai pagar, siga o aviso da ficha.");
-      expect(onLeave(ahead, charged("end")).next).toBe(
-        `Se ele não vai pagar, ${END} Se ele já tem mensalidade de um mês depois, siga o aviso da ficha.`,
-      );
-      // Num mês que já passou, a ficha não o tira da conta: ela fala de hoje em diante.
+      for (const special of [[ahead], [charged("notice")], [ahead, charged("notice")]])
+        expect(onLeave(...special, charged("end")).next).toBe(
+          `Se ele não vai pagar, ${END} Se a ficha disser outra coisa, siga a ficha.`,
+        );
+      // Num mês que já passou, nenhum passo da ficha o tira da conta.
       const past = (...students: ChargedStudent[]) =>
         reviewTexts("2027-03-01", { left: students, onLeave: [], past: true }).left.next;
       expect(past(ahead)).toBe(
@@ -350,6 +368,15 @@ describe("textos", () => {
       expect(past(ahead, charged("end"))).toBe(
         `Se ele não vai mais pagar, ${END} Se ele já tem mensalidade de um mês depois, cancele a mensalidade dele depois de gerar.`,
       );
+      expect(past(charged("notice"))).toBe("Se ele não vai mais pagar, siga o aviso da ficha.");
+    });
+
+    it("gerada, e por cancelar: onde ela está nesta tela", () => {
+      const none = { left: [], onLeave: [], past: true };
+      expect(reviewTexts("2027-03-01", none).toCancel).toEqual({
+        reason: "O aluno já não treinava quando a mensalidade de março de 2027 saiu.",
+        next: "Se ele não vai pagar, cancele a mensalidade dele em “Mensalidades de março de 2027”, abaixo.",
+      });
     });
   });
 

@@ -125,6 +125,22 @@ export function moveClass(academy: RollAcademy, grid: GridClass, startsAt: strin
   return saveGrid(academy, grid.name, days, { classId: grid.id });
 }
 
+/**
+ * Como se a turma tivesse mudado de hora (moveClass) às `time` de `ago` dias atrás, e não agora: a hora que entrou e a que
+ * saiu ficam com esse carimbo. O gatilho de updated_at poria o de agora, e por isso não roda aqui.
+ */
+export function movedAt({ academyId }: RollAcademy, grid: GridClass, ago: number, time: string) {
+  const moment = `'${daysAgo(ago)} ${time}'::timestamp at time zone 'America/Sao_Paulo'`;
+  psql(
+    `begin;
+     set local session_replication_role = replica;
+     update public.class_schedules
+        set updated_at = ${moment}, created_at = case when active then ${moment} else created_at end
+      where class_id = '${grid.id}' and academy_id = '${academyId}';
+     commit;`,
+  );
+}
+
 /** Abre pela API, como o app, a chamada de um horário da grade. Devolve o id da aula. */
 export async function openRoll(client: Client, grid: GridClass, ago: number): Promise<string> {
   return ok(
@@ -138,7 +154,7 @@ export async function openRoll(client: Client, grid: GridClass, ago: number): Pr
   );
 }
 
-async function closeRoll(client: Client, sessionId: string) {
+export async function closeRoll(client: Client, sessionId: string) {
   const { error } = await client.rpc("close_session", { p_session_id: sessionId });
   expect(error, error?.message).toBeNull();
 }
@@ -149,14 +165,19 @@ export async function takeRoll(client: Client, grid: GridClass, ago: number) {
 }
 
 /** Registra agora, e fecha, uma aula extra de `ago` dias atrás (0: hoje). Devolve o id. */
-export async function recordExtra({ owner }: RollAcademy, grid: GridClass, ago: number) {
+export async function recordExtra(
+  { owner }: RollAcademy,
+  grid: GridClass,
+  ago: number,
+  { at = "05:00", minutes = 30 } = {},
+) {
   const id = ok(
     await owner.rpc("open_session", {
       p_class_id: grid.id,
       p_schedule_id: none,
       p_session_date: daysAgo(ago),
-      p_start_time: "05:00",
-      p_duration_minutes: 30,
+      p_start_time: at,
+      p_duration_minutes: minutes,
     }),
   );
   await closeRoll(owner, id);

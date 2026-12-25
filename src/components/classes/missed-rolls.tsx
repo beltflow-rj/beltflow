@@ -2,6 +2,7 @@ import { TriangleAlert, UserRound } from "lucide-react";
 
 import { WritableOnly } from "@/components/app/academy-read-only";
 import { RowResults } from "@/components/app/row-results";
+import { MaybeDone } from "@/components/classes/maybe-done";
 import { MissedRollActions } from "@/components/classes/missed-roll-actions";
 import { MissedRollList } from "@/components/classes/missed-roll-list";
 import { TimeRange } from "@/components/classes/time-range";
@@ -27,6 +28,11 @@ function MissedRollRow({ slug, item, today }: { slug: string; item: MissedRoll; 
             {item.instructor ? `Professor: ${item.instructor.fullName}` : "Sem professor"}
           </span>
         </p>
+        {item.maybeDoneAt ? (
+          <MaybeDone at={item.maybeDoneAt} className="mt-1">
+            {item.action === "open" ? "Se for a mesma aula, toque em Não houve aula." : null}
+          </MaybeDone>
+        ) : null}
         {item.action === "expired" ? <WindowExpired className="mt-1" /> : null}
       </div>
       {item.action === "open" ? (
@@ -41,6 +47,7 @@ function MissedRollRow({ slug, item, today }: { slug: string; item: MissedRoll; 
                 ? { startTime: item.startTime, durationMinutes: item.durationMinutes }
                 : undefined
             }
+            reason={item.maybeDoneAt ? `A aula deste dia foi às ${item.maybeDoneAt}.` : undefined}
             sessionDate={item.sessionDate}
             context={`${item.className}, ${day}, ${formatTimeRange(item.startTime, item.endTime)}`}
           />

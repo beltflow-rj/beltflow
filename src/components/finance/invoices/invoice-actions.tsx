@@ -1,9 +1,15 @@
 "use client";
 
 import { Ban, HandCoins } from "lucide-react";
-import { useActionState, useCallback, useId, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 
-import { Field, FormMessage, SubmitButton, useFormError } from "@/components/forms/form-parts";
+import {
+  Field,
+  FormFields,
+  FormMessage,
+  SubmitButton,
+  useFormError,
+} from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
@@ -11,10 +17,11 @@ import { cancelInvoiceAction, recordPaymentAction } from "@/features/finance/act
 import { PAYMENT_METHOD_LABELS } from "@/lib/finance/domain";
 import { PAYMENT_FIELDS, type PaymentResult, REASON_FIELDS } from "@/lib/finance/form-data";
 import { formatBRL } from "@/lib/finance/money";
-import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
+import type { ActionState } from "@/lib/forms";
 import { FINANCE_LIMITS, PAYMENT_METHODS } from "@/lib/validations/finance";
 
-import { useRefresh, useRequestId } from "../use-request-id";
+import { useAttemptAction } from "../student/use-attempt-action";
+import { useRefresh, useRefreshWhenClosed, useRequestId } from "../use-request-id";
 import { FinanceSheet } from "./finance-sheet";
 import {
   billAgainText,
@@ -62,7 +69,7 @@ function firstErrorField(
  * com o formulário; o servidor confere tudo de novo (papel, academia da URL, saldo, data) e a
  * RPC decide. No erro, a folha fica aberta com o que foi digitado e o foco vai ao campo marcado;
  * no sucesso, ela fecha, a mensagem aparece na linha e recebe o foco. Sem conexão, o erro fica no
- * formulário (settledAction).
+ * formulário (useAttemptAction).
  */
 export function InvoiceActions({ slug, invoice, actions, today }: Props) {
   const [sheet, setSheet] = useState<"pay" | "cancel" | null>(null);
@@ -73,23 +80,20 @@ export function InvoiceActions({ slug, invoice, actions, today }: Props) {
   const resultRef = useRef<HTMLDivElement>(null);
   const ids = useId();
 
-  const [payState, payAction, payPending] = useActionState<ActionState<PaymentResult>, FormData>(
-    settledAction(
-      (prev, formData) => recordPaymentAction(slug, invoice.id, prev, formData),
-      PAYMENT_FIELDS,
-    ),
-    initialActionState,
+  const [payState, payAction, payPending, payInFlight] = useAttemptAction(
+    recordPaymentAction.bind(null, slug, invoice.id),
+    PAYMENT_FIELDS,
   );
-  const [cancelState, cancelAction, cancelPending] = useActionState<ActionState, FormData>(
-    settledAction(
-      (prev, formData) => cancelInvoiceAction(slug, invoice.id, prev, formData),
-      REASON_FIELDS,
-    ),
-    initialActionState,
+  const [cancelState, cancelAction, cancelPending, cancelInFlight] = useAttemptAction(
+    cancelInvoiceAction.bind(null, slug, invoice.id),
+    REASON_FIELDS,
   );
 
   const { requestId, renew } = useRequestId(payState);
   const refresh = useRefresh();
+  // A folha trava no envio, mas o navegador a fecha com o Esc repetido.
+  useRefreshWhenClosed(payState, sheet === "pay");
+  useRefreshWhenClosed(cancelState, sheet === "cancel");
   const payError = useFormError(
     payState,
     useCallback(() => firstErrorField(payFormRef.current, payState, PAYMENT_FIELDS), [payState]),
@@ -141,8 +145,9 @@ export function InvoiceActions({ slug, invoice, actions, today }: Props) {
     });
   }
 
-  const sentPay = payError.error?.values;
-  const sentCancel = cancelError.error?.values;
+  // O navegador fecha a folha travada com o Esc repetido: aberta de novo no meio do envio, ela mostra o que está no ar.
+  const sentPay = payInFlight ?? payError.error?.values;
+  const sentCancel = cancelInFlight ?? cancelError.error?.values;
   const method =
     sentPay?.method && (PAYMENT_METHODS as readonly string[]).includes(sentPay.method)
       ? sentPay.method
@@ -217,57 +222,63 @@ export function InvoiceActions({ slug, invoice, actions, today }: Props) {
         <form ref={payFormRef} action={payAction} noValidate className="grid gap-4">
           <input type="hidden" name="requestId" value={requestId} />
           {payError.message}
-          <Field
-            id={`${ids}-amount`}
-            name="amount"
-            label="Valor recebido (R$)"
-            inputMode="decimal"
-            autoComplete="off"
-            required
-            defaultValue={sentPay?.amount ?? centsToInput(invoice.balanceCents)}
-            hint={PAYMENT_AMOUNT_HINT}
-            errors={payError.error?.fieldErrors?.amount}
-            data-autofocus
-          />
-          <Field
-            id={`${ids}-paidOn`}
-            name="paidOn"
-            type="date"
-            label="Data do pagamento"
-            max={today}
-            required
-            defaultValue={sentPay?.paidOn ?? today}
-            hint={PAYMENT_DATE_HINT}
-            errors={payError.error?.fieldErrors?.paidOn}
-          />
-          {/* <select> nativo só lê o padrão ao montar: a key remonta com o valor enviado. */}
-          <SelectField
-            key={`method:${method}`}
-            id={`${ids}-method`}
-            name="method"
-            label="Forma de pagamento"
-            defaultValue={method}
-            required
-            errors={payError.error?.fieldErrors?.method}
-          >
-            {PAYMENT_METHODS.map((m) => (
-              <option key={m} value={m}>
-                {PAYMENT_METHOD_LABELS[m]}
-              </option>
-            ))}
-          </SelectField>
-          <Field
-            id={`${ids}-reference`}
-            name="reference"
-            label="Referência (opcional)"
-            maxLength={FINANCE_LIMITS.referenceMax}
-            autoComplete="off"
-            defaultValue={sentPay?.reference ?? ""}
-            hint={PAYMENT_REFERENCE_HINT}
-            errors={payError.error?.fieldErrors?.reference}
-          />
+          <FormFields locked={payPending} legend="Dados do pagamento">
+            <Field
+              id={`${ids}-amount`}
+              name="amount"
+              label="Valor recebido (R$)"
+              inputMode="decimal"
+              autoComplete="off"
+              required
+              defaultValue={sentPay?.amount ?? centsToInput(invoice.balanceCents)}
+              hint={PAYMENT_AMOUNT_HINT}
+              errors={payError.error?.fieldErrors?.amount}
+              data-autofocus
+            />
+            <Field
+              id={`${ids}-paidOn`}
+              name="paidOn"
+              type="date"
+              label="Data do pagamento"
+              max={today}
+              required
+              defaultValue={sentPay?.paidOn ?? today}
+              hint={PAYMENT_DATE_HINT}
+              errors={payError.error?.fieldErrors?.paidOn}
+            />
+            {/* <select> nativo só lê o padrão ao montar: a key remonta com o valor enviado. */}
+            <SelectField
+              key={`method:${method}`}
+              id={`${ids}-method`}
+              name="method"
+              label="Forma de pagamento"
+              defaultValue={method}
+              required
+              errors={payError.error?.fieldErrors?.method}
+            >
+              {PAYMENT_METHODS.map((m) => (
+                <option key={m} value={m}>
+                  {PAYMENT_METHOD_LABELS[m]}
+                </option>
+              ))}
+            </SelectField>
+            <Field
+              id={`${ids}-reference`}
+              name="reference"
+              label="Referência (opcional)"
+              maxLength={FINANCE_LIMITS.referenceMax}
+              autoComplete="off"
+              defaultValue={sentPay?.reference ?? ""}
+              hint={PAYMENT_REFERENCE_HINT}
+              errors={payError.error?.fieldErrors?.reference}
+            />
+          </FormFields>
           <div className="flex flex-wrap gap-2">
-            <SubmitButton pendingLabel="Registrando…" className="flex-1 sm:flex-none">
+            <SubmitButton
+              pendingLabel="Registrando…"
+              sending={payPending}
+              className="flex-1 sm:flex-none"
+            >
               <HandCoins aria-hidden />
               Registrar pagamento
             </SubmitButton>
@@ -304,23 +315,26 @@ export function InvoiceActions({ slug, invoice, actions, today }: Props) {
       >
         <form ref={cancelFormRef} action={cancelAction} noValidate className="grid gap-4">
           {cancelError.message}
-          <TextareaField
-            id={`${ids}-reason`}
-            name="reason"
-            label="Motivo"
-            required
-            minLength={FINANCE_LIMITS.cancelReasonMin}
-            maxLength={FINANCE_LIMITS.cancelReasonMax}
-            rows={3}
-            defaultValue={sentCancel?.reason ?? ""}
-            hint={`De ${FINANCE_LIMITS.cancelReasonMin} a ${FINANCE_LIMITS.cancelReasonMax} caracteres. Ex.: aluno trancou a matrícula, cobrança errada.`}
-            errors={cancelError.error?.fieldErrors?.reason}
-            data-autofocus
-          />
+          <FormFields locked={cancelPending} legend="Cancelamento">
+            <TextareaField
+              id={`${ids}-reason`}
+              name="reason"
+              label="Motivo"
+              required
+              minLength={FINANCE_LIMITS.cancelReasonMin}
+              maxLength={FINANCE_LIMITS.cancelReasonMax}
+              rows={3}
+              defaultValue={sentCancel?.reason ?? ""}
+              hint={`De ${FINANCE_LIMITS.cancelReasonMin} a ${FINANCE_LIMITS.cancelReasonMax} caracteres. Ex.: aluno trancou a matrícula, cobrança errada.`}
+              errors={cancelError.error?.fieldErrors?.reason}
+              data-autofocus
+            />
+          </FormFields>
           <div className="flex flex-wrap gap-2">
             <SubmitButton
               variant="destructive"
               pendingLabel="Cancelando…"
+              sending={cancelPending}
               className="flex-1 sm:flex-none"
             >
               <Ban aria-hidden />

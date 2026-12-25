@@ -4,7 +4,7 @@ import { useActionState, useId, useState } from "react";
 
 import { useReportRow } from "@/components/app/row-results";
 import { CopyField } from "@/components/copy-field";
-import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
+import { Field, FormFields, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { ConfirmAction } from "@/components/portal-access/confirm-action";
 import { Label } from "@/components/ui/label";
 import {
@@ -64,7 +64,7 @@ function RoleSelect({
 }
 
 export function InviteForm({ slug, roles }: { slug: string; roles: AcademyRole[] }) {
-  const [state, action] = useActionState<ActionState<{ inviteUrl: string }>, FormData>(
+  const [state, action, pending] = useActionState<ActionState<{ inviteUrl: string }>, FormData>(
     settledAction(inviteMemberAction.bind(null, slug), ["email", "role"]),
     initialActionState,
   );
@@ -79,23 +79,27 @@ export function InviteForm({ slug, roles }: { slug: string; roles: AcademyRole[]
         <CopyField label="Link de convite" value={state.data.inviteUrl} />
       ) : null}
       <form key={key} action={action} className="grid gap-4" noValidate>
-        <Field
-          name="email"
-          label="E-mail da pessoa"
-          type="email"
-          inputMode="email"
-          autoComplete="off"
-          required
-          defaultValue={state.status === "error" ? state.values?.email : undefined}
-          errors={state.fieldErrors?.email}
-        />
-        <RoleSelect
-          id="invite-role"
-          roles={roles}
-          defaultValue={state.status === "error" ? state.values?.role : undefined}
-          errors={state.fieldErrors?.role}
-        />
-        <SubmitButton pendingLabel="Gerando convite…">Gerar convite</SubmitButton>
+        <FormFields locked={pending} legend="Dados do convite">
+          <Field
+            name="email"
+            label="E-mail da pessoa"
+            type="email"
+            inputMode="email"
+            autoComplete="off"
+            required
+            defaultValue={state.status === "error" ? state.values?.email : undefined}
+            errors={state.fieldErrors?.email}
+          />
+          <RoleSelect
+            id="invite-role"
+            roles={roles}
+            defaultValue={state.status === "error" ? state.values?.role : undefined}
+            errors={state.fieldErrors?.role}
+          />
+        </FormFields>
+        <SubmitButton pendingLabel="Gerando convite…" sending={pending}>
+          Gerar convite
+        </SubmitButton>
       </form>
     </div>
   );
@@ -126,7 +130,8 @@ function RoleForm({
   return (
     <form action={action}>
       <input type="hidden" name="membershipId" value={membershipId} />
-      <div className="flex items-end gap-2">
+      {/* Em 320 px não cabem lado a lado: "Salvar" desce, em vez de passar da borda do cartão. */}
+      <div className="flex flex-wrap items-end gap-2">
         <Select name="role" value={role} onValueChange={(next) => setRole(next as AcademyRole)}>
           <SelectTrigger className="h-11 w-40" aria-label={`Papel de ${memberName}`}>
             <SelectValue />

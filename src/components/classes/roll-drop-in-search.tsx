@@ -1,17 +1,16 @@
 "use client";
 
-import { Clock, UserPlus, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { RotateCcw, UserPlus, X } from "lucide-react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { MinorBadge } from "@/components/classes/roll-badges";
+import { searchDropIns } from "@/components/classes/roll-send";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { searchDropInCandidatesAction } from "@/features/attendance/actions";
 import type { DropInCandidate } from "@/lib/classes/results";
 import { SEARCH_QUERY_MAX, studentSearchTerm } from "@/lib/classes/search";
-import { failedReadMessage } from "@/lib/forms";
 import { formatRegistration } from "@/lib/students/domain";
 import { cn } from "@/lib/utils";
 
@@ -45,17 +44,15 @@ export function searchStatusText(search: SearchState, visible: number): string {
 
 /**
  * "Incluir avulso": busca (com espera de 300 ms) quem pode treinar e não está na chamada. Tocar
- * num resultado inclui o aluno como presente (o banco marca como avulso). Respostas de buscas
- * antigas são descartadas: vale sempre a do texto mais recente. Com `blockedReason` (uma marcação
- * no ar depois do tempo-limite), a busca não sai: ela esperaria na fila de Server Actions do Next
- * atrás da marcação, em "Buscando…" sem fim, e o motivo aparece no lugar.
+ * num resultado inclui o aluno como presente (o banco marca como avulso). A busca nova corta a
+ * anterior: vale sempre a do texto mais recente. A que caiu sai de novo com "Tentar de novo", com a tecla
+ * Buscar do teclado ou sozinha, quando a conexão volta.
  */
 export function RollDropInSearch({
   slug,
   sessionId,
   exclude,
   disabled,
-  blockedReason = null,
   onAdd,
 }: {
   slug: string;
@@ -63,8 +60,6 @@ export function RollDropInSearch({
   /** Quem já está na chamada (some dos resultados). */
   exclude: ReadonlySet<string>;
   disabled: boolean;
-  /** Por que a busca espera agora (null: pode buscar). */
-  blockedReason?: string | null;
   onAdd: (student: DropInCandidate) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -72,20 +67,25 @@ export function RollDropInSearch({
   const [search, setSearch] = useState<SearchState>({ status: "idle" });
   const sequence = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const sent = useRef<AbortController | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const panelId = useId();
   const inputId = useId();
   const hintId = useId();
 
-  // Ao sair da tela, a busca que ainda ia sair não sai mais.
+  // Ao sair da tela, a busca que ainda ia sair não sai mais, e a que está no ar é cortada.
   useEffect(() => {
-    const pending = timer;
-    return () => clearTimeout(pending.current);
+    const [pending, request] = [timer, sent];
+    return () => {
+      clearTimeout(pending.current);
+      request.current?.abort();
+    };
   }, []);
 
   function cancelSearch() {
     clearTimeout(timer.current);
+    sent.current?.abort();
     sequence.current += 1;
   }
 
@@ -104,29 +104,48 @@ export function RollDropInSearch({
     inputRef.current?.focus();
   }
 
-  function onQueryChange(value: string) {
-    setQuery(value);
+  function runSearch(value: string, delay = 0) {
     cancelSearch();
     const current = sequence.current;
-    if (blockedReason || !studentSearchTerm(value)) {
+    if (!studentSearchTerm(value)) {
       setSearch({ status: "idle" });
       return;
     }
     setSearch({ status: "loading" });
     timer.current = setTimeout(async () => {
       let next: SearchState;
+      sent.current = new AbortController();
       try {
-        const result = await searchDropInCandidatesAction(slug, sessionId, value);
+        const result = await searchDropIns(slug, sessionId, value, sent.current);
         next = result.ok
           ? { status: "done", students: result.students }
           : { status: "error", message: result.error };
-      } catch (error) {
-        next = { status: "error", message: failedReadMessage(error, SEARCH_FAILED) };
+      } catch {
+        next = { status: "error", message: SEARCH_FAILED };
       }
       // Uma busca mais nova já saiu: esta resposta não vale mais.
       if (sequence.current === current) setSearch(next);
-    }, SEARCH_DEBOUNCE_MS);
+    }, delay);
   }
+
+  function onQueryChange(value: string) {
+    setQuery(value);
+    runSearch(value, SEARCH_DEBOUNCE_MS);
+  }
+
+  /** O botão sai da tela enquanto a busca anda: o foco fica no campo. */
+  function retry() {
+    runSearch(query);
+    inputRef.current?.focus();
+  }
+
+  const failed = search.status === "error";
+  const again = useEffectEvent(() => runSearch(query));
+  useEffect(() => {
+    if (!failed) return;
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  }, [failed]);
 
   function add(student: DropInCandidate) {
     onAdd(student);
@@ -134,12 +153,8 @@ export function RollDropInSearch({
     inputRef.current?.focus();
   }
 
-  const blocked = blockedReason !== null && blockedReason !== "";
-  const visible =
-    search.status === "done" && !blocked ? search.students.filter((s) => !exclude.has(s.id)) : [];
-  // Bloqueada, a busca não mostra "Buscando…" de um pedido que espera na fila do Next: o motivo
-  // aparece no lugar da dica do campo.
-  const status = blocked ? "" : searchStatusText(search, visible.length);
+  const visible = search.status === "done" ? search.students.filter((s) => !exclude.has(s.id)) : [];
+  const status = searchStatusText(search, visible.length);
 
   return (
     <div className="grid gap-3">
@@ -150,19 +165,11 @@ export function RollDropInSearch({
         className="h-11 w-fit px-4"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
-        aria-describedby={blocked && !open ? hintId : undefined}
-        disabled={blocked && !open}
         onClick={toggle}
       >
         {open ? <X aria-hidden /> : <UserPlus aria-hidden />}
         {open ? "Fechar busca de avulso" : "Incluir avulso"}
       </Button>
-      {blocked && !open ? (
-        <p id={hintId} className="text-muted-foreground flex items-start gap-1.5 text-sm">
-          <Clock className="mt-0.5 size-4 shrink-0" aria-hidden />
-          {blockedReason}
-        </p>
-      ) : null}
 
       {open ? (
         <div id={panelId} className="bg-card grid gap-3 rounded-xl border p-4">
@@ -174,25 +181,34 @@ export function RollDropInSearch({
               type="search"
               value={query}
               onChange={(event) => onQueryChange(event.target.value)}
+              // A tecla Buscar do teclado do celular.
+              onKeyDown={(event) => {
+                if (event.key === "Enter") runSearch(query);
+              }}
               maxLength={SEARCH_QUERY_MAX}
               autoComplete="off"
               enterKeyHint="search"
               placeholder="Nome ou matrícula"
               aria-describedby={hintId}
-              disabled={blocked}
               className="h-11"
             />
             <p id={hintId} className="text-muted-foreground text-xs">
-              {blocked
-                ? blockedReason
-                : "Quem é da turma já está na lista. O avulso entra como presente."}
+              Quem é da turma já está na lista. O avulso entra como presente.
             </p>
           </div>
 
           {/* Sempre na árvore de acessibilidade (sr-only quando vazio): o leitor de tela anuncia a mudança. */}
-          <p role="status" className={cn("text-muted-foreground text-sm", !status && "sr-only")}>
-            {status}
-          </p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <p role="status" className={cn("text-muted-foreground text-sm", !status && "sr-only")}>
+              {status}
+            </p>
+            {failed ? (
+              <Button type="button" variant="outline" className="h-11 px-4" onClick={retry}>
+                <RotateCcw aria-hidden />
+                Tentar de novo
+              </Button>
+            ) : null}
+          </div>
 
           {visible.length > 0 ? (
             <ul className="divide-y rounded-lg border">
@@ -200,6 +216,7 @@ export function RollDropInSearch({
                 <li key={student.id}>
                   <button
                     type="button"
+                    data-marks
                     disabled={disabled}
                     onClick={() => add(student)}
                     className="hover:bg-muted flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left disabled:cursor-not-allowed disabled:opacity-50"

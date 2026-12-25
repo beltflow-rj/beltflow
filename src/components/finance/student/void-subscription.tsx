@@ -4,7 +4,7 @@ import { Undo2 } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useId, useRef } from "react";
 
-import { SubmitButton, useFormError } from "@/components/forms/form-parts";
+import { FormFields, SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
 import { voidSubscriptionAction } from "@/features/finance/actions";
@@ -14,7 +14,7 @@ import { financePath } from "@/lib/finance/paths";
 import type { ActionState } from "@/lib/forms";
 import { FINANCE_LIMITS as L } from "@/lib/validations/finance";
 
-import { InlineResult, useInlineForm } from "./inline-form";
+import { CloseButton, InlineResult, useInlineForm } from "./inline-form";
 import { type AttemptState, useAttemptAction } from "./use-attempt-action";
 import { voidBlockedText, type VoidNotice } from "./view";
 
@@ -25,6 +25,8 @@ import { voidBlockedText, type VoidNotice } from "./view";
 export function VoidSubscriptionForm({
   state,
   action,
+  pending,
+  sent,
   reasonId,
   label,
   notice,
@@ -34,6 +36,10 @@ export function VoidSubscriptionForm({
 }: {
   state: AttemptState<undefined>;
   action: (formData: FormData) => void;
+  /** Há uma anulação no ar. */
+  pending: boolean;
+  /** O que está no ar. */
+  sent: Record<string, string> | null;
   reasonId: string;
   label: string;
   notice: VoidNotice;
@@ -51,17 +57,19 @@ export function VoidSubscriptionForm({
       aria-label={label}
     >
       {message}
-      <TextareaField
-        id={reasonId}
-        name="reason"
-        label="Motivo da anulação"
-        hint={`De ${L.voidReasonMin} a ${L.voidReasonMax} caracteres. Não registre dados de saúde.`}
-        minLength={L.voidReasonMin}
-        maxLength={L.voidReasonMax}
-        rows={2}
-        defaultValue={error?.values?.reason ?? ""}
-        errors={error?.fieldErrors?.reason}
-      />
+      <FormFields locked={pending} legend="Anulação">
+        <TextareaField
+          id={reasonId}
+          name="reason"
+          label="Motivo da anulação"
+          hint={`De ${L.voidReasonMin} a ${L.voidReasonMax} caracteres. Não registre dados de saúde.`}
+          minLength={L.voidReasonMin}
+          maxLength={L.voidReasonMax}
+          rows={2}
+          defaultValue={(sent ?? error?.values)?.reason ?? ""}
+          errors={error?.fieldErrors?.reason}
+        />
+      </FormFields>
       <div id={descriptionId} className="grid gap-1.5 text-sm wrap-anywhere">
         <p>{notice.effect}</p>
         <p>{notice.next}</p>
@@ -70,13 +78,14 @@ export function VoidSubscriptionForm({
         <SubmitButton
           variant="destructive"
           pendingLabel="Anulando…"
+          sending={pending}
           aria-describedby={descriptionId}
         >
           Confirmar anulação
         </SubmitButton>
-        <Button type="button" variant="ghost" className="h-11" onClick={onCancel}>
+        <CloseButton pending={pending} onClick={onCancel}>
           Voltar
-        </Button>
+        </CloseButton>
       </div>
     </form>
   );
@@ -120,7 +129,7 @@ export function VoidPastSubscription({
   billedCompetences: readonly string[];
   voided: boolean;
 }) {
-  const [state, formAction] = useAttemptAction(
+  const [state, formAction, pending, sent] = useAttemptAction(
     voidSubscriptionAction.bind(null, slug, subscriptionId),
     REASON_FIELDS,
   );
@@ -128,7 +137,7 @@ export function VoidPastSubscription({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   const form = useInlineForm(state, reasonId, triggerRef, resultRef);
-  const { error, message, dismiss } = useFormError(state, () => document.getElementById(reasonId));
+  const { error, message, dismiss } = useFormError(state);
 
   if (voided && !form.result) return null;
 
@@ -139,6 +148,8 @@ export function VoidPastSubscription({
         <VoidSubscriptionForm
           state={state}
           action={formAction}
+          pending={pending}
+          sent={sent}
           reasonId={reasonId}
           label={`Anular ligação: ${label}`}
           notice={notice}

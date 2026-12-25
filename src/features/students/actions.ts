@@ -41,6 +41,7 @@ import {
   PHOTO_ALREADY_THERE_MESSAGE,
   PHOTO_SESSION_ENDED_MESSAGE,
 } from "@/lib/students/photo-batch";
+import { portalInvitesPath, portalPersonAnchor } from "@/lib/students/portal-people";
 import { createClient } from "@/lib/supabase/server";
 import {
   createStudentSchema,
@@ -669,8 +670,13 @@ export async function updateGuardianAction(
     p_phone: g.data.phone,
   });
   if (error) return { status: "error", message: translateDbError(error), values };
-  // Mesma regra estrita da página: só a ficha de um aluno desta academia; senão, a lista.
+  // Mesma regra estrita da página: só a ficha de um aluno ou Convidar para o portal, desta academia;
+  // senão, a lista. Em Convidar para o portal, volta ao cartão da pessoa.
   const target = studentReturnPath(slug, returnTo) ?? studentsPath(slug);
-  revalidatePath(target);
-  redirect(target);
+  revalidatePath(target.split("?")[0]!);
+  redirect(
+    target.startsWith(portalInvitesPath(slug))
+      ? `${target}#${portalPersonAnchor("guardian", gid.data)}`
+      : target,
+  );
 }

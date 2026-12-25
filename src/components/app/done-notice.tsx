@@ -4,6 +4,7 @@ import { CircleCheck } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import { focusReply } from "@/components/forms/form-parts";
 import { cn } from "@/lib/utils";
 
 /**
@@ -26,7 +27,7 @@ export function DoneNotice({
 
   useEffect(() => {
     if (!shown) return;
-    ref.current?.focus();
+    focusReply(ref.current);
     const url = new URL(window.location.href);
     url.searchParams.delete(param);
     // Com null, e não com window.history.state: assim o Next atualiza o endereço que o roteador guarda. Com o estado

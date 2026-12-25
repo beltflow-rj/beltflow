@@ -33,12 +33,12 @@ import { studentSearchTerm } from "@/lib/classes/search";
 import {
   type DayScheduleInput,
   type DaySessionInput,
+  dayScreenSlots,
   type EmptyDayReason,
   emptyDayReason,
-  mergeDaySlots,
-  type MergedSlot,
   MISSED_ROLLS_DAYS,
   missedRollSlots,
+  type ScreenSlot,
   type SlotAction,
   slotAction,
   type SlotInstructor,
@@ -80,7 +80,7 @@ export const STUDENT_RECENT_ATTENDANCE = 10;
 // ---------------------------------------------------------------- tipos
 
 /** Aula do dia na tela "Chamada" e no card "Chamadas de hoje" do início. */
-export type DaySlot = MergedSlot & {
+export type DaySlot = ScreenSlot & {
   /** Lista principal da chamada daquela aula (inMainRoll): quem leva falta ao fechar. */
   enrolledCount: number;
   /**
@@ -128,6 +128,8 @@ export type MissedRoll = {
   durationMinutes: number;
   /** O horário já saiu da grade (a turma mudou de hora): open_session o recusa, e a aula abre como extra. */
   offGrid: boolean;
+  /** "HH:MM" da chamada que a turma já tem neste dia e que pode ser desta mesma aula (ver MissedSlot). */
+  maybeDoneAt: string | null;
   /** Professor padrão da turma, se ainda estiver ativo (o que open_session usaria). */
   instructor: SlotInstructor | null;
   /** "open" (abrir a chamada ou dizer que não houve) ou "expired" (professor depois das 48 h). */
@@ -170,6 +172,11 @@ export type SessionRoll = {
     startsLater: boolean;
     cancelReason: string | null;
     closedAt: string | null;
+    /**
+     * Última mudança da aula (instante ISO): fechar, cancelar, reabrir ou trocar o professor. As
+     * marcações não mexem nele, e é por ele que a tela sabe que a aula mudou sem ela ver.
+     */
+    changedAt: string;
     /** Professor da aula (pode estar inativo: aparece pelo nome, mas não entra no select). */
     instructor: SlotInstructor | null;
   };
@@ -253,14 +260,14 @@ const SESSION_COLUMNS =
   "id, class_id, schedule_id, session_date, starts_at, duration_minutes, status, cancel_reason, created_at, instructors(id, full_name, active), classes!inner(id, name, archived_at)";
 
 /**
- * As aulas de `days` dias a partir de `from` e a grade desses dias, como mergeDaySlots as recebe. Com `left`, vêm também
- * os horários que saíram da grade de `from` em diante (missedRollSlots).
+ * As aulas de `days` dias a partir de `from` e a grade desses dias, também com os horários que saíram dela de `from` em
+ * diante: sem eles, a turma que mudou de hora viraria outra aula (missedRollSlots e dayScreenSlots).
  */
 async function readGrid(
   supabase: SupabaseServerClient,
   academyId: string,
   timeZone: string,
-  { from, days, left = false }: { from: string; days: number; left?: boolean },
+  { from, days }: { from: string; days: number },
   errorMessage: string,
 ): Promise<{ sessions: DaySessionInput[]; schedules: DayScheduleInput[] }> {
   const weekdays = Array.from({ length: Math.min(days, 7) }, (_, i) =>
@@ -282,20 +289,22 @@ async function readGrid(
           .range(first, last),
       errorMessage,
     ),
-    fetchAllRows((first, last) => {
-      const rows = supabase
-        .from("class_schedules")
-        .select(
-          "id, class_id, weekday, starts_at, duration_minutes, active, created_at, updated_at, classes!inner(id, name, archived_at, instructors(id, full_name, active))",
-          { count: "exact" },
-        )
-        .eq("academy_id", academyId)
-        .in("weekday", weekdays);
-      return (left ? rows.or(grid) : rows.eq("active", true))
-        .is("classes.archived_at", null)
-        .order("id")
-        .range(first, last);
-    }, errorMessage),
+    fetchAllRows(
+      (first, last) =>
+        supabase
+          .from("class_schedules")
+          .select(
+            "id, class_id, weekday, starts_at, duration_minutes, active, created_at, updated_at, classes!inner(id, name, archived_at, instructors(id, full_name, active))",
+            { count: "exact" },
+          )
+          .eq("academy_id", academyId)
+          .in("weekday", weekdays)
+          .or(grid)
+          .is("classes.archived_at", null)
+          .order("id")
+          .range(first, last),
+      errorMessage,
+    ),
   ]);
   return {
     sessions: sessions.map((s) => ({
@@ -400,7 +409,7 @@ async function statusChangesSince(
 
 /**
  * Aulas de uma data (AAAA-MM-DD local da academia), da grade e já abertas, com o que cada papel
- * pode fazer (contrato da Sprint 03, seção 5.4; regras em mergeDaySlots e slotAction). As
+ * pode fazer (contrato da Sprint 03, seção 5.4; regras em dayScreenSlots e slotAction). As
  * contagens de presença só vêm para can.seeAttendanceDetails(role).
  */
 export async function listDaySlots(
@@ -419,7 +428,7 @@ export async function listDaySlots(
     { from: isoDate, days: 1 },
     SLOTS_ERROR,
   );
-  const merged = mergeDaySlots({ isoDate, timeZone, sessions, schedules });
+  const merged = dayScreenSlots({ isoDate, timeZone, sessions, schedules, now });
   if (merged.length === 0) return { slots: [], emptyReason: emptyDayReason(schedules, isoDate) };
 
   const withCounts = can.seeAttendanceDetails(opts.role);
@@ -570,18 +579,15 @@ export async function listMissedRolls(
     createClient(),
     getAcademySettings(academyId),
   ]);
-  const [firstDay, grid] = await Promise.all([
+  const [since, grid] = await Promise.all([
     firstRollDay(supabase, academyId, timezone, from),
-    readGrid(supabase, academyId, timezone, { from, days, left: true }, MISSED_ROLLS_ERROR),
+    readGrid(supabase, academyId, timezone, { from, days }, MISSED_ROLLS_ERROR),
   ]);
-  if (firstDay === null) return [];
+  if (since === null) return [];
   const inGrid = new Set(grid.schedules.flatMap((s) => (s.active ? [s.id] : [])));
-  return missedRollSlots({
-    from: firstDay,
-    to: addDaysIso(today, -1),
-    timeZone: timezone,
-    ...grid,
-  }).flatMap((slot) => {
+  const to = addDaysIso(today, -1);
+  const missed = missedRollSlots({ from: since, to, timeZone: timezone, ...grid });
+  return missed.flatMap((slot) => {
     const action = slotAction(slot, { role: opts.role, today, now });
     // Horário da grade de um dia que já passou: slotAction só devolve "open" ou "expired".
     if (slot.scheduleId === null || (action !== "open" && action !== "expired")) return [];
@@ -595,6 +601,7 @@ export async function listMissedRolls(
       endTime: slot.endTime,
       durationMinutes: slot.durationMinutes,
       offGrid: !inGrid.has(slot.scheduleId),
+      maybeDoneAt: slot.maybeDoneAt,
       instructor: slot.instructor,
       action,
     };
@@ -683,7 +690,7 @@ export async function getSessionRoll(
   const { data: s, error } = await supabase
     .from("class_sessions")
     .select(
-      "id, class_id, schedule_id, session_date, starts_at, duration_minutes, status, cancel_reason, closed_at, instructors(id, full_name, active), classes!inner(id, name, archived_at, audience, min_age, max_age)",
+      "id, class_id, schedule_id, session_date, starts_at, duration_minutes, status, cancel_reason, closed_at, updated_at, instructors(id, full_name, active), classes!inner(id, name, archived_at, audience, min_age, max_age)",
     )
     .eq("academy_id", academyId)
     .eq("id", sessionId)
@@ -709,9 +716,10 @@ export async function getSessionRoll(
       (from, to) =>
         supabase
           .from("attendance")
-          .select(`student_id, status, drop_in, students!inner(${ROLL_STUDENT_COLUMNS})`, {
-            count: "exact",
-          })
+          .select(
+            `student_id, status, drop_in, recorded_at, students!inner(${ROLL_STUDENT_COLUMNS})`,
+            { count: "exact" },
+          )
           .eq("academy_id", academyId)
           .eq("session_id", s.id)
           .order("student_id")
@@ -733,6 +741,8 @@ export async function getSessionRoll(
       student: toRollStudentInput(m.students),
       status: m.status,
       dropIn: m.drop_in,
+      // close_session grava as faltas e o fechamento na mesma transação: os dois instantes são iguais.
+      fromClosing: m.status === "absent" && m.recorded_at === s.closed_at,
     })),
   });
   const session = {
@@ -759,6 +769,7 @@ export async function getSessionRoll(
       startsLater: s.status === "open" && msUntil(s.starts_at, now) > 0,
       cancelReason: s.cancel_reason,
       closedAt: s.closed_at,
+      changedAt: s.updated_at,
       instructor: toInstructor(s.instructors),
     },
     class: {

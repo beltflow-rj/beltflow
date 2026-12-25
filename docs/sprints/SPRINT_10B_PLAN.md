@@ -2,7 +2,7 @@
 
 > **Status:** **aprovado pelo fundador em 21/12/2026 com todas as recomendações** ("Aprovo com todas": D-10b-1 a D-10b-7). A 10b-1 está em andamento na `feature/sprint-10b-cloud-prep`; a 10b-2 fica para o dia marcado.
 >
-> **O que mudou desde a aprovação (22/12/2026, revisão antes do piloto):** no Supabase o plano é da organização, então são duas organizações; o CLI não pede a senha do banco; na Vercel, "voltar atrás" é o Instant Rollback, que desliga a publicação automática; a versão do Node vem do `package.json`. Vale sempre o `docs/CLOUD_RUNBOOK.md`.
+> **O que mudou desde a aprovação (22/12/2026, revisão antes do piloto):** no Supabase o plano é da organização, então são duas organizações; o CLI não pede a senha do banco; na Vercel, "voltar atrás" é o Instant Rollback, que desliga a publicação automática; a versão do Node vem do `package.json`. **Em 25/12/2026:** as migrations também apagam e refazem funções, então voltar o app nem sempre basta (seção 11 do roteiro); e a chave de produção fica fora da pasta do projeto, nunca no `.env.local`, e só você roda o que a lê (decisão K5). Vale sempre o `docs/CLOUD_RUNBOOK.md`.
 >
 > **Base:** a 10b já estava prevista no plano aprovado da Sprint 10 (`docs/sprints/SPRINT_10_PLAN.md`, D-S10-0): uma semana antes do piloto, com você. Este plano detalha o que preparo antes da data e o que acontece no dia.
 >
@@ -69,7 +69,7 @@
 6. **Backup:** um backup e uma restauração num projeto de teste, com o resultado anotado em `docs/OPERATIONS.md`.
 7. **Fechamento:** relatório `docs/sprints/SPRINT_10B.md` (parte 2), memória e página de acompanhamento.
 
-**Voltar atrás:** a Vercel permite voltar ao deploy anterior em um clique. As migrations são só de criação, sem nada destrutivo. Se algo der errado antes de entrar um dado real, o projeto do Supabase pode ser recriado do zero.
+**Voltar atrás:** a Vercel permite voltar ao deploy anterior em um clique, mas o banco não volta junto, e as migrations também apagam e refazem funções: antes de voltar, vale a seção 11 do `docs/CLOUD_RUNBOOK.md`, caso 3. Se algo der errado antes de entrar um dado real, o projeto do Supabase pode ser recriado do zero.
 
 ## 5. Decisões para você
 

@@ -10,9 +10,8 @@ import { can } from "@/lib/permissions/roles";
 import { createClient } from "@/lib/supabase/server";
 import { recordAttendanceSchema } from "@/lib/validations/classes";
 
-// Gravação de marcações da chamada, a mesma para os dois caminhos que a chamam: a Server Action
-// recordAttendanceAction e o Route Handler da chamada (attendance/[sessionId]/marks/route.ts), que
-// a chamada usa para não esperar na fila de Server Actions do Next atrás de uma gravação presa.
+// Gravação de marcações da chamada, pelo caminho próprio dela (attendance/[sessionId]/marks/route.ts):
+// na fila de Server Actions do Next, elas esperariam atrás de uma gravação presa.
 
 export const FORBIDDEN = translateDbError({ message: "forbidden" });
 export const NOT_FOUND = translateDbError({ message: "not_found" });

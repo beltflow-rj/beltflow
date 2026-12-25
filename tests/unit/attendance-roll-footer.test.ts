@@ -21,20 +21,18 @@ vi.mock("react", async (importOriginal) => {
       react.useState(opened.panels && initial === false ? true : initial),
   };
 });
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: () => {} }),
+  usePathname: () => "/app/academia-a/attendance/1",
+}));
 vi.mock("next/link", () => ({
   default: ({ href, children, ...props }: { href: string; children: ReactNode }) =>
     createElement("a", { href, ...props }, children),
 }));
 vi.mock("@/features/attendance/actions", () => {
   const action = async () => ({ status: "idle" });
-  return {
-    attendanceTabClockAction: action,
-    cancelSessionAction: action,
-    closeSessionAction: action,
-    reopenSessionAction: action,
-    searchDropInCandidatesAction: action,
-  };
+  // As únicas da chamada, e só no toque da pessoa: "Fechar chamada" e o relógio da aba têm caminho próprio.
+  return { cancelSessionAction: action, reopenSessionAction: action };
 });
 
 const { AcademyReadOnlyProvider, readOnlyNoticeText } =
@@ -83,6 +81,7 @@ function render(
     endsAt: "2026-12-22T23:00:00Z",
     endTime: "20:00",
     renderedAt: 1_000,
+    changedAt: "2026-12-22T21:55:00.000000+00:00",
     status,
     canEdit,
     canClose: status === "open",
@@ -187,6 +186,21 @@ describe("rodapé da chamada: desfazer, cancelar e reabrir", () => {
     );
   });
 
+  it("fechar com marcação ainda saindo: a confirmação espera e diz por quê", () => {
+    opened.panels = true;
+    const html = render("open", [student("Ana", "present"), student("Bia")]);
+    expect(textOf(html)).toContain(
+      "Salvando as últimas marcações. Já dá para fechar quando terminar.",
+    );
+    const confirm = /<button\b[^>]*>(?:(?!<\/button>).)*Confirmar e fechar<\/button>/s.exec(html)!;
+    expect(confirm[0]).toMatch(/^<button\b[^>]* disabled=""/);
+    // Com ele parado, o foco vai para "Voltar": a pergunta é lida ali, e o andamento é falado sozinho.
+    const id = /aria-describedby="([^"]+)"/.exec(confirm[0])![1]!;
+    const back = /<button\b[^>]*>Voltar<\/button>/.exec(html.slice(html.indexOf(confirm[0])))!;
+    expect(back[0]).toContain(`aria-describedby="${id}"`);
+    expect(html).toMatch(/role="status">(?:(?!<\/div>).)*Salvando as últimas marcações/s);
+  });
+
   it("a confirmação de cancelar diz que dá para reabrir", () => {
     opened.panels = true;
     const html = render("open", [student("Ana")]);
@@ -198,36 +212,84 @@ describe("rodapé da chamada: desfazer, cancelar e reabrir", () => {
   });
 });
 
+type RollProps = Parameters<typeof RollCall>[0];
+const idleForm = { state: { status: "idle" as const }, action: () => {}, pending: false };
+
+/** A chamada com a resposta de cada formulário dada. */
+function answeredRoll(
+  status: SessionStatus,
+  main: RollStudent[],
+  forms: Partial<Pick<RollProps, "close" | "cancel" | "reopen">>,
+): string {
+  return renderToStaticMarkup(
+    createElement(RollCall, {
+      slug: "academia-a",
+      sessionId: "22222222-0000-4000-8000-000000000001",
+      userId: "u",
+      title: "Adulto, 22/12",
+      startTime: "19:00",
+      endsAt: "2026-12-22T23:00:00Z",
+      endTime: "20:00",
+      renderedAt: 1_000,
+      changedAt: "2026-12-22T21:55:00.000000+00:00",
+      status,
+      canEdit: status !== "cancelled",
+      canClose: status === "open",
+      canCancel: status === "open",
+      canReopen: status === "cancelled",
+      main,
+      onLeave: [],
+      dropIns: [],
+      others: [],
+      enrollHref: null,
+      close: idleForm,
+      cancel: idleForm,
+      reopen: idleForm,
+      ...forms,
+    }),
+  );
+}
+
+describe("recusado porque a sessão é de outra conta", () => {
+  const message =
+    "Outra conta entrou neste aparelho, e nada foi feito. Toque em Entrar de novo para voltar à sua conta.";
+  const refused = { ...idleForm, state: { status: "error" as const, message } };
+  const other = { ...refused, state: { ...refused.state, code: "session_changed" as const } };
+  const links = (html: string) =>
+    [...html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>(?:(?!<\/a>).)*Entrar de novo<\/a>/gs)].map(
+      (m) => m[1],
+    );
+
+  it("fechar, cancelar e reabrir trazem Entrar de novo, que volta para esta chamada", () => {
+    opened.panels = true;
+    for (const [status, forms] of [
+      ["open", { close: other }],
+      ["open", { cancel: other }],
+      ["cancelled", { reopen: other }],
+    ] as const) {
+      const html = answeredRoll(status, [student("Ana")], forms);
+      expect(textOf(html)).toContain(message);
+      expect(links(html)).toEqual(["/login?next=%2Fapp%2Facademia-a%2Fattendance%2F1"]);
+      // O link resolve a recusa: a pergunta de quem sai da chamada não entra na frente (leave-guard.ts).
+      expect(html).toMatch(/<a\b[^>]*data-leave-guard="skip"/);
+    }
+  });
+
+  it("outra recusa não manda entrar de novo", () => {
+    opened.panels = true;
+    expect(links(answeredRoll("open", [student("Ana")], { close: refused }))).toEqual([]);
+  });
+});
+
 describe("cancelar recusado porque outro aparelho marcou", () => {
   const REFUSED = "A chamada já tem marcações.";
-  const refusedRoll = (status: SessionStatus, main: RollStudent[], closed?: string) => {
-    const form = { state: { status: "idle" as const }, action: () => {}, pending: false };
-    return renderToStaticMarkup(
-      createElement(RollCall, {
-        slug: "academia-a",
-        sessionId: "22222222-0000-4000-8000-000000000001",
-        userId: "u",
-        title: "Adulto, 22/12",
-        startTime: "19:00",
-        endsAt: "2026-12-22T23:00:00Z",
-        endTime: "20:00",
-        renderedAt: 1_000,
-        status,
-        canEdit: status !== "cancelled",
-        canClose: status === "open",
-        canCancel: status === "open",
-        canReopen: false,
-        main,
-        onLeave: [],
-        dropIns: [],
-        others: [],
-        enrollHref: null,
-        close: closed ? { ...form, state: { status: "success", message: closed } } : form,
-        cancel: { ...form, state: { status: "error", message: REFUSED } },
-        reopen: form,
-      }),
-    );
-  };
+  const refusedRoll = (status: SessionStatus, main: RollStudent[], closed?: string) =>
+    answeredRoll(status, main, {
+      cancel: { ...idleForm, state: { status: "error", message: REFUSED } },
+      ...(closed
+        ? { close: { ...idleForm, state: { status: "success" as const, message: closed } } }
+        : {}),
+    });
 
   it("com o retrato novo, o motivo fica na tela, junto de Desfazer marcações", () => {
     const html = refusedRoll("open", [student("Ana"), student("Bia", "present")]);

@@ -135,6 +135,71 @@ describe("aluno cancelado ou arquivado", () => {
   });
 });
 
+describe("Editar responsável: conferiu por engano", () => {
+  const link = (studentName: string, verifiedAt: string | null) => ({
+    studentId: `id-${studentName}`,
+    studentName,
+    relationshipLabel: "Mãe",
+    isLegal: true,
+    minor: true,
+    verifiedAt,
+    verifiedByName: "Ana Dona",
+  });
+  const undo = {
+    action: noop,
+    guardianId: "g-1",
+    verified: ["Nina", "Theo"].map((name) => ({ id: `id-${name}`, name })),
+    invitationId: "i-1" as string | null,
+  };
+  const render = (props: Partial<Parameters<typeof GuardianLinks>[0]> = {}) =>
+    renderToStaticMarkup(
+      createElement(GuardianLinks, {
+        slug: "academia-demo",
+        links: [link("Nina", "2026-12-19T13:05:00Z"), link("Theo", "2026-12-19T13:05:00Z")],
+        guardianEmail: "mae@exemplo.test",
+        guardianAccess: "pending",
+        timeZone: "America/Sao_Paulo",
+        verify: noop,
+        undo,
+        ...props,
+      }),
+    );
+  const OFFER = "Conferiu por engano? Desfazer";
+
+  it("uma saída só, embaixo dos vínculos, que diz o que acontece com todos eles", () => {
+    expect(text(render()).match(/Conferiu por engano/g)).toHaveLength(1);
+    secondStep.open = true;
+    const html = render();
+    expect(text(html)).toContain(
+      "Desfazer a conferência? O vínculo com Nina e Theo volta para “Não conferido”, e o convite aberto deixa de valer.",
+    );
+    // O formulário leva o que a pergunta diz: mudou no meio, a ação recusa.
+    for (const [name, value] of [
+      ["personId", "g-1"],
+      ["childIds", "id-Nina,id-Theo"],
+      ["invitationId", "i-1"],
+    ])
+      expect(html).toContain(`name="${name}" value="${value}"`);
+    const closed = render({ undo: { ...undo, invitationId: null } });
+    expect(text(closed)).not.toContain("deixa de valer");
+    expect(closed).toContain('name="invitationId" value=""');
+  });
+
+  it("cita também o aluno arquivado, que não está na lista, e não o que falta conferir", () => {
+    secondStep.open = true;
+    const verified = ["Beto", "Nina"].map((name) => ({ id: `id-${name}`, name }));
+    const links = [link("Nina", "2026-12-19T13:05:00Z"), link("Theo", null)];
+    expect(text(render({ links, undo: { ...undo, verified } }))).toContain(
+      "O vínculo com Beto e Nina volta para “Não conferido”",
+    );
+  });
+
+  it("nada conferido, quem já entrou ou quem não confere: sem a saída", () => {
+    expect(text(render({ links: [link("Nina", null)] }))).not.toContain(OFFER);
+    expect(text(render({ undo: null }))).not.toContain(OFFER);
+  });
+});
+
 describe("aluno que passou a constar como menor, com a conta ligada", () => {
   // A data de nascimento foi corrigida depois do aceite: o banco fecha o portal na hora.
   it.each([

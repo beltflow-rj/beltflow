@@ -9,14 +9,16 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 
+import { WritableOnly } from "@/components/app/academy-read-only";
 import { LinkPending } from "@/components/app/link-pending";
 import { DaySlotOpenForm } from "@/components/classes/day-slot-open-form";
+import { MaybeDone } from "@/components/classes/maybe-done";
 import { RollPill } from "@/components/classes/roll-badges";
 import { SessionStatusBadge, type SlotState } from "@/components/classes/session-status-badge";
 import { WindowExpired } from "@/components/classes/window-expired";
 import { Button } from "@/components/ui/button";
 import { formatRollCount, formatTimeRange, slotStatusDetail } from "@/lib/classes/format";
-import { rollPath } from "@/lib/classes/paths";
+import { EXTRA_SESSION_ANCHOR, extraSessionPath, rollPath } from "@/lib/classes/paths";
 import type { DaySlot } from "@/lib/data/attendance";
 import { cn } from "@/lib/utils";
 
@@ -31,7 +33,8 @@ const SESSION_LINKS = {
  * Ação de uma aula do dia, conforme slot.action (o papel e o prazo já foram decididos no DAL):
  * "Abrir chamada" (formulário), "Continuar chamada", "Ver ou corrigir" (fechada, ainda dá para
  * corrigir) ou "Ver chamada" (só leitura), o prazo do professor encerrado (só o texto, com a quem
- * pedir) ou nada (financeiro, data futura).
+ * pedir) ou nada (financeiro, data futura, e a hora nova de uma aula já feita, que diz a saída no
+ * SlotNote).
  */
 export function DaySlotAction({
   slug,
@@ -48,8 +51,14 @@ export function DaySlotAction({
       return slot.scheduleId ? (
         <DaySlotOpenForm
           slug={slug}
+          rowId={slot.key}
           classId={slot.classId}
           scheduleId={slot.scheduleId}
+          extra={
+            slot.offGrid
+              ? { startTime: slot.startTime, durationMinutes: slot.durationMinutes }
+              : undefined
+          }
           sessionDate={slot.date}
           context={context}
           className={className}
@@ -77,6 +86,7 @@ export function DaySlotAction({
     }
     case "expired":
       return <WindowExpired className={className} />;
+    case "extra":
     case "none":
       return null;
   }
@@ -89,6 +99,55 @@ function SlotState({ slot, className }: { slot: DaySlot; className?: string }) {
       detail={slotStatusDetail(slot)}
       className={className}
     />
+  );
+}
+
+/**
+ * O que a conta do dia diz de uma aula que ninguém abriu (dayScreenSlots), antes do botão: a mesma aula de outra hora, já
+ * respondida, e a saída para quem treinou nas duas; a que pode ser a mesma de uma chamada já feita; a que mudou de hora; ou
+ * a de um horário que saiu da grade.
+ */
+function SlotNote({ slot, extraHref }: { slot: DaySlot; extraHref: string }) {
+  if (slot.sameAs) {
+    // "#...": o <a> do navegador, que leva o teclado junto; o Link do Next só rola a tela.
+    const Tag = extraHref.startsWith("#") ? "a" : Link;
+    return (
+      <p className="text-sm text-pretty">
+        É a mesma aula das {slot.sameAs.startTime}, que{" "}
+        {slot.sameAs.cancelled ? "foi cancelada" : "já tem chamada"}.
+        {slot.action === "extra" ? (
+          <WritableOnly>
+            {" "}
+            Se for outro treino,{" "}
+            <Tag
+              href={extraHref}
+              className="text-action-ink focus-visible:ring-ring/50 -my-3 inline-flex min-h-11 items-center rounded-full font-bold underline underline-offset-4 outline-none focus-visible:ring-3"
+            >
+              abra uma aula extra
+            </Tag>
+            .
+          </WritableOnly>
+        ) : null}
+      </p>
+    );
+  }
+  if (slot.maybeDoneAt) {
+    return (
+      <MaybeDone at={slot.maybeDoneAt}>
+        {slot.action === "open" ? "Se for a mesma aula, não abra outra." : null}
+      </MaybeDone>
+    );
+  }
+  if (!slot.movedFrom && !slot.offGrid) return null;
+  return (
+    <p className="text-muted-foreground text-sm text-pretty">
+      {slot.movedFrom
+        ? `Mudou de hora: era às ${slot.movedFrom}.`
+        : "Este horário já saiu da grade."}
+      {slot.offGrid && slot.action === "open" ? (
+        <WritableOnly> Só abra se houve aula.</WritableOnly>
+      ) : null}
+    </p>
   );
 }
 
@@ -130,15 +189,19 @@ export function DaySlotCard({ slug, slot }: { slug: string; slot: DaySlot }) {
           </p>
         </div>
       </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <SlotState slot={slot} />
-        <span className="bg-muted text-foreground inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums">
-          <Users className="text-muted-foreground size-3.5 shrink-0" aria-hidden />
-          {formatRollCount(slot.enrolledCount)}
-        </span>
-        {slot.isExtra ? <RollPill icon={CalendarPlus}>Aula extra</RollPill> : null}
-        {slot.classArchived ? <RollPill icon={Archive}>Turma arquivada</RollPill> : null}
-      </div>
+      {/* A hora nova de uma aula já respondida não está por abrir: sem o estado nem os alunos. */}
+      {slot.sameAs ? null : (
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <SlotState slot={slot} />
+          <span className="bg-muted text-foreground inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums">
+            <Users className="text-muted-foreground size-3.5 shrink-0" aria-hidden />
+            {formatRollCount(slot.enrolledCount)}
+          </span>
+          {slot.isExtra ? <RollPill icon={CalendarPlus}>Aula extra</RollPill> : null}
+          {slot.classArchived ? <RollPill icon={Archive}>Turma arquivada</RollPill> : null}
+        </div>
+      )}
+      <SlotNote slot={slot} extraHref={`#${EXTRA_SESSION_ANCHOR}`} />
       <DaySlotAction slug={slug} slot={slot} />
     </li>
   );
@@ -160,7 +223,8 @@ export function DaySlotSummary({ slug, slot }: { slug: string; slot: DaySlot }) 
         {slot.instructor ? (
           <p className="text-muted-foreground text-sm wrap-anywhere">{slot.instructor.fullName}</p>
         ) : null}
-        <SlotState slot={slot} />
+        {slot.sameAs ? null : <SlotState slot={slot} />}
+        <SlotNote slot={slot} extraHref={extraSessionPath(slug)} />
       </div>
       <DaySlotAction slug={slug} slot={slot} className="col-start-2 sm:w-fit" />
     </li>

@@ -5,6 +5,7 @@ import { type ComponentProps, type ReactNode, type Ref, useEffect, useRef, useSt
 import { useFormStatus } from "react-dom";
 
 import { ReadOnlyNotice, useAcademyReadOnly } from "@/components/app/academy-read-only";
+import { SignInAgain } from "@/components/forms/sign-in-again";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -21,17 +22,25 @@ import { cn } from "@/lib/utils";
  * `allowWhenReadOnly`: as poucas gravações que o banco ainda aceita na suspensa (os pedidos de
  * titular da LGPD, BD-B7: tirar o acesso ao portal, desvincular o responsável, não receber
  * mensagens, apagar o interessado).
+ *
+ * `sending`: há um envio no ar que este formulário não viu sair, porque a pessoa o fechou e abriu de novo no meio dele.
  */
 export function SubmitButton({
   children,
   pendingLabel = "Aguarde…",
+  sending = false,
   className,
   variant,
   allowWhenReadOnly = false,
   ref,
   ...props
-}: ComponentProps<typeof Button> & { pendingLabel?: string; allowWhenReadOnly?: boolean }) {
-  const { pending } = useFormStatus();
+}: ComponentProps<typeof Button> & {
+  pendingLabel?: string;
+  sending?: boolean;
+  allowWhenReadOnly?: boolean;
+}) {
+  const status = useFormStatus();
+  const pending = status.pending || sending;
   const readOnly = useAcademyReadOnly();
   // Quem abre um passo de confirmação leva o foco para este botão: o aviso no lugar dele recebe.
   if (readOnly && !allowWhenReadOnly)
@@ -61,10 +70,52 @@ export function SubmitButton({
   );
 }
 
-/** Ninguém está com o foco: ele caiu no <body> ou, numa folha, na caixa dela, onde o Radix o segura. */
+/**
+ * Os campos param enquanto o envio está no ar. O que se corrigisse ali sumiria: a resposta traz de volta o que foi
+ * enviado, e no dinheiro um segundo toque registrava o valor velho. O envio já saiu (campo parado não entra no
+ * FormData), o que está escrito continua legível, e o foco que estava num campo volta com a resposta (focusReply).
+ *
+ * `locked` vem do useActionState, e não do useFormStatus: fechar o formulário e abrir de novo no meio do envio não o
+ * destrava. O botão de envio que fica de fora leva o mesmo valor em `sending`.
+ */
+export function FormFields({
+  locked,
+  legend,
+  className,
+  children,
+}: {
+  locked: boolean;
+  /** O nome do grupo, só para o leitor de tela. */
+  legend: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <fieldset
+      disabled={locked}
+      className={cn(
+        "grid min-w-0 gap-4 [&_:is(input,select,textarea,[role=combobox]):disabled]:opacity-100",
+        className,
+      )}
+    >
+      <legend className="sr-only">{legend}</legend>
+      {children}
+    </fieldset>
+  );
+}
+
+/**
+ * Ninguém está com o foco: ele caiu no <body> ou, numa folha, na caixa dela. O Radix o segura ali; no <dialog>, basta
+ * tocar num campo parado.
+ */
 function focusIsLost(): boolean {
   const active = document.activeElement;
-  return !active || active === document.body || active.getAttribute("role") === "dialog";
+  return (
+    !active ||
+    active === document.body ||
+    active.localName === "dialog" ||
+    active.getAttribute("role") === "dialog"
+  );
 }
 
 /** O primeiro campo com erro do formulário da mensagem ou, se ela mora fora dele (convite), do que está ao lado. */
@@ -88,6 +139,9 @@ if (typeof document !== "undefined") {
   document.addEventListener("input", mark);
 }
 
+/** Mexeu-se depois do envio, e o foco continua com ela: a resposta não leva nem o foco, nem a tela. */
+const personIsElsewhere = () => movedSinceSubmit && !focusIsLost();
+
 /** O grupo de opções (ChoicePills) não recebe foco: quem recebe é a primeira. */
 function focusOn(field: HTMLElement) {
   (field.querySelector<HTMLElement>('[type="radio"]') ?? field).focus();
@@ -98,10 +152,13 @@ function focusOn(field: HTMLElement) {
  * depois de enviar fica onde está: numa lista, com sinal fraco, a resposta de uma linha chegava com a pessoa escrevendo
  * em outra, e o resto do texto se perdia ou caía no campo errado. Com o foco perdido (o botão que enviou parou, ou saiu
  * da tela com a linha), a resposta sempre o recebe; se a pessoa já estava em outra coisa, na mensagem, e não num campo.
+ *
+ * Vale para a recusa e para o que deu certo. Em vez de `autoFocus`, que não pergunta nada, serve de `ref` do botão que
+ * nasce com a resposta.
  */
 export function focusReply(message: HTMLElement | null, field: HTMLElement | null = null) {
   const moved = movedSinceSubmit;
-  if (moved && !focusIsLost()) return;
+  if (personIsElsewhere()) return;
   if (field && !moved) focusOn(field);
   else message?.focus();
   // Quem levou o foco foi a tela, e não a pessoa: a resposta seguinte ainda pode recebê-lo.
@@ -114,7 +171,7 @@ export function focusReply(message: HTMLElement | null, field: HTMLElement | nul
  * O erro sempre fica à vista. Em formulário longo a mensagem mora no topo e o botão, no fim: no
  * celular ela nascia fora da tela, e parecia que o toque não tinha feito nada. A cada erro novo a
  * tela rola até o primeiro campo com erro ou, sem campo, até a mensagem; o que já está à vista não
- * se mexe.
+ * se mexe, e quem já escreve em outro ponto da tela fica nele.
  *
  * O foco vai para o mesmo lugar. O botão para durante o envio (e há formulário que remonta), e o foco
  * caía no começo da página: quem usa teclado ou leitor de tela perdia o lugar. Quem já foi para outro
@@ -134,10 +191,11 @@ export function FormMessage({
   // e a tela pularia para o erro a cada letra digitada. Uma resposta nova traz partes novas.
   useEffect(() => {
     if (pending || status !== "error" || !ref.current) return;
+    if (personIsElsewhere()) return;
     const field = firstInvalid(ref.current, fieldErrors);
     (field ?? ref.current).scrollIntoView({ block: "nearest" });
     // Quem enviou com Enter continua num campo do formulário: vai para o primeiro com erro.
-    if (focus && !movedSinceSubmit && field?.closest("form")?.contains(document.activeElement))
+    if (focus && field?.closest("form")?.contains(document.activeElement))
       focusReply(ref.current, field);
   }, [focus, pending, status, message, fieldErrors, values]);
   // Pelo objeto: a segunda recusa igual também tira o foco do botão. Só o foco perdido volta: o estado
@@ -171,8 +229,11 @@ export function FormMessage({
       ) : (
         <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
       )}
-      {/* Um e-mail comprido na mensagem quebra de linha; sem isto ele passava da borda no celular. */}
-      <p className="min-w-0 wrap-anywhere">{message}</p>
+      <div className="grid min-w-0 gap-2">
+        {/* Um e-mail comprido na mensagem quebra de linha; sem isto ele passava da borda no celular. */}
+        <p className="min-w-0 wrap-anywhere">{message}</p>
+        {state.code === "session_changed" ? <SignInAgain /> : null}
+      </div>
     </div>
   );
 }
@@ -182,8 +243,9 @@ export function FormMessage({
  * dele. "Voltar" (`dismiss`) dispensa o erro: ele não volta quando a pessoa abre o formulário de
  * novo, nem fica ao lado do resultado de outra ação; só um envio novo mostra outro erro. Cada erro
  * novo recebe o foco: o botão de envio fica parado durante o envio, e o foco iria para o começo da
- * página. Vai para o campo com erro (`focusField`), se houver, ou para a mensagem, pela regra de
- * focusReply: quem já está em outro ponto da tela não é interrompido.
+ * página. Vai para o primeiro campo com erro do formulário (ou para o que `focusField` disser), se
+ * houver, ou para a mensagem, pela regra de focusReply: quem já está em outro ponto da tela não é
+ * interrompido. Num campo certo, a leitura dele encobriria a mensagem de quem ouve a tela.
  */
 export function useFormError<T>(state: ActionState<T>, focusField?: () => HTMLElement | null) {
   const [dismissed, setDismissed] = useState<ActionState<T> | null>(null);
@@ -193,7 +255,11 @@ export function useFormError<T>(state: ActionState<T>, focusField?: () => HTMLEl
   useEffect(() => {
     if (seen.current === state) return;
     seen.current = state;
-    if (state.status === "error") focusReply(ref.current, focusField?.());
+    if (state.status !== "error" || !ref.current) return;
+    focusReply(
+      ref.current,
+      focusField ? focusField() : firstInvalid(ref.current, state.fieldErrors),
+    );
   }, [state, focusField]);
   return {
     error,
@@ -219,7 +285,7 @@ export function Field({ name, label, hint, errors, className, ...inputProps }: F
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = errors?.length ? `${id}-error` : undefined;
   return (
-    <div className={cn("grid gap-1.5", className)}>
+    <div className={cn("grid content-start gap-1.5", className)}>
       <Label htmlFor={id}>{label}</Label>
       <Input
         id={id}

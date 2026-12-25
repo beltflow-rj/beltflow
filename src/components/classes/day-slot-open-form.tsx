@@ -4,6 +4,7 @@ import { ClipboardList } from "lucide-react";
 import { useActionState } from "react";
 
 import { HighlightArrow, highlightButtonClass } from "@/components/app/highlight-card";
+import { useReportRow } from "@/components/app/row-results";
 import { SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { openSessionAction } from "@/features/attendance/actions";
 import { type ActionState, initialActionState, settleFormAction } from "@/lib/forms";
@@ -13,10 +14,13 @@ import { cn } from "@/lib/utils";
  * "Abrir chamada" de um horário da grade: campos ocultos (turma, horário e data) para
  * openSessionAction, que abre a aula (ou devolve a que já existe) e leva para a chamada dela. No
  * erro, o motivo aparece logo abaixo do botão, com o foco (useFormError), inclusive sem conexão
- * (settleFormAction): a tela "Chamada" continua, e não vira a tela de erro.
+ * (settleFormAction): a tela "Chamada" continua, e não vira a tela de erro. A aula que saiu da tela
+ * com a resposta (a turma mudou de hora) deixa o motivo no RowResults da lista, ou do destaque, pelo
+ * `rowId`.
  */
 export function DaySlotOpenForm({
   slug,
+  rowId,
   classId,
   scheduleId,
   extra,
@@ -26,6 +30,8 @@ export function DaySlotOpenForm({
   tone = "default",
 }: {
   slug: string;
+  /** O id da aula na lista dela, ou no destaque (RowResults), quando ali se guardam as respostas. */
+  rowId?: string;
   classId: string;
   scheduleId: string;
   /** O horário já saiu da grade: a aula abre como extra, na hora e com a duração que ele tinha. */
@@ -37,10 +43,12 @@ export function DaySlotOpenForm({
   /** "highlight": pílula branca com seta, para o cartão de destaque (fundo azul-marinho). */
   tone?: "default" | "highlight";
 }) {
-  const [state, formAction] = useActionState<ActionState, FormData>(
-    (prev, formData) => settleFormAction(() => openSessionAction(slug, prev, formData)),
-    initialActionState,
-  );
+  const report = useReportRow();
+  const [state, formAction] = useActionState<ActionState, FormData>(async (prev, formData) => {
+    const next = await settleFormAction(() => openSessionAction(slug, prev, formData));
+    if (rowId) report(rowId, next);
+    return next;
+  }, initialActionState);
   const { message } = useFormError(state);
   return (
     // grid-cols-1: na coluna estreita (320 px), o botão encolhe em vez de passar da borda.

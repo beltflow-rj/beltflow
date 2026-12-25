@@ -3,16 +3,20 @@
 import { CircleCheck, X } from "lucide-react";
 import {
   createContext,
+  Fragment,
   type ReactNode,
+  useActionState,
   useCallback,
   useContext,
   useEffect,
   useMemo,
+  useOptimistic,
   useRef,
   useState,
 } from "react";
 
 import { useRefresh } from "@/components/finance/use-request-id";
+import { focusReply } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -22,7 +26,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { requestSpent } from "@/lib/finance/form-data";
-import type { ActionState } from "@/lib/forms";
+import { type ActionState, initialActionState, settleFormAction } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 
 // Folhas da assinatura (Sprint 09a). Cada mudança abre uma folha lateral (Radix Dialog: foco
@@ -30,8 +34,12 @@ import { cn } from "@/lib/utils";
 // aparece no topo da página (região de status), porque o botão que abriu a folha pode sumir com a
 // mudança (ex.: "Reativar" depois de reativar).
 
-type Feedback = { notify: (message: string) => void };
-const FeedbackContext = createContext<Feedback>({ notify: () => {} });
+type Feedback = {
+  notify: (message: string) => void;
+  /** Leva o foco para a confirmação que está no topo (focusReply). */
+  focus: () => void;
+};
+const FeedbackContext = createContext<Feedback>({ notify: () => {}, focus: () => {} });
 
 /**
  * Mostra no topo da página a confirmação da última ação das folhas ("Pagamento registrado."). A
@@ -41,10 +49,11 @@ export function BillingFeedbackProvider({ children }: { children: ReactNode }) {
   const [message, setMessage] = useState<{ text: string; id: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const notify = useCallback((text: string) => setMessage({ text, id: Date.now() }), []);
-  const value = useMemo(() => ({ notify }), [notify]);
+  const focus = useCallback(() => focusReply(ref.current), []);
+  const value = useMemo(() => ({ notify, focus }), [notify, focus]);
   useEffect(() => {
-    if (message) ref.current?.focus();
-  }, [message]);
+    if (message) focus();
+  }, [message, focus]);
   return (
     <FeedbackContext.Provider value={value}>
       <div role="status" aria-live="polite" className="empty:hidden">
@@ -73,19 +82,41 @@ export function BillingFeedbackProvider({ children }: { children: ReactNode }) {
   );
 }
 
+type Sending = {
+  /** A ação do formulário, já com o que foi preenchido. */
+  run: (prev: ActionState<unknown>) => Promise<ActionState<unknown>>;
+  values: Record<string, string>;
+  successMessage: string;
+};
+
 type SheetApi = {
   /**
-   * O formulário conta à folha a resposta de cada envio. Sucesso: ela fecha e a mensagem aparece no
-   * topo. Erro: fica aberta, e a página se atualiza quando ela fechar (o envio pode ter sido gravado).
+   * O envio mora na folha, porque o formulário desmonta quando ela fecha: aberta de novo no meio dele,
+   * ela mostra o que está no ar, e a resposta aparece nela.
+   *
+   * Sucesso: a folha fecha e a mensagem aparece no topo; aberta de novo depois do envio, ela continua
+   * aberta. Erro: fica aberta, e a página se atualiza quando ela fechar (o envio pode ter sido gravado).
    */
-  settled: (result: ActionState<unknown>, successMessage: string) => void;
+  send: (sending: Sending) => void;
+  /** A resposta que chegou desde que a folha abriu. */
+  state: ActionState<unknown>;
+  /** Há um envio no ar, desta abertura ou de uma anterior. */
+  pending: boolean;
+  /** O que está no ar. */
+  sent: Record<string, string> | null;
   /**
    * Id do envio de um pagamento. Mora aqui porque o formulário desmonta quando a folha fecha: abrir de
    * novo depois de uma resposta perdida leva o mesmo id. Só troca depois de requestSpent.
    */
   requestId: string;
 };
-const SheetContext = createContext<SheetApi>({ settled: () => {}, requestId: "" });
+const SheetContext = createContext<SheetApi>({
+  send: () => {},
+  state: initialActionState,
+  pending: false,
+  sent: null,
+  requestId: "",
+});
 
 /** Para o formulário de dentro da folha. */
 export function useSheet(): SheetApi {
@@ -118,40 +149,77 @@ export function BillingSheet({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const { notify } = useContext(FeedbackContext);
+  const { notify, focus } = useContext(FeedbackContext);
   const refresh = useRefresh();
   const [requestId, setRequestId] = useState("");
-  // O que as respostas deixaram para a próxima abertura (id novo) e para o fechamento (atualizar).
-  const pending = useRef({ open: false, spent: true, stale: false });
+  // Qual é a abertura de agora, e o que as respostas deixaram para a próxima (id novo) e para o fechamento (atualizar,
+  // e onde fica o foco).
+  const pending = useRef({ open: false, opening: 0, spent: true, stale: false, answered: false });
 
-  function change(next: boolean) {
+  function renewRequest() {
+    if (!pending.current.spent) return;
+    pending.current.spent = false;
+    setRequestId(crypto.randomUUID());
+  }
+
+  function close() {
     const p = pending.current;
-    p.open = next;
-    if (next && p.spent) {
-      p.spent = false;
-      setRequestId(crypto.randomUUID());
-    }
-    if (!next && p.stale) {
+    p.open = false;
+    p.answered = false;
+    if (p.stale) {
       p.stale = false;
       refresh();
     }
-    setOpen(next);
+    setOpen(false);
   }
 
-  function settled(result: ActionState<unknown>, successMessage: string) {
+  function settled(result: ActionState<unknown>, successMessage: string, opening: number) {
     const p = pending.current;
     if (requestSpent(result)) p.spent = true;
-    if (result.status === "success") {
-      // A ação já atualizou a página.
-      p.stale = false;
-      change(false);
-      notify(result.message || successMessage);
-    } else if (p.open) p.stale = true;
-    else refresh(); // a folha fechou antes de a resposta chegar
+    if (result.status !== "success") {
+      if (p.open) p.stale = true;
+      else refresh(); // a folha fechou antes de a resposta chegar
+      return;
+    }
+    const wasOpen = p.open;
+    // A ação já atualizou a página.
+    p.stale = false;
+    if (wasOpen && p.opening !== opening) renewRequest();
+    else close();
+    // Aberta de novo, ela ainda pode sair com a página nova (a fatura foi paga): o foco também é da confirmação.
+    p.answered = wasOpen;
+    notify(result.message || successMessage);
+  }
+
+  const [sent, setSent] = useOptimistic<Record<string, string> | null>(null);
+  const [answer, dispatch, sending] = useActionState<
+    ActionState<unknown> & { count: number },
+    Sending & { opening: number }
+  >(
+    async (prev, { run, values, successMessage, opening }) => {
+      setSent(values);
+      const result = await settleFormAction(() => run(prev), values);
+      settled(result, successMessage, opening);
+      return { ...result, count: prev.count + 1 };
+    },
+    { status: "idle", count: 0 },
+  );
+  // Quantas respostas já tinham chegado quando a folha abriu: as de antes não aparecem de novo.
+  const [seen, setSeen] = useState(0);
+  const state = answer.count > seen ? answer : initialActionState;
+
+  function show() {
+    const p = pending.current;
+    p.open = true;
+    p.opening += 1;
+    p.answered = false;
+    setSeen(answer.count);
+    renewRequest();
+    setOpen(true);
   }
 
   return (
-    <Sheet open={open} onOpenChange={change}>
+    <Sheet open={open} onOpenChange={(next) => (next ? show() : close())}>
       <SheetTrigger asChild>
         <Button
           type="button"
@@ -171,6 +239,13 @@ export function BillingSheet({
         side="right"
         closeLabel="Fechar"
         className="bg-card w-[min(30rem,100vw)] overflow-y-auto max-sm:rounded-none"
+        // Ao acabar de fechar, a folha devolve o foco ao botão que a abriu, e a tela vai junto. Depois de uma resposta,
+        // o foco é da confirmação, que está no topo.
+        onCloseAutoFocus={(event) => {
+          if (!pending.current.answered) return;
+          event.preventDefault();
+          focus();
+        }}
       >
         <div className="grid content-start gap-5 px-5 pt-6 pb-8 sm:px-6">
           <div className="grid gap-1.5 pr-12">
@@ -183,7 +258,18 @@ export function BillingSheet({
               <SheetDescription className="sr-only">{title}</SheetDescription>
             )}
           </div>
-          <SheetContext.Provider value={{ settled, requestId }}>{children}</SheetContext.Provider>
+          <SheetContext.Provider
+            value={{
+              send: (next) => dispatch({ ...next, opening: pending.current.opening }),
+              state,
+              pending: sending,
+              sent,
+              requestId,
+            }}
+          >
+            {/* Deu certo com a folha aberta de novo: o formulário recomeça com o que a página mostra agora. */}
+            <Fragment key={state.status === "success" ? answer.count : 0}>{children}</Fragment>
+          </SheetContext.Provider>
         </div>
       </SheetContent>
     </Sheet>

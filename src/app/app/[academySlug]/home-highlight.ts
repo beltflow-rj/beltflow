@@ -1,6 +1,7 @@
 import { alertSummary, alertTitle, countAlerts } from "@/components/actions/view";
 import type { BeltinhoPose } from "@/components/app/beltinho";
 import type { AlertItem } from "@/lib/actions/domain";
+import { doubtAhead, missedDoubt } from "@/lib/classes/format";
 import type { DaySlot } from "@/lib/data/attendance";
 import { greetingName } from "@/lib/people";
 import { type AcademyRole, can } from "@/lib/permissions/roles";
@@ -83,14 +84,15 @@ function dayDoneText(slots: readonly DaySlot[], nowMs: number): string {
  * (continuar, é trabalho começado); para o dono e o administrador, depois as chamadas de outros
  * dias que ninguém fechou (sem fechar, a falta não nasce, e passadas 48 h o professor não fecha
  * mais); depois o aviso mais urgente das Ações (Sprint 08a), para todos os papéis; depois a próxima
- * aula de hoje (ou a que está acontecendo) para abrir; sem aula por abrir, as que terminaram sem
- * chamada, ou a frequência do dia; sem aula na grade, as turmas (ou os alunos). O financeiro não faz chamada: sem aviso, o cartão leva
- * às mensalidades.
+ * aula de hoje (ou a que está acontecendo) para abrir, ou para conferir, se a turma já tem uma
+ * chamada que pode ser a dela; sem aula por abrir, as que terminaram sem chamada, ou a frequência do
+ * dia; sem aula na grade, as turmas (ou os alunos). O financeiro não faz chamada: sem aviso, o cartão
+ * leva às mensalidades.
  */
 export function homeHighlight({
   role,
   fullName,
-  slots,
+  slots: shown,
   now,
   paths,
   alerts = null,
@@ -110,6 +112,8 @@ export function homeHighlight({
   readOnly?: boolean;
 }): HomeHighlight {
   const title = homeGreeting(role, fullName);
+  // A hora nova de uma aula já respondida não é outra aula.
+  const slots = shown.filter((slot) => !slot.sameAs);
   const takesAttendance = can.takeAttendance(role);
   // Só o dono e o administrador fecham a chamada de qualquer dia: o aviso é para eles.
   const openBefore = can.manageClasses(role) ? openSessions : 0;
@@ -178,11 +182,21 @@ export function homeHighlight({
   const next = slots.find((slot) => slot.action === "open" && endOf(slot) > nowMs);
   if (next) {
     const started = new Date(next.startsAt).getTime() <= nowMs;
+    const what = started
+      ? `${next.className} está acontecendo agora, até as ${next.endTime}`
+      : `${next.className} começa às ${next.startTime}`;
+    const doubt = doubtAhead(what, [next]);
+    if (doubt) {
+      return {
+        title,
+        description: readOnly ? doubt.text : `${doubt.text} Confira${doubt.check} antes de abrir.`,
+        action: { kind: "link", href: paths.attendance, label: "Ver a frequência" },
+        pose: "guarda",
+      };
+    }
     return {
       title,
-      description: started
-        ? `${next.className} está acontecendo agora, até as ${next.endTime}.`
-        : `${next.className} começa às ${next.startTime}.`,
+      description: `${what}.`,
       action: { kind: "open", slot: next },
       pose: "guarda",
     };
@@ -192,12 +206,18 @@ export function homeHighlight({
   const missed = slots.filter((slot) => slot.action === "open");
   const [firstMissed] = missed;
   if (firstMissed) {
+    const one = missed.length === 1;
+    const doubt = missedDoubt(missed);
+    const what = one
+      ? (doubt?.text ??
+        `A aula de ${firstMissed.className} das ${firstMissed.startTime} ficou sem chamada.`)
+      : `${missed.length} aulas de hoje ficaram sem chamada.${doubt ? ` ${doubt.text}` : ""}`;
+    const ask = doubt
+      ? `Confira${doubt.check} antes de abrir.`
+      : `${one ? "Abra a chamada" : "Abra as chamadas"} para registrar quem treinou.`;
     return {
       title,
-      description:
-        missed.length === 1
-          ? `A aula de ${firstMissed.className} das ${firstMissed.startTime} ficou sem chamada.${readOnly ? "" : " Abra a chamada para registrar quem treinou."}`
-          : `${missed.length} aulas de hoje ficaram sem chamada.${readOnly ? "" : " Abra as chamadas para registrar quem treinou."}`,
+      description: readOnly ? what : `${what} ${ask}`,
       action: { kind: "link", href: paths.attendance, label: "Ver a frequência" },
       pose: "guarda",
     };

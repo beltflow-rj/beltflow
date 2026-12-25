@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { GROUP_ORDER } from "@/components/actions/view";
 import { HighlightCard, HighlightLink } from "@/components/app/highlight-card";
 import { ActionLink, PageHeader } from "@/components/app/page-header";
+import { RowResults } from "@/components/app/row-results";
 import { StatCard } from "@/components/app/stat-card";
 import { DaySlotSummary } from "@/components/classes/day-slot-card";
 import { DaySlotOpenForm } from "@/components/classes/day-slot-open-form";
@@ -14,6 +15,7 @@ import { AcademyDashboard } from "@/components/finance/dashboard/dashboard-cards
 import { LeadsHomeCard, LeadsSpamNotice } from "@/components/leads/home-card";
 import { DismissOnboardingForm } from "@/components/onboarding/dismiss-form";
 import { OnboardingCard } from "@/components/onboarding/onboarding-card";
+import { PortalWaitingNotice } from "@/components/portal-access/waiting-notice";
 import { hasDashboard } from "@/components/finance/dashboard/model";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,6 +42,7 @@ import {
 } from "@/lib/data/attendance";
 import { getLeadsSummary } from "@/lib/data/leads";
 import { academyOnboarding, onboardingVisible } from "@/lib/data/onboarding";
+import { countGuardiansWaiting } from "@/lib/data/portal-access";
 import { countStudents, getAcademySettings } from "@/lib/data/students";
 import { isAcademyReadOnly } from "@/lib/data/subscription";
 import { financePath } from "@/lib/finance/paths";
@@ -134,6 +137,10 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
           }),
       )
     : null;
+  // Convidar para o portal (Sprint 16): quem já entrou e espera a conferência do vínculo. Falha sozinho.
+  const waiting = can.verifyGuardianLink(role)
+    ? loadSection(countGuardiansWaiting(academy.id, user))
+    : null;
   // Primeiros passos (Sprint 10a): dono e admin. academyOnboarding nunca lança (null: some).
   const [team, activeStudents, experimentalStudents, today, leads, openAlerts, onboarding] =
     await Promise.all([
@@ -146,6 +153,8 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
       can.seeOnboarding(role) ? academyOnboarding(academy.id) : null,
     ]);
   const studentsHref = `/app/${slug}/students`;
+  // A turma que mudou de hora hoje, com a chamada já feita, aparece nas duas horas, e a aula é uma só.
+  const lessons = today.slots.filter((slot) => !slot.sameAs).length;
   const showOnboarding = onboarding !== null && onboardingVisible(onboarding);
   const activeTeam = team.filter((m) => m.status === "active").length;
   const graduation = can.seeGraduation(role);
@@ -167,12 +176,16 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
     openSessions: today.openBefore,
     readOnly: today.readOnly,
   });
+  /** O horário da aula que o destaque abre. */
+  const opens = highlight.action?.kind === "open" ? highlight.action.slot.scheduleId : null;
   const highlightAction =
-    highlight.action?.kind === "open" && highlight.action.slot.scheduleId ? (
+    highlight.action?.kind === "open" && opens ? (
       <DaySlotOpenForm
+        key={opens}
         slug={slug}
+        rowId={opens}
         classId={highlight.action.slot.classId}
-        scheduleId={highlight.action.slot.scheduleId}
+        scheduleId={opens}
         sessionDate={highlight.action.slot.date}
         context={`${highlight.action.slot.className}, ${formatTimeRange(highlight.action.slot.startTime, highlight.action.slot.endTime)}`}
         tone="highlight"
@@ -226,6 +239,8 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
         />
       ) : null}
 
+      <PortalWaitingNotice slug={slug} result={await waiting} />
+
       {showOnboarding ? (
         <OnboardingCard
           slug={slug}
@@ -237,14 +252,19 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
 
       {/* Destaque e agenda lado a lado no computador largo; um embaixo do outro antes disso. */}
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-        <HighlightCard
-          eyebrow={formatDateLong(today.date)}
-          title={highlight.title}
-          description={highlight.description}
-          action={highlightAction}
-          beltinho={{ pose: highlight.pose, decorative: true }}
-          className="xl:min-h-full"
-        />
+        {/* A turma mudou de hora com a tela aberta: a aula sai do destaque, e a resposta fica no lugar. */}
+        <div className="flex min-w-0 flex-col xl:min-h-full">
+          <RowResults present={opens ? [opens] : []}>
+            <HighlightCard
+              eyebrow={formatDateLong(today.date)}
+              title={highlight.title}
+              description={highlight.description}
+              action={highlightAction}
+              beltinho={{ pose: highlight.pose, decorative: true }}
+              className="grow"
+            />
+          </RowResults>
+        </div>
 
         <Card className="min-w-0 xl:min-h-full">
           <CardHeader>
@@ -252,38 +272,41 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
               <h2 className="text-xl font-extrabold tracking-[-0.02em]">Agenda de hoje</h2>
             </CardTitle>
             <CardDescription>
-              {today.slots.length === 0
+              {lessons === 0
                 ? "Nenhuma aula na grade para hoje."
-                : today.slots.length === 1
+                : lessons === 1
                   ? "1 aula hoje."
-                  : `${today.slots.length} aulas hoje.`}
+                  : `${lessons} aulas hoje.`}
             </CardDescription>
             <CardAction>
               <Link
                 href={attendancePath(slug)}
                 className="text-action-ink focus-visible:ring-ring/50 -mr-2 inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-sm font-bold outline-none hover:underline focus-visible:ring-3"
               >
-                {today.slots.length === 0 ? (
+                {lessons === 0 ? (
                   "Ir para a Frequência"
                 ) : (
                   <>
                     Ver todas<span className="sr-only"> as aulas de hoje</span>
-                    {today.slots.length > HOME_SLOTS ? ` (${today.slots.length})` : null}
+                    {lessons > HOME_SLOTS ? ` (${lessons})` : null}
                   </>
                 )}
                 <ArrowUpRight className="size-4" aria-hidden />
               </Link>
             </CardAction>
           </CardHeader>
-          {today.slots.length > 0 ? (
-            <CardContent>
-              <ul className="divide-border/70 divide-y">
-                {today.shown.map((slot) => (
-                  <DaySlotSummary key={slot.key} slug={slug} slot={slot} />
-                ))}
-              </ul>
-            </CardContent>
-          ) : null}
+          {/* A turma mudou de hora com a tela aberta: a aula sai daqui, e a resposta fica. */}
+          <CardContent className="empty:hidden">
+            <RowResults present={today.shown.map((slot) => slot.key)}>
+              {today.shown.length > 0 ? (
+                <ul className="divide-border/70 divide-y">
+                  {today.shown.map((slot) => (
+                    <DaySlotSummary key={slot.key} slug={slug} slot={slot} />
+                  ))}
+                </ul>
+              ) : null}
+            </RowResults>
+          </CardContent>
           {today.missed === 0 ? null : (
             <CardContent>
               <RollNotice tone="warning">

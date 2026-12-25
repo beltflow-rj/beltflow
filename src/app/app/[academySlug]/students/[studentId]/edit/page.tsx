@@ -5,10 +5,12 @@ import { notFound } from "next/navigation";
 
 import { PageHeader } from "@/components/app/page-header";
 import { SectionCard } from "@/components/app/section-card";
+import { emailChangeNote } from "@/components/portal-access/view";
 import { StudentForm } from "@/components/students/student-form";
 import { updateStudentAction } from "@/features/students/actions";
 import { requireAcademy } from "@/lib/data/academies";
 import { getStudentBelts, getStudentGraduations } from "@/lib/data/graduation";
+import { getStudentPortalAccess } from "@/lib/data/portal-access";
 import { getAcademySettings, getStudent } from "@/lib/data/students";
 import {
   BIRTH_DATE_HISTORY_HINT,
@@ -35,11 +37,14 @@ export default async function EditStudentPage({
   // Histórico de graduação (Sprint 04): com qualquer linha, mesmo anulada, a faixa declarada
   // trava (update_student recusa a mudança com belt_already_confirmed). Se o histórico não
   // carregar, o formulário segue como antes e o banco continua barrando a mudança.
-  const [settings, student, history, belts] = await Promise.all([
+  const [settings, student, history, belts, portal] = await Promise.all([
     getAcademySettings(academy.id),
     getStudent(academy.id, id.data, { withNotes: false, withPhoto: false }),
     loadSection(getStudentGraduations(academy.id, id.data)),
     loadSection(getStudentBelts(academy.id)),
+    can.seePortalAccess(membership.role)
+      ? loadSection(getStudentPortalAccess(academy.id, id.data))
+      : null,
   ]);
   if (!student) notFound();
   const hasHistory = history.ok && history.value.length > 0;
@@ -121,6 +126,9 @@ export default async function EditStudentPage({
               : undefined
           }
           birthDateHint={hasHistory ? BIRTH_DATE_HISTORY_HINT : undefined}
+          emailHint={
+            portal ? emailChangeNote({ access: portal.ok ? portal.value : null }) : undefined
+          }
         />
       </SectionCard>
     </div>

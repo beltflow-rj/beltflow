@@ -5,6 +5,7 @@ import {
   ChevronRight,
   FileUp,
   Images,
+  MailPlus,
   Search,
   TriangleAlert,
 } from "lucide-react";
@@ -31,12 +32,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { requireAcademy } from "@/lib/data/academies";
 import { getStudentBelts } from "@/lib/data/graduation";
-import { listPendingPortalStudentIds } from "@/lib/data/portal-access";
 import { getAcademySettings, listStudents } from "@/lib/data/students";
 import { displayBelt } from "@/lib/graduation/display-belt";
 import { can } from "@/lib/permissions/roles";
 import { loadSection } from "@/lib/sections";
 import {
+  adultBornUntil,
   ageOn,
   formatRegistration,
   STUDENT_STATUS_LABELS,
@@ -44,6 +45,7 @@ import {
   type StudentStatus,
   todayIn,
 } from "@/lib/students/domain";
+import { portalInvitesPath } from "@/lib/students/portal-people";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Alunos" };
@@ -126,16 +128,16 @@ export default async function StudentsPage({
 
   // A faixa atual (student_belts, todos os papéis) falha sozinha: sem ela, a lista mostra a
   // faixa declarada, com o rótulo "declarada" e um aviso.
-  // Pendente e sem acesso dependem dos convites pendentes: só busca com o filtro em uso.
-  const pendingIds =
-    portal && portal !== "active" ? await listPendingPortalStudentIds(academy.id) : [];
+  const today = todayIn(settings.timezone);
   const [result, belts] = await Promise.all([
     listStudents(academy.id, {
       q,
       status,
       page,
       archived,
-      portal: portal ? { state: portal, pendingIds } : undefined,
+      portal: portal
+        ? { state: portal, now: new Date().toISOString(), adultBornUntil: adultBornUntil(today) }
+        : undefined,
     }),
     loadSection(getStudentBelts(academy.id)),
   ]);
@@ -144,7 +146,6 @@ export default async function StudentsPage({
   if (page > result.pages) {
     redirect(href({ page: result.pages > 1 ? String(result.pages) : undefined }));
   }
-  const today = todayIn(settings.timezone);
 
   const portalFilters: { label: string; value?: PortalFilter }[] = [
     { label: "Todos" },
@@ -227,7 +228,10 @@ export default async function StudentsPage({
         </form>
 
         {/* Os filtros rolam dentro da própria faixa no celular: a página não rola na horizontal. */}
-        <nav aria-label="Filtrar por status" className="relative -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        <nav
+          aria-label="Filtrar por status"
+          className="relative -mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
+        >
           {filters.map((f) => (
             <FilterPill
               key={f.label}
@@ -257,6 +261,24 @@ export default async function StudentsPage({
               </FilterPill>
             ))}
           </nav>
+        ) : null}
+        {portal === "none" ? (
+          <p className="text-muted-foreground text-sm">
+            Criança não tem conta: quem entra é o responsável.
+          </p>
+        ) : null}
+        {/* Convidar para o portal (Sprint 16): dono e admin; some na academia suspensa (09a). */}
+        {can.managePortalAccess(membership.role) ? (
+          <WritableOnly>
+            <Link
+              href={portalInvitesPath(academy.slug)}
+              className="text-action-ink focus-visible:ring-ring/50 -my-2 inline-flex min-h-11 w-fit items-center gap-2 rounded-full text-sm font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3"
+            >
+              <MailPlus className="size-4" aria-hidden />
+              Convidar para o portal
+              <LinkPending />
+            </Link>
+          </WritableOnly>
         ) : null}
       </div>
 

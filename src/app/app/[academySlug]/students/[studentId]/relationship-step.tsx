@@ -1,10 +1,10 @@
 "use client";
 
 import { UserRoundPen } from "lucide-react";
-import { useActionState, useId, useRef, useState } from "react";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { FormMessage, SubmitButton, useFormError } from "@/components/forms/form-parts";
+import { FormMessage, focusReply, SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { CheckboxField, SelectField } from "@/components/forms/select-field";
 import { Button } from "@/components/ui/button";
 import { updateGuardianLinkAction } from "@/features/students/actions";
@@ -56,6 +56,10 @@ export function RelationshipStep({ slug, studentId, guardian, keepLegal }: Props
   // A resposta em que o passo foi aberto: uma nova o fecha, menos a de erro.
   const [openedAt, setOpenedAt] = useState<ActionState | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  // Salvou: o botão de envio sumiu com o formulário, e o foco volta para o que o abriu.
+  useEffect(() => {
+    if (state.status === "success") focusReply(triggerRef.current);
+  }, [state]);
   const descriptionId = useId();
   const selectId = `relationship-${guardian.id}`;
   const { error, dismiss, message } = useFormError(state, () =>
@@ -88,8 +92,6 @@ export function RelationshipStep({ slug, studentId, guardian, keepLegal }: Props
           variant="outline"
           className="h-11 w-fit rounded-full px-4"
           aria-label={`Mudar parentesco de ${guardian.fullName}`}
-          // Salvou: o botão de envio sumiu com o formulário, e o foco volta para cá.
-          autoFocus={state.status === "success"}
           onClick={show}
         >
           <UserRoundPen aria-hidden />

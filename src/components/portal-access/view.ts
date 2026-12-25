@@ -1,6 +1,7 @@
 import { portalInviteMessage as sharedPortalInviteMessage } from "@/features/portal/form-data";
 import type { ActionState } from "@/lib/forms";
 import { formatDateTimeBR, maskEmail } from "@/lib/students/domain";
+import { listNames, type VerifiedLink } from "@/lib/students/portal-people";
 
 // Sprint 07a — textos e regras de tela do "Acesso ao portal" do lado da equipe (ficha do aluno,
 // ficha do responsável e filtro da lista de alunos). Puro: usado no servidor, no navegador e nos
@@ -11,13 +12,21 @@ import { formatDateTimeBR, maskEmail } from "@/lib/students/domain";
 export type PortalKind = "student" | "guardian";
 
 /** A situação do acesso, como o DAL da equipe (src/lib/data/portal-access.ts) entrega. */
-export type PortalAccessState =
+export type PortalAccessState = (
   | { state: "none" }
   | { state: "pending"; invitationId: string; expiresAt: string }
-  | { state: "active"; since: string | null };
+  | { state: "active"; since: string | null }
+) & {
+  /** O outro cadastro desta pessoa na academia, com o mesmo e-mail: a mesma conta abre os dois. */
+  twin?: PortalKind;
+};
 
 /** O que a ação de convidar devolve: o link aparece uma vez só, logo depois de criar. */
-export type PortalInviteData = { inviteUrl: string; expiresAt?: string | null };
+export type PortalInviteData = {
+  invitationId: string;
+  inviteUrl: string;
+  expiresAt?: string | null;
+};
 
 /** Ação de formulário no formato do app (useActionState). */
 export type PortalFormAction<TData = undefined> = (
@@ -70,6 +79,13 @@ export function isExpired(expiresAt: string, now: Date = new Date()): boolean {
   return Number.isFinite(at) && at <= now.getTime();
 }
 
+/** O convite que ainda dá para aceitar; null sem nenhum, com o vencido e depois do aceite. */
+export function openInvitationId(access: PortalAccessState, now: Date = new Date()): string | null {
+  return access.state === "pending" && !isExpired(access.expiresAt, now)
+    ? access.invitationId
+    : null;
+}
+
 /** A frase de apoio da situação, com datas no fuso da academia. */
 export function portalAccessDetail(
   access: PortalAccessState,
@@ -120,11 +136,71 @@ export function portalSuspension(
 /**
  * A pergunta exata da conferência do vínculo (plano, 3.2). É a equipe que confere e ela já vê o
  * cadastro: o e-mail vai inteiro, para conferir letra por letra com a pessoa (nada disso vai ao
- * portal).
+ * portal). `subject`: de quem é a relação, quando a tela não é a de um aluno só (verifyQuestions).
  */
-export function verifyGuardianQuestion(email: string | null): string {
+export function verifyGuardianQuestion(email: string | null, subject = "o aluno"): string {
   const shown = email?.trim() ? email.trim() : "do cadastro";
-  return `Você conferiu pessoalmente quem é esta pessoa, a relação com o aluno e o e-mail ${shown}?`;
+  return `Você conferiu pessoalmente quem é esta pessoa, a relação com ${subject} e o e-mail ${shown}?`;
+}
+
+/**
+ * "Conferiu por engano? Desfazer": o que acontece se a pessoa disser que sim. O banco desfaz a conferência com todas as
+ * crianças dela de uma vez (`names`: todas as conferidas, também a que a tela não mostra) e derruba o convite aberto.
+ * `status`: como a tela chama quem ainda não foi conferido.
+ */
+export function undoVerificationQuestion(
+  names: readonly string[],
+  { status, openInvitation }: { status: string; openInvitation: boolean },
+): string {
+  return `Desfazer a conferência? O vínculo com ${listNames(names)} volta para “${status}”${openInvitation ? ", e o convite aberto deixa de valer" : ""}.`;
+}
+
+/**
+ * O que a pergunta de "Desfazer" dizia, para o formulário levar. A ação monta o mesmo com o cadastro de agora e recusa
+ * quando não bate: outra pessoa conferiu, desfez ou convidou com a pergunta aberta.
+ */
+export const undoSeen = (verified: readonly VerifiedLink[], invitationId: string | null) => ({
+  childIds: verified
+    .map(({ id }) => id)
+    .sort()
+    .join(),
+  invitationId: invitationId ?? "",
+});
+
+/** A resposta de "Sim, desfazer". */
+export function undoneVerificationText(names: readonly string[], openInvitation: boolean): string {
+  return `Conferência desfeita. O vínculo com ${listNames(names)} precisa ser conferido de novo.${openInvitation ? " O convite que estava aberto não vale mais." : ""}`;
+}
+
+/**
+ * O aviso embaixo do e-mail, na edição do aluno e do responsável: o que a troca desfaz no banco (os
+ * gatilhos students_email_changed e guardians_email_changed) e, se a pessoa tem o outro cadastro com este
+ * e-mail, que ele precisa mudar nos dois. Sem nada a dizer, undefined. `access` nulo: a situação não
+ * carregou, e o aviso vale para o caso de haver.
+ */
+export function emailChangeNote(
+  input: { access: PortalAccessState | null; verified?: boolean },
+  now: Date = new Date(),
+): string | undefined {
+  const { access, verified = false } = input;
+  if (!access) return "Trocar o e-mail tira do portal quem já tem convite ou acesso.";
+  const { twin } = access;
+  const notes: string[] = [];
+  if (
+    access.state === "active" ||
+    (access.state === "pending" && !isExpired(access.expiresAt, now))
+  )
+    // Com o outro cadastro, a pessoa continua entrando por ele.
+    notes.push(
+      `Trocar o e-mail ${twin ? "desliga esta ficha" : "tira esta pessoa"} do portal: será preciso convidar de novo${verified ? " e conferir o vínculo outra vez" : ""}.`,
+    );
+  else if (verified)
+    notes.push("Trocar o e-mail desfaz a conferência do vínculo: será preciso conferir outra vez.");
+  if (twin)
+    notes.push(
+      `Esta pessoa também é ${twin === "student" ? "aluno" : "responsável"} na academia, com este mesmo e-mail: troque nas duas fichas, para uma conta só ver os dois.`,
+    );
+  return notes.join(" ") || undefined;
 }
 
 /**

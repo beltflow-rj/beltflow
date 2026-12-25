@@ -8,6 +8,7 @@ import { Beltinho } from "@/components/app/beltinho";
 import { HighlightCard, HighlightLink } from "@/components/app/highlight-card";
 import { FormPending, LinkPending } from "@/components/app/link-pending";
 import { ActionLink, PageHeader } from "@/components/app/page-header";
+import { RowResults } from "@/components/app/row-results";
 import { AttendanceWeekStrip } from "@/components/classes/attendance-week-strip";
 import { DaySlotCard } from "@/components/classes/day-slot-card";
 import { DaySlotOpenForm } from "@/components/classes/day-slot-open-form";
@@ -19,10 +20,17 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CORRECTION_WINDOW_HOURS, todayIn } from "@/lib/classes/domain";
-import { formatDateLong, formatDayHeading, formatTimeRange } from "@/lib/classes/format";
+import {
+  formatDateLong,
+  formatDayHeading,
+  formatTimeRange,
+  WINDOW_EXPIRED_ASK_CLOSE,
+  WINDOW_EXPIRED_TEXT,
+} from "@/lib/classes/format";
 import {
   attendancePath,
   classesPath,
+  EXTRA_SESSION_ANCHOR,
   MISSED_ROLLS_ANCHOR,
   newClassPath,
   rollPath,
@@ -51,8 +59,7 @@ export const metadata: Metadata = { title: "Frequência" };
 /** Quantos dias para trás a seção "Chamadas em aberto" olha. */
 const OPEN_SESSIONS_DAYS = 7;
 
-/** Âncoras da página: o formulário "Aula extra" (ação principal) e as chamadas em aberto. */
-const EXTRA_ANCHOR = "aula-extra";
+/** Âncora das chamadas em aberto. As outras, a Visão geral também usa (paths.ts). */
 const OPEN_SESSIONS_ANCHOR = "chamadas-em-aberto";
 
 function OpenSessionRow({
@@ -76,7 +83,7 @@ function OpenSessionRow({
         {item.action === "view" ? (
           <p className="text-muted-foreground mt-1 flex items-start gap-1.5 text-sm">
             <Clock className="mt-0.5 size-4 shrink-0" aria-hidden />
-            Prazo do professor encerrado. Peça ao dono ou a um administrador para fechar.
+            {WINDOW_EXPIRED_TEXT} {WINDOW_EXPIRED_ASK_CLOSE}
           </p>
         ) : null}
       </div>
@@ -114,7 +121,9 @@ export default async function AttendancePage({
   const managesClasses = can.manageClasses(role);
 
   const { timezone } = await getAcademySettings(academy.id);
-  const today = todayIn(timezone);
+  // Um relógio só: as aulas do dia e o destaque precisam concordar sobre qual já acabou.
+  const now = new Date();
+  const today = todayIn(timezone, now);
   const view = attendanceDayView(sp.date, today);
   const isToday = view.date === today;
   // Pendências, para quem faz a chamada: as listas ficam na tela de hoje; nos outros dias, só o destaque fala delas, e a
@@ -123,7 +132,7 @@ export default async function AttendancePage({
     ? listOpenSessionsBefore(academy.id, today, { role, days: OPEN_SESSIONS_DAYS })
     : Promise.resolve([]);
   const [day, openBefore, missedRolls, classOptions, readOnly] = await Promise.all([
-    listDaySlots(academy.id, timezone, view.date, { role }),
+    listDaySlots(academy.id, timezone, view.date, { role, now }),
     isToday ? openRolls.then(emptySection) : loadSection(openRolls),
     // Falha sozinha também hoje: a seção diz que não carregou, e a chamada do dia continua.
     takesAttendance ? loadSection(listMissedRolls(academy.id, today, { role })) : null,
@@ -154,8 +163,10 @@ export default async function AttendancePage({
     isToday,
     takesAttendance,
     readOnly,
-    now: new Date(),
+    now,
   });
+  /** O horário da aula que o destaque abre. */
+  const opens = highlight?.action?.kind === "open" ? highlight.action.slot.scheduleId : null;
   /** Uma seção da tela de hoje, a partir de qualquer dia. */
   const onToday = (anchor: string) => `${isToday ? "" : attendancePath(slug)}#${anchor}`;
   const highlightAction =
@@ -165,11 +176,13 @@ export default async function AttendancePage({
       <HighlightLink href={onToday(MISSED_ROLLS_ANCHOR)}>
         {highlight.action.count === 1 ? "Ver qual foi" : "Ver quais foram"}
       </HighlightLink>
-    ) : highlight?.action?.kind === "open" && highlight.action.slot.scheduleId ? (
+    ) : highlight?.action?.kind === "open" && opens ? (
       <DaySlotOpenForm
+        key={opens}
         slug={slug}
+        rowId={opens}
         classId={highlight.action.slot.classId}
-        scheduleId={highlight.action.slot.scheduleId}
+        scheduleId={opens}
         sessionDate={highlight.action.slot.date}
         context={`${highlight.action.slot.className}, ${formatTimeRange(highlight.action.slot.startTime, highlight.action.slot.endTime)}`}
         tone="highlight"
@@ -201,7 +214,7 @@ export default async function AttendancePage({
         }
         action={
           extraSession ? (
-            <ActionLink href={`#${EXTRA_ANCHOR}`} icon={<Plus aria-hidden />}>
+            <ActionLink href={`#${EXTRA_SESSION_ANCHOR}`} icon={<Plus aria-hidden />}>
               Nova aula extra
             </ActionLink>
           ) : null
@@ -250,16 +263,21 @@ export default async function AttendancePage({
           </nav>
         </Card>
 
-        {highlight ? (
-          <HighlightCard
-            eyebrow={formatDateLong(view.date)}
-            title={highlight.title}
-            description={highlight.description}
-            action={highlightAction}
-            beltinho={{ pose: highlight.pose, decorative: true }}
-            className="xl:min-h-full"
-          />
-        ) : null}
+        {/* A turma mudou de hora com a tela aberta: a aula sai do destaque, e a resposta fica no lugar. */}
+        <div className="flex min-w-0 flex-col empty:hidden xl:min-h-full">
+          <RowResults key={view.date} present={opens ? [opens] : []}>
+            {highlight ? (
+              <HighlightCard
+                eyebrow={formatDateLong(view.date)}
+                title={highlight.title}
+                description={highlight.description}
+                action={highlightAction}
+                beltinho={{ pose: highlight.pose, decorative: true }}
+                className="grow"
+              />
+            ) : null}
+          </RowResults>
+        </div>
       </div>
 
       {view.rejected ? (
@@ -295,30 +313,33 @@ export default async function AttendancePage({
         <h2 id="day-title" className="text-xl font-extrabold tracking-[-0.02em]">
           {formatDayHeading(view.date, today)}
         </h2>
-        {slots.length === 0 ? (
-          <div className="bg-card shadow-card ring-foreground/[0.06] grid justify-items-center gap-1 rounded-(--radius-card) p-8 text-center ring-1">
-            <Beltinho pose="duvida" decorative small className="[--beltinho-size:7.5rem]" />
-            <p className="mt-2 font-bold">
-              {emptyReason === "schedules_start_later" && !noClasses
-                ? "Nenhuma aula registrada neste dia."
-                : "Nenhuma aula neste dia."}
-            </p>
-            <p className="text-muted-foreground max-w-[50ch] text-sm text-pretty">{emptyText}</p>
-            {managesClasses ? (
-              <Button asChild variant="outline" className="mt-4 h-11 px-4">
-                <Link href={noClasses ? newClassPath(slug) : classesPath(slug)}>
-                  {noClasses ? "Cadastrar turma" : "Ver turmas"}
-                </Link>
-              </Button>
-            ) : null}
-          </div>
-        ) : (
-          <ul className="grid min-w-0 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-            {slots.map((slot) => (
-              <DaySlotCard key={`${view.date}:${slot.key}`} slug={slug} slot={slot} />
-            ))}
-          </ul>
-        )}
+        {/* A turma mudou de hora com a tela aberta: a aula sai daqui, e a resposta fica. */}
+        <RowResults key={view.date} present={slots.map((slot) => slot.key)}>
+          {slots.length === 0 ? (
+            <div className="bg-card shadow-card ring-foreground/[0.06] grid justify-items-center gap-1 rounded-(--radius-card) p-8 text-center ring-1">
+              <Beltinho pose="duvida" decorative small className="[--beltinho-size:7.5rem]" />
+              <p className="mt-2 font-bold">
+                {emptyReason === "schedules_start_later" && !noClasses
+                  ? "Nenhuma aula registrada neste dia."
+                  : "Nenhuma aula neste dia."}
+              </p>
+              <p className="text-muted-foreground max-w-[50ch] text-sm text-pretty">{emptyText}</p>
+              {managesClasses ? (
+                <Button asChild variant="outline" className="mt-4 h-11 px-4">
+                  <Link href={noClasses ? newClassPath(slug) : classesPath(slug)}>
+                    {noClasses ? "Cadastrar turma" : "Ver turmas"}
+                  </Link>
+                </Button>
+              ) : null}
+            </div>
+          ) : (
+            <ul className="grid min-w-0 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+              {slots.map((slot) => (
+                <DaySlotCard key={`${view.date}:${slot.key}`} slug={slug} slot={slot} />
+              ))}
+            </ul>
+          )}
+        </RowResults>
       </section>
 
       {/* A aula de hoje vem primeiro: na hora do treino, é ela que o professor procura. O destaque e a Visão geral
@@ -328,7 +349,7 @@ export default async function AttendancePage({
       ) : null}
 
       {extraSession ? (
-        <Card id={EXTRA_ANCHOR} className="scroll-mt-6 sm:px-1">
+        <Card id={EXTRA_SESSION_ANCHOR} className="scroll-mt-6 sm:px-1">
           <CardHeader>
             <CardTitle>
               <h2 className="text-lg font-extrabold tracking-[-0.02em]">Aula extra</h2>

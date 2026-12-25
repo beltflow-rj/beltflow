@@ -3,6 +3,7 @@ import {
   CalendarDays,
   ChevronRight,
   Info,
+  MailPlus,
   Pencil,
   TriangleAlert,
   User,
@@ -14,6 +15,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { WritableOnly } from "@/components/app/academy-read-only";
 import { ActionLink, PageHeader } from "@/components/app/page-header";
 import { ClassArchiveControl } from "@/components/classes/class-archive-control";
 import {
@@ -48,6 +50,7 @@ import {
 } from "@/lib/data/classes";
 import { can } from "@/lib/permissions/roles";
 import type { StudentStatus } from "@/lib/students/domain";
+import { portalInvitesPath } from "@/lib/students/portal-people";
 import { cn } from "@/lib/utils";
 import { uuidSchema } from "@/lib/validations/schemas";
 
@@ -173,6 +176,16 @@ export default async function ClassPage({
                 </Link>
               </Button>
             )}
+            {can.managePortalAccess(role) && !cls.archived && training > 0 ? (
+              <WritableOnly>
+                <Button asChild variant="outline" className="h-11 px-4">
+                  <Link href={portalInvitesPath(slug, cls.id)}>
+                    <MailPlus aria-hidden />
+                    Convidar para o portal
+                  </Link>
+                </Button>
+              </WritableOnly>
+            ) : null}
             <ClassArchiveControl slug={slug} classId={cls.id} archived={cls.archived} />
           </div>
         ) : null}

@@ -29,6 +29,7 @@ const INVOICE_LOCK = `    if exists (select 1 from jsonb_array_elements(p_rows) 
     end if;
 `;
 const ROWS_LOCKED = "    order by s.id for no key update of s;\n";
+const KEPT_GUARDIAN = "            v_gid := (v_g_found ->> 'id')::uuid;";
 
 export const sabotages = [
   // ------------------------------------------------------------------ recusa da planilha inteira
@@ -496,4 +497,62 @@ export const sabotages = [
     "S797 a importação varre as tabelas com as estatísticas velhas",
     `alter function ${IMPORT} reset enable_seqscan;`,
   ],
+  // ------------------------------------------------------------------ dois responsáveis com o mesmo e-mail (Sprint 16)
+  inImport(
+    "S798a",
+    "o segundo responsável troca o nome do primeiro",
+    KEPT_GUARDIAN,
+    `${KEPT_GUARDIAN}
+            update public.guardians g set full_name = v_g_name where g.id = v_gid;`,
+  ),
+  inImport(
+    "S798b",
+    "o telefone que faltava ao primeiro vem do segundo",
+    KEPT_GUARDIAN,
+    `${KEPT_GUARDIAN}
+            update public.guardians g set phone = coalesce(g.phone, v_g_phone) where g.id = v_gid;`,
+  ),
+  [
+    "S798c o segundo responsável ganha ficha própria",
+    [
+      replaceInFunction("S798c", IMPORT, "'e|' || v_g_email\n", "'e|' || v_g_email || v_g_name\n"),
+      replaceInFunction(
+        "S798c",
+        IMPORT,
+        "and g.email = v_g_email\n",
+        "and g.email = v_g_email and g.full_name = v_g_name\n",
+      ),
+    ].join("\n"),
+  ],
+  inImport(
+    "S798d",
+    "fica a ficha mais nova da academia",
+    "order by g.created_at, g.id limit 1",
+    "order by g.created_at desc, g.id limit 1",
+  ),
+  inImport(
+    "S798e",
+    "na mesma data, fica a de maior id",
+    "order by g.created_at, g.id limit 1",
+    "order by g.created_at, g.id desc limit 1",
+  ),
+  inImport(
+    "S798f",
+    "vale a ficha de outra academia",
+    "where g.academy_id = p_academy_id and g.email = v_g_email",
+    "where g.email = v_g_email",
+  ),
+  inImport(
+    "S798g",
+    "o responsável do adulto conta como o primeiro",
+    "      if v_minor then\n        if exists (select 1 from (values ('guardian_full_name', 200)",
+    "      if true then\n        if exists (select 1 from (values ('guardian_full_name', 200)",
+  ),
+  inImport(
+    "S798h",
+    "o parentesco é o da primeira linha",
+    "values (p_academy_id, v_id, v_gid, v_g_rel::public.guardian_relationship,",
+    `values (p_academy_id, v_id, v_gid, coalesce((select l.relationship from public.student_guardians l
+              where l.guardian_id = v_gid order by l.linked_at limit 1), v_g_rel::public.guardian_relationship),`,
+  ),
 ];

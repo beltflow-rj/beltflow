@@ -5,7 +5,6 @@ import {
   formatTimeInZone,
   isCalendarDate,
   minutesOfDay,
-  sessionEndsAt,
   type SessionStatus,
   weekdayOf,
 } from "@/lib/classes/domain";
@@ -179,6 +178,19 @@ export type MergedSlot = {
 };
 
 const byName = (a: string, b: string) => a.localeCompare(b, "pt-BR", { sensitivity: "base" });
+/** A ordem das aulas na tela do dia. */
+const byHour = (a: MergedSlot, b: MergedSlot) =>
+  a.startTime.localeCompare(b.startTime) ||
+  byName(a.className, b.className) ||
+  a.key.localeCompare(b.key);
+
+/** Um dia, com as aulas abertas e os horários lidos do banco. */
+type DayInput = {
+  isoDate: string;
+  timeZone: string;
+  sessions: readonly DaySessionInput[];
+  schedules: readonly DayScheduleInput[];
+};
 
 /**
  * Junta a grade do dia com as aulas abertas (contrato da Sprint 03, seção 5.4):
@@ -191,12 +203,7 @@ const byName = (a: string, b: string) => a.localeCompare(b, "pt-BR", { sensitivi
  *   Também não aparece em data anterior ao dia em que o horário entrou na grade (`createdOn`).
  * Ordem: hora local de início, depois nome da turma.
  */
-export function mergeDaySlots(input: {
-  isoDate: string;
-  timeZone: string;
-  sessions: readonly DaySessionInput[];
-  schedules: readonly DayScheduleInput[];
-}): MergedSlot[] {
+export function mergeDaySlots(input: DayInput): MergedSlot[] {
   const { isoDate, timeZone } = input;
   const weekday = weekdayOf(isoDate);
   const sessions = input.sessions.filter((s) => s.sessionDate === isoDate);
@@ -249,70 +256,301 @@ export function mergeDaySlots(input: {
     });
   }
 
-  return slots.sort(
-    (a, b) =>
-      a.startTime.localeCompare(b.startTime) ||
-      byName(a.className, b.className) ||
-      a.key.localeCompare(b.key),
-  );
+  return slots.sort(byHour);
 }
 
 /** Quantos dias para trás a lista "Aulas sem chamada" olha, sem contar hoje. */
 export const MISSED_ROLLS_DAYS = 7;
 
-/** Quanto tempo separa o início de duas aulas, em ms. */
-const apart = (a: { startsAt: string }, b: { startsAt: string }) =>
-  Math.abs(Date.parse(a.startsAt) - Date.parse(b.startsAt));
+/** Uma aula sem chamada (missedRollSlots). */
+export type MissedSlot = MergedSlot & {
+  /**
+   * "HH:MM" de uma chamada que a turma já tem neste dia e que pode ser desta mesma aula: a grade mudou, e os carimbos
+   * não dizem, ou é uma aula extra em outra hora. A tela avisa, para ninguém dar falta a quem treinou. null quando não há
+   * essa dúvida.
+   */
+  maybeDoneAt: string | null;
+};
+
+/** Uma aula na tela do dia (dayScreenSlots). */
+export type ScreenSlot = MissedSlot & {
+  /**
+   * A turma mudou de hora: esta é a mesma aula de outra hora do dia, que já tem chamada ou foi cancelada. Aqui não falta
+   * nada, e a tela não oferece "Abrir chamada". `ahead`: esta hora ainda ia começar quando a turma mudou, e pode ter havido
+   * treino nas duas.
+   */
+  sameAs: { startTime: string; cancelled: boolean; ahead: boolean } | null;
+  /** "HH:MM": a aula que falta mudou de hora no mesmo dia, e é nesta que "Aulas sem chamada" a mostra. */
+  movedFrom: string | null;
+  /** O horário já saiu da grade: open_session o recusa, e a aula abre como extra. */
+  offGrid: boolean;
+};
+
+const ms = Date.parse;
+const minutesApart = (a: DayScheduleInput, b: DayScheduleInput) =>
+  Math.abs(minutesOfDay(a.startsAt) - minutesOfDay(b.startsAt));
+
+// A grade guarda pouco do que já foi. save_class carimba com o mesmo instante quem sai (updated_at) e quem entra
+// (created_at) na mesma gravação. Mas de cada horário só ficam a criação e a última mudança: entre as duas, ele pode ter
+// saído e voltado; e, no que está na grade, a última tanto pode ser a volta quanto só outra duração.
+
+/** O horário entrou na grade nesta gravação, ou pode ter entrado. */
+const mayEnter = (row: DayScheduleInput, save: number) =>
+  ms(row.createdAt) <= save &&
+  (save < ms(row.updatedAt) || (row.active && save === ms(row.updatedAt)));
+
+/** O horário saiu da grade nesta gravação, ou pode ter saído. */
+const mayLeave = (row: DayScheduleInput, save: number) =>
+  ms(row.createdAt) < save &&
+  (save < ms(row.updatedAt) || (!row.active && save === ms(row.updatedAt)));
 
 /**
- * O horário estava na grade neste instante? Fora dela, save_class não mexe mais na linha: o `updatedAt` de um horário
- * inativo é a hora em que ele saiu.
+ * A hora que entrou no lugar deste horário, que saiu nesta gravação: a mesma aula, que mudou de hora. Só quando é certo:
+ * nenhum outro que possa ter entrado ou saído junto está mais perto.
  */
-const inGridAt = (row: DayScheduleInput, instant: Date) =>
-  new Date(row.createdAt) < instant && (row.active || new Date(row.updatedAt) > instant);
-
-/** Quando o horário entrou na grade, até onde dá para saber: ao sair, perde-se a hora em que ele tinha voltado. */
-const enteredAt = (row: DayScheduleInput) => Date.parse(row.active ? row.updatedAt : row.createdAt);
-
-/**
- * O horário que entrou no lugar deste, que saiu: a mesma aula, que mudou de hora. save_class carimba com o mesmo
- * instante quem sai e quem entra na mesma gravação; de dois que entraram, vale o mais próximo. O que só voltou à grade
- * já existia antes deste; senão, eram duas aulas, e a que ficou mudou de duração.
- */
-function successorOf(
+function nextHour(
   old: DayScheduleInput,
+  save: number,
   rows: readonly DayScheduleInput[],
 ): DayScheduleInput | undefined {
-  if (old.active) return undefined;
-  const left = Date.parse(old.updatedAt);
-  const gap = (row: DayScheduleInput) =>
-    Math.abs(minutesOfDay(row.startsAt) - minutesOfDay(old.startsAt));
-  return rows
-    .filter(
-      (row) =>
-        row.classId === old.classId &&
-        row.weekday === old.weekday &&
-        (Date.parse(row.createdAt) === left ||
-          (row.active &&
-            Date.parse(row.updatedAt) === left &&
-            Date.parse(row.createdAt) < Date.parse(old.createdAt))),
-    )
-    .sort((a, b) => gap(a) - gap(b))[0];
+  return rows.find((row) => {
+    const gap = minutesApart(old, row);
+    return (
+      ms(row.createdAt) === save &&
+      rows.every(
+        (other) =>
+          other === old ||
+          other === row ||
+          ((!mayEnter(other, save) || minutesApart(old, other) > gap) &&
+            (!mayLeave(other, save) || minutesApart(other, row) > gap)),
+      )
+    );
+  });
+}
+
+/** O que um dia diz de cada horário: quando a aula dele começa e acaba, e a chamada que ela tem. */
+type RollDay = {
+  /** A meia-noite em que o dia começa e a em que ele acaba. */
+  startsAt: number;
+  endsAt: number;
+  /** As chamadas do dia, de todas as turmas. */
+  rolls: readonly DaySessionInput[];
+  startOf: (row: DayScheduleInput) => number;
+  endOf: (row: DayScheduleInput) => number;
+  rollOf: (row: DayScheduleInput) => DaySessionInput | undefined;
+  /** "HH:MM" da chamada, no fuso da academia. */
+  hourOf: (roll: DaySessionInput) => string;
+};
+
+/** Uma aula de uma turma num dia, a mesma em todas as horas por que passou na grade, e o que falta nela. */
+type Lesson = Pick<ScreenSlot, "maybeDoneAt" | "sameAs"> & {
+  hours: readonly DayScheduleInput[];
+  /** A hora em que ela aconteceu e ninguém abriu a chamada; null quando não falta. */
+  missed: DayScheduleInput | null;
+  /** O maybeDoneAt de antes de a aula acabar. */
+  maybeDoneSoFar: string | null;
+};
+
+/** Até quanto antes ou depois da aula da grade a extra ainda pode ser a mesma. */
+const NEAR_MS = 30 * 60_000;
+
+/** As aulas de uma turma num dia. `rows`: os horários dela nesse dia da semana. */
+function classLessons(rows: readonly DayScheduleInput[], day: RollDay): Lesson[] {
+  const { startOf, endOf, rollOf, hourOf } = day;
+  /** Alguém já respondeu que nesta hora não houve aula. */
+  const isDenied = (row: DayScheduleInput) => rollOf(row)?.status === "cancelled";
+  /**
+   * A chamada desta hora é a da aula. A extra aberta numa hora que saiu da grade antes de começar não prova isso: a turma
+   * pode ter mudado de hora justo para dar lugar ao aulão.
+   */
+  const isDone = (row: DayScheduleInput) => {
+    const roll = rollOf(row);
+    if (!roll || isDenied(row)) return false;
+    return roll.scheduleId !== null || row.active || ms(row.updatedAt) >= startOf(row);
+  };
+  /** A aula terminou com este horário na grade, até onde os carimbos dizem. */
+  const wasHeld = (row: DayScheduleInput) =>
+    ms(row.createdAt) < endOf(row) && (row.active || ms(row.updatedAt) > endOf(row));
+  /** Entrou na grade no próprio dia, com a aula já acabada, e continuava nela no fim do dia. */
+  const cameLate = (row: DayScheduleInput) =>
+    ms(row.createdAt) >= endOf(row) &&
+    ms(row.createdAt) < day.endsAt &&
+    (row.active || ms(row.updatedAt) >= day.endsAt);
+  const next = new Map<DayScheduleInput, DayScheduleInput>();
+  for (const row of rows) {
+    const hour = row.active ? undefined : nextHour(row, ms(row.updatedAt), rows);
+    if (hour) next.set(row, hour);
+  }
+  const follows = new Set(next.values());
+
+  /** Mudaram a aula para `row` e desfizeram: a de `before` já tinha acabado quando `row` entrou, e é ela que conta. */
+  const undone = (row: DayScheduleInput, before: DayScheduleInput) =>
+    wasHeld(before) &&
+    !isDenied(before) &&
+    endOf(before) <= ms(row.createdAt) &&
+    nextHour(before, ms(row.createdAt), rows) === row;
+
+  /**
+   * Este horário saiu antes do fim da aula dele (`end`). Ela seguiu na grade até lá, mas em hora que já tinha passado
+   * quando entrou, ou já tinha começado e disseram que nela não houve aula?
+   */
+  const movedTooLate = (row: DayScheduleInput, end: number): boolean => {
+    const save = ms(row.updatedAt);
+    const sure = next.get(row);
+    const inPlace = sure
+      ? [sure]
+      : rows.filter(
+          (other) =>
+            other !== row &&
+            mayEnter(other, save) &&
+            // O que nasceu aqui com outro dono, ou já com chamada, não deixa esta aula por fazer.
+            !(ms(other.createdAt) === save && (follows.has(other) || isDone(other))) &&
+            !undone(row, other),
+        );
+    return inPlace.some(
+      (other) =>
+        (endOf(other) <= save || (startOf(other) < save && isDenied(other))) &&
+        (other.active || ms(other.updatedAt) > end || movedTooLate(other, end)),
+    );
+  };
+
+  // Se um dos dois não mudou desde o começo do dia, são duas aulas com certeza; e também se nenhum mudou desde que entrou.
+  const mayBeSame = (row: DayScheduleInput, other: DayScheduleInput) =>
+    [row, other].every((each) => ms(each.updatedAt) >= day.startsAt) &&
+    [row, other].some((each) => each.updatedAt !== each.createdAt);
+  /** As chamadas da turma que não são a de nenhum horário: a aula extra. */
+  const extras = day.rolls.filter(
+    (roll) =>
+      roll.classId === rows[0]?.classId &&
+      roll.status !== "cancelled" &&
+      !rows.some((row) => isDone(row) && rollOf(row) === roll),
+  );
+  /** As duas se cruzam, ou quase: quem deu a aula uma hora antes da grade a registrou como extra, encostada nela. */
+  const isNear = (roll: DaySessionInput, row: DayScheduleInput) =>
+    ms(roll.startsAt) <= endOf(row) + NEAR_MS &&
+    startOf(row) <= ms(roll.startsAt) + roll.durationMinutes * 60_000 + NEAR_MS;
+  /** A hora da chamada mais próxima deste horário. */
+  const nearestTo = (row: DayScheduleInput, rolls: readonly DaySessionInput[]) => {
+    const apart = (roll: DaySessionInput) => Math.abs(ms(roll.startsAt) - startOf(row));
+    const [nearest] = rolls.toSorted((a, b) => apart(a) - apart(b));
+    return nearest ? hourOf(nearest) : null;
+  };
+
+  return rows.flatMap((first) => {
+    if (follows.has(first)) return [];
+    const hours = [first];
+    for (let row = next.get(first); row; row = next.get(row)) hours.push(row);
+    const proven = hours.find(isDone);
+    const denied = hours.findLast(isDenied);
+    // As que ainda podiam ser a aula: entraram antes de ela acabar, e ninguém disse que nelas não houve.
+    const open = hours.filter((row) => ms(row.createdAt) < endOf(row) && !isDenied(row));
+    const last = open.at(-1);
+    const missed = proven
+      ? undefined
+      : (open.find(wasHeld) ??
+        (last && movedTooLate(last, endOf(last)) ? last : undefined) ??
+        // A hora nova de uma aula cancelada não é aula nova.
+        (denied ? undefined : hours.find(cameLate)));
+    if (missed && !rollOf(missed)) {
+      const others = rows.filter((other) => mayBeSame(missed, other));
+      const done = others.filter(isDone).map((other) => rollOf(other)!);
+      // Antes de a aula acabar, a extra só conta se está perto de uma hora que foi dela hoje, ou pode ter sido: o aulão da
+      // manhã não avisa na aula da noite.
+      const nearby = extras.filter((roll) =>
+        [...hours, ...others].some((row) => isNear(roll, row)),
+      );
+      return {
+        hours,
+        missed,
+        maybeDoneAt: nearestTo(missed, [...done, ...extras]),
+        maybeDoneSoFar: nearestTo(missed, [...done, ...nearby]),
+        sameAs: null,
+      };
+    }
+    // A extra aberta justo na hora que faltava é a chamada dela.
+    const done = proven ?? missed;
+    const answered = done ?? denied;
+    const current = hours.at(-1)!;
+    return {
+      hours,
+      missed: null,
+      maybeDoneAt: null,
+      maybeDoneSoFar: null,
+      sameAs: answered
+        ? {
+            startTime: hourOf(rollOf(answered)!),
+            cancelled: !done,
+            ahead: ms(current.createdAt) < startOf(current),
+          }
+        : null,
+    };
+  });
+}
+
+/** As aulas da grade de um dia, de todas as turmas, e o que falta em cada uma: a lista e a tela do dia saem daqui. */
+function dayLessons({ isoDate, timeZone, sessions, schedules }: DayInput): Lesson[] {
+  const weekday = weekdayOf(isoDate);
+  const midnight = (date: string) => zonedInstant(date, "00:00", timeZone).getTime();
+  const startsAt = midnight(isoDate);
+  // Quem saiu da grade antes do dia não esteve nele, e a resposta não muda com quantos dias foram lidos.
+  const rows = schedules.filter(
+    (row) => row.weekday === weekday && (row.active || ms(row.updatedAt) >= startsAt),
+  );
+  const rolls = sessions.filter((roll) => roll.sessionDate === isoDate);
+  const starts = new Map(
+    rows.map((row) => [row, zonedInstant(isoDate, row.startsAt, timeZone).getTime()]),
+  );
+  const startOf = (row: DayScheduleInput) => starts.get(row)!;
+  const day: RollDay = {
+    startsAt,
+    endsAt: midnight(addDaysIso(isoDate, 1)),
+    rolls,
+    startOf,
+    endOf: (row) => startOf(row) + row.durationMinutes * 60_000,
+    // A do horário ou a extra da turma no mesmo instante, como em mergeDaySlots.
+    rollOf: (row) =>
+      rolls.find(
+        (roll) =>
+          roll.classId === row.classId &&
+          (roll.scheduleId === row.id || ms(roll.startsAt) === startOf(row)),
+      ),
+    hourOf: (roll) => formatTimeInZone(roll.startsAt, timeZone),
+  };
+  return [...new Set(rows.map((row) => row.classId))].flatMap((classId) =>
+    classLessons(
+      rows.filter((row) => row.classId === classId),
+      day,
+    ),
+  );
+}
+
+/** As que faltam, cada uma na hora em que foi, mesmo que o horário já tenha saído da grade. */
+function missedLessons({ isoDate, timeZone }: DayInput, lessons: readonly Lesson[]): MissedSlot[] {
+  return lessons.flatMap(({ missed, maybeDoneAt }) => {
+    const schedules = missed ? [{ ...missed, active: true }] : [];
+    return mergeDaySlots({ isoDate, timeZone, sessions: [], schedules }).map((slot) => ({
+      ...slot,
+      maybeDoneAt,
+    }));
+  });
 }
 
 /**
- * Aulas da grade em que ninguém abriu a chamada, de `from` a `to` (inclusive), da mais recente para a mais
- * antiga: as "Não aberta" de mergeDaySlots, com uma leitura só da grade e das aulas, mas com a grade como ela estava no
- * fim de cada aula, e não como está hoje. Por isso `schedules` traz também os horários que saíram: a aula esquecida
- * continua aqui quando a turma muda de hora.
+ * Aulas da grade em que ninguém abriu a chamada, de `from` a `to` (inclusive), da mais recente para a mais antiga, com a
+ * grade como ela estava no fim de cada aula, e não como está hoje. Por isso `schedules` traz também os horários que
+ * saíram: a aula esquecida continua aqui quando a turma muda de hora.
  *
- * A turma que mudou de hora teve uma aula só naquele dia:
- * - quem entrou no lugar de um horário daquele dia (successorOf) não é outra aula, e quem só voltou não estava na grade
- *   enquanto o outro estava no lugar dele;
- * - a chamada aberta num horário vale por outro, o mais próximo, quando o dela saiu da grade e este só entrou depois de
- *   ela ser aberta, ou quando este saiu e o dela entrou no lugar.
- * Limite: a grade não guarda quando esteve fora o horário tirado e devolvido sem outro no lugar, nem a turma
- * arquivada e devolvida. Nesses dias, sem nenhuma chamada, eles aparecem.
+ * - A aula que mudou de hora (nextHour) conta uma vez no dia: na primeira hora que terminou com ela na grade; se nenhuma
+ *   terminou, porque a nova já tinha passado quando entrou, na antiga.
+ * - A chamada feita em qualquer uma dessas horas é a da aula; "Não houve aula" só fala da hora dela. A aula extra na hora
+ *   que saiu da grade antes de começar pode ser outro treino: só avisa.
+ * - A aula que entrou na grade no próprio dia, depois de acabar, e não é outra que mudou de hora, também conta: foi
+ *   cadastrada na noite do treino.
+ * - O que os carimbos não dizem nunca esconde: as duas horas aparecem, e a que pode ser a mesma aula de uma chamada já
+ *   feita avisa (maybeDoneAt). A aula extra em outra hora também avisa.
+ *
+ * Limites: não deixam rastro o horário tirado e devolvido sem outro no lugar, a turma arquivada e devolvida, nem a duração
+ * de antes de mudar.
  */
 export function missedRollSlots(input: {
   from: string;
@@ -320,47 +558,12 @@ export function missedRollSlots(input: {
   timeZone: string;
   sessions: readonly DaySessionInput[];
   schedules: readonly DayScheduleInput[];
-}): MergedSlot[] {
-  const { from, to, ...day } = input;
-  const rows = new Map(day.schedules.map((row) => [row.id, row]));
-  const successors = new Map(
-    day.schedules.map((row) => [row.id, successorOf(row, day.schedules)] as const),
-  );
-  // A "Não aberta" sempre vem de um horário da grade.
-  const rowOf = (slot: MergedSlot) => rows.get(slot.scheduleId!)!;
-  const slots: MergedSlot[] = [];
+}): MissedSlot[] {
+  const { from, to, timeZone } = input;
+  const slots: MissedSlot[] = [];
   for (let isoDate = from; isoDate <= to; isoDate = addDaysIso(isoDate, 1)) {
-    const weekday = weekdayOf(isoDate);
-    const today = day.schedules.filter((row) => row.weekday === weekday);
-    const endOf = (row: DayScheduleInput) =>
-      sessionEndsAt(zonedInstant(isoDate, row.startsAt, day.timeZone), row.durationMinutes);
-    const moved = new Set<string>();
-    for (const old of today) {
-      const next = successors.get(old.id);
-      if (next && (inGridAt(old, endOf(old)) || inGridAt(old, endOf(next)))) moved.add(next.id);
-    }
-    const schedules = today
-      .filter((row) => inGridAt(row, endOf(row)) && !moved.has(row.id))
-      .map((row) => ({ ...row, active: true }));
-    let missed = mergeDaySlots({ ...day, isoDate, schedules }).filter(
-      (slot) => slot.session === null,
-    );
-    for (const roll of day.sessions) {
-      if (roll.sessionDate !== isoDate || !roll.scheduleId) continue;
-      const left = !rows.get(roll.scheduleId)?.active;
-      const [same] = missed
-        .filter((slot) => {
-          const row = rowOf(slot);
-          return (
-            slot.classId === roll.classId &&
-            ((left && enteredAt(row) > Date.parse(roll.createdAt)) ||
-              successors.get(row.id)?.id === roll.scheduleId)
-          );
-        })
-        .sort((a, b) => apart(a, roll) - apart(b, roll));
-      missed = missed.filter((slot) => slot !== same);
-    }
-    slots.push(...missed);
+    const day = { isoDate, timeZone, sessions: input.sessions, schedules: input.schedules };
+    slots.push(...missedLessons(day, dayLessons(day)));
   }
   return slots.sort(
     (a, b) =>
@@ -368,6 +571,43 @@ export function missedRollSlots(input: {
       byName(a.className, b.className) ||
       a.key.localeCompare(b.key),
   );
+}
+
+/**
+ * As aulas de um dia como a tela o mostra: as de mergeDaySlots e, nas que já acabaram sem ninguém abrir, a conta de
+ * missedRollSlots. Cada aula que falta é pedida uma vez só, na hora que está na grade ou, se o horário já saiu dela, na
+ * hora em que foi (offGrid). A hora nova de uma aula já respondida não pede nada (sameAs).
+ *
+ * A aula que em `now` ainda não acabou fica como está na grade, a não ser que já tenha chamada em outra hora (sameAs) ou
+ * possa ter (maybeDoneAt): quem corrige a hora logo depois do treino não pode ver a tela pedir outra sem avisar. Aí, a
+ * extra só avisa se está perto dela (NEAR_MS).
+ */
+export function dayScreenSlots(input: DayInput & { now: Date }): ScreenSlot[] {
+  const ended = (slot: MergedSlot) =>
+    ms(slot.startsAt) + slot.durationMinutes * 60_000 <= input.now.getTime();
+  const lessons = dayLessons(input);
+  const grid = mergeDaySlots(input);
+  const inGrid = grid.map((slot): ScreenSlot => {
+    const lesson = slot.session
+      ? undefined
+      : lessons.find(({ hours }) => hours.some((row) => row.id === slot.scheduleId));
+    const over = ended(slot);
+    const missed = over ? lesson?.missed : null;
+    return {
+      ...slot,
+      maybeDoneAt: (over ? lesson?.maybeDoneAt : lesson?.maybeDoneSoFar) ?? null,
+      sameAs: lesson?.sameAs ?? null,
+      movedFrom: missed && missed.id !== slot.scheduleId ? formatTimeHHMM(missed.startsAt) : null,
+      offGrid: false,
+    };
+  });
+  // A aula que falta e não tem cartão por abrir: o horário dela saiu da grade.
+  const unopened = new Set(grid.flatMap((slot) => (slot.session ? [] : [slot.scheduleId])));
+  const left = lessons.filter(({ hours }) => !hours.some((row) => unopened.has(row.id)));
+  const offGrid = missedLessons(input, left)
+    .filter(ended)
+    .map((slot): ScreenSlot => ({ ...slot, sameAs: null, movedFrom: null, offGrid: true }));
+  return [...inGrid, ...offGrid].sort(byHour);
 }
 
 /** Por que um dia ficou sem nenhuma aula (texto da tela vazia da "Chamada"). */
@@ -407,12 +647,15 @@ export function emptyDayReason(
  *   chamada fica só leitura);
  * - "expired": nenhum botão, só "Prazo do professor encerrado" (professor, aula não aberta e fora
  *   das 48 h: open_session recusaria com correction_window_expired);
- * - "none": nenhuma ação (financeiro, ou data futura).
+ * - "extra": a hora nova de uma aula já feita (sameAs), que ainda ia começar quando a turma mudou: sem
+ *   botão, só o caminho para a "Aula extra", se houve treino nas duas;
+ * - "none": nenhuma ação (financeiro, data futura, ou outra hora nova de uma aula já respondida).
  */
-export type SlotAction = "open" | "continue" | "review" | "view" | "expired" | "none";
+export type SlotAction = "open" | "continue" | "review" | "view" | "expired" | "extra" | "none";
 
 export function slotAction(
-  slot: Pick<MergedSlot, "date" | "startsAt" | "durationMinutes" | "session">,
+  slot: Pick<MergedSlot, "date" | "startsAt" | "durationMinutes" | "session"> &
+    Partial<Pick<ScreenSlot, "sameAs">>,
   ctx: { role: AcademyRole; today: string; now?: Date },
 ): SlotAction {
   const now = ctx.now ?? new Date();
@@ -434,29 +677,34 @@ export function slotAction(
     { startsAt: slot.startsAt, durationMinutes: slot.durationMinutes, status: "open" },
     now,
   );
+  if (slot.sameAs) return slot.sameAs.ahead && editable ? "extra" : "none";
   return editable ? "open" : "expired";
 }
 
 // ---------------------------------------------------------------- card do início
 
-/** Prioridade no card "Chamadas de hoje": 0 aberta, 1 acontecendo ou por vir, 2 já passou. */
-function homeRank(
-  slot: Pick<MergedSlot, "startsAt" | "durationMinutes" | "session">,
-  now: Date,
-): number {
+type HomeSlot = Pick<MergedSlot, "startsAt" | "durationMinutes" | "session"> &
+  Partial<Pick<ScreenSlot, "sameAs">>;
+
+/** Prioridade no card "Chamadas de hoje": 0 aberta, 1 acontecendo ou por vir, 2 já passou, 3 sameAs. */
+function homeRank(slot: HomeSlot, now: Date): number {
   if (slot.session?.status === "open") return 0;
+  if (slot.sameAs) return 3;
   const endsAt = new Date(slot.startsAt).getTime() + slot.durationMinutes * 60_000;
   return endsAt >= now.getTime() ? 1 : 2;
 }
 
 /**
  * Aulas do card "Chamadas de hoje" do início (no máximo `limit`): primeiro as chamadas abertas,
- * depois as aulas acontecendo ou por vir, e só então as que já passaram. As escolhidas aparecem
- * na ordem do dia (a mesma de `slots`, por horário); as demais ficam no "Ver todas".
+ * depois as aulas acontecendo ou por vir, e só então as que já passaram. A hora nova de uma aula já
+ * respondida (sameAs) não tira o lugar de nenhuma. As escolhidas aparecem na ordem do dia (a mesma de
+ * `slots`, por horário); as demais ficam no "Ver todas".
  */
-export function pickHomeSlots<
-  T extends Pick<MergedSlot, "startsAt" | "durationMinutes" | "session">,
->(slots: readonly T[], now: Date, limit: number): T[] {
+export function pickHomeSlots<T extends HomeSlot>(
+  slots: readonly T[],
+  now: Date,
+  limit: number,
+): T[] {
   return slots
     .map((slot, index) => ({ slot, index, rank: homeRank(slot, now) }))
     .sort((a, b) => a.rank - b.rank || a.index - b.index)

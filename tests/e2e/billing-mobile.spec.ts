@@ -169,6 +169,26 @@ test.describe("Sprint 09a — Assinaturas no celular", () => {
     await expectNoHorizontalScroll(page);
   });
 
+  test("a folha fecha com a resposta: a confirmação, no alto, fica com o foco e à vista", async ({
+    page,
+  }) => {
+    await loginAs(page, SUPER_ADMIN.email, SUPER_ADMIN.password);
+    await page.goto(platformSubscriptionUrl(academy.slug));
+    const sheet = await openBillingSheet(page, "Gerar fatura");
+    await generateWithPreview(sheet, nextMonth(), 1);
+    await expect(billingFeedback(page)).toContainText(/^1 fatura de .+ gerada: /);
+    // Ao acabar de sair da tela, a folha devolve o foco ao botão que a abriu, mais abaixo. Aqui, não.
+    await expect(sheet).toBeHidden();
+    await page.waitForTimeout(300);
+    await expect(billingFeedback(page)).toBeFocused();
+    await expect(billingFeedback(page)).toBeInViewport({ ratio: 1 });
+    // Fechada à mão, sim.
+    const again = await openBillingSheet(page, "Gerar fatura");
+    await page.keyboard.press("Escape");
+    await expect(again).toBeHidden();
+    await expect(page.getByRole("button", { name: "Gerar fatura" })).toBeFocused();
+  });
+
   test("dono em 375 px: assinatura pelo menu, sem rolagem lateral", async ({ page }) => {
     await loginAs(page, academy.ownerEmail, PASSWORD);
     await page.goto(`/app/${academy.slug}`);

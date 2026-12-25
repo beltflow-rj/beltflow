@@ -4,7 +4,7 @@ import { Archive, TriangleAlert, UserMinus } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useEffect, useRef } from "react";
 
-import { FormMessage } from "@/components/forms/form-parts";
+import { FormMessage, focusReply } from "@/components/forms/form-parts";
 import { StudentStatusBadge } from "@/components/students/status-badge";
 import { unenrollStudentAction } from "@/features/classes/actions";
 import { studentPath } from "@/lib/classes/paths";
@@ -55,7 +55,7 @@ export function EnrollList({ slug, classId, enrollments, canRemove, ageWarning }
   const messageRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (state.status === "success") messageRef.current?.focus();
+    if (state.status === "success") focusReply(messageRef.current);
   }, [state]);
 
   return (
