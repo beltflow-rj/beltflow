@@ -293,7 +293,7 @@ async function signOut() {
 }
 
 async function verify(dir) {
-  say("5 de 6. Testando a cópia ...");
+  if (!interrupted) say("5 de 6. Testando a cópia ...");
   const again = `node scripts/verify-backup.mjs "${dir}"`;
   const { code, text } = await step(() => script("./verify-backup.mjs", [dir], { echo: true }));
   if (code === 0) return;
