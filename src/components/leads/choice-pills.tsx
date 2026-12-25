@@ -24,7 +24,11 @@ export function ChoicePills<T extends string>({
 }) {
   const errorId = errors?.length ? `${name}-choice-error` : undefined;
   return (
-    <fieldset className={cn("grid min-w-0 gap-2", className)} aria-describedby={errorId}>
+    <fieldset
+      className={cn("grid min-w-0 gap-2", className)}
+      aria-invalid={errorId ? true : undefined}
+      aria-describedby={errorId}
+    >
       <legend className={cn("mb-2 text-sm font-semibold", legendClassName)}>{legend}</legend>
       <div className="flex flex-wrap gap-2">
         {options.map((o) => (

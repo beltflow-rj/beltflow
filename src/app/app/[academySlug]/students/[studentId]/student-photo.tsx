@@ -74,6 +74,12 @@ export function StudentPhotoForm({
     if (uploadState.status === "success" && fileRef.current) fileRef.current.value = "";
   }, [uploadState]);
 
+  // O erro que nasce aqui não passa pela FormMessage. O botão para enquanto a foto é preparada, e o foco
+  // iria para o começo da página: vai para o campo.
+  useEffect(() => {
+    if (clientError) fileRef.current?.focus();
+  }, [clientError]);
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
