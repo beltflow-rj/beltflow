@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
-import { leaveQuestion, leavingTo } from "@/components/classes/leave-guard";
+import { leaveQuestion, leavingTo, OFFLINE_LEAVE_QUESTION } from "@/components/classes/leave-guard";
 import { rollTouches } from "@/components/classes/roll-refresh";
 import {
   type LeftRoll,
@@ -66,8 +66,8 @@ function useSettledRolls(rolls: readonly LeftRoll[]): readonly LeftRoll[] {
  * linha mostra a falha e "Tentar de novo". Se a página recarregou no meio (sem conexão, o Next
  * troca o link por uma navegação que recarrega a aba), o aviso conta as marcações que ficaram
  * guardadas, e a chamada as envia de novo ao abrir. Sem nada a mostrar, não ocupa espaço.
- * Também pergunta antes de um link (leave-guard.ts): da chamada na tela com falha, e de qualquer
- * página da academia para fora dela, onde este aviso não aparece. Recarregar ou fechar a aba
+ * Também pergunta antes de um link (leave-guard.ts): da chamada na tela com falha ou sem internet, e de
+ * qualquer página da academia para fora dela, onde este aviso não aparece. Recarregar ou fechar a aba
  * pergunta em qualquer página (UnsavedRollsGuard, no layout raiz).
  */
 export function UnsavedRollsNotice({ slug, userId }: { slug: string; userId: string }) {
@@ -83,7 +83,10 @@ export function UnsavedRollsNotice({ slug, userId }: { slug: string; userId: str
     const guardLinks = (event: MouseEvent) => {
       const url = leavingTo(event);
       if (!url) return;
-      const question = leaveQuestion(url.pathname, { slug, userId }, rollStore.unsavedRolls());
+      const question =
+        navigator.onLine === false && rollStore.onScreen()
+          ? OFFLINE_LEAVE_QUESTION
+          : leaveQuestion(url.pathname, { slug, userId }, rollStore.unsavedRolls());
       if (!question || window.confirm(question)) return;
       event.preventDefault();
       event.stopPropagation();

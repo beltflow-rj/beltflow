@@ -10,7 +10,8 @@ import type { UnsavedRoll } from "@/components/classes/roll-store";
 // caminho (unsaved-rolls-notice.tsx registra o clique nas páginas da academia). Uma regra só para
 // a chamada na tela e para as que já saíram dela: dentro da academia, só a falha da chamada na
 // tela pergunta (as outras já estão no aviso do topo); para fora da academia, onde o aviso não
-// aparece, pergunta também o que está a caminho. Ir para a própria chamada nunca pergunta.
+// aparece, pergunta também o que está a caminho. Ir para a própria chamada nunca pergunta. Sem internet,
+// qualquer link da chamada pergunta, também sem nada parado: ele leva à tela de erro do navegador.
 
 /**
  * Clique que leva a outra página do app sem abrir aba nova (link do topo, menu, card, aviso).
@@ -33,6 +34,13 @@ export function leavingTo(event: MouseEvent): URL | null {
     ? url
     : null;
 }
+
+/**
+ * A pergunta de um link com a chamada na tela e o aparelho sem internet. A de sempre prometeria um aviso no
+ * topo da página seguinte, que não abre.
+ */
+export const OFFLINE_LEAVE_QUESTION =
+  "Você está sem internet. A chamada só abre de novo quando ela voltar. Sair mesmo assim?";
 
 /**
  * A pergunta antes de seguir um link para `pathname`, pelas chamadas da aba que são da academia

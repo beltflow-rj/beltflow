@@ -1,7 +1,7 @@
 "use client";
 
-import { UserPlus, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { RotateCcw, UserPlus, X } from "lucide-react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { MinorBadge } from "@/components/classes/roll-badges";
@@ -45,7 +45,8 @@ export function searchStatusText(search: SearchState, visible: number): string {
 /**
  * "Incluir avulso": busca (com espera de 300 ms) quem pode treinar e não está na chamada. Tocar
  * num resultado inclui o aluno como presente (o banco marca como avulso). A busca nova corta a
- * anterior: vale sempre a do texto mais recente.
+ * anterior: vale sempre a do texto mais recente. A que caiu sai de novo com "Tentar de novo", com a tecla
+ * Buscar do teclado ou sozinha, quando a conexão volta.
  */
 export function RollDropInSearch({
   slug,
@@ -103,8 +104,7 @@ export function RollDropInSearch({
     inputRef.current?.focus();
   }
 
-  function onQueryChange(value: string) {
-    setQuery(value);
+  function runSearch(value: string, delay = 0) {
     cancelSearch();
     const current = sequence.current;
     if (!studentSearchTerm(value)) {
@@ -125,8 +125,27 @@ export function RollDropInSearch({
       }
       // Uma busca mais nova já saiu: esta resposta não vale mais.
       if (sequence.current === current) setSearch(next);
-    }, SEARCH_DEBOUNCE_MS);
+    }, delay);
   }
+
+  function onQueryChange(value: string) {
+    setQuery(value);
+    runSearch(value, SEARCH_DEBOUNCE_MS);
+  }
+
+  /** O botão sai da tela enquanto a busca anda: o foco fica no campo. */
+  function retry() {
+    runSearch(query);
+    inputRef.current?.focus();
+  }
+
+  const failed = search.status === "error";
+  const again = useEffectEvent(() => runSearch(query));
+  useEffect(() => {
+    if (!failed) return;
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  }, [failed]);
 
   function add(student: DropInCandidate) {
     onAdd(student);
@@ -162,6 +181,10 @@ export function RollDropInSearch({
               type="search"
               value={query}
               onChange={(event) => onQueryChange(event.target.value)}
+              // A tecla Buscar do teclado do celular.
+              onKeyDown={(event) => {
+                if (event.key === "Enter") runSearch(query);
+              }}
               maxLength={SEARCH_QUERY_MAX}
               autoComplete="off"
               enterKeyHint="search"
@@ -175,9 +198,17 @@ export function RollDropInSearch({
           </div>
 
           {/* Sempre na árvore de acessibilidade (sr-only quando vazio): o leitor de tela anuncia a mudança. */}
-          <p role="status" className={cn("text-muted-foreground text-sm", !status && "sr-only")}>
-            {status}
-          </p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <p role="status" className={cn("text-muted-foreground text-sm", !status && "sr-only")}>
+              {status}
+            </p>
+            {failed ? (
+              <Button type="button" variant="outline" className="h-11 px-4" onClick={retry}>
+                <RotateCcw aria-hidden />
+                Tentar de novo
+              </Button>
+            ) : null}
+          </div>
 
           {visible.length > 0 ? (
             <ul className="divide-y rounded-lg border">
