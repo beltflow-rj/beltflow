@@ -411,7 +411,7 @@ describe("api-compat.mjs", () => {
       expect(strict.code).toBe(1);
       expect(strict.out).toContain("(origin/main, de 05/02/2027) quebra com o banco novo");
       expect(strict.out).toContain("a função set_photo passou a exigir o parâmetro p_academy_id");
-      expect(strict.out).toContain("docs/CLOUD_RUNBOOK.md");
+      expect(strict.out).toContain("seção 11, caso 2");
 
       const summary = join(repo, "summary.md");
       const warned = run(["--warn"], { GITHUB_STEP_SUMMARY: summary });
