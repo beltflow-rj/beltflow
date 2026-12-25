@@ -33,6 +33,13 @@ Com as três partes juntas, cinco agentes usaram o app: o mestre por três seman
 
 Os dois de velocidade não são desta sprint nem atingem o piloto: aparecem numa academia grande que chega **depois** de outras (ver Limites).
 
+**A conferência das correções achou mais 19 pontos, um deles grave,** quase todos em casos que a primeira correção não previa:
+- **Parar de cobrar (o grave):** cancelada a mensalidade, a ficha trocava de conselho, e "Gerar de novo" cobrava quem tinha seguido tudo. Agora, depois de cada passo, ela diz só o que resta do que já tinha dito.
+- **Turma que mudou de hora:** a mesma aula podia aparecer duas vezes, sumir ou vir na hora errada. Agora conta uma vez por dia. Na dúvida, a lista avisa que a turma já tem uma chamada naquele dia, com o motivo de "Não houve aula" pronto.
+- **Rede lenta:** a resposta de um pagamento que deu certo também tirava do campo quem já digitava o seguinte, e "150,00" virava "15".
+
+As duas regras foram reescritas e comparadas com simuladores independentes. Uma última conferência do Financeiro não achou nada grave; os nove pontos que sobraram, dois médios e sete leves, entram com a Sprint 16.
+
 ## Verificação
 | O quê | Resultado |
 |---|---|
@@ -40,10 +47,13 @@ Os dois de velocidade não são desta sprint nem atingem o piloto: aparecem numa
 | Aulas sem chamada | 24 comparações com uma consulta própria no banco, em 4 fusos; e a virada da meia-noite, com a tela aberta |
 | Ainda não vieram | 4.000 alunos sorteados, em 5 datas, contra uma conta independente: nenhuma diferença |
 | Regras quebradas de propósito, uma por vez | 203 nas três partes. Seis escaparam na primeira rodada, e os testes foram reforçados até pegar todas |
+| Parar de cobrar | mais de 100 mil histórias sorteadas, relendo a ficha depois de cada passo, e as mesmas regras conferidas no banco em 12.800 chamadas |
+| Turma que mudou de hora | 120 mil sorteios: a regra anterior deixava a aula sumir em 6.266; a de agora, em 9, todas com a grade trocada três vezes no mesmo dia |
 | Papéis e academias | pedidos forjados recusados sem gravar nada; o HTML do professor e do financeiro não traz o que eles não veem |
 
 ## Limites
-- **Turma ou horário que saiu da grade e voltou** mostra, por até 7 dias, as aulas de quando esteve fora (F5).
+- **Turma ou horário que saiu da grade e voltou** mostra, por até 7 dias, as aulas de quando esteve fora (F5). A grade só guarda a criação e a última mudança de cada horário: quando não dá para saber, a aula aparece com um aviso, em vez de sumir.
+- **Mensalidade deste mês que ninguém gerou, com a do mês que vem já paga:** a ficha manda gerar e cancelar, mas "Gerar de novo" daquele mês ainda alcança o aluno. Só mudando o banco.
 - **Velocidade da segunda academia em diante:** com 300 a 500 alunos novos num banco que já tem outras, Turmas, Financeiro e a lista de registros em Resultados levam de 2 a 9 segundos, até o Postgres refazer a estatística. O conserto é uma migration pequena, que pede o "pode" para a nuvem, antes da segunda academia. O piloto, sozinho no banco, não é atingido: as páginas abriram em até 0,55 segundo, e a primeira vez, em até 1,2.
 - **Duas pessoas no mesmo instante:** ver F6.
 - A lista olha 7 dias. A aula esquecida há mais tempo continua em Frequência, escolhendo o dia, até 30 dias atrás.

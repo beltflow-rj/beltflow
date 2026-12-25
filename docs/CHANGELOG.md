@@ -10,6 +10,7 @@
 - **Quem trancou continuava sendo cobrado sem ninguém notar.** A ficha, o Mudar status e o Financeiro agora avisam e dão a mesma instrução para parar.
 - **A importação e o guia diziam que afastado não é cobrado.** Só vale para quem já veio trancado na planilha.
 - **Total que muda na hora de confirmar:** se alguém mexer num plano com a pergunta aberta, nada é gerado, e a tela mostra a conta nova.
+- **Rede lenta:** a resposta de um envio não tira mais do campo quem já digita em outro, nem quando dá certo. No pagamento, "150,00" virava "15".
 
 ## Não lançado — Formulários e servidor de teste
 > 24/12/2026. Sem migration.
