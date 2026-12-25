@@ -13,7 +13,7 @@
 ## Regras
 - Nada é enviado sozinho a ninguém. O WhatsApp abre com o texto, e a pessoa manda.
 - Chamada fechada nunca muda sozinha. Recusa do banco, "Desfazer" e "Remover avulso" também não saem sozinhos.
-- Ninguém vê uma criança sem alguém da academia ter respondido "Sim, conferi" por aquele vínculo. Com parentescos diferentes, ou sem nenhum sobrenome em comum, a pergunta é uma por criança.
+- Ninguém vê uma criança sem alguém da academia ter respondido "Sim, conferi" por aquele vínculo. Com parentescos diferentes, ou sem o mesmo sobrenome, a pergunta é uma por criança.
 - O convite só aparece depois da conferência, e vale para o e-mail que estava na tela.
 - No limite de 30 convites por hora, nenhum convite aberto é derrubado, e a tela diz a hora em que volta.
 - Telefone e data de nascimento não vão na lista para o navegador. Só dono e administrador veem a tela.

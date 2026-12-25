@@ -73,17 +73,17 @@ As do contrato da Sprint 15 (`docs/sprints/sprint-15/CONTRACT.md`, "Regras comun
 **Arquivos:** `src/app/app/[academySlug]/students/portal/` (nova), `src/lib/students/portal-people.ts` (novo) e `domain.ts`, `src/lib/data/portal-access.ts` e `students.ts`, `src/features/portal/*`, `src/features/students/actions.ts`, `src/components/portal-access/*`, `src/components/students/student-form.tsx`, a lista de alunos, a página da turma, os formulários de aluno e de responsável, a Visão geral (por último), os testes do portal e `tests/e2e/portal-invites.spec.ts` (novo).
 
 - Só dono e administrador; para os outros, página não encontrada antes do streaming. As situações, as etiquetas e o botão único de cada cartão são os do estudo.
-- **Uma pergunta por criança quando o parentesco é diferente, quando a planilha não o trouxe ou quando não há sobrenome em comum.** Os irmãos só vão juntos quando o parentesco é o mesmo e há um sobrenome de todos. Com mais de uma criança, a pergunta traz o link da ficha de cada uma. É a segunda barreira contra ligar o filho de outra família; prove com alguém que é mãe de um e pai de outro.
+- **Uma pergunta por criança quando o parentesco é diferente, quando a planilha não o trouxe ou quando as crianças não têm o mesmo sobrenome.** Os irmãos só vão juntos com o mesmo parentesco e um sobrenome de todos: a palavra que fecha o nome de pelo menos um deles e está no dos outros. Meio-irmãos com o nome comum só no meio têm uma pergunta cada. Com mais de uma criança, a pergunta traz o link da ficha de cada uma. É a segunda barreira contra ligar o filho de outra família; prove com alguém que é mãe de um e pai de outro.
 - A conferência vale para o **e-mail que estava na tela**: se alguém o trocou, é recusada e mostra o novo.
 - **Criar convite** só depois de conferir (D-S16-2). Pela ficha, continua como hoje.
 - O link aparece uma vez, no mesmo cartão, que não muda de lugar. **Abrir WhatsApp** vai ao número do cadastro. Sem telefone, só copiar. "Não quer mensagens" no aluno **ou** no responsável: a tela manda combinar com a pessoa por onde mandar.
 - **Criar outro link** confere antes se há vaga na hora: no limite, nenhum convite aberto é derrubado.
 - **Limite de 30 por hora:** a tela conta pelas datas de criação dos convites do portal e da equipe e diz a hora em que volta, no fuso da academia.
-- **Três grupos,** nesta ordem: Falta conferir, Falta convidar e Precisa de acerto. Os cartões seguem o nome da criança, que é quem a pessoa na porta conhece. Depois de um toque, o cartão não muda de lugar.
-- **Conferiu por engano? Desfazer:** só para quem ainda não entrou, com um segundo passo que diz que o convite aberto deixa de valer.
+- **Três grupos,** nesta ordem: Falta conferir, Falta convidar e Precisa de acerto. Os cartões seguem o nome da criança, que é quem a pessoa na porta conhece. Cada cartão fica no grupo em que apareceu até recarregar ou trocar de turma, também quando outra pessoa mexe nele; as contagens seguem a situação de agora.
+- **Conferiu por engano? Desfazer:** só para quem ainda não entrou, com um segundo passo que cita todos os vínculos que voltam atrás (também o de criança cancelada ou sem a marca) e o convite aberto. Se o cadastro mudou no meio, ou a academia está suspensa, recusa sem mudar nada.
 - **Corrigir o e-mail** em todo cartão de quem não entrou. A mesma pessoa com dois e-mails avisa nos dois cartões; o telefone é comparado no servidor e não vai para o navegador.
-- **Sem resposta em 20 segundos,** o cartão avisa e oferece recarregar: as ações do servidor saem uma de cada vez e não dá para cortar.
-- **Conta errada no aparelho:** a tela do convite tem sempre "Sair e entrar com outra conta", que volta ao convite.
+- **Sem resposta em 20 segundos,** o cartão avisa e oferece recarregar, lembrando antes dos links ainda não mandados: as ações do servidor saem uma de cada vez e não dá para cortar.
+- **Conta errada no aparelho:** a tela do convite, do portal e da equipe, tem sempre "Sair e entrar com outra conta", que volta ao convite.
 - O total, a pílula e o título de cada grupo contam **pessoas**, e não a soma das turmas nem os cartões: a mesma pessoa pode estar em duas turmas, e quem treina e é responsável tem dois cartões.
 - Telefone e data de nascimento não vão na lista para o navegador; o telefone só entra no link, depois de criar.
 - Em Alunos, "Sem acesso" passa a trazer só adultos, com a frase que explica. A Visão geral diz quantos entraram e esperam a conferência.
