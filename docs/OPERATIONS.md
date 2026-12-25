@@ -132,7 +132,7 @@ Quem pede é o titular (o aluno adulto ou o responsável legal), à academia; a 
    - o interessado com o mesmo telefone ou e-mail, se não for a mesma pessoa;
    - as três últimas colunas, onde está o nome de quem escreveu, registrou ou aprovou, e as linhas "Leia antes".
 
-   **Se as observações da equipe entram, quem diz é o advogado.** Sem a resposta dele, não entregue nem esconda: pergunte à BeltFlow.
+   **Duas coisas são com o advogado:** se as observações da equipe entram (sem a resposta dele, não entregue nem esconda: pergunte à BeltFlow) e o texto que vai junto, dizendo para que cada dado serve, que a lei pede e a lista não traz.
 9. **A academia entrega em mãos**, impresso ou em arquivo. Se a pessoa não puder ir, só por um contato que já estava no cadastro, nunca por um novo que veio com o pedido. E guarda a data e quem recebeu.
 10. **Fechar.** Apagar a lista e a foto do computador, da pasta do Drive e das lixeiras, e anotar o dia da entrega.
 
