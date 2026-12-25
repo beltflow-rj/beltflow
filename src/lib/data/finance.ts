@@ -466,6 +466,8 @@ export type StudentInvoice = Omit<
   InvoiceListItem,
   "studentName" | "registrationNumber" | "studentStatus" | "studentArchived"
 > & {
+  /** A ligação com o plano que gerou a mensalidade. */
+  subscriptionId: string;
   /** Pagamentos, do mais recente ao mais antigo, estornados incluídos. */
   payments: StudentPayment[];
 };
@@ -588,7 +590,7 @@ export async function getStudentFinance(
     supabase
       .from("invoices")
       .select(
-        "id, plan_id, competence, due_on, base_amount_cents, discount_cents, amount_cents, paid_cents, status, cancel_reason, cancelled_at, membership_plans!inner(name), payments(id, amount_cents, paid_on, method, reference, recorded_by, recorded_at, reversed_by, reversed_at, reversal_reason)",
+        "id, subscription_id, plan_id, competence, due_on, base_amount_cents, discount_cents, amount_cents, paid_cents, status, cancel_reason, cancelled_at, membership_plans!inner(name), payments(id, amount_cents, paid_on, method, reference, recorded_by, recorded_at, reversed_by, reversed_at, reversal_reason)",
       )
       .eq("academy_id", academyId)
       .eq("student_id", studentId)
@@ -630,7 +632,7 @@ export async function getStudentFinance(
   const invoiceRows = (invoices.data ?? []) as unknown as (Omit<
     InvoiceDbRow,
     "student_id" | "students"
-  > & { payments: PaymentDbRow[] | null })[];
+  > & { subscription_id: string; payments: PaymentDbRow[] | null })[];
   const names = await profileNames([
     ...subs.map((s) => s.voided_by),
     ...invoiceRows.flatMap((i) =>
@@ -670,6 +672,7 @@ export async function getStudentFinance(
     invoices: invoiceRows.map((i) => ({
       id: i.id,
       studentId,
+      subscriptionId: i.subscription_id,
       planId: i.plan_id,
       planName: i.membership_plans.name,
       competence: i.competence,

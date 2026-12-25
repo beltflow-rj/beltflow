@@ -16,14 +16,25 @@ import {
   openPlanWarning,
   periodText,
   type PlanOption,
+  planStop,
   previewAmountCents,
+  type StudentPlans,
   subscriptionDefaults,
   voidBlockedText,
   voidNotice,
 } from "@/components/finance/student/view";
+import { previewGeneration } from "@/lib/finance/domain";
 import { parseBRLToCents } from "@/lib/finance/money";
 
 const plan: PlanOption = { id: "p1", name: "Mensal adulto", amountCents: 18000 };
+
+const link = (planName: string, startsOn: string, endsOn: string | null, voided = false) => ({
+  planName,
+  startsOn,
+  endsOn,
+  voidedAt: voided ? "2026-12-02T10:00:00Z" : null,
+  billedCompetences: [] as string[],
+});
 
 describe("centsToInput", () => {
   it("formats cents as the BRL input text, without symbol or thousands separator", () => {
@@ -150,11 +161,215 @@ describe("canSubscribeStudent", () => {
   });
 });
 
+// ---------------------------------------------------------------- stop charging
+
+const TODAY = "2026-12-24";
+type PlanCase = {
+  startsOn?: string;
+  endsOn?: string | null;
+  /** Months with a live invoice of this plan (paid or not), and with a cancelled one. */
+  billed?: string[];
+  paid?: string[];
+  cancelled?: string[];
+  cents?: number;
+};
+/** One plan the way the student page reads it. Without a case: open since October, December billed. */
+function plans(
+  {
+    startsOn = "2026-10-01",
+    endsOn = null,
+    billed = ["2026-12-01"],
+    paid = [],
+    cancelled = [],
+    cents = 18000,
+  }: PlanCase = {},
+  { today = TODAY, studentArchived = false } = {},
+): StudentPlans {
+  const plan = {
+    ...link("Adulto", startsOn, endsOn),
+    id: "s1",
+    expectedAmountCents: cents,
+    billedCompetences: billed,
+  };
+  const invoice = (status: "open" | "paid" | "cancelled") => (competence: string) => ({
+    subscriptionId: "s1",
+    competence,
+    status,
+  });
+  return {
+    today,
+    studentArchived,
+    current: endsOn === null ? plan : null,
+    history: endsOn === null ? [] : [plan],
+    invoices: [
+      ...billed.map((month) => invoice(paid.includes(month) ? "paid" : "open")(month)),
+      ...cancelled.map(invoice("cancelled")),
+    ],
+  };
+}
+
+describe("planStop: what the page says to do, done to the letter, stops the charges", () => {
+  const MONTHS = ["2026-12-01", "2027-01-01", "2027-02-01"];
+  type State = {
+    startsOn: string;
+    endsOn: string | null;
+    voided: boolean;
+    billed: string[];
+    paid: string[];
+    cancelled: string[];
+  };
+  /** The months generate_invoices would still charge, by the mirror the finance screen uses. */
+  const due = ({ startsOn, endsOn, voided, billed, cancelled }: State, today: string) =>
+    MONTHS.filter((month) => {
+      const candidate = {
+        subscriptionId: "s1",
+        studentId: "a1",
+        studentName: "Ana",
+        studentStatus: "on_leave" as const,
+        startsOn,
+        endsOn,
+        voided,
+        dueDay: null,
+        planAmountCents: 18000,
+        discountKind: "none" as const,
+        discountValue: null,
+        studentArchived: false,
+      };
+      const of = (status: "open" | "cancelled", months: string[]) =>
+        months.includes(month)
+          ? [{ id: status, subscriptionId: "s1", studentId: "a1", status }]
+          : [];
+      const existing = [...of("open", billed), ...of("cancelled", cancelled)];
+      return (
+        previewGeneration(month, [candidate], existing, { today, defaultDueDay: 10 }).toCreate > 0
+      );
+    });
+
+  const INVOICE = ["none", "open", "paid", "cancelled"] as const;
+  const cases = ["2026-12-01", TODAY, "2026-12-31"].flatMap((today) =>
+    ["2026-10-01", "2026-12-01", "2026-12-10", TODAY, "2026-12-28", "2027-01-01"].flatMap(
+      (startsOn) =>
+        [null, TODAY, "2026-12-31", "2027-01-15"]
+          .filter((endsOn) => endsOn === null || endsOn >= startsOn)
+          .flatMap((endsOn) =>
+            INVOICE.flatMap((december) =>
+              INVOICE.map((january) => ({ today, startsOn, endsOn, december, january })),
+            ),
+          )
+          // No invoice for a month the plan does not reach.
+          .filter((c) => c.december === "none" || startsOn <= "2026-12-31")
+          .filter((c) => c.january === "none" || c.endsOn === null || c.endsOn >= "2027-01-01")
+          // January paid and December never billed: December can no longer be left out.
+          .filter((c) => c.january !== "paid" || c.december !== "none" || startsOn > "2026-12-31"),
+    ),
+  );
+
+  it("whatever the dates and the invoices already there", () => {
+    expect(cases.length).toBeGreaterThan(200);
+    for (const { today, startsOn, endsOn, december, january } of cases) {
+      const at = `on ${today}, from ${startsOn} to ${endsOn}, December ${december}, January ${january}`;
+      const months = (state: string) => [
+        ...(december === state ? ["2026-12-01"] : []),
+        ...(january === state ? ["2027-01-01"] : []),
+      ];
+      const before: State = {
+        startsOn,
+        endsOn,
+        voided: false,
+        billed: [...months("open"), ...months("paid")].toSorted(),
+        paid: months("paid"),
+        cancelled: months("cancelled"),
+      };
+      const stop = planStop(plans(before, { today }));
+      if (!stop) {
+        expect(due(before, today), at).toEqual([]);
+        continue;
+      }
+      if (startsOn <= today)
+        expect(due(before, today).length + stop.cancelFirst.length, at).toBeGreaterThan(0);
+
+      // 1. The invoices it names are there, unpaid: only those have the button to cancel.
+      expect(months("open"), at).toEqual(expect.arrayContaining(stop.cancelFirst));
+      const after: State = {
+        ...before,
+        billed: before.billed.filter((month) => !stop.cancelFirst.includes(month)),
+        cancelled: [...before.cancelled, ...stop.cancelFirst],
+      };
+      // 2. The button is on the page, and the database takes the day it says.
+      if (stop.exit === "void") {
+        expect(after.billed, at).toEqual([]);
+        after.voided = true;
+      } else {
+        const day = stop.lastDay ?? today;
+        if (stop.exit === "end") {
+          expect(endsOn, at).toBeNull();
+          expect(day >= startsOn, at).toBe(true);
+          expect(
+            after.billed.filter((month) => month > day),
+            at,
+          ).toEqual([]);
+        } else {
+          const limits = lastDayLimits({
+            startsOn,
+            endsOn: endsOn!,
+            billedCompetences: after.billed,
+          });
+          expect(limits && day >= limits.earliest && day <= limits.latest, at).toBe(true);
+        }
+        after.endsOn = day;
+      }
+      // 3. Nothing else is charged.
+      expect(due(after, today), at).toEqual([]);
+    }
+  });
+
+  it("the plan the switch ended already billed this month: ending the new one is enough", () => {
+    const { current, ...rest } = plans({ startsOn: "2026-12-15", billed: [] });
+    const old = { ...current!, ...link("Kids", "2026-10-01", "2026-12-14"), id: "s0" };
+    const stop = (billed: string[]) =>
+      planStop({ ...rest, current, history: [{ ...old, billedCompetences: billed }] });
+    expect(stop(["2026-12-01"])).toMatchObject({ exit: "end", lastDay: null });
+    expect(stop([])).toMatchObject({ exit: "void" });
+  });
+
+  it("a cancelled invoice does not come back on its own, unless it was from another link", () => {
+    const ended = plans({ endsOn: TODAY, billed: [], cancelled: ["2026-12-01"] });
+    expect(planStop(ended)).toBeNull();
+    const fromAnother = ended.invoices.map((i) => ({ ...i, subscriptionId: "wrong" }));
+    expect(planStop({ ...ended, invoices: fromAnother })).toMatchObject({ exit: "correct" });
+    // Billed again after that: there is one to cancel.
+    const again = {
+      endsOn: "2027-01-15",
+      billed: ["2026-12-01", "2027-01-01"],
+      cancelled: ["2027-01-01"],
+    };
+    expect(planStop(plans(again))).toMatchObject({ exit: "correct", cancelFirst: ["2027-01-01"] });
+  });
+
+  it("no plan, a scholarship or an archived student: nothing is charged", () => {
+    expect(planStop({ ...plans(), current: null })).toBeNull();
+    expect(planStop(plans({ endsOn: TODAY, billed: [], cents: 0 }))).toBeNull();
+    const quiet = { exit: "end", lastDay: null, charges: false };
+    expect(planStop(plans({ billed: [], cents: 0 }))).toMatchObject(quiet);
+    expect(planStop(plans({ billed: [] }, { studentArchived: true }))).toMatchObject(quiet);
+  });
+});
+
 describe("openPlanWarning", () => {
-  const started = { started: true, canManage: true };
+  const warning = (
+    status: "inactive" | "cancelled" | "on_leave" | "active",
+    plan: PlanCase = {},
+    { archived = false, canManage = true } = {},
+  ) =>
+    openPlanWarning(
+      status,
+      archived,
+      planStop(plans(plan, { studentArchived: archived }))!,
+      canManage,
+    );
 
   it("names the status and never says the plan ends by itself", () => {
-    const { fact, next } = openPlanWarning("inactive", false, started);
+    const { fact, next } = warning("inactive");
     expect(fact).toContain("Aluno inativo com plano aberto");
     expect(fact).toContain("não se encerra sozinho");
     expect(fact).toContain("continuam sendo geradas");
@@ -163,32 +378,80 @@ describe("openPlanWarning", () => {
 
   it("does not say invoices keep coming for an archived student", () => {
     for (const status of ["active", "on_leave"] as const) {
-      const { fact, next } = openPlanWarning(status, true, started);
-      expect(fact).toContain("Aluno arquivado com plano aberto");
-      expect(fact).not.toContain("continuam sendo geradas");
+      const { fact, next } = warning(status, {}, { archived: true });
+      expect(fact).toBe("Aluno arquivado com plano aberto. O plano não se encerra sozinho.");
       expect(next).toContain("não vai mais pagar");
     }
   });
 
   it("points read-only roles to who can end the plan", () => {
-    expect(openPlanWarning("cancelled", false, { ...started, canManage: false }).next).toContain(
+    expect(warning("cancelled", {}, { canManage: false }).next).toContain(
       "peça ao dono ou ao financeiro para encerrar o plano.",
     );
   });
 
   it("on leave: the same warning, but he comes back, so it is not for good", () => {
-    expect(openPlanWarning("on_leave", false, started)).toEqual({
+    expect(warning("on_leave")).toEqual({
       fact: "Aluno afastado com plano aberto. O plano não se encerra sozinho e as mensalidades continuam sendo geradas.",
       next: "Se ele não vai pagar, encerre o plano abaixo.",
     });
   });
 
-  it("a plan that has not started cannot end before its first day: undo the link instead", () => {
-    const next = (canManage: boolean) =>
-      openPlanWarning("on_leave", false, { started: false, canManage }).next;
-    expect(next(true)).toBe("Se ele não vai pagar, use “Anular ligação” abaixo.");
-    expect(next(false)).toBe(
+  it("this month not billed yet: the last day that leaves it out", () => {
+    expect(warning("on_leave", { billed: [] }).next).toBe(
+      "Se ele não vai pagar, encerre o plano abaixo, com o último dia até 30/11/2026.",
+    );
+    expect(warning("on_leave", { billed: [] }, { canManage: false }).next).toBe(
+      "Se ele não vai pagar, peça ao dono ou ao financeiro para encerrar o plano, com o último dia até 30/11/2026.",
+    );
+  });
+
+  it("the first charged month, started or not: ending would still charge it, so undo the link", () => {
+    for (const startsOn of ["2026-12-01", TODAY, "2027-01-01"]) {
+      expect(warning("on_leave", { startsOn, billed: [] }).next, startsOn).toBe(
+        "Se ele não vai pagar, use “Anular ligação” abaixo.",
+      );
+    }
+    expect(
+      warning("on_leave", { startsOn: "2027-01-01", billed: [] }, { canManage: false }).next,
+    ).toBe(
       "Se ele não vai pagar, peça ao dono ou ao financeiro para anular a ligação com o plano.",
+    );
+    // Billed, the month stays, and ending stops the next ones.
+    expect(warning("on_leave", { startsOn: "2026-12-01" }).next).toBe(
+      "Se ele não vai pagar, encerre o plano abaixo.",
+    );
+  });
+
+  it("next month already billed: cancel that invoice first, or the button is not there", () => {
+    const ahead = { startsOn: "2027-01-01", billed: ["2027-01-01"] };
+    expect(warning("inactive", ahead).next).toBe(
+      "Se ele não vai mais pagar, cancele a mensalidade de janeiro de 2027, em Financeiro, e depois use “Anular ligação” abaixo.",
+    );
+    expect(warning("on_leave", ahead, { canManage: false }).next).toBe(
+      "Se ele não vai pagar, peça ao dono ou ao financeiro para cancelar a mensalidade de janeiro de 2027 e depois anular a ligação com o plano.",
+    );
+    expect(warning("on_leave", { billed: ["2026-12-01", "2027-01-01"] }).next).toBe(
+      "Se ele não vai pagar, cancele a mensalidade de janeiro de 2027, em Financeiro, e depois encerre o plano abaixo.",
+    );
+  });
+
+  it("next month already paid: it stays, and the plan ends with it", () => {
+    const ahead = { startsOn: "2027-01-01", billed: ["2027-01-01"], paid: ["2027-01-01"] };
+    const end = "Se ele não vai pagar, encerre o plano abaixo, com o último dia até 31/01/2027.";
+    expect(warning("on_leave", ahead).next).toBe(end);
+    const billed = ["2026-12-01", "2027-01-01"];
+    expect(warning("on_leave", { billed, paid: ["2027-01-01"] }).next).toBe(end);
+  });
+
+  it("a plan with a last day that still charges: until when, and the button in past plans", () => {
+    expect(warning("on_leave", { endsOn: "2027-01-15" })).toEqual({
+      fact: "Aluno afastado com plano até 15/01/2027. As mensalidades continuam sendo geradas até janeiro de 2027.",
+      next: "Se ele não vai pagar, use “Corrigir último dia” em Planos anteriores, com um dia até 31/12/2026.",
+    });
+    const now = { startsOn: "2026-12-01", endsOn: TODAY, billed: [] };
+    expect(warning("inactive", now).next).toBe(
+      "Se ele não vai mais pagar, use “Anular ligação” em Planos anteriores.",
     );
   });
 });
@@ -197,27 +460,48 @@ describe("onLeaveNotice (Mudar status para Afastado)", () => {
   const owner = { seesFinance: true, canManage: true };
   const admin = { seesFinance: true, canManage: false };
   const instructor = { seesFinance: false, canManage: false };
-  const today = "2027-02-20";
-  const paying = (startsOn: string, expectedAmountCents = 18000) => ({
-    today,
-    current: { startsOn, expectedAmountCents },
-  });
+  const GOES_ON = "O plano continua: as mensalidades seguem saindo. Se ele não vai pagar,";
 
   it("owner and admin: the plan goes on, and who can end it", () => {
-    for (const startsOn of ["2027-01-01", today]) {
-      expect(onLeaveNotice(paying(startsOn), owner)).toBe(
-        "O plano continua: as mensalidades seguem saindo. Se ele não vai pagar, encerre o plano em Mensalidades, na ficha.",
+    for (const startsOn of ["2026-10-01", "2026-12-01", TODAY]) {
+      expect(onLeaveNotice(plans({ startsOn }), owner)).toBe(
+        `${GOES_ON} encerre o plano em Mensalidades, na ficha.`,
       );
     }
-    expect(onLeaveNotice(paying(today), admin)).toBe(
-      "O plano continua: as mensalidades seguem saindo. Se ele não vai pagar, peça ao dono ou ao financeiro para encerrar o plano.",
+    expect(onLeaveNotice(plans(), admin)).toBe(
+      `${GOES_ON} peça ao dono ou ao financeiro para encerrar o plano.`,
     );
   });
 
-  it("before the first charged month, right after the import: undo the link", () => {
-    expect(onLeaveNotice(paying("2027-03-01"), owner)).toBe(
-      "O plano continua: as mensalidades seguem saindo. Se ele não vai pagar, use “Anular ligação” em Mensalidades, na ficha.",
+  it("this month not billed yet: until which day, or undo the link that started in it", () => {
+    expect(onLeaveNotice(plans({ billed: [] }), owner)).toBe(
+      `${GOES_ON} encerre o plano em Mensalidades, na ficha, com o último dia até 30/11/2026.`,
     );
+    for (const startsOn of ["2026-12-01", TODAY, "2027-01-01"]) {
+      expect(onLeaveNotice(plans({ startsOn, billed: [] }), owner), startsOn).toBe(
+        `${GOES_ON} use “Anular ligação” em Mensalidades, na ficha.`,
+      );
+    }
+  });
+
+  it("next month already billed, before the plan starts: cancel the invoice, then undo the link", () => {
+    expect(onLeaveNotice(plans({ startsOn: "2027-01-01", billed: ["2027-01-01"] }), owner)).toBe(
+      `${GOES_ON} cancele a mensalidade de janeiro de 2027, em Financeiro, e depois use “Anular ligação” em Mensalidades, na ficha.`,
+    );
+  });
+
+  it("a plan with a last day that still charges: it warns too, and says until when", () => {
+    const ending = plans({ endsOn: "2027-01-15" });
+    const fact =
+      "O último dia do plano é 15/01/2027, e as mensalidades seguem saindo até janeiro de 2027.";
+    expect(onLeaveNotice(ending, owner)).toBe(
+      `${fact} Se ele não vai pagar, use “Corrigir último dia” em Planos anteriores, na ficha, com um dia até 31/12/2026.`,
+    );
+    expect(onLeaveNotice(ending, admin)).toBe(
+      `${fact} Se ele não vai pagar, peça ao dono ou ao financeiro para corrigir o último dia do plano, com um dia até 31/12/2026.`,
+    );
+    // Its last month was already billed: nothing else comes out.
+    expect(onLeaveNotice(plans({ endsOn: "2026-12-31" }), owner)).toBeNull();
   });
 
   it("instructor: does not say whether there is a plan", () => {
@@ -227,9 +511,9 @@ describe("onLeaveNotice (Mudar status para Afastado)", () => {
   });
 
   it("nothing to say without a plan that charges: none, scholarship or a discount that zeroes", () => {
-    expect(onLeaveNotice({ today, current: null }, owner)).toBeNull();
-    expect(onLeaveNotice(paying(today, 0), owner)).toBeNull();
-    expect(onLeaveNotice(paying(today, 1), owner)).not.toBeNull();
+    expect(onLeaveNotice({ ...plans(), current: null }, owner)).toBeNull();
+    expect(onLeaveNotice(plans({ cents: 0 }), owner)).toBeNull();
+    expect(onLeaveNotice(plans({ cents: 1 }), owner)).not.toBeNull();
   });
 
   it("invoices that did not load never become 'no plan'", () => {
@@ -249,14 +533,6 @@ describe("periodText", () => {
     expect(periodText("2026-03-01", null, true)).toBe("A partir de 01/03/2026");
     expect(periodText("2026-03-01", "2026-06-30", true)).toBe("De 01/03/2026 a 30/06/2026");
   });
-});
-
-const link = (planName: string, startsOn: string, endsOn: string | null, voided = false) => ({
-  planName,
-  startsOn,
-  endsOn,
-  voidedAt: voided ? "2026-12-02T10:00:00Z" : null,
-  billedCompetences: [] as string[],
 });
 
 describe("endedBySwitch", () => {

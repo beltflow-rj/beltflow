@@ -503,6 +503,7 @@ describe("getStudentFinance", () => {
       error: null,
     });
     const f = await dal.getStudentFinance(ACADEMY, STUDENT);
+    expect(f?.invoices).toMatchObject([{ id: "i4", subscriptionId: "s0", status: "cancelled" }]);
     expect(f?.current?.billedCompetences).toEqual(["2026-06-01"]);
     expect(f?.history.map((s) => [s.id, s.billedCompetences])).toEqual([
       ["s1", ["2026-01-01", "2026-02-01"]],

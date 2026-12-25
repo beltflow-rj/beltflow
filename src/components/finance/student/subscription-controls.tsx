@@ -490,8 +490,8 @@ function EndForm({
         errors={error?.fieldErrors?.endsOn}
       />
       <p id={descriptionId} className="text-sm">
-        Depois desse dia, o aluno não recebe mensalidade nova. As já geradas continuam; não dá para
-        encerrar antes de um mês que já tem mensalidade.
+        O mês desse dia é cobrado inteiro; depois dele, o aluno não recebe mensalidade nova. As já
+        geradas continuam; não dá para encerrar antes de um mês que já tem mensalidade.
       </p>
       <div className="flex flex-wrap gap-2">
         <SubmitButton
