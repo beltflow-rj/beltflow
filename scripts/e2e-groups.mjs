@@ -21,6 +21,7 @@ const OWN = [
   "billing-mobile",
   "foundation",
   "invoice-review",
+  "long-forms",
   "missed-rolls",
   "mural",
   "never-came",
