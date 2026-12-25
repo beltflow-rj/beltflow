@@ -25,6 +25,7 @@ import { CONTAINER, say, supabaseCli } from "./lib/local-db.mjs";
 import {
   day,
   dueDate,
+  inspectCopy,
   isShortcut,
   isSignedOut,
   isYes,
@@ -221,6 +222,10 @@ async function checkComputer() {
 
 async function signInAndCopy(dir) {
   say("2 de 6. Entrando na conta do Supabase. Use a conta da BeltFlow no navegador ...");
+  say(
+    "  O programa do Supabase fala inglês. Aperte Enter para abrir o navegador e entre na conta. Se",
+  );
+  say('  ele pedir "verification code", digite aqui o código que o navegador mostrar.');
   // Sem limite de tempo: quem termina é a pessoa.
   const login = await step(() => supabase(["login"], { show: true, limit: 0 }));
   if (login.code !== 0) {
@@ -260,10 +265,14 @@ async function signInAndCopy(dir) {
   say(`3 de 6. Copiando o ${project} ...`);
   const copy = await step(() => script("./backup-cloud.mjs", [dir, "--weekly"], { show: true }));
   if (copy.code !== 0) {
+    const partial = existsSync(join(dir, "meta.json"));
     throw new Stop(
-      existsSync(join(dir, "meta.json")) ? "cópia incompleta" : "cópia não terminou",
+      partial ? "cópia incompleta" : "cópia não terminou",
       "A CÓPIA FALHOU. Esta semana ainda não tem cópia.",
       "Leia o motivo acima e rode de novo. Se repetir, mostre ao Claude o que saiu na tela.",
+      ...(partial
+        ? [`Os dados reais ficaram na pasta. Quando uma cópia nova passar, apague: ${remove(dir)}`]
+        : []),
     );
   }
 }
@@ -274,8 +283,10 @@ async function signOut() {
   const apart = { apart: true, limit: 20_000 };
   let out = false;
   for (let attempt = 0; attempt < 3 && !out; attempt += 1) {
-    await supabase(["logout", "--yes"], apart);
-    out = isSignedOut(await supabase(["projects", "list", "--output-format", "json"], apart));
+    const logout = await supabase(["logout", "--yes"], apart);
+    const list = await supabase(["projects", "list", "--output-format", "json"], apart);
+    // As duas coisas: o logout que deu erro pode ter deixado o acesso num canto que a lista não olha.
+    out = logout.code === 0 && isSignedOut(list);
   }
   await supabase(["unlink"], apart);
   const linked = linkedProjectRef() !== undefined;
@@ -296,19 +307,37 @@ async function verify(dir) {
   if (!interrupted) say("5 de 6. Testando a cópia ...");
   const again = `node scripts/verify-backup.mjs "${dir}"`;
   const { code, text } = await step(() => script("./verify-backup.mjs", [dir], { echo: true }));
-  if (code === 0) return;
+  if (code === 0) return [];
+  const leftover = /Não consegui confirmar que o banco descartável/.test(text)
+    ? [
+        "O banco descartável do teste pode ter sobrado, vazio. Abra o Docker e rode o teste de novo, que",
+        `apaga a sobra antes de começar: ${again}`,
+      ]
+    : [];
+  // As contagens bateram: a cópia vale, e só falta a sobra.
+  if (leftover.length > 0 && /linhas iguais às da cópia/.test(text)) return leftover;
+  if (/A cópia traz tabelas que a conferência não conhece/.test(text)) {
+    throw new Stop(
+      "conferência não terminou",
+      "A CÓPIA AINDA NÃO FOI TESTADA. Não conte com ela.",
+      "Há uma tabela que o teste não conhece, e rodar de novo não resolve. Mostre ao Claude a mensagem",
+      `acima, que só tem nomes de tabelas. Depois do ajuste, rode: ${again}`,
+    );
+  }
   // O verify-backup separa o defeito da cópia do problema deste computador.
   if (/não diz nada da cópia|O banco local não respondeu/.test(text)) {
     throw new Stop(
       "conferência não terminou",
       "A CÓPIA AINDA NÃO FOI TESTADA. Não conte com ela.",
       `Resolva o que está escrito acima e rode: ${again}`,
+      ...leftover,
     );
   }
   throw new Stop(
     "NÃO passou na conferência",
     "A CÓPIA NÃO PASSOU NA CONFERÊNCIA. Não conte com ela.",
     `Rode este comando de novo. Quando uma cópia nova passar, apague esta: ${remove(dir)}`,
+    ...leftover,
   );
 }
 
@@ -326,56 +355,117 @@ function ask(question) {
   });
 }
 
-/** Mostra o que venceu e apaga só com o "sim". Devolve o que não deu certo. */
-async function offerCleanup() {
+const recordPath = join(root, RECORD_FILE);
+/** O que esta execução já anotou: vale para ela mesmo que o arquivo não aceite. */
+let noted = "";
+let recordProblem = "";
+
+/** Anota no registro. Se o arquivo não aceitar, diz uma vez só, e o resto continua. */
+function note(result, started, folder) {
+  const line = recordLine({ at: new Date(started), result, ms: Date.now() - started, folder });
+  noted += line;
+  try {
+    appendFileSync(recordPath, line);
+  } catch (error) {
+    recordProblem ||=
+      `Não consegui anotar em ${recordPath} (${error.code ?? error.name}). Se ele estiver aberto em ` +
+      `outro programa, feche. Se for só de leitura, desmarque em Propriedades. Anote à mão: ${line.trim()}`;
+  }
+}
+
+function readRecord() {
+  try {
+    return readFileSync(recordPath, "utf8") + noted;
+  } catch {
+    return noted;
+  }
+}
+
+/**
+ * Mostra o que venceu e apaga só com o "sim". Devolve o que não deu certo (`failed`) e o que já passou do prazo e
+ * continua na pasta (`left`), que o fim da tela repete.
+ */
+async function offerCleanup(today) {
   say(`6 de 6. Procurando cópias no fim dos ${LIMIT_DAYS} dias ...`);
-  const recordPath = join(root, RECORD_FILE);
-  const record = existsSync(recordPath) ? readFileSync(recordPath, "utf8") : "";
-  const { due, kept, strange } = sortCopies(root, record, Date.now());
-  const show = (copy) => {
-    const end = dueDate(copy);
-    const verb = end.getTime() < Date.now() ? "venceu" : "vence";
-    return `  ${copy.name}, de ${day(new Date(copy.createdAt))}: ${verb} em ${day(end)}`;
+  const { due, kept, future, strange, photos } = sortCopies(root, readRecord(), Date.now());
+  const current = inspectCopy(join(root, today)).copy?.project;
+  const show = (item) => `${item.name}, de ${day(new Date(item.createdAt))}`;
+  const when = (item) => `${item.overdue ? "venceu" : "vence"} em ${day(dueDate(item))}`;
+  const left = [];
+  /** Avisa agora e, se já passou do prazo, de novo no fim. */
+  const warn = (line, again) => {
+    say(`  ${line}`);
+    if (again) left.push(line);
   };
   for (const copy of kept) {
-    say(`${show(copy)}, mas fica, porque nenhuma mais nova passou na conferência.`);
+    const other = current && copy.project !== current;
+    const why = other
+      ? "é do outro projeto, e a cópia de hoje não vale por ela"
+      : "nenhuma mais nova passou na conferência";
+    const todo = other
+      ? `Faça uma cópia daquele projeto ou, se não precisar mais desta, apague: ${remove(copy.dir)}`
+      : "Rode de novo até uma cópia nova passar; ele então oferece apagar esta.";
+    warn(`${show(copy)}: ${when(copy)}, mas fica, porque ${why}. ${todo}`, copy.overdue);
   }
-  for (const { name, dir, why } of strange) {
-    say(`  ${name}: não mexo, porque ${why}. Se for sobra de uma cópia, apague você: ${dir}`);
+  for (const copy of future) {
+    warn(
+      `${show(copy)}: a data está no futuro, e por isso ela não conta. Confira o relógio do computador e, ` +
+        `quando uma cópia nova passar, apague: ${remove(copy.dir)}`,
+      true,
+    );
+  }
+  for (const { name, dir, why, overdue } of strange) {
+    // Num atalho, o Remove-Item -Recurse do PowerShell pode apagar o que está do outro lado.
+    const todo = isShortcut(dir)
+      ? `Para tirar só o atalho: cmd /c rmdir "${dir}"`
+      : `Se for sobra de uma cópia, tem dados reais. Guarde fora o que for seu e apague: ${remove(dir)}`;
+    const age = overdue ? `passou dos ${LIMIT_DAYS} dias, mas ` : "";
+    warn(`${name}: ${age}não mexo, porque ${why}. ${todo}`, overdue);
+  }
+  for (const folder of photos) {
+    warn(
+      `${show(folder)}: ${when(folder)}. As fotos você apaga: ${remove(folder.dir)}`,
+      folder.overdue,
+    );
   }
   if (due.length === 0) {
-    say("  Nada para apagar.");
-    return [];
+    say("  Nenhuma cópia para eu apagar.");
+    return { failed: [], left };
   }
   say("Podem ser apagadas para sempre, porque uma mais nova passou na conferência:");
   for (const copy of due) {
-    const isAhead = dueDate(copy).getTime() >= Date.now();
-    say(`${show(copy)}${isAhead ? ", antes da próxima cópia" : ""}.`);
+    say(`  ${show(copy)}: ${when(copy)}${copy.overdue ? "" : ", antes da próxima cópia"}.`);
   }
   const answer = await ask("Digite sim para apagar. Qualquer outra resposta deixa como está: ");
   if (interrupted || !isYes(answer)) {
-    say("\n  Nada foi apagado. Elas aparecem de novo na próxima vez.");
-    return [];
+    say("\n  Nada foi apagado.");
+    for (const copy of due.filter(({ overdue }) => overdue)) {
+      left.push(
+        `${show(copy)}: ${when(copy)} e continua aqui. Rode de novo e responda sim, ou apague: ${remove(copy.dir)}`,
+      );
+    }
+    return { failed: [], left };
   }
+  // A pergunta pode ter ficado aberta por horas: vale o que a pasta é agora, e não o que era.
+  const allowed = sortCopies(root, readRecord(), Date.now()).due;
   const failed = [];
   for (const copy of due) {
     const started = Date.now();
+    const same = allowed.some(({ name, stamp }) => name === copy.name && stamp === copy.stamp);
     try {
+      if (!same)
+        throw new Error("algo mudou na pasta depois da pergunta. Rode de novo para eu olhar");
       removeCopy(copy);
-      say(`  Apagada: ${copy.name}`);
-      note("apagada", started, copy.name);
     } catch (error) {
       failed.push(
-        `Não consegui apagar ${copy.name}: ${error.message}. Apague você: ${remove(copy.dir)}`,
+        `Não apaguei ${copy.name}: ${error.message}. Ou apague você: ${remove(copy.dir)}`,
       );
+      continue;
     }
+    say(`  Apagada: ${copy.name}`);
+    note("apagada", started, copy.name);
   }
-  return failed;
-}
-
-function note(result, started, folder) {
-  const line = recordLine({ at: new Date(started), result, ms: Date.now() - started, folder });
-  appendFileSync(join(root, RECORD_FILE), line);
+  return { failed, left };
 }
 
 const started = Date.now();
@@ -408,7 +498,7 @@ try {
 }
 if (problems.length === 0 && result === "passou") {
   try {
-    await verify(dir);
+    problems.push(...(await verify(dir)));
   } catch (error) {
     failed(error);
   }
@@ -424,22 +514,34 @@ if (existsSync(dir) && !existsSync(join(dir, "meta.json"))) {
 }
 problems.push(...signedOut);
 
-try {
-  // Uma cópia que passou vale, mesmo com a conta por fechar: são duas linhas.
-  note(result, started, existsSync(dir) ? name : "");
-  if (signedOut.length > 0) note("saída da conta sem confirmação", started, "");
-  if (!interrupted) problems.push(...(await offerCleanup()));
-} catch (error) {
-  problems.push(`Não consegui anotar ou olhar a pasta ${root} (${error.code ?? error.name}).`);
+// Uma cópia que passou vale, mesmo com a conta por fechar: são duas linhas.
+note(result, started, existsSync(dir) ? name : "");
+if (signedOut.length > 0) note("saída da conta sem confirmação", started, "");
+let left = [];
+if (!interrupted) {
+  try {
+    const cleanup = await offerCleanup(name);
+    problems.push(...cleanup.failed);
+    left = cleanup.left;
+  } catch (error) {
+    problems.push(`Não consegui olhar a pasta ${root} (${error.code ?? error.name}).`);
+  }
 }
+if (recordProblem) problems.push(recordProblem);
 
 const stopped = result === "interrompida";
 say("");
 if (problems.length > 0) {
   console.error(stopped ? "INTERROMPIDO." : "NÃO TERMINOU BEM:");
   for (const line of problems) console.error(`  ${line}`);
+} else if (left.length > 0) {
+  say(`A cópia de hoje passou na conferência. Anotado em ${recordPath}.`);
 } else {
-  say(`TUDO CERTO. A cópia passou na conferência. Anotado em ${join(root, RECORD_FILE)}.`);
+  say(`TUDO CERTO. A cópia passou na conferência. Anotado em ${recordPath}.`);
+}
+if (left.length > 0) {
+  console.error("FALTA CUIDAR DO QUE PASSOU DO PRAZO:");
+  for (const line of left) console.error(`  ${line}`);
 }
 if (signedOut.length === 0) say("Conta do Supabase: fechada.");
 process.exitCode = stopped ? 130 : problems.length > 0 ? 1 : 0;

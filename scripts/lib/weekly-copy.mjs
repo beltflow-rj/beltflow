@@ -22,14 +22,14 @@ const COPY_FILES = ["data.sql", "schema.sql", "meta.json"];
 
 /**
  * O BitLocker do disco, pelo número que o Windows dá sem pedir administrador
- * (System.Volume.BitLockerProtection): 1 é ligado; os outros são desligado, pela metade ou suspenso.
+ * (System.Volume.BitLockerProtection): 1 é ligado; os outros são sem proteção, desligado, pela metade ou suspenso.
  * @param {string} output
  * @returns {"on" | "off" | "unknown"}
  */
 export function readBitLocker(output) {
   const value = output.trim();
   if (value === "1") return "on";
-  return /^[2-8]$/.test(value) ? "off" : "unknown";
+  return /^[02-8]$/.test(value) ? "off" : "unknown";
 }
 
 /**
@@ -98,7 +98,12 @@ export function inspectCopy(dir) {
   if (files.some((name) => !COPY_FILES.includes(name) || kind(join(dir, name)) !== "file")) {
     return { why: "tem outras coisas dentro" };
   }
-  return { copy: { dir, createdAt, project: meta.project_ref, sha256: meta.sha256 } };
+  // Tamanho e hora de cada arquivo: é o que diz, depois da pergunta, se a pasta ainda é a mesma.
+  const stamp = files
+    .map((name) => lstatSync(join(dir, name)))
+    .map(({ size, mtimeMs }) => `${size}@${mtimeMs}`)
+    .join(" ");
+  return { copy: { dir, createdAt, project: meta.project_ref, sha256: meta.sha256, stamp } };
 }
 
 /** Os arquivos continuam os que a cópia gravou? Uma cópia estragada depois não garante nada. */
@@ -116,32 +121,57 @@ function isIntact({ dir, sha256 }) {
 const passedNames = (record) =>
   new Set([...record.matchAll(/ \| passou \| [^|\n]* \| (\S+)\r?$/gm)].map(([, name]) => name));
 
+/** Quando a pasta foi criada: pela data no nome (`fotos-2027-02-19`, `cloud-2027-…`) ou, sem ela, pelo disco. */
+function folderDate(name, dir) {
+  const [, written] = /^(?:cloud|fotos)-(\d{4}-\d\d-\d\d)/.exec(name) ?? [];
+  const date = Date.parse(`${written}T12:00:00`);
+  return Number.isNaN(date) ? lstatSync(dir).mtimeMs : date;
+}
+
+/** O relógio do computador pode andar um pouco para trás ao se acertar. */
+const CLOCK_SLACK = 5 * 60 * 1000;
+
 /**
- * Separa as cópias de uma pasta. Só pode sair (`due`) a que passou ou passaria de 30 dias antes da próxima semana E tem outra mais nova, do
- * mesmo projeto, que passou na conferência e continua inteira. Por isso a mais nova que passou nunca sai, e, se
- * nenhuma passou, não sai nenhuma: seria apagar a única que talvez sirva.
+ * Separa o que há na pasta. Só pode sair (`due`) a cópia que passou ou passaria de 30 dias antes da próxima
+ * semana E tem outra mais nova, do mesmo projeto, que passou na conferência e continua inteira. Por isso a mais
+ * nova que passou nunca sai, e, se nenhuma passou, não sai nenhuma: seria apagar a única que talvez sirva. A de
+ * data futura (`future`) não conta: pareceria sempre a mais nova, e nunca venceria.
+ * O resto o comando só avisa: `kept`, a cópia que fica; `strange`, o que tem nome de cópia e não é; e `photos`,
+ * as pastas de fotos no fim do prazo. `overdue` diz se já passou dos 30 dias.
  * @param {string} root a pasta beltflow-copias
  * @param {string} record o texto do registro
  * @param {number} now
  */
 export function sortCopies(root, record, now) {
-  const copies = [];
+  const all = [];
   const strange = [];
+  const photos = [];
+  const timing = (createdAt) => ({ createdAt, overdue: now - createdAt > LIMIT_DAYS * DAY });
+  const isDue = ({ createdAt }) => now - createdAt > (LIMIT_DAYS - WEEK_DAYS) * DAY;
   for (const name of readdirSync(root).sort()) {
-    const { copy, why } = inspectCopy(join(root, name));
-    if (copy) copies.push({ ...copy, name });
+    const dir = join(root, name);
+    const { copy, why } = inspectCopy(dir);
+    if (copy) all.push({ ...copy, name, ...timing(copy.createdAt) });
     // O nome só serve para avisar: pode ser a sobra de uma cópia que o computador desligado interrompeu.
-    else if (name.startsWith("cloud-")) strange.push({ name, dir: join(root, name), why });
+    else if (name.startsWith("cloud-")) {
+      strange.push({ name, dir, why, ...timing(folderDate(name, dir)) });
+    } else if (name.startsWith("fotos-")) {
+      const folder = { name, dir, ...timing(folderDate(name, dir)) };
+      if (isDue(folder)) photos.push(folder);
+    }
   }
+  const future = all.filter((copy) => copy.createdAt > now + CLOCK_SLACK);
+  const copies = all.filter((copy) => !future.includes(copy));
   const passed = passedNames(record);
   const good = copies.filter((copy) => passed.has(copy.name) && isIntact(copy));
-  const isDue = (copy) => now - copy.createdAt > (LIMIT_DAYS - WEEK_DAYS) * DAY;
   const hasNewer = (copy) =>
     good.some((other) => other.project === copy.project && other.createdAt > copy.createdAt);
   return {
     due: copies.filter((copy) => isDue(copy) && hasNewer(copy)),
     kept: copies.filter((copy) => isDue(copy) && !hasNewer(copy)),
+    future,
     strange,
+    photos,
   };
 }
 
@@ -151,12 +181,13 @@ export const dueDate = ({ createdAt }) => new Date(createdAt + LIMIT_DAYS * DAY)
 /**
  * Apaga uma cópia. Olha a pasta de novo antes, e tira arquivo por arquivo, sem apagar em cascata: o que não for
  * da cópia fica, e um atalho nunca é seguido.
- * @param {{ dir: string, createdAt: number }} copy
+ * @param {{ dir: string, createdAt: number, stamp: string }} copy
  */
-export function removeCopy({ dir, createdAt }) {
+export function removeCopy({ dir, createdAt, stamp }) {
   const again = inspectCopy(dir);
   if (!again.copy) throw new Error(again.why);
-  if (again.copy.createdAt !== createdAt) throw new Error("a pasta mudou");
+  if (again.copy.createdAt !== createdAt || again.copy.stamp !== stamp)
+    throw new Error("a pasta mudou");
   for (const file of COPY_FILES) {
     if (kind(join(dir, file)) === "file") unlinkSync(join(dir, file));
   }

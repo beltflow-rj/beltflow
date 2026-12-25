@@ -61,7 +61,10 @@ if (name === "login") {
   if (fake.includes("login-denied")) code = 1;
 } else if (name === "logout") {
   const count = fs.readFileSync("calls.txt", "utf8").split("\\n").filter((c) => c === "logout").length;
-  if (fake.includes("logout-fails") || (fake.includes("logout-fails-once") && count === 1)) code = 1;
+  if (fake.includes("logout-lies")) {
+    code = 1;
+    fs.rmSync(session, { force: true });
+  } else if (fake.includes("logout-fails") || (fake.includes("logout-fails-once") && count === 1)) code = 1;
   else fs.rmSync(session, { force: true });
 } else if (name === "projects") {
   if (!fs.existsSync(session)) code = fail("Access token not provided. Supply an access token.");
@@ -79,7 +82,15 @@ if (name === "login") {
 } else if (name === "migration") {
   console.log(JSON.stringify({ migrations: [{ local: "20261218000100", remote: "20261218000100" }] }));
 } else {
-  const text = name === "dump-data" ? ${JSON.stringify(DATA)} : ${JSON.stringify(SCHEMA)};
+  const extra = fake.includes("unknown-schema") ? 'COPY "novo"."x" ("id") FROM stdin;\\n1\\n\\\\.\\n' : "";
+  const text = name === "dump-data" ? extra + ${JSON.stringify(DATA)} : ${JSON.stringify(SCHEMA)};
+  // O contêiner do pg_dump, com a marca que veio no pedido. O interrompido continua vivo, como o de verdade.
+  const flags = args.includes("-x") ? "-x " + args[args.indexOf("-x") + 1] : String(args[args.indexOf("--schema") + 1]);
+  if (stopped || fake.includes(name + "-dies")) {
+    const all = JSON.parse(fs.readFileSync("containers.json", "utf8"));
+    fs.writeFileSync("containers.json", JSON.stringify([...all, ["meu", flags]]));
+    if (!stopped) code = 1;
+  }
   const cut = fake.includes(name + "-cut");
   fs.writeFileSync(args[args.indexOf("-f") + 1], cut ? text.slice(0, 20) : text);
 }
@@ -89,12 +100,25 @@ end(code, stopped);
 const DOCKER = `${COMMON}
 const name = args[0] === "version" ? "docker" : args.includes("bash") ? "restore" : "psql";
 const stopped = call(name);
+const containers = () => JSON.parse(fs.readFileSync("containers.json", "utf8"));
+if (["ps", "inspect", "rm"].includes(args[0])) {
+  if (fake.includes("containers-off")) process.exit(1);
+  if (args[0] === "ps") console.log(containers().map(([id]) => id).join("\\n"));
+  if (args[0] === "inspect") console.log(containers().map((one) => one.join(" ")).join("\\n"));
+  if (args[0] === "rm") {
+    fs.appendFileSync("removed.txt", args.slice(1).join(" ") + "\\n");
+    const left = containers().filter(([id]) => !args.includes(id));
+    fs.writeFileSync("containers.json", JSON.stringify(left));
+  }
+  process.exit(0);
+}
 if (fake.includes(name + "-off")) end(1);
-else if (name !== "restore") end(0, stopped);
+else if (name !== "restore") end(fs.existsSync("no-psql") ? 1 : 0, stopped);
 else {
   process.stdin.resume();
   process.stdin.on("end", () => {
     if (fake.includes("restore-dies")) return end(2);
+    if (fake.includes("scratch-stays")) fs.writeFileSync("no-psql", "");
     const rows = fake.includes("restore-differs") ? 2 : 1;
     console.log(">> schema\\n>> public.academies\\n>> count\\npublic.academies|" + rows + "\\n>> end");
     end(0, stopped);
@@ -135,6 +159,12 @@ if (/(cloud-weekly|backup-cloud|verify-backup)\\.mjs$/.test(process.argv[1] ?? "
 }
 `;
 
+/** Contêineres que não são desta execução: o banco local e a cópia de outra pessoa. */
+const OTHERS = [
+  ["banco", ""],
+  ["outra", `-x public.bf_copy_${"0".repeat(32)}`],
+];
+
 let dir: string;
 let home: string;
 beforeEach(() => {
@@ -146,6 +176,7 @@ beforeEach(() => {
   writeFileSync(join(dir, "docker.cjs"), DOCKER);
   writeFileSync(join(dir, "powershell.cjs"), POWERSHELL);
   writeFileSync(join(dir, "hook.cjs"), HOOK);
+  writeFileSync(join(dir, "containers.json"), JSON.stringify(OTHERS));
 });
 afterEach(() => {
   for (const temp of [dir, home]) rmSync(temp, { recursive: true, force: true, maxRetries: 10 });
@@ -164,14 +195,27 @@ const calls = () => {
 const isOpen = () => existsSync(join(dir, "session.txt"));
 const isLinked = () => existsSync(join(dir, "supabase/.temp/project-ref"));
 
-type Options = { env?: Record<string, string>; answer?: string; args?: string[] };
-function run({ env = {}, answer = "", args = [] }: Options = {}) {
+type Options = {
+  env?: Record<string, string>;
+  answer?: string;
+  args?: string[];
+  script?: string;
+  /** O que acontece com a pergunta aberta na tela. */
+  atQuestion?: () => void;
+};
+function run({
+  env = {},
+  answer = "",
+  args = [],
+  script = "cloud-weekly",
+  atQuestion,
+}: Options = {}) {
   const inherited = { ...process.env };
   for (const name of Object.keys(inherited)) {
     if (/^(home|userprofile|onedrive.*|git_.*|supabase_.*)$/i.test(name)) delete inherited[name];
   }
   return new Promise<{ code: number | null; out: string }>((done) => {
-    const child = spawn(process.execPath, [join(dir, "scripts/cloud-weekly.mjs"), ...args], {
+    const child = spawn(process.execPath, [join(dir, `scripts/${script}.mjs`), ...args], {
       cwd: dir,
       env: {
         ...inherited,
@@ -184,11 +228,17 @@ function run({ env = {}, answer = "", args = [] }: Options = {}) {
     });
     let out = "";
     for (const stream of [child.stdout, child.stderr]) {
-      stream.setEncoding("utf8").on("data", (part: string) => (out += part));
+      stream.setEncoding("utf8").on("data", (part: string) => {
+        out += part;
+        if (!atQuestion || !out.includes("Digite sim")) return;
+        atQuestion();
+        atQuestion = undefined;
+        child.stdin.end(answer);
+      });
     }
     child.on("close", (code) => done({ code, out }));
     child.stdin.on("error", () => {});
-    child.stdin.end(answer);
+    if (!atQuestion) child.stdin.end(answer);
   });
 }
 
@@ -203,7 +253,7 @@ function expectClosed(out: string) {
 }
 
 /** Uma cópia antiga, como o cloud:backup a deixa. */
-function oldCopy(name: string, days: number) {
+function oldCopy(name: string, days: number, project = PROD) {
   const folder = join(copies(), name);
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, "data.sql"), DATA);
@@ -213,7 +263,7 @@ function oldCopy(name: string, days: number) {
     JSON.stringify({
       created_at: new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString(),
       source: "cloud",
-      project_ref: PROD,
+      project_ref: project,
       sha256: { "data.sql": fingerprint(DATA), "schema.sql": fingerprint(SCHEMA) },
     }),
   );
@@ -321,6 +371,18 @@ describe("cloud-weekly: quando algo falha, a conta fecha do mesmo jeito", () => 
   );
 
   it(
+    "a saída dá erro, mas a lista diz que não há login: não acredita",
+    async () => {
+      const { code, out } = await run({ env: { FAKE: "logout-lies" } });
+      expect(out).toContain("A CONTA DO SUPABASE PODE ESTAR ABERTA");
+      expect(out).toContain("Rode agora: npx supabase logout --yes");
+      expect(out).not.toMatch(/TUDO CERTO|Conta fechada|Conta do Supabase: fechada/);
+      expect(code).toBe(1);
+    },
+    TIMEOUT,
+  );
+
+  it(
     "a saída nunca funciona: grita, diz o que rodar e termina com erro, mesmo com a cópia boa",
     async () => {
       const { code, out } = await run({ env: { FAKE: "logout-fails" } });
@@ -391,6 +453,11 @@ describe("cloud-weekly: as cópias vencidas", () => {
       expect(readdirSync(outside)).toHaveLength(3);
       expect(out).toContain("cloud-atalho: não mexo, porque é um atalho.");
       expect(out).toContain("cloud-estranha: não mexo, porque não tem o meta.json da cópia.");
+      const command = `Remove-Item -Recurse "${join(copies(), "cloud-estranha")}"`;
+      expect(out).toContain(command);
+      // No atalho, este comando poderia apagar o que está do outro lado.
+      expect(out).not.toContain(`Remove-Item -Recurse "${join(copies(), "cloud-atalho")}"`);
+      expect(out).toContain("cmd /c rmdir");
       expect(record().match(/\| apagada \|/g)).toHaveLength(3);
     },
     TIMEOUT,
@@ -430,6 +497,163 @@ describe("cloud-weekly: as cópias vencidas", () => {
       expect(out).toMatch(/venceu em [\d/]+, mas fica/);
       expect(out).not.toContain("Digite sim");
       expect(folders()).toContain("cloud-1");
+    },
+    TIMEOUT,
+  );
+});
+
+describe("cloud-weekly: o que mudou, venceu ou não se anotou", () => {
+  const today = () => folders().find((name) => /^cloud-2\d{3}-/.test(name))!;
+
+  it.each([
+    ["a cópia de hoje sumiu", () => rmSync(join(copies(), today()), { recursive: true })],
+    ["a de hoje foi cortada", () => writeFileSync(join(copies(), today(), "data.sql"), "x")],
+    ["a antiga trocou de conteúdo", () => writeFileSync(join(copies(), "cloud-1/data.sql"), "x")],
+  ])(
+    "com a pergunta aberta, %s: nada é apagado, e a tela diz",
+    async (_, atQuestion) => {
+      oldCopy("cloud-1", 31);
+      const { code, out } = await run({ answer: "sim\n", atQuestion });
+      expect(out).toContain("Não apaguei cloud-1: algo mudou na pasta depois da pergunta.");
+      expect(out).not.toMatch(/Apagada:|TUDO CERTO/);
+      expect(code).toBe(1);
+      expect(folders()).toContain("cloud-1");
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "o fim repete tudo o que passou do prazo, com o que fazer, e não diz TUDO CERTO",
+    async () => {
+      oldCopy("cloud-1", 31);
+      oldCopy("cloud-ensaio", 40, DEV);
+      oldCopy("cloud-futura", -400);
+      mkdirSync(join(copies(), "cloud-2025-01-01T10-00-00"));
+      mkdirSync(join(copies(), "fotos-2025-01-01"));
+      const { code, out } = await run({ answer: "não\n" });
+      expect(code).toBe(0);
+      expect(out).not.toContain("TUDO CERTO");
+      expect(out).toContain("A cópia de hoje passou na conferência.");
+      const end = out.slice(out.indexOf("FALTA CUIDAR DO QUE PASSOU DO PRAZO:"));
+      expect(end).toMatch(/cloud-1, .*venceu em .*responda sim, ou apague: Remove-Item/);
+      expect(end).toMatch(/cloud-ensaio, .*é do outro projeto.*Remove-Item/);
+      expect(end).toMatch(/cloud-futura, .*a data está no futuro.*Remove-Item/);
+      expect(end).toMatch(/cloud-2025-01-01T10-00-00: passou dos 30 dias.*Remove-Item/);
+      expect(end).toMatch(/fotos-2025-01-01, .*venceu em .*Remove-Item/);
+      expect(folders()).toHaveLength(6);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "o registro não aceita: diz uma vez o que fazer, e a cópia apagada não vira 'não apaguei'",
+    async () => {
+      oldCopy("cloud-1", 31);
+      // Uma pasta no lugar do arquivo recusa a escrita em qualquer sistema, também para o administrador.
+      mkdirSync(join(copies(), RECORD_FILE));
+      const { code, out } = await run({ answer: "sim\n" });
+      expect(out).toContain("Apagada: cloud-1");
+      expect(out).not.toContain("Não apaguei");
+      expect(out.match(/Não consegui anotar em/g)).toHaveLength(1);
+      expect(out).toMatch(/Se for só de leitura.*Anote à mão: .*\| passou \|/);
+      expect(code).toBe(1);
+      expect(folders()).not.toContain("cloud-1");
+    },
+    TIMEOUT,
+  );
+});
+
+describe("cloud-weekly: a orientação certa para cada falha", () => {
+  it(
+    "cópia sem o esquema: lembra que a pasta tem dados reais, com o comando",
+    async () => {
+      const { out } = await run({ env: { FAKE: "dump-schema-cut" } });
+      const folder = join(copies(), folders()[0]!);
+      expect(out).toContain(
+        `Os dados reais ficaram na pasta. Quando uma cópia nova passar, apague: Remove-Item -Recurse "${folder}"`,
+      );
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "tabela que o teste não conhece: manda mostrar ao Claude, e não copiar de novo",
+    async () => {
+      const { code, out } = await run({ env: { FAKE: "unknown-schema" } });
+      expect(out).toContain("rodar de novo não resolve. Mostre ao Claude");
+      expect(out).not.toMatch(/NÃO PASSOU NA CONFERÊNCIA|Rode este comando de novo/);
+      expect(record()).toContain("| conferência não terminou |");
+      expect(code).toBe(1);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "banco descartável que não some: a cópia vale, e a tela diz como tirar a sobra",
+    async () => {
+      const { code, out } = await run({ env: { FAKE: "scratch-stays" } });
+      expect(out).toContain("O banco descartável do teste pode ter sobrado, vazio.");
+      expect(out).not.toMatch(/NÃO PASSOU NA CONFERÊNCIA|Rode este comando de novo|TUDO CERTO/);
+      expect(record()).toContain("| passou |");
+      expect(code).toBe(1);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "o login avisa do código que o CLI pede em inglês",
+    async () => {
+      const { out } = await run();
+      expect(out.indexOf('"verification code"')).toBeGreaterThan(0);
+    },
+    TIMEOUT,
+  );
+});
+
+describe("o contêiner do pg_dump que sobra de uma cópia parada", () => {
+  const containers = () => JSON.parse(readFileSync(join(dir, "containers.json"), "utf8"));
+  const removed = () => {
+    const file = join(dir, "removed.txt");
+    return existsSync(file) ? readFileSync(file, "utf8") : "";
+  };
+  const MAYBE = "ainda pode estar terminando no Docker";
+
+  it.each([
+    ["Ctrl+C no cloud:weekly", "cloud-weekly", { FAKE_CTRL_C: "dump-data" }],
+    ["Ctrl+C no cloud:backup sozinho", "backup-cloud", { FAKE_CTRL_C: "dump-data" }],
+    ["o CLI cai", "backup-cloud", { FAKE: "dump-data-dies" }],
+  ] as [string, string, Record<string, string>][])(
+    "%s: remove o desta execução, e nenhum outro",
+    async (_, script, env) => {
+      mkdirSync(join(dir, "supabase/.temp"), { recursive: true });
+      writeFileSync(join(dir, "supabase/.temp/project-ref"), PROD);
+      const { code, out } = await run({ script, env });
+      expect(code).not.toBe(0);
+      expect(containers()).toEqual(OTHERS);
+      expect(removed()).toBe("--force meu\n");
+      expect(out).not.toContain(MAYBE);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "o Docker não responde: não mexe em nada, avisa e diz como conferir",
+    async () => {
+      const { out } = await run({ env: { FAKE_CTRL_C: "dump-data", FAKE: "containers-off" } });
+      expect(out).toContain(MAYBE);
+      expect(out).toContain("Confira com: docker ps.");
+      expect(removed()).toBe("");
+      expectClosed(out);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "o dump das extensões não leva marca: só avisa",
+    async () => {
+      const { out } = await run({ env: { FAKE_CTRL_C: "dump-schema" } });
+      expect(out).toContain(MAYBE);
+      expect(removed()).toBe("");
     },
     TIMEOUT,
   );

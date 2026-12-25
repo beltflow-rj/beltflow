@@ -189,6 +189,37 @@ describe("sortCopies: o que pode ser apagado", () => {
     expect(sort(passed("ensaio")).due).toEqual([]);
   });
 
+  it("a de data futura não conta como a mais nova, não libera outra e não se apaga", () => {
+    copy("a", 60);
+    copy("futura", -400);
+    const { due, kept, future } = sort(passed("futura"));
+    expect(due).toEqual([]);
+    expect(names(kept)).toEqual(["a"]);
+    expect(names(future)).toEqual(["futura"]);
+    // O relógio que se acerta por segundos não tira a cópia de hoje da conta.
+    copy("hoje", -1 / 1440);
+    expect(names(sort(passed("hoje")).due)).toEqual(["a"]);
+  });
+
+  it("cita as fotos no fim do prazo e a sobra vencida, pela data no nome", () => {
+    for (const name of ["fotos-2027-02-01", "fotos-2027-02-12", "fotos-2027-03-05"]) {
+      mkdirSync(join(root, name));
+    }
+    mkdirSync(join(root, "cloud-2027-02-01T10-00-00"));
+    mkdirSync(join(root, "cloud-2027-03-11T10-00-00"));
+    const { photos, strange } = sort("");
+    const flags = (list: { name: string; overdue: boolean }[]) =>
+      list.map(({ name, overdue }) => [name, overdue]);
+    expect(flags(photos)).toEqual([
+      ["fotos-2027-02-01", true],
+      ["fotos-2027-02-12", false],
+    ]);
+    expect(flags(strange)).toEqual([
+      ["cloud-2027-02-01T10-00-00", true],
+      ["cloud-2027-03-11T10-00-00", false],
+    ]);
+  });
+
   it("avisa do que parece cópia e não é, e nem cita o resto da pasta", () => {
     copy("nova", 0);
     mkdirSync(join(root, "cloud-interrompida"));
@@ -217,6 +248,10 @@ describe("removeCopy", () => {
     rmSync(join(dir, "fotos.zip"));
     copy("a", 10);
     expect(() => removeCopy(found)).toThrow("a pasta mudou");
+    // A mesma data, com outro conteúdo.
+    copy("a", 60);
+    writeFileSync(join(dir, "data.sql"), "outra coisa importante");
+    expect(() => removeCopy(found)).toThrow("a pasta mudou");
     expect(readdirSync(dir)).toHaveLength(3);
 
     // A pasta virou um atalho para outra cópia.
@@ -238,8 +273,8 @@ describe("as leituras", () => {
 
   it("BitLocker: só o 1 é ligado; o que não se lê não vale como desligado", () => {
     expect(readBitLocker("1\r\n")).toBe("on");
-    for (const off of ["2", "3", "5\r\n"]) expect(readBitLocker(off)).toBe("off");
-    for (const text of ["", "0", "erro", "12"]) expect(readBitLocker(text)).toBe("unknown");
+    for (const off of ["0", "2", "3", "5\r\n"]) expect(readBitLocker(off)).toBe("off");
+    for (const text of ["", "9", "erro", "12"]) expect(readBitLocker(text)).toBe("unknown");
   });
 
   it("a conta só está fechada quando o CLI diz que não há login", () => {
