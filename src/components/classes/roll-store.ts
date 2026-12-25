@@ -1,8 +1,11 @@
 import {
+  checkQueued,
   createRollSender,
+  type Denial,
   failedRows,
   type LostMark,
   type OutboxEntry,
+  type QueueReading,
   type RollEvent,
   retryEntry,
   type RollGroupsInput,
@@ -12,6 +15,7 @@ import {
   rollSync,
   rowsToResend,
   tapIsRecent,
+  UNANSWERED,
   unsavedText,
 } from "@/components/classes/roll-state";
 import {
@@ -141,8 +145,20 @@ export type RollSend = (
   signal: AbortSignal,
 ) => Promise<RecordAttendanceResult>;
 
+/**
+ * Lê a chamada no banco, com o relógio da aba `tabId`, para a fila decidir o que sai (createRollStore: check).
+ * Um texto: o servidor negou a leitura. Sem resposta: rejeita. Quem passa a função dá um corte a ela.
+ */
+export type RollRead = (tabId: string) => Promise<QueueReading | Denial>;
+
 /** Maior seq que o banco já aplicou desta aba na aula (attendanceTabClockAction); null: não deu. */
 export type RollTabClock = (tabId: string) => Promise<number | null>;
+
+/**
+ * A leitura da fila que passou disto (ms) atravessou o aparelho dormindo, porque ela é cortada bem antes
+ * (ROLL_REFRESH_TIMEOUT_MS): o que ela diz é velho, e a fila lê de novo.
+ */
+const READING_MAX_MS = 15_000;
 
 export type RollStore = {
   subscribe(listener: () => void): () => void;
@@ -175,7 +191,8 @@ export type RollStore = {
    * marcações sem confirmação guardadas na aba por este usuário voltam às linhas e esperam a primeira
    * leitura da tela (resume). Na aula cancelada, que não aceita
    * marcação, a fila é descartada. `closed`: a chamada está fechada no retrato. `canSend`: esta tela
-   * pode gravar (ausente: pode). `changedAt`: a última mudança da aula. `tabClock` (opcional) lê o
+   * pode gravar (ausente: pode). `changedAt`: a última mudança da aula. `read` lê a chamada antes de sair a
+   * marcação que esperou na fila ou que veio de "Marcar todos presentes". `tabClock` (opcional) lê o
    * relógio da aba no banco, e o seq das marcações novas fica acima dele.
    */
   open(
@@ -190,6 +207,7 @@ export type RollStore = {
       canSend?: boolean;
       changedAt?: string;
       send: RollSend;
+      read: RollRead;
       tabClock?: RollTabClock;
     },
   ): void;
@@ -230,6 +248,8 @@ type Session = {
   mounted: boolean;
   /** Id da aba do usuário da chamada (o mesmo em todas as chamadas dele nesta aba). */
   tabId: string;
+  /** A leitura para a fila, da última tela que abriu a chamada: continua valendo fora dela. */
+  read: RollRead;
   /**
    * Marcações sem confirmação, por aluno: a caminho ou sem resposta (guardadas no sessionStorage
    * para recarregar). Saem com a gravação confirmada ou a recusa do banco.
@@ -428,9 +448,7 @@ export function createRollStore(
         studentId: entry.studentId,
         status: entry.status,
         seq: entry.seq,
-        tap:
-          kept ??
-          newTap(row?.saved ?? null, last, entry.seq, entry.at ?? now(), session.state.changedAt),
+        tap: kept ?? newTap(row?.saved ?? null, last, entry.seq, now(), session.state.changedAt),
         // Avulso: o retrato depois de recarregar pode não trazê-lo (a inclusão ainda no ar, ou
         // removido e incluído de novo), e a linha é refeita com estes dados.
         ...(row && row.group === "dropIns"
@@ -446,6 +464,50 @@ export function createRollStore(
     }
     persist(sessionId, session);
     void session.sender.push(out);
+  }
+
+  /**
+   * Lê o banco antes de um envio com marcação que esperou na fila ou que veio de "Marcar todos presentes", e
+   * devolve as que podem sair (checkQueued). Vale também com a chamada fora da tela. Sem resposta, todas voltam
+   * à linha e esperam o sinal, como as outras. Se o servidor nega a leitura, elas saem assim mesmo: ele nega a
+   * gravação também, e a recusa diz à pessoa o que fazer. `report`: a resposta de um envio.
+   */
+  async function check(
+    sessionId: string,
+    session: Session,
+    batch: readonly OutboxEntry[],
+    report: (batch: OutboxEntry[], result: RecordAttendanceResult) => void,
+  ): Promise<OutboxEntry[]> {
+    let reading: QueueReading | Denial | null = null;
+    for (let tries = 0; tries < 2; tries += 1) {
+      const started = now();
+      reading = await session.read(session.tabId).catch(() => null);
+      if (now() - started <= READING_MAX_MS) break;
+    }
+    if (sessions.get(sessionId) !== session) return [];
+    // A que a aba já não guarda foi superada por um toque mais novo, ou a pessoa saiu da conta.
+    const live = batch.flatMap((entry) => {
+      const tap = markOf(session, entry)?.tap;
+      return tap ? [{ ...entry, tap }] : [];
+    });
+    if (reading === null) {
+      if (live.length > 0) report(live, UNANSWERED);
+      return [];
+    }
+    if (typeof reading === "string") return live;
+    const { send, ask, yielded } = checkQueued(live, reading);
+    if (yielded.length > 0) {
+      for (const { studentId } of yielded) session.pending.delete(studentId);
+      persist(sessionId, session);
+      dispatch(sessionId, { type: "yield", entries: yielded });
+    }
+    if (ask.length > 0) {
+      report(
+        ask.map((entry) => ({ ...entry, unsent: true })),
+        UNANSWERED,
+      );
+    }
+    return send;
   }
 
   /**
@@ -548,7 +610,7 @@ export function createRollStore(
 
     onScreen: () => [...sessions.values()].some((session) => session.mounted),
 
-    open(sessionId, { label, initial, groups, send, tabClock, ...snapshot }) {
+    open(sessionId, { label, initial, groups, send, read, tabClock, ...snapshot }) {
       if (options.browserOnly && typeof window === "undefined") {
         throw new Error("A chamada só guarda estado no navegador.");
       }
@@ -561,6 +623,7 @@ export function createRollStore(
       if (stored && stored.label.userId === label.userId) {
         session = stored;
         stored.label = label;
+        stored.read = read;
         stored.mounted = true;
         stored.state = rollReducer(stored.state, { type: "restore", groups, ...snapshot });
       } else {
@@ -572,6 +635,7 @@ export function createRollStore(
           state: initial,
           mounted: true,
           tabId,
+          read,
           pending: new Map(),
           sender: createRollSender(
             (entries, signal) =>
@@ -606,6 +670,7 @@ export function createRollStore(
             undefined,
             options.sendTimeoutMs,
             now,
+            (batch, report) => check(sessionId, created, batch, report),
           ),
         };
         session = created;

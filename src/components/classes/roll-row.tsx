@@ -351,6 +351,7 @@ export function RollRowItem({
                 target={row.studentId}
                 busy={retry === "reading" || row.sync === "pending"}
                 describedBy={`${describedBy} ${failureId}`}
+                asks={notice.system === "changed"}
                 disabled={disabled}
                 onRetry={onRetry}
               >

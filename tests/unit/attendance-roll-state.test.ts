@@ -40,7 +40,6 @@ import {
   refusedUnmarkedRows,
   retryAllRows,
   retryEntry,
-  ROLL_FRESH_MS,
   ROLL_INSTANT_MS,
   type RollEntry,
   type RollEvent,
@@ -1500,32 +1499,58 @@ describe("createRollSender: a requisição sem resposta é cortada (roll-R2, rol
     }
   });
 
-  it("a que esperou na fila mais de 2 segundos volta sem ter saído, e a que esperou menos sai", async () => {
-    let device = 0;
-    const { calls, send } = heldSend();
-    const sent: OutboxEntry[][] = [];
+  it("com uma que esperou mais de 2 segundos, ou de Marcar todos, o envio passa antes pela leitura; com toques de agora, sai direto", async () => {
+    const steps: unknown[] = [];
+    let answer: (result: RecordAttendanceResult) => void = () => {};
+    let now = 0;
     const sender = createRollSender(
-      send,
-      (batch, result) => sent.push(batch.map((e) => ({ ...e, error: !result.ok }))),
-      ...([undefined, undefined, undefined] as const),
-      () => device,
+      (entries) => {
+        steps.push(["envia", ...entries.map((mark) => mark.seq)]);
+        return new Promise((resolve) => (answer = resolve));
+      },
+      (batch, result) => steps.push([result.ok ? "ok" : "volta", ...batch.map((mark) => mark.seq)]),
+      undefined,
+      undefined,
+      undefined,
+      () => now,
+      async (batch, report) => {
+        steps.push(["lê", ...batch.map((mark) => mark.seq)]);
+        report(batch.slice(0, 1), { ok: false, error: "mudou" });
+        return batch.slice(1);
+      },
     );
-    void sender.push([{ ...entry(ana, "present", 1), seq: 11 }]);
-    void sender.push([{ ...entry(bia, "absent", 2), seq: 12 }]);
-    device = 1;
-    void sender.push([{ ...entry(caio, "present", 3), seq: 13 }]);
-    // A primeira demora, e outra pessoa pode ter marcado a Bia nesse tempo.
-    device = ROLL_FRESH_MS + 1;
-    calls[0]!.respond({ ok: true, saved: 1 });
-    await vi.waitFor(() => expect(calls).toHaveLength(2));
-    // Antes: a da Bia saía junto, com o que a tela sabia no toque.
-    expect(calls[1]!.entries.map((e) => e.studentId)).toEqual([caio.studentId]);
-    expect(sent[1]).toEqual([{ ...entry(bia, "absent", 2), seq: 12, unsent: true, error: true }]);
-    // Outro toque no mesmo aluno recomeça a conta.
-    void sender.push([{ ...entry(bia, "excused", 4), seq: 14 }]);
-    calls[1]!.respond({ ok: true, saved: 1 });
-    await vi.waitFor(() => expect(calls).toHaveLength(3));
-    expect(calls[2]!.entries).toEqual([{ studentId: bia.studentId, status: "excused", seq: 14 }]);
+    const push = (who: RollStudent, seq: number, all?: true) =>
+      void sender.push([{ ...entry(who, "present", seq), seq, ...(all ? { all } : {}) }]);
+    const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+    const respond = async () => {
+      answer({ ok: true, saved: 1 });
+      await tick();
+    };
+    push(ana, 1);
+    now = 1_000;
+    push(bia, 2);
+    now = 3_000; // 2 segundos na fila: ainda é um toque de agora
+    await respond();
+    push(ana, 3);
+    now = 4_000;
+    push(caio, 4);
+    now = 5_001;
+    await respond();
+    await respond();
+    push(ana, 5, true);
+    await tick();
+    expect(steps).toEqual([
+      ["envia", 1],
+      ["ok", 1],
+      ["envia", 2],
+      ["ok", 2],
+      ["lê", 3, 4],
+      ["volta", 3],
+      ["envia", 4],
+      ["ok", 4],
+      ["lê", 5],
+      ["volta", 5],
+    ]);
   });
 
   it("num envio recusado por UM aluno, a marcação que a pessoa já trocou não sai de novo nas partes", async () => {

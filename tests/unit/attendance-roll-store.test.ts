@@ -19,6 +19,7 @@ import {
   type LeftRoll,
   leftRollsOf,
   type RollLabel,
+  type RollRead,
   type RollSend,
   type RollStore,
   type SentMark,
@@ -93,6 +94,9 @@ function fakeServer() {
   return { calls, send };
 }
 
+/** Sem internet: a leitura que a fila pede não tem resposta. */
+const noAnswer: RollRead = () => Promise.reject(new TypeError("fetch"));
+
 const saved: RecordAttendanceResult = { ok: true, saved: 1 };
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
@@ -111,10 +115,11 @@ function openRoll(
     renderedAt?: number;
     closed?: boolean;
     changedAt?: string;
+    read?: RollRead;
   } = {},
 ) {
   const { sessionId = SESSION, slug, userId, snapshot = groups, renderedAt = T0, ...info } = opts;
-  const { closed, changedAt } = info;
+  const { closed, changedAt, read = noAnswer } = info;
   const initial = initRollState(snapshot, { renderedAt, closed, changedAt });
   store.open(sessionId, {
     label: label(sessionId, slug, userId),
@@ -124,6 +129,7 @@ function openRoll(
     closed,
     changedAt,
     send,
+    read,
   });
   return initial;
 }
@@ -1032,6 +1038,7 @@ describe("roll-store: id de aba e seq (defesa contra a inversão)", () => {
       groups,
       renderedAt: T0,
       send: server.send,
+      read: noAnswer,
       tabClock: async (tabId) => {
         asked.push(tabId);
         return T0 + 9_000_000;
@@ -1431,27 +1438,180 @@ describe("roll-store: a hora em que a falha chega (ROLL_INSTANT_MS)", () => {
   });
 });
 
-describe("roll-store: a tela leu o banco entre o toque e o envio (Marcar todos presentes)", () => {
-  it("a hora do toque é a do toque: a gravação que cai logo depois da leitura ainda espera a lista parar", async () => {
-    let device = T0;
-    const store = page(new MemoryStorage(), () => device);
-    const server = fakeServer();
-    openRoll(store, server.send);
-    device += 2_500; // a leitura demorou
+describe("roll-store: a fila lê o banco antes de mandar (Marcar todos presentes, e a que esperou)", () => {
+  const marked = (s: RollStudent, status: AttendanceStatus, fromClosing?: true): RollStudent => ({
+    ...s,
+    mark: { status, dropIn: false, ...(fromClosing ? { fromClosing } : {}) },
+  });
+  /** Um servidor de leituras: cada uma espera o teste responder. */
+  function fakeReads() {
+    const reads: { tabId: string; answer: (r: Awaited<ReturnType<RollRead>>) => void }[] = [];
+    const read: RollRead = (tabId) =>
+      new Promise((answer) => {
+        reads.push({ tabId, answer });
+      });
+    return { reads, read };
+  }
+  /** "Marcar todos presentes", como a chamada faz. */
+  function markAll(store: RollStore, students: readonly RollStudent[]) {
     const request = store.nextRequest();
-    const mark = { studentId: ana.studentId, status: "present" as const };
-    store.dispatch(SESSION, { type: "request", request, entries: [mark] });
-    store.send(SESSION, [{ ...mark, request, at: T0 }]);
-    device += 20;
-    server.calls[0]!.drop();
+    const entries = students.map(({ studentId }) => ({ studentId, status: "present" as const }));
+    store.dispatch(SESSION, { type: "request", request, entries });
+    store.send(
+      SESSION,
+      entries.map((entry) => ({ ...entry, all: true, request })),
+    );
+  }
+
+  it("Marcar todos: a tela marca já e guarda na aba; só saem as de quem ninguém marcou, e só a marcação vai ao servidor", async () => {
+    const storage = new MemoryStorage();
+    const store = page(storage);
+    const server = fakeServer();
+    const { reads, read } = fakeReads();
+    openRoll(store, server.send, { read });
+    markAll(store, [ana, bia, caio]);
     await tick();
-    expect(rowOf(store, ana).failure).toMatchObject({ waits: true, tap: { at: T0 } });
+    expect(rowOf(store, bia)).toMatchObject({ shown: "present", sync: "pending" });
+    expect(server.calls).toEqual([]);
+    // A aba que o celular descarta agora não perde o toque.
+    expect(queueKeys(storage)).toHaveLength(1);
+    expect(reads.map(({ tabId }) => tabId)).toEqual([store.tabId(SESSION)]);
+
+    const read1 = { ...groups, main: [ana, marked(bia, "excused"), marked(caio, "present")] };
+    reads[0]!.answer({ groups: read1, clock: {} });
+    await tick();
+    // A do Caio já está como a pessoa quer: ela sai do mesmo jeito, e o banco não muda nada.
+    expect(server.calls[0]!.entries.map((entry) => entry.studentId)).toEqual([
+      ana.studentId,
+      caio.studentId,
+    ]);
     expect(Object.keys(server.calls[0]!.marks[0]!).sort()).toEqual([
       "seq",
       "status",
       "studentId",
       "tabId",
     ]);
+    expect(rowOf(store, bia)).toMatchObject({ shown: "excused", saved: "excused", sync: "idle" });
+    server.calls[0]!.respond({ ok: true, saved: 1 });
+    await tick();
+    expect(queueKeys(storage)).toEqual([]);
+    expect(rollSync(store.getState(SESSION)!)).toEqual({ pending: 0, failed: 0, unsure: 0 });
+  });
+
+  it("sem resposta: nada sai, e as marcações esperam o sinal com o toque guardado", async () => {
+    const store = page(new MemoryStorage());
+    const server = fakeServer();
+    openRoll(store, server.send);
+    markAll(store, [ana, bia]);
+    await tick();
+    expect(server.calls).toEqual([]);
+    expect(rowOf(store, ana)).toMatchObject({
+      sync: "failed",
+      failure: { status: "present", unsure: true, tap: { before: null } },
+    });
+    expect(rowOf(store, ana).failure).not.toHaveProperty("unsent");
+    readAndSend(store);
+    await tick();
+    expect(server.calls[0]!.entries).toHaveLength(2);
+  });
+
+  it("o servidor negou a leitura: as marcações vão, e a recusa dele diz à pessoa o que fazer", async () => {
+    const store = page(new MemoryStorage());
+    const server = fakeServer();
+    openRoll(store, server.send, { read: async () => "signed_out" });
+    markAll(store, [ana]);
+    await tick();
+    server.calls[0]!.respond({ ok: false, error: "Entre de novo.", code: "not_authenticated" });
+    await tick();
+    expect(rowOf(store, ana).failure).toMatchObject({ code: "not_authenticated" });
+  });
+
+  it("um toque durante a leitura vale mais: a de Marcar todos daquele aluno não sai", async () => {
+    const store = page(new MemoryStorage());
+    const server = fakeServer();
+    const { reads, read } = fakeReads();
+    openRoll(store, server.send, { read });
+    markAll(store, [ana, bia]);
+    tap(store, bia, "absent");
+    await tick();
+    reads[0]!.answer({ groups });
+    await tick();
+    expect(server.calls[0]!.entries).toEqual([{ studentId: ana.studentId, status: "present" }]);
+    server.calls[0]!.respond(saved);
+    await tick();
+    expect(server.calls[1]!.entries).toEqual([{ studentId: bia.studentId, status: "absent" }]);
+  });
+
+  it("fechada por outra pessoa desde o toque: nada sai, e a linha pergunta; a que já estava fechada aceita a correção", async () => {
+    const closed = { ...groups, main: [marked(ana, "absent", true), bia, caio] };
+    for (const [known, sent] of [
+      ["antes", 0],
+      ["depois", 1],
+    ] as const) {
+      const store = page(new MemoryStorage());
+      const server = fakeServer();
+      const { reads, read } = fakeReads();
+      openRoll(store, server.send, {
+        read,
+        ...(sent ? { snapshot: closed, closed: true } : {}),
+        changedAt: known,
+      });
+      markAll(store, [sent ? bia : ana]);
+      await tick();
+      reads[0]!.answer({ groups: closed, closed: true, changedAt: "depois" });
+      await tick();
+      expect(server.calls).toHaveLength(sent);
+      if (!sent) expect(rowOf(store, ana)).toMatchObject({ failure: { unsent: true } });
+    }
+  });
+
+  it("o aparelho dormiu com a leitura no ar: ela é velha, e a fila lê de novo, uma vez", async () => {
+    let device = T0;
+    const store = page(new MemoryStorage(), () => device);
+    const server = fakeServer();
+    const { reads, read } = fakeReads();
+    openRoll(store, server.send, { read });
+    markAll(store, [ana]);
+    device += 600_000;
+    reads[0]!.answer({ groups });
+    await tick();
+    expect(server.calls).toEqual([]);
+    device += 600_000;
+    reads[1]!.answer({ groups: { ...groups, main: [marked(ana, "excused")] } });
+    await tick();
+    expect(reads).toHaveLength(2);
+    expect(server.calls).toEqual([]);
+    expect(rowOf(store, ana)).toMatchObject({ shown: "excused", failure: null });
+  });
+
+  it("a pessoa saiu da conta, ou outra abriu a chamada, com a leitura no ar: nada sai", async () => {
+    for (const leave of [
+      (store: RollStore) => store.discardAll(),
+      (store: RollStore) => void openRoll(store, fakeServer().send, { userId: USER_B }),
+    ]) {
+      const store = page(new MemoryStorage());
+      const server = fakeServer();
+      const { reads, read } = fakeReads();
+      openRoll(store, server.send, { read });
+      markAll(store, [ana]);
+      await tick();
+      leave(store);
+      reads[0]!.answer({ groups });
+      await tick();
+      expect(server.calls).toEqual([]);
+    }
+  });
+
+  it("de volta à chamada, a leitura é a da tela de agora", async () => {
+    const store = page(new MemoryStorage());
+    const server = fakeServer();
+    openRoll(store, server.send);
+    store.close(SESSION);
+    const { reads, read } = fakeReads();
+    openRoll(store, server.send, { read });
+    markAll(store, [ana]);
+    await tick();
+    expect(reads).toHaveLength(1);
   });
 });
 
@@ -1504,12 +1664,14 @@ describe("roll-store: o envio sozinho depois de uma leitura (resend)", () => {
     expect(createRollStore().resend(SESSION)).toBe(0);
   });
 
-  it("a que esperou demais na fila, atrás de uma presa, só sai depois da leitura, com o toque e o seq de antes", async () => {
+  it("a que esperou demais na fila, atrás de uma presa, volta à linha sem sair quando outra pessoa mudou o aluno, com o toque e o seq de antes", async () => {
     const storage = new MemoryStorage();
     let device = T0;
     const store = page(storage, () => device);
     const server = fakeServer();
-    openRoll(store, server.send);
+    const marked = { ...bia, mark: { status: "present" as const, dropIn: false } };
+    const now = { ...groups, main: [ana, marked, caio] };
+    openRoll(store, server.send, { read: async () => ({ groups: now, clock: {} }) });
     tap(store, ana, "present"); // presa
     tap(store, bia, "absent"); // nunca saiu
     device += 20_000;
@@ -1522,8 +1684,7 @@ describe("roll-store: o envio sozinho depois de uma leitura (resend)", () => {
     });
     expect(queueKeys(storage)).toHaveLength(1);
     // Outra pessoa marcou a Bia enquanto ela esperava: só a da Ana sai.
-    const marked = { ...bia, mark: { status: "present" as const, dropIn: false } };
-    read(store, { ...groups, main: [ana, marked, caio] });
+    read(store, now);
     expect(store.resend(SESSION)).toBe(1);
     await tick();
     expect(server.calls[1]!.marks).toEqual([server.calls[0]!.marks[0]]);
@@ -1683,7 +1844,15 @@ describe("roll-store: a página recarregou longe da chamada (sair sem sinal derr
     const after = page(storage);
     const server = fakeServer();
     const initial = initRollState(groups, { renderedAt: T0, cancelled: true });
-    const opening = { label: label(SESSION), initial, groups, renderedAt: T0, send: server.send };
+    const { send } = server;
+    const opening = {
+      label: label(SESSION),
+      initial,
+      groups,
+      renderedAt: T0,
+      send,
+      read: noAnswer,
+    };
     after.open(SESSION, { ...opening, cancelled: true });
     await tick();
     expect(server.calls).toEqual([]);

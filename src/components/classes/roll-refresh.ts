@@ -37,8 +37,9 @@ const FINGER_MAX_MS = 30_000;
 export const ROLL_JUMP_MS = 1_000;
 
 /**
- * Os botões que um toque perdido estragaria. Os que gravam na hora: as marcações, "Remover avulso", "Incluir" e
- * "Marcar todos presentes". E "Entendi", que tira da tela a marcação que não entrou.
+ * Os botões que um toque perdido estragaria. Os que gravam na hora: as marcações, "Remover avulso", "Incluir",
+ * "Marcar todos presentes" e o "Tentar de novo" da linha que pergunta. E "Entendi", que tira da tela a marcação que
+ * não entrou.
  */
 export const MARK_BUTTONS = 'button[id^="roll-"], [data-marks]';
 /** Um lugar na tela (DOMRect). */
@@ -225,23 +226,6 @@ const READ_ATTEMPTS = 3;
  * poucas, numa internet lenta, o botão parava calado, sem ter mandado nada.
  */
 export const RETRY_ATTEMPTS = 50;
-
-/**
- * Quanto "Marcar todos presentes" espera a leitura antes de marcar. Cobre o 3G lento; sem resposta, ele marca
- * com o que a tela sabe: é o primeiro toque de quase toda chamada, e não pode ficar preso à internet.
- */
-export const MARK_ALL_WAIT_MS = 3_000;
-
-/** O resultado de `read`, ou "unreachable" se ele não chega em `ms`. */
-export function readWithin(read: Promise<ReadResult>, ms: number): Promise<ReadResult> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve("unreachable"), ms);
-    void read.then((result) => {
-      clearTimeout(timer);
-      resolve(result);
-    });
-  });
-}
 
 /**
  * Lê o banco com a fila vazia (`idle`), para um botão decidir com o que ele tem agora. A leitura que

@@ -35,6 +35,7 @@ export function RetryButton({
   busy,
   disabled,
   describedBy,
+  asks = false,
   onRetry,
   children,
 }: {
@@ -43,6 +44,11 @@ export function RetryButton({
   busy: boolean;
   disabled: boolean;
   describedBy?: string;
+  /**
+   * A linha pergunta: tocar aqui troca a marcação de outra pessoa. O toque que já vinha para outra linha quando a
+   * pergunta abriu não vale (MARK_BUTTONS).
+   */
+  asks?: boolean;
   onRetry: (target: string) => void;
   children: ReactNode;
 }) {
@@ -52,6 +58,7 @@ export function RetryButton({
       variant="outline"
       className="h-11 px-4"
       data-retry={target}
+      data-marks={asks || undefined}
       aria-busy={busy}
       aria-describedby={describedBy}
       disabled={disabled}

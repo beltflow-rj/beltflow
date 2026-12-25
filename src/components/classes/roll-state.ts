@@ -34,8 +34,10 @@ export { NETWORK_ERROR };
 //   marcação ("Tentar de novo") leva o mesmo seq: se a primeira já tinha sido gravada, a segunda
 //   não muda nada, e nunca passa por cima de uma marcação mais nova;
 // - a marcação que esperou na fila mais de ROLL_FRESH_MS, atrás de uma requisição presa ou lenta, não sai
-//   direto. Nesse tempo, outra pessoa pode ter marcado o aluno ou fechado a chamada: ela volta à linha sem
-//   ter saído (`unsent`), a tela lê o banco e a manda pela trava, como as que ficaram sem resposta;
+//   direto. Nesse tempo, outra pessoa pode ter marcado o aluno ou fechado a chamada: a fila lê o banco, e só
+//   saem as de quem ninguém mudou (checkQueued). As outras voltam à linha sem ter saído (`unsent`), e a
+//   leitura seguinte da tela pergunta. "Marcar todos presentes" passa pela mesma leitura: a tela marca já, e
+//   quem outra pessoa marcou desde a última fica como está;
 // - uma requisição sem resposta em ROLL_SEND_TIMEOUT_MS é cortada e conta como sem resposta: com o
 //   Wi-Fi ligado e sem internet, o navegador a seguraria por minutos, e a tela não leria o banco nem
 //   mandaria de novo. O corte não tira do servidor a que já tinha chegado: ela ainda pode ser
@@ -180,7 +182,7 @@ export type RollFailure = {
   system?: SystemView;
   /** O aviso ainda não abriu: a falha não foi a resposta na hora ao toque, e espera a lista parar. */
   waits?: true;
-  /** Ela nem saiu: esperou demais na fila, e a tela precisa ler o banco antes (createRollSender). */
+  /** Ela nem saiu: o aluno ou a aula mudou enquanto ela esperava na fila (checkQueued). */
   unsent?: true;
 };
 
@@ -249,16 +251,16 @@ export type RollEntry = { studentId: string; status: AttendanceStatus | null };
 
 /**
  * Marcação a mandar: com `seq` quando é a mesma marcação de novo ("Tentar de novo"); sem ele, a
- * aba dá um seq novo (roll-store.ts). `at`: quando foi o toque (relógio do aparelho, ms), se a tela leu o
- * banco entre ele e o envio ("Marcar todos presentes"); ausente, é agora.
+ * aba dá um seq novo (roll-store.ts). `all`: veio de "Marcar todos presentes", e só vale para quem continua
+ * sem marcação no banco.
  */
-export type MarkEntry = RollEntry & { seq?: number; at?: number };
+export type MarkEntry = RollEntry & { seq?: number; all?: true };
 
 /**
  * Marcação na fila de envio, com o número da requisição que a pediu e o seq da aba. `resend`: é a
  * mesma marcação de novo, com o mesmo seq ("Tentar de novo", envio sozinho): se a primeira já tinha
- * chegado, o banco ignora esta. `tap`: o toque que a pediu, que vai para a falha. `unsent`: ela esperou
- * demais e voltou sem sair.
+ * chegado, o banco ignora esta. `tap`: o toque que a pediu, que vai para a falha. `unsent`: a leitura feita
+ * para ela mostrou outra coisa, e ela voltou sem sair.
  */
 export type OutboxEntry = MarkEntry & {
   request: number;
@@ -297,6 +299,8 @@ export type RollEvent =
       result: RecordAttendanceResult;
       now?: number;
     }
+  /** "Marcar todos presentes": outra pessoa já tinha marcado estes, e eles ficam como estão no sistema. */
+  | { type: "yield"; entries: readonly YieldedMark[] }
   /** O "Salvo" passageiro volta ao normal. */
   | { type: "settleSaved" }
   /**
@@ -339,6 +343,14 @@ export type RollEvent =
   /** O servidor negou a leitura desta sessão. Vale até a próxima leitura (ou gravação) que der certo. */
   | { type: "denied"; reason: Denial };
 
+/** O que o sistema tem do aluno de uma marcação que não vai sair, e a requisição dela. */
+export type YieldedMark = {
+  studentId: string;
+  request: number;
+  saved: AttendanceStatus | null;
+  fromClosing: boolean;
+};
+
 /** O que se sabe do retrato além das listas (ver "rebase"). */
 type SnapshotInfo = {
   renderedAt?: number;
@@ -353,6 +365,9 @@ type SnapshotInfo = {
 type Situation = Pick<RollState, "cancelled" | "closed" | "canSend" | "denied">;
 
 export type RollGroupsInput = Record<RollGroupName, readonly RollStudent[]>;
+
+/** O que uma requisição sem resposta devolve: a marcação pode ter sido gravada. */
+export const UNANSWERED: RecordAttendanceResult = { ok: false, error: NETWORK_ERROR };
 
 /** Quantas marcações vão por envio, no máximo (record_attendance aceita até 300). */
 export const ROLL_BATCH_MAX = 300;
@@ -960,7 +975,8 @@ function olderMayArrive({ failure, studentId }: RollRow, clock: SnapshotInfo["cl
  * que outra pessoa marcou antes de fechar é igual na tela, e conta como mudança dela.
  */
 function systemView(
-  row: RollRow,
+  studentId: string,
+  failure: Pick<RollFailure, "status" | "seq" | "tap"> | null,
   read: Pick<RollRow, "saved" | "fromClosing">,
   {
     closed,
@@ -968,7 +984,6 @@ function systemView(
     clock,
   }: Pick<RollState, "closed" | "changedAt"> & Pick<SnapshotInfo, "clock">,
 ): SystemView | undefined {
-  const { failure, studentId } = row;
   if (!failure?.tap) return undefined;
   const { before, mine, changedAt: known = changedAt } = failure.tap;
   // Fechar também muda a aula, e isso a chamada já diz de outro jeito.
@@ -979,6 +994,48 @@ function systemView(
   const arrived = clock && [...mine, failure].find((mark) => mark.seq === clock[studentId]);
   if (read.saved === (arrived ? arrived.status : before)) return same;
   return read.fromClosing ? "closed" : "changed";
+}
+
+/** O que a fila leu do banco para decidir o que sai. */
+export type QueueReading = { groups: RollGroupsInput } & Pick<
+  SnapshotInfo,
+  "cancelled" | "closed" | "changedAt" | "clock"
+>;
+
+/**
+ * A trava, para a marcação que esperou na fila e para as de "Marcar todos presentes". Com o que o banco tem
+ * agora:
+ * - `send`: ninguém mudou o aluno nem a aula desde o toque. Vale também para "Remover avulso" e "Desfazer
+ *   marcações": elas ainda não tinham saído;
+ * - `ask`: mudou, e só a pessoa decide. A leitura seguinte da tela pergunta;
+ * - `yielded`: "Marcar todos" não mexe em quem outra pessoa já marcou, e a linha mostra o que está no sistema.
+ */
+export function checkQueued(
+  entries: readonly OutboxEntry[],
+  { groups, cancelled = false, closed = false, changedAt, clock }: QueueReading,
+): { send: OutboxEntry[]; ask: OutboxEntry[]; yielded: YieldedMark[] } {
+  const marks = new Map(
+    [...groups.main, ...groups.onLeave, ...groups.dropIns, ...groups.others].map(
+      ({ studentId, mark }) => [studentId, mark],
+    ),
+  );
+  const send: OutboxEntry[] = [];
+  const ask: OutboxEntry[] = [];
+  const yielded: YieldedMark[] = [];
+  for (const entry of entries) {
+    const { studentId, request, all } = entry;
+    const mark = marks.get(studentId);
+    const read = { saved: mark?.status ?? null, fromClosing: mark?.fromClosing ?? false };
+    // A chamada que já estava fechada no toque não conta: quem corrige sabe disso.
+    const known = entry.tap?.changedAt ?? changedAt;
+    const over = cancelled || (closed && known !== changedAt);
+    const system = systemView(studentId, entry, read, { closed, changedAt, clock });
+    const free = system === "same" || (all && (read.saved === null || system === "reopened"));
+    if (!over && free) send.push(entry);
+    else if (!over && all && system === "changed") yielded.push({ studentId, request, ...read });
+    else ask.push(entry);
+  }
+  return { send, ask, yielded };
 }
 
 /**
@@ -1029,7 +1086,7 @@ function carry(
   /** A falha, com o que esta leitura diz do aluno. */
   const viewed = (read: Pick<RollRow, "saved" | "fromClosing">): RollFailure | null =>
     row.failure && settled
-      ? { ...row.failure, system: systemView(row, read, snapshot) }
+      ? { ...row.failure, system: systemView(id, row.failure, read, snapshot) }
       : row.failure;
   if (!base) {
     const keep =
@@ -1217,6 +1274,17 @@ function rebase(
   return { ...next, rows: stay(state.rows, rows), order: state.order, lost: state.lost, list };
 }
 
+/** Estas marcações não vão sair: as linhas mostram o que está no sistema, se ninguém tocou nelas depois. */
+function yieldMarks(state: RollState, entries: readonly YieldedMark[]): RollState {
+  const rows = { ...state.rows };
+  for (const { studentId, request: id, saved, fromClosing } of entries) {
+    const row = rows[studentId];
+    if (row?.sync !== "pending" || row.latest !== id) continue;
+    rows[studentId] = { ...row, saved, fromClosing, shown: saved, sync: "idle" };
+  }
+  return { ...state, rows };
+}
+
 function settleSaved(state: RollState): RollState {
   let rows: Record<string, RollRow> | null = null;
   for (const [id, row] of Object.entries(state.rows)) {
@@ -1287,7 +1355,7 @@ function recover(
     const row = rows[entry.studentId];
     if (!row) continue;
     const failure = failureOf(entry, NETWORK_ERROR);
-    const system = systemView({ ...row, failure }, row, state);
+    const system = systemView(row.studentId, failure, row, state);
     rows[entry.studentId] = {
       ...doubt(row, entry.request, state.serverTime),
       latest: entry.request,
@@ -1398,6 +1466,8 @@ export function rollReducer(state: RollState, event: RollEvent): RollState {
     }
     case "resolve":
       return resolve(state, event.entries, event.result, event.now);
+    case "yield":
+      return yieldMarks(state, event.entries);
     case "settleSaved":
       return settleSaved(state);
     case "releasePlaces":
@@ -1639,21 +1709,33 @@ export function markAllDoneText({ failed, alone, changed, waiting }: MainSaveCou
   return "Todos da lista têm marcação.";
 }
 
+/** Por que "Confirmar e fechar" não fechou: o banco respondeu e a gravação caiu, ou ele não respondeu. */
+export type CloseHeld = "refused" | "unanswered";
+
+/** Fechar também pede resposta do banco: enquanto ela não vem, a chamada com marcação parada fica aberta. */
+export const CLOSE_UNANSWERED_TEXT =
+  "Sem resposta do servidor: a chamada continua aberta. Confirme de novo quando o sinal voltar.";
+
 /**
  * Confirmação de "Fechar chamada" com falha na lista: o que falta e onde resolver. Quem fecha assim dá
  * falta a quem treinou. Com aluno que outra pessoa mudou, manda conferir: "Tentar de novo" passaria por
- * cima dela.
+ * cima dela. `held`: a pessoa confirmou, e a chamada não fechou.
  */
-export function closeFailureText(failures: {
-  text: string;
-  count: number;
-  changed: number;
-}): string {
+export function closeFailureText(
+  failures: { text: string; count: number; changed: number },
+  held: CloseHeld | null = null,
+): string {
   const { text, count, changed } = failures;
-  if (changed > 0) return `${text} ${changedCountText(changed)}`;
-  return count === 1
-    ? `${text} Para salvá-la, toque em Tentar de novo na lista.`
-    : `${text} Para salvá-las, toque em Tentar todas, acima da lista.`;
+  if (held === "unanswered") return `${text} ${CLOSE_UNANSWERED_TEXT}`;
+  const one = count === 1;
+  const how =
+    changed > 0
+      ? changedCountText(changed)
+      : one
+        ? "Para salvá-la, toque em Tentar de novo na lista."
+        : "Para salvá-las, toque em Tentar todas, acima da lista.";
+  const next = held ? ` Se confirmar de novo, a chamada fecha sem ${one ? "ela" : "elas"}.` : "";
+  return `${text} ${how}${next}`;
 }
 
 /** Confirmação de "Fechar chamada": quem da lista principal ainda leva falta. */
@@ -2053,8 +2135,9 @@ export function isEntryFailure(result: RecordAttendanceResult): boolean {
  * (roll-send.ts), fora da fila de Server Actions do Next, que não tem corte.
  * Se um envio de vários alunos falha por causa de UM deles (isEntryFailure), ele é reenviado em
  * metades até a falha ficar só com quem a causou (no máximo `isolationMax` requisições extras por
- * envio). `onResult` recebe cada parte com o resultado. A que esperou mais de ROLL_FRESH_MS na fila não sai:
- * volta como sem resposta, com `unsent`. `now`: o relógio do aparelho (ms).
+ * envio). `onResult` recebe cada parte com o resultado. Se alguma do envio esperou mais de ROLL_FRESH_MS na
+ * fila, ou veio de "Marcar todos presentes", ele passa antes por `check`, que devolve as que podem sair e
+ * avisa das outras (`report`). `now`: o relógio do aparelho (ms).
  */
 export function createRollSender(
   send: (entries: MarkEntry[], signal: AbortSignal) => Promise<RecordAttendanceResult>,
@@ -2063,6 +2146,10 @@ export function createRollSender(
   isolationMax: number = ROLL_ISOLATION_MAX_REQUESTS,
   timeoutMs: number = ROLL_SEND_TIMEOUT_MS,
   now: () => number = Date.now,
+  check: (
+    batch: OutboxEntry[],
+    report: (batch: OutboxEntry[], result: RecordAttendanceResult) => void,
+  ) => Promise<OutboxEntry[]> = async (batch) => batch,
 ): RollSender {
   const outbox = new Map<string, OutboxEntry>();
   let flushing = false;
@@ -2071,7 +2158,8 @@ export function createRollSender(
   const newest = new Map<string, number>();
   /** Quando a marcação de cada aluno entrou na fila. */
   const queuedAt = new Map<string, number>();
-  const unanswered: RecordAttendanceResult = { ok: false, error: NETWORK_ERROR };
+  /** A mais nova do aluno na fila é esta: a superada não sai, porque a mais nova decide. */
+  const isNewest = (entry: OutboxEntry) => entry.request >= (newest.get(entry.studentId) ?? 0);
 
   /** Uma requisição, até a resposta, a falha de rede ou o corte. */
   async function attempt(batch: OutboxEntry[]): Promise<RecordAttendanceResult> {
@@ -2079,7 +2167,7 @@ export function createRollSender(
     let timer: ReturnType<typeof setTimeout> | undefined;
     const cut = new Promise<RecordAttendanceResult>((resolve) => {
       timer = setTimeout(() => {
-        resolve(unanswered);
+        resolve(UNANSWERED);
         controller.abort();
       }, timeoutMs);
     });
@@ -2089,7 +2177,7 @@ export function createRollSender(
     try {
       return await Promise.race([send(marks, controller.signal), cut]);
     } catch {
-      return unanswered;
+      return UNANSWERED;
     } finally {
       clearTimeout(timer);
     }
@@ -2107,7 +2195,7 @@ export function createRollSender(
       return;
     }
     budget.left -= 2;
-    const live = batch.filter((entry) => entry.request >= (newest.get(entry.studentId) ?? 0));
+    const live = batch.filter(isNewest);
     const middle = Math.ceil(live.length / 2);
     for (const part of [live.slice(0, middle), live.slice(middle)]) {
       if (part.length > 0) await deliver(part, budget);
@@ -2120,14 +2208,10 @@ export function createRollSender(
       for (;;) {
         const batch = takeBatch(outbox, max);
         if (batch.length === 0) break;
-        const due: OutboxEntry[] = [];
-        const late: OutboxEntry[] = [];
-        for (const entry of batch) {
-          const waited = now() - (queuedAt.get(entry.studentId) ?? now());
-          if (waited > ROLL_FRESH_MS) late.push({ ...entry, unsent: true });
-          else due.push(entry);
-        }
-        if (late.length > 0) onResult(late, unanswered);
+        const waited = ({ studentId }: OutboxEntry) => now() - (queuedAt.get(studentId) ?? now());
+        const due = batch.some((entry) => entry.all || waited(entry) > ROLL_FRESH_MS)
+          ? (await check(batch, onResult)).filter(isNewest)
+          : batch;
         if (due.length > 0) await deliver(due, { left: isolationMax });
       }
     } finally {
