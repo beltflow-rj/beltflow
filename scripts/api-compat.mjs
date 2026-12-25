@@ -12,8 +12,10 @@
 // CHECK novo, permissão retirada, texto que virou data ou código (no arquivo, tudo é string) nem tabela nova que
 // liga duas que já eram ligadas.
 //
-// Quebra de propósito: o código do achado e o motivo, em supabase/api-compat-exceptions.json. Para saber se a versão
-// no ar usa aquilo: git grep -n <nome> origin/main -- src. Saída 1 se quebrar ou se não der para comparar.
+// Quebra de propósito: { "<código do achado>": "<motivo, com a data>" }, em supabase/api-compat-exceptions.json. Para
+// saber se a versão no ar usa aquilo: git grep -n <nome> origin/main -- src.
+//
+// Saída 1 se quebrar ou se não der para comparar.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 
