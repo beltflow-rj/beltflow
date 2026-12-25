@@ -1,0 +1,242 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// "Não houve aula" (Sprint 15): skipMissedRollAction abre a aula da grade e a cancela com o motivo. São duas
+// gravações, e entre a tela e o envio outra pessoa pode ter mexido na mesma aula.
+
+const ACADEMY = {
+  id: "11111111-0000-4000-8000-000000000001",
+  name: "Academia A",
+  slug: "academia-a",
+};
+const CLASS_ID = "33333333-0000-4000-8000-000000000001";
+const SCHEDULE_ID = "55555555-0000-4000-8000-000000000001";
+const SESSION_ID = "22222222-0000-4000-8000-000000000001";
+const OPENED = "Alguém já abriu a chamada desta aula. Recarregue a página para ver.";
+const NOW = new Date("2026-12-24T12:00:00Z");
+
+const mocks = vi.hoisted(() => ({
+  role: "owner",
+  rpc: vi.fn(),
+  slot: vi.fn(),
+  revalidatePath: vi.fn(),
+}));
+
+vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
+vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ rpc: mocks.rpc }) }));
+vi.mock("@/lib/auth/session", () => ({ getCurrentUser: async () => null }));
+vi.mock("@/lib/data/academies", () => ({
+  requireAcademy: async () => ({ academy: ACADEMY, membership: { id: "m", role: mocks.role } }),
+}));
+vi.mock("@/lib/data/classes", () => ({}));
+vi.mock("@/lib/data/attendance", () => ({ getScheduledSlot: mocks.slot }));
+vi.mock("@/lib/data/students", () => ({
+  getAcademySettings: async () => ({ timezone: "America/Sao_Paulo" }),
+}));
+
+const { skipMissedRollAction } = await import("@/features/attendance/actions");
+
+function skip(over: Record<string, string> = {}, slug = "academia-a") {
+  const data = new FormData();
+  const values = {
+    classId: CLASS_ID,
+    scheduleId: SCHEDULE_ID,
+    sessionDate: "2026-12-23",
+    reason: "Feriado",
+    ...over,
+  };
+  for (const [key, value] of Object.entries(values)) data.set(key, value);
+  return skipMissedRollAction(slug, { status: "idle" }, data);
+}
+const paths = () => mocks.revalidatePath.mock.calls.map(([path]) => path as string);
+const nothingSaved = () => {
+  expect(mocks.rpc).not.toHaveBeenCalled();
+  expect(mocks.revalidatePath).not.toHaveBeenCalled();
+};
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+  mocks.role = "owner";
+  mocks.revalidatePath.mockClear();
+  mocks.slot.mockReset();
+  mocks.slot.mockResolvedValue({ className: "Infantil", session: null });
+  mocks.rpc.mockReset();
+  mocks.rpc.mockImplementation(async (name: string) =>
+    name === "open_session" ? { data: SESSION_ID, error: null } : { data: null, error: null },
+  );
+  return () => {
+    vi.useRealTimers();
+  };
+});
+
+describe("registrar que não houve aula", () => {
+  it("abre a aula do horário e a cancela com o motivo, nesta ordem, e diz como desfazer", async () => {
+    expect(await skip({ reason: "  Feriado municipal " })).toEqual({
+      status: "success",
+      message:
+        "Registrado: não houve aula de Infantil em 23/12/2026. Para desfazer, escolha esse dia em Frequência, toque em Ver chamada e em Reabrir aula.",
+    });
+    expect(mocks.slot).toHaveBeenCalledExactlyOnceWith(ACADEMY.id, {
+      classId: CLASS_ID,
+      scheduleId: SCHEDULE_ID,
+      sessionDate: "2026-12-23",
+    });
+    expect(mocks.rpc.mock.calls).toEqual([
+      [
+        "open_session",
+        {
+          p_class_id: CLASS_ID,
+          p_schedule_id: SCHEDULE_ID,
+          p_session_date: "2026-12-23",
+          p_start_time: null,
+          p_duration_minutes: null,
+        },
+      ],
+      ["cancel_session", { p_session_id: SESSION_ID, p_reason: "Feriado municipal" }],
+    ]);
+  });
+
+  it("atualiza a Frequência e a Visão geral, pelo endereço que está no banco", async () => {
+    await skip({}, " ACADEMIA-A ");
+    expect(paths()).toContain("/app/academia-a/attendance");
+    expect(paths()).toContain("/app/academia-a");
+    expect(paths().some((path) => path.includes("ACADEMIA"))).toBe(false);
+  });
+
+  it("já cancelada por outra pessoa: é sucesso, sem gravar nada, e a lista é atualizada", async () => {
+    mocks.slot.mockResolvedValue({
+      className: "Infantil",
+      session: { id: SESSION_ID, status: "cancelled" },
+    });
+    expect(await skip()).toMatchObject({ status: "success" });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(paths()).toContain("/app/academia-a/attendance");
+  });
+});
+
+describe("o que é recusado sem gravar nada", () => {
+  it("quem não faz a chamada", async () => {
+    mocks.role = "financial";
+    expect(await skip()).toEqual({
+      status: "error",
+      message: "Você não tem permissão para esta ação.",
+    });
+    expect(mocks.slot).not.toHaveBeenCalled();
+    nothingSaved();
+    for (const role of ["admin", "instructor"]) {
+      mocks.role = role;
+      expect(await skip(), role).toMatchObject({ status: "success" });
+    }
+  });
+
+  it("motivo com menos de 3 ou mais de 300 caracteres: o erro fica no campo, com o que foi digitado", async () => {
+    for (const [reason, text] of [
+      ["", "Informe o motivo do cancelamento (de 3 a 300 caracteres)."],
+      [" ab ", "Informe o motivo do cancelamento (de 3 a 300 caracteres)."],
+      ["a".repeat(301), "Motivo muito longo (até 300 caracteres)."],
+    ] as const) {
+      expect(await skip({ reason })).toMatchObject({
+        status: "error",
+        message: "Revise os campos destacados.",
+        fieldErrors: { reason: [text] },
+        values: { reason },
+      });
+    }
+    nothingSaved();
+    expect(await skip({ reason: "a".repeat(300) })).toMatchObject({ status: "success" });
+  });
+
+  it("turma, horário e data adulterados: a mensagem diz o que houve, porque o campo é oculto", async () => {
+    for (const [over, message] of [
+      [{ classId: "x" }, "Turma inválida."],
+      [{ scheduleId: "" }, "Horário da grade inválido."],
+      [{ sessionDate: "2026-02-30" }, "Data inválida."],
+    ] as const) {
+      expect(await skip(over)).toMatchObject({ status: "error", message });
+    }
+    nothingSaved();
+  });
+
+  it("data de hoje, futura ou de mais de 30 dias, no dia da academia", async () => {
+    const message = "Escolha uma data dos últimos 30 dias, antes de hoje.";
+    for (const sessionDate of ["2026-12-24", "2026-12-25", "2026-11-23"]) {
+      expect(await skip({ sessionDate }), sessionDate).toMatchObject({ status: "error", message });
+    }
+    // 22:00 do dia 24 em São Paulo: em UTC já é 25, mas o dia 24 ainda é hoje.
+    vi.setSystemTime(new Date("2026-12-25T01:00:00Z"));
+    expect(await skip({ sessionDate: "2026-12-24" })).toMatchObject({ status: "error", message });
+    nothingSaved();
+    expect(await skip({ sessionDate: "2026-11-24" })).toMatchObject({ status: "success" });
+  });
+
+  it("horário de outra academia (ou de outra turma) não existe", async () => {
+    mocks.slot.mockResolvedValue(null);
+    expect(await skip()).toMatchObject({ status: "error", message: "Registro não encontrado." });
+    nothingSaved();
+  });
+
+  it("alguém já abriu ou fechou a chamada: a aula dele não é cancelada", async () => {
+    for (const status of ["open", "closed"]) {
+      mocks.slot.mockResolvedValue({ className: "Infantil", session: { id: SESSION_ID, status } });
+      expect(await skip(), status).toMatchObject({
+        status: "error",
+        message: OPENED,
+        values: { reason: "Feriado" },
+      });
+    }
+    nothingSaved();
+  });
+
+  it("não deu para conferir o horário: não grava no escuro", async () => {
+    mocks.slot.mockRejectedValue(new Error("Falha ao carregar as aulas sem chamada."));
+    expect(await skip()).toMatchObject({
+      status: "error",
+      message: "Não foi possível concluir a ação. Tente de novo.",
+    });
+    nothingSaved();
+  });
+});
+
+describe("uma das duas gravações falha", () => {
+  const refuse = (rpc: string, message: string) =>
+    mocks.rpc.mockImplementation(async (name: string) =>
+      name === rpc
+        ? { data: null, error: { message } }
+        : { data: name === "open_session" ? SESSION_ID : null, error: null },
+    );
+
+  it("a primeira: o motivo do banco, sem tentar cancelar", async () => {
+    for (const [key, text] of [
+      ["correction_window_expired", /48 horas/],
+      ["class_archived", /arquivada/],
+      ["academy_suspended", /suspensa/],
+    ] as const) {
+      refuse("open_session", key);
+      expect(await skip()).toMatchObject({
+        status: "error",
+        message: expect.stringMatching(text),
+        values: { reason: "Feriado" },
+      });
+    }
+    expect(mocks.rpc.mock.calls.map(([name]) => name)).not.toContain("cancel_session");
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("a segunda: diz que a aula ficou em Chamadas em aberto e como cancelar, e atualiza a tela", async () => {
+    refuse("cancel_session", "TypeError: fetch failed");
+    expect(await skip()).toMatchObject({
+      status: "error",
+      message:
+        "A aula foi aberta, mas o cancelamento não foi salvo. Ela está em Chamadas em aberto: entre nela e toque em Cancelar aula.",
+    });
+    expect(paths()).toContain("/app/academia-a/attendance");
+  });
+
+  it("alguém marcou ou fechou no meio do caminho: a chamada dele fica, e a resposta diz isso", async () => {
+    for (const key of ["session_has_attendance", "session_closed"]) {
+      refuse("cancel_session", key);
+      expect(await skip(), key).toMatchObject({ status: "error", message: OPENED });
+    }
+    expect(paths()).toContain("/app/academia-a/attendance");
+  });
+});
