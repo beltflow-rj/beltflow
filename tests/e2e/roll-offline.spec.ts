@@ -1490,7 +1490,16 @@ test.describe("chamada com o sinal ruim", () => {
     await page.clock.install();
     const { network, recorded } = await openRoll(page);
     const acts = [
-      () => page.evaluate(() => window.scrollBy(0, 60)),
+      // Espera a página dizer que rolou: numa máquina lenta, o Safari avisa bem depois do scrollBy.
+      () =>
+        page.evaluate(
+          () =>
+            new Promise<void>((resolve) => {
+              window.addEventListener("scroll", () => resolve(), { once: true });
+              const atEnd = window.innerHeight + window.scrollY + 60 > document.body.scrollHeight;
+              window.scrollBy(0, atEnd ? -60 : 60);
+            }),
+        ),
       () =>
         rollRow(page, "Caio").evaluate((row) =>
           row.dispatchEvent(new WheelEvent("wheel", { bubbles: true })),
