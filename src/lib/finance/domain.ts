@@ -231,11 +231,12 @@ export type GenerationPreview = {
   onLeave: ChargedStudent[];
   /**
    * Alunos que tiveram a mensalidade deste mês cancelada, por nome. Só voltam com todas as
-   * `invoiceIds` (as canceladas) em p_cancelled_invoice_ids; `amountCents`: o valor da nova; `moved`:
-   * ela venceria hoje ou antes.
+   * `invoiceIds` (as canceladas) em p_cancelled_invoice_ids; `amountCents` e `dueOn`: o valor e o
+   * vencimento da nova; `moved`: ela venceria hoje ou antes.
    */
   cancelled: (GenerationStudent & {
     amountCents: number;
+    dueOn: string;
     moved: boolean;
     invoiceIds: string[];
   })[];
@@ -248,6 +249,15 @@ export type GenerationPreview = {
 /** Quem saiu (inativo ou cancelado) e continua com plano aberto. */
 export function hasLeft(status: StudentStatus): boolean {
   return status === "inactive" || status === "cancelled";
+}
+
+/** As quantidades somadas por dia, do primeiro ao último. */
+function byDueDate(dates: readonly GenerationDueDate[]): GenerationDueDate[] {
+  const counts = new Map<string, number>();
+  for (const { dueOn, count } of dates) counts.set(dueOn, (counts.get(dueOn) ?? 0) + count);
+  return [...counts]
+    .map(([dueOn, count]) => ({ dueOn, count }))
+    .sort((a, b) => a.dueOn.localeCompare(b.dueOn));
 }
 
 /**
@@ -302,7 +312,7 @@ export function previewGeneration(
     alreadyGenerated: 0,
     zeroAmount: 0,
   };
-  const dueCounts = new Map<string, number>();
+  const dueDates: GenerationDueDate[] = [];
   for (const c of chosen.values()) {
     const amount =
       c.planAmountCents - discountCents(c.planAmountCents, c.discountKind, c.discountValue);
@@ -312,11 +322,11 @@ export function previewGeneration(
     if (amount <= 0) preview.zeroAmount += 1;
     else if (billedStudents.has(c.studentId)) preview.alreadyGenerated += 1;
     else if (invoiceIds.length > 0) {
-      preview.cancelled.push({ ...student, amountCents: amount, moved, invoiceIds });
+      preview.cancelled.push({ ...student, amountCents: amount, dueOn, moved, invoiceIds });
     } else {
       preview.toCreate += 1;
       preview.totalCents += amount;
-      dueCounts.set(dueOn, (dueCounts.get(dueOn) ?? 0) + 1);
+      dueDates.push({ dueOn, count: 1 });
       if (moved) preview.moved += 1;
       const plan = latest.get(c.studentId) ?? c;
       const charged = { ...student, endsOn: plan.endsOn, exit: planExit(plan, competence) };
@@ -324,9 +334,7 @@ export function previewGeneration(
       else if (c.studentStatus === "on_leave") preview.onLeave.push(charged);
     }
   }
-  preview.dueDates = [...dueCounts]
-    .map(([dueOn, count]) => ({ dueOn, count }))
-    .sort((a, b) => a.dueOn.localeCompare(b.dueOn));
+  preview.dueDates = byDueDate(dueDates);
   const byName = (a: GenerationStudent, b: GenerationStudent) =>
     a.name.localeCompare(b.name, "pt-BR") || a.id.localeCompare(b.id);
   preview.left.sort(byName);
@@ -335,14 +343,18 @@ export function previewGeneration(
   return preview;
 }
 
-/** Quantas saem e quanto somam: as do mês e, em "Gerar de novo", também as de quem teve a dele cancelada. */
-export function generationTotal(
-  preview: GenerationPreview,
-  again: boolean,
-): { count: number; cents: number } {
+/** O que sai: quantas, quanto somam e quando vencem. */
+export type GenerationTotal = { count: number; cents: number; dueDates: GenerationDueDate[] };
+
+/** As do mês e, em "Gerar de novo", também as de quem teve a dele cancelada. */
+export function generationTotal(preview: GenerationPreview, again: boolean): GenerationTotal {
   const cancelled = again ? preview.cancelled : [];
   return {
     count: preview.toCreate + cancelled.length,
     cents: cancelled.reduce((sum, s) => sum + s.amountCents, preview.totalCents),
+    dueDates: byDueDate([
+      ...preview.dueDates,
+      ...cancelled.map(({ dueOn }) => ({ dueOn, count: 1 })),
+    ]),
   };
 }

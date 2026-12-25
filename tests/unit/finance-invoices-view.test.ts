@@ -190,6 +190,7 @@ describe("textos", () => {
       name: "Ana",
       status: "active" as const,
       amountCents: 15000,
+      dueOn: "2026-12-29",
       moved: true,
       invoiceIds: ["i1"],
     };

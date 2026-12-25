@@ -1,5 +1,5 @@
 import { translateDbError } from "@/lib/errors";
-import { formatCompetence } from "@/lib/finance/domain";
+import { formatCompetence, type GenerationTotal } from "@/lib/finance/domain";
 import type { ActionState } from "@/lib/forms";
 
 // Campos dos formulários do financeiro e a tradução dos erros do banco em erro de campo, sem
@@ -22,11 +22,11 @@ export const END_SUBSCRIPTION_FIELDS = ["endsOn"] as const;
 export const GENERATE_FIELDS = ["competence"] as const;
 /** Campo escondido de "Gerar de novo", um por cancelada que a tela mostra (p_cancelled_invoice_ids). */
 export const CANCELLED_INVOICE_FIELD = "cancelledInvoice";
-/** Campo escondido da geração: quantas mensalidades e quanto a pergunta mostrou. */
+/** Campo escondido da geração: quantas mensalidades, quanto e os vencimentos que a tela mostrou. */
 export const SHOWN_TOTAL_FIELD = "shownTotal";
 /** O valor dele. A ação só compara com o de agora. */
-export const shownTotal = ({ count, cents }: { count: number; cents: number }) =>
-  `${count}/${cents}`;
+export const shownTotal = ({ count, cents, dueDates }: GenerationTotal) =>
+  [`${count}/${cents}`, ...dueDates.map((d) => `${d.count}/${d.dueOn}`)].join(" ");
 /** Campo escondido da edição do plano: a última mudança que a tela mostra (updatedAt). */
 export const PLAN_VERSION_FIELD = "updatedAt";
 export const PAYMENT_FIELDS = ["amount", "paidOn", "method", "reference"] as const;
@@ -67,9 +67,12 @@ export const FINANCE_MESSAGES = {
   /** "Gerar de novo" com a lista velha. A ação revalida a tela, então os nomes já são os de agora. */
   cancelledChanged:
     "As mensalidades canceladas deste mês mudaram depois que você abriu a tela, e nada foi gerado. A lista já está atualizada: confira os nomes antes de gerar de novo.",
-  /** Alguém ligou ou mudou um plano com a pergunta aberta. A ação revalida a tela, e a pergunta se refaz. */
+  /**
+   * Alguém ligou ou mudou um plano, ou o vencimento padrão, com a pergunta aberta. A ação revalida a tela, e
+   * a pergunta se refaz.
+   */
   totalChanged:
-    "As mensalidades deste mês mudaram depois que você abriu a tela, e nada foi gerado. O total já está atualizado: confira antes de confirmar.",
+    "As mensalidades deste mês mudaram depois que você abriu a tela, e nada foi gerado. O total e os vencimentos já estão atualizados: confira antes de confirmar.",
   planNameTakenOnRestore:
     "Já existe um plano ativo com esse nome. Renomeie um deles antes de desarquivar este.",
   /** O mapa geral só fala da data; quem ligou o plano errado, ou errou o último dia, tem outra saída. */

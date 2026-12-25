@@ -203,6 +203,7 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
           name: "Ana Fictícia",
           status: "active",
           amountCents: 18000,
+          dueOn: "2026-12-10",
           moved: false,
           invoiceIds: ["i1"],
         },
@@ -258,7 +259,7 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
       { today: "2026-12-28" },
     );
     expect(result).toMatchObject({ toCreate: 1, moved: 1, movedDueOn: "2027-01-04" });
-    expect(result.cancelled[0]?.moved).toBe(true);
+    expect(result.cancelled[0]).toMatchObject({ moved: true, dueOn: "2027-01-04" });
   });
 
   it("quem saiu e quem está afastado entram na conta e são citados à parte, por nome", () => {
@@ -398,8 +399,29 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
     expect(result).toMatchObject({ toCreate: 3, zeroAmount: 1, alreadyGenerated: 1 });
     // A cancelada fica fora do total do mês: só volta em "Gerar de novo", com o valor dela.
     expect(result.cancelled.map((s) => s.amountCents)).toEqual([10001 - 5001]);
-    expect(generationTotal(result, false)).toEqual({ count: 3, cents: result.totalCents });
-    expect(generationTotal(result, true)).toEqual({ count: 4, cents: result.totalCents + 5000 });
+    const { totalCents, dueDates } = result;
+    expect(generationTotal(result, false)).toEqual({ count: 3, cents: totalCents, dueDates });
+    expect(generationTotal(result, true)).toMatchObject({ count: 4, cents: totalCents + 5000 });
+  });
+
+  it("Gerar de novo: os vencimentos de tudo o que sai ali, somados por dia", () => {
+    const people = [
+      c({ subscriptionId: "s1", studentId: "a1" }),
+      c({ subscriptionId: "s2", studentId: "a2" }),
+      c({ subscriptionId: "s3", studentId: "a3", dueDay: 28 }),
+    ];
+    const cancelled = ["2", "3"].map((n) => ({
+      id: `i${n}`,
+      subscriptionId: `s${n}`,
+      studentId: `a${n}`,
+      status: "cancelled" as const,
+    }));
+    const result = preview("2026-12-01", people, cancelled);
+    expect(result.dueDates).toEqual([{ dueOn: "2026-12-10", count: 1 }]);
+    expect(generationTotal(result, true).dueDates).toEqual([
+      { dueOn: "2026-12-10", count: 2 },
+      { dueOn: "2026-12-28", count: 1 },
+    ]);
   });
 
   it("os vencimentos são os que o banco grava, do primeiro ao último, com quantas em cada um", () => {
