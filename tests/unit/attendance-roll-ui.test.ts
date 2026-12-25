@@ -13,6 +13,7 @@ import {
   rollReducer,
   type RollState,
   SIGNED_IN_AGAIN,
+  stillGoing,
 } from "@/components/classes/roll-state";
 import {
   LostMarks,
@@ -392,6 +393,34 @@ describe("o aviso que sai sem um toque na linha: as linhas de baixo não andam d
     const still = renderRow(run(late, { type: "releasePlaces" }));
     expect(notice(still)).toContain("Sem confirmação: Falta.");
     expect(still).not.toContain("Conferir");
+  });
+
+  it("a que só esperou demais na fila continua em 'Salvando…': a tela lê o banco e a manda sozinha", () => {
+    const at = Date.parse("2027-02-17T22:00:00Z");
+    const waited = (status: AttendanceStatus | null) =>
+      run(initRollState(groups, { renderedAt: 1_000 }), tap("absent", 1), {
+        type: "resolve",
+        entries: [
+          {
+            ...entry("absent", 1),
+            status,
+            seq: 7,
+            tap: { before: null, mine: [], at, sends: 0 },
+            unsent: true,
+          },
+        ],
+        result: unanswered,
+        now: at + 3_000,
+      });
+    const says = (state: RollState) =>
+      renderRow(state, { going: stillGoing(state, state.rows[carla.studentId]!) });
+    // Antes: "Conferir", em vermelho, em toda marcação que esperou mais de 2 segundos numa internet lenta.
+    expect(says(waited("absent"))).toContain("Salvando…");
+    expect(says(waited("absent"))).not.toContain("Conferir");
+    // Outra pessoa fechou a chamada: nada sai sozinho, e a pessoa precisa olhar.
+    expect(says({ ...waited("absent"), closed: true })).toContain("Conferir");
+    // Desfazer também não sai sozinho.
+    expect(says(waited(null))).toContain("Conferir");
   });
 
   it("salva: some da vista e do leitor de tela, e só guarda o lugar", () => {

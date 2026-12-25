@@ -935,6 +935,14 @@ function goesAlone(situation: Situation, failure: RollFailure): boolean {
 }
 
 /**
+ * A marcação que esperou demais na fila e voltou sem sair (`unsent`), mas sai sozinha assim que a tela ler o
+ * banco: para quem marcou, ela ainda está a caminho.
+ */
+export function stillGoing(state: RollState, { failure }: RollRow): boolean {
+  return failure?.unsent === true && goesAlone(state, failure);
+}
+
+/**
  * Uma marcação mais velha desta aba, diferente da que a pessoa quer, ficou sem resposta e ainda pode
  * chegar ao banco: o relógio da aba não passou dela.
  */
@@ -1221,7 +1229,7 @@ function settleSaved(state: RollState): RollState {
 
 function releasePlaces(held: RollState): RollState {
   const { list, denied } = held;
-  const state = list ? { ...rebase(held, list.groups, list), denied } : held;
+  const state = list ? { ...rebase(held, list.groups, list), denied, list: null } : held;
   let rows: Record<string, RollRow> | null = null;
   for (const [id, row] of Object.entries(state.rows)) {
     const waits = row.failure?.waits;

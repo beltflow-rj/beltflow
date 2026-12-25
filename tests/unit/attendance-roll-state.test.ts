@@ -2427,6 +2427,14 @@ describe("a lista não anda debaixo do dedo: os alunos só entram, saem ou troca
     expect(row(now, bia)).toMatchObject({ group: "onLeave", shown: "present" });
   });
 
+  it("a lista de um retrato mais velho que a tela não entra, nem fica esperando para sempre", () => {
+    const newer = run(screen, read(lists([ana, bia, caio]), {}, T + 5_000));
+    const closed = { closed: true } as Partial<RollEvent>;
+    const s = run(newer, read(lists([ana, caio]), closed, T + 2_000), still);
+    expect(main(s).map(([name]) => name)).toEqual(["Ana", "Bia", "Caio"]);
+    expect(heldForCalm(s)).toBeNull();
+  });
+
   /** A marcação da Bia falhou `after` milésimos depois do toque. */
   const parkedBia = (
     status: AttendanceStatus | null = "present",

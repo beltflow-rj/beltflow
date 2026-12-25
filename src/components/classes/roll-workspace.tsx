@@ -5,6 +5,7 @@ import { type ReactNode, useActionState, useEffect } from "react";
 
 import { RollCall } from "@/components/classes/roll-call";
 import { closeRoll } from "@/components/classes/roll-send";
+import { whenOnline } from "@/components/classes/when-online";
 import { cancelSessionAction, reopenSessionAction } from "@/features/attendance/actions";
 import type { SessionStatus } from "@/lib/classes/domain";
 import { rollPath } from "@/lib/classes/paths";
@@ -69,10 +70,10 @@ export function RollWorkspace({ slug, sessionId, ...roll }: Props) {
     initialActionState,
   );
   // O caminho próprio não traz a página nova. Fora da ação: com a internet caindo logo depois da resposta, a
-  // chamada não fica presa em "Fechando…".
+  // chamada não fica presa em "Fechando…", e o resultado continua na tela até ela voltar.
   const closed = closeState.status === "success";
   useEffect(() => {
-    if (closed) router.refresh();
+    if (closed) whenOnline(() => router.refresh());
   }, [closed, router]);
   const [cancelState, cancelAction, cancelPending] = useActionState<ActionState, FormData>(
     (prev, formData) =>

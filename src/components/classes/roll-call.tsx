@@ -94,6 +94,7 @@ import {
   rowsLayout,
   rowsToResend,
   someMainMarked,
+  stillGoing,
   unmarkedMainIds,
   unsavedCountText,
 } from "@/components/classes/roll-state";
@@ -838,6 +839,7 @@ export function RollCall({
             ? failureReason(state, row)
             : null
         }
+        going={stillGoing(state, row)}
         retry={retryStatus(row.studentId)}
         onMark={handleMark}
         onRemoveDropIn={handleRemoveDropIn}

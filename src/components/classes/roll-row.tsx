@@ -132,11 +132,14 @@ function MarkButton({
  * Andamento da gravação da linha: "Salvando…" e depois "Salvo" (some sozinho). O espaço é fixo e
  * fica sempre reservado, vazio quando não há nada a mostrar: as linhas não mudam de altura nem de
  * quebra no meio dos toques rápidos. "Conferir": a marcação falhou, e o aviso com o motivo ainda espera a
- * lista parar. Nunca "Salvo" com a linha em dúvida: a tela ainda está lendo o que o banco tem.
+ * lista parar. A que só esperou demais na fila (`going`) continua em "Salvando…". Nunca "Salvo" com a linha em
+ * dúvida: a tela ainda está lendo o que o banco tem.
  */
-function SyncIndicator({ row }: { row: RollRow }) {
-  const pending = row.sync === "pending" || (row.sync === "saved" && isUnsure(row));
-  const failed = row.sync === "failed" && noticeWaits(row);
+function SyncIndicator({ row, going }: { row: RollRow; going: boolean }) {
+  const waits = row.sync === "failed" && noticeWaits(row);
+  const pending =
+    row.sync === "pending" || (waits && going) || (row.sync === "saved" && isUnsure(row));
+  const failed = waits && !going;
   return (
     <span
       className={cn(
@@ -199,6 +202,7 @@ export function RollRowItem({
   disabled,
   showNoMark = true,
   reason = null,
+  going = false,
   retry = "idle",
   onMark,
   onRemoveDropIn,
@@ -214,6 +218,8 @@ export function RollRowItem({
   showNoMark?: boolean;
   /** O motivo da falha (null quando o aviso acima da lista já o diz). */
   reason?: string | null;
+  /** A marcação voltou da fila sem sair, e a tela ainda vai mandá-la sozinha (stillGoing). */
+  going?: boolean;
   /** Como está o "Tentar de novo" desta linha. */
   retry?: RetryStatus;
   /** Toque num dos botões Presente, Falta e Justificada. */
@@ -270,7 +276,7 @@ export function RollRowItem({
                 Matrícula {formatRegistration(row.registrationNumber)}
               </span>
               <RowBadges row={row} />
-              {editable ? <SyncIndicator row={row} /> : null}
+              {editable ? <SyncIndicator row={row} going={going} /> : null}
             </div>
           </div>
         </div>
