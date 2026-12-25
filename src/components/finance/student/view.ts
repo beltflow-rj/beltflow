@@ -168,8 +168,8 @@ export type PlanStop = {
 };
 
 /**
- * O primeiro mês a livrar é o de hoje. Se a mensalidade dele já saiu, ela fica, e é o seguinte; o que já
- * foi pago à frente também fica. A saída é a do cartão do Financeiro (planExit). null: sem plano, ou o
+ * O primeiro mês a livrar é o de hoje ou, se a mensalidade dele já saiu, o seguinte: a que saiu fica, e a
+ * que já foi paga à frente também. A saída é a do cartão do Financeiro (planExit). null: sem plano, ou o
  * encerrado não cobra mais nada.
  */
 export function planStop({
