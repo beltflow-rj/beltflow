@@ -348,6 +348,19 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
       ]);
     });
 
+    it("duas trocas no mesmo mês, com bolsa no meio: o dia do primeiro passo não é a véspera do mês", () => {
+      const links = [
+        away({ subscriptionId: "a", startsOn: "2026-12-01", endsOn: "2026-12-05" }),
+        away({ subscriptionId: "b", startsOn: "2026-12-06", endsOn: "2026-12-09" }),
+        away({ subscriptionId: "c", startsOn: "2026-12-10" }),
+      ];
+      links[1]!.discountKind = "scholarship";
+      // A ficha manda encerrar o último até 31/12, e depois anular o primeiro. Até 30/11, o formulário recusa.
+      expect(preview("2026-12-01", links, [], { today }).onLeave).toMatchObject([
+        { exit: "notice", endsOn: null },
+      ]);
+    });
+
     it("com a deste mês cancelada, a saída começa por ela, e não pelo mês do cartão", () => {
       const link = away({ startsOn: "2026-10-01" });
       expect(january([link], [["s1", "2026-12-01", "cancelled"]])).toBe("notice");
