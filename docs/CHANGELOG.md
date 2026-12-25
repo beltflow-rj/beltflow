@@ -11,6 +11,9 @@
 - **Toque no aluno errado:** quando a lista anda na hora do toque, a marcação não vale, e a tela pede para tocar de novo.
 - **Internet lenta nos formulários:** o valor corrigido durante a espera voltava ao antigo, sem aviso, e **Cancelar** parecia desfazer o que já tinha saído. Agora os dois param até a resposta: nos de dinheiro, na observação do aluno, nas configurações e no convite da equipe.
 - **Resposta perdida ao ligar ou encerrar um plano:** a ficha continuava como antes. Agora se atualiza quando o formulário fecha.
+- **Conta de outra pessoa no mesmo aparelho:** a chamada fechava em nome dela, com faltas erradas. Agora a tela explica e mostra **Entrar de novo**.
+- **Duas ações seguidas com internet lenta:** confirmar "Não houve aula" em duas aulas e sair da tela perdia a segunda, sem aviso.
+- **Planilha com milhares de espaços numa célula** prendia o servidor. E a que tem aspas abertas perdia alunos sem aviso: agora diz a linha e a coluna.
 - **Folha da plataforma** aberta de novo no meio de um envio: fechava sozinha.
 - **Equipe na tela de 320 px:** botões e textos saíam cortados.
 - **Campos desalinhados no computador:** o campo sem dica ficava uns pixels abaixo do vizinho com dica, como o Horário da aula extra.

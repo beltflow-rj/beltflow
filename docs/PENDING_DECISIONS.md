@@ -40,6 +40,8 @@
 | 38 | **Cadastro repetido por internet ruim não cria outro aluno:** até 30 minutos depois, o mesmo envio abre a ficha que já existe (P1) | Tentar de novo criava dois |
 | 39 | **No cadastro num formulário só, a parte que falha não segura as outras,** e a ficha diz o que faltou (P2) | "Tudo ou nada" pede mudar o banco |
 | 40 | **Quatro detalhes da Sprint 17:** a data de entrada na turma já no cadastro; os dias de experimental contam da matrícula; em Virou aluno, o responsável legal continua vindo marcado; vários pagamentos sem campo de referência (P3 a P6) | São os jeitos que o banco e o app já têm |
+| 41 | **Com a conta de outra pessoa no aparelho, a chamada não fecha, nem cancela, nem reabre:** a tela mostra Entrar de novo (G14) | Ela fechava com faltas erradas, em nome de quem não a fez |
+| 42 | **Planilha com aspas abertas é recusada,** com a linha e a coluna (G15) | Alunos sumiam da prévia sem aviso |
 
 ## Como os dados reais são cuidados
 
