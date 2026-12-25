@@ -769,3 +769,10 @@ Substitui as decisões de "tema escuro para depois" e "o app segue o aparelho". 
 
 ## WhatsApp automático: em stand-by (24/12/2026)
 O fundador quer recados e lembretes de mensalidade saindo pelo WhatsApp, e pediu para deixar parado enquanto resolve por conta própria. Nada foi construído. Pesquisa, comparação e desenho em `docs/WHATSAPP_STANDBY.md`. Até ele retomar, continua valendo a D-S8-4: nenhuma mensagem sai sem a pessoa apertar enviar.
+
+## Conferência da cópia da nuvem (24/12/2026, tomadas sem o fundador; **a confirmar**)
+| # | Decisão | Por quê |
+|---|---|---|
+| K1 | A cópia da nuvem é conferida num **banco descartável**, que some sozinho (`scripts/verify-backup.mjs`), e o `restore-local` a recusa | O banco local é o que os testes e as IAs usam. Antes, os dados reais ficavam nele até alguém lembrar do `db:reset`, também quando a conferência falhava |
+| K2 | O esquema da conferência vem da **própria cópia** (`schema.sql`), e não das migrations | Não depende da versão do repositório nem da versão do Auth deste computador, e leva junto o que alguém tiver mudado à mão na nuvem. **Custo:** não ensaia o caminho de um projeto novo, que é migrations e depois dados |
+| K3 | Cópia que não diz de onde veio vale como real: não entra no banco local | Só as locais de antes de 24/12/2026 não dizem. São de dados fictícios, e refazer leva segundos |
