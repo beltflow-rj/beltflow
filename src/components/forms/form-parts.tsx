@@ -231,7 +231,7 @@ export function FormMessage({
       )}
       <div className="grid min-w-0 gap-2">
         {/* Um e-mail comprido na mensagem quebra de linha; sem isto ele passava da borda no celular. */}
-        <p className="wrap-anywhere">{message}</p>
+        <p className="min-w-0 wrap-anywhere">{message}</p>
         {state.code === "session_changed" ? <SignInAgain /> : null}
       </div>
     </div>
