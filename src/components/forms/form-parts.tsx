@@ -79,6 +79,15 @@ export function SubmitButton({
 }
 
 /**
+ * O "Cancelar", ou "Voltar", de dentro do formulário: para durante o envio, que fechar não desfaz. Fechado no meio, o
+ * registro parecia cancelado, e a resposta caía numa tela que não falava mais dele.
+ */
+export function CancelButton(props: Omit<ComponentProps<typeof Button>, "type">) {
+  const { pending } = useFormStatus();
+  return <Button variant="ghost" {...props} type="button" disabled={pending || props.disabled} />;
+}
+
+/**
  * Os campos param enquanto o envio está no ar. O que se corrigisse ali sumiria: a resposta traz de volta o que foi
  * enviado, e no dinheiro um segundo toque registrava o valor velho. O envio já saiu (campo parado não entra no
  * FormData), o que está escrito continua legível, e o foco que estava num campo volta com a resposta (focusReply).
@@ -268,6 +277,14 @@ function SeenHere({ box, side, text }: OutOfSight & { text: string }) {
     // A folha do Financeiro é um <dialog> aberto: o que fica fora dela não aparece por cima.
     box.closest("dialog") ?? document.body,
   );
+}
+
+/**
+ * O botão que tinha o foco saiu da tela com a página que se atualizou: o foco vai para `target`, e não para o começo da
+ * página. Quem está em outro lugar fica nele.
+ */
+export function focusIfLost(target: HTMLElement | null) {
+  if (focusIsLost()) focusReply(target);
 }
 
 /**

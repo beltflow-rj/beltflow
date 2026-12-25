@@ -12,7 +12,7 @@ import { openSessionArgs } from "@/lib/classes/payloads";
 import { ATTENDANCE_LOOKBACK_DAYS, isAttendanceDateAllowed } from "@/lib/classes/slots";
 import { requireAcademy } from "@/lib/data/academies";
 import { getScheduledSlot, type ScheduledSlot } from "@/lib/data/attendance";
-import { classExists, sessionExists } from "@/lib/data/classes";
+import { classExists, classNameOf, sessionExists } from "@/lib/data/classes";
 import { getAcademySettings } from "@/lib/data/students";
 import { dbErrorKey, GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, sqlNullable, validationError } from "@/lib/forms";
@@ -37,8 +37,9 @@ import { uuidSchema } from "@/lib/validations/schemas";
 // abriu a tela (`userId`), e com a sessão de outra conta nada é feito (refuseOtherAccount).
 
 const INSTRUCTOR_GONE = "Este professor não está mais ativo. Escolha outro ou deixe sem professor.";
-const GRID_CHANGED =
-  "A grade da turma mudou, e a tela já foi atualizada. Se ainda faltar a chamada, toque de novo em Abrir chamada.";
+/** Com duas aulas no mesmo horário, a resposta pode ficar perto do botão da outra: ela diz de qual turma fala. */
+const gridChanged = (className: string | null) =>
+  `A grade da turma${className ? ` ${className}` : ""} mudou, e a tela já foi atualizada. Se ainda faltar a chamada, toque de novo em Abrir chamada.`;
 
 const OPEN_SESSION_FIELDS = [
   "classId",
@@ -95,7 +96,8 @@ export async function openSessionAction(
   );
   if (dbErrorKey(error) === "schedule_inactive") {
     revalidatePath(attendancePath(academy.slug));
-    return { status: "error", message: GRID_CHANGED, values };
+    const name = await classNameOf(academy.id, parsed.data.classId).catch(() => null);
+    return { status: "error", message: gridChanged(name), values };
   }
   if (error || !sessionId) return { status: "error", message: translateDbError(error), values };
 

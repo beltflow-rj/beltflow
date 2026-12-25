@@ -2,32 +2,17 @@
 
 import { CalendarOff } from "lucide-react";
 import { useActionState, useCallback, useId, useRef, useState } from "react";
-import { flushSync, useFormStatus } from "react-dom";
+import { flushSync } from "react-dom";
 
 import { useOpenedBy } from "@/components/app/opened-by";
 import { useReportRow } from "@/components/app/row-results";
 import { DaySlotOpenForm } from "@/components/classes/day-slot-open-form";
-import { SubmitButton, useFormError } from "@/components/forms/form-parts";
+import { CancelButton, SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
 import { skipMissedRollAction } from "@/features/attendance/actions";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 import { CLASS_LIMITS as L } from "@/lib/validations/classes";
-
-function BackButton({ onClick }: { onClick: () => void }) {
-  const { pending } = useFormStatus();
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      className="h-11 px-4"
-      disabled={pending}
-      onClick={onClick}
-    >
-      Voltar
-    </Button>
-  );
-}
 
 /**
  * O que fazer com uma aula sem chamada: "Abrir chamada" (o formulário de sempre) ou "Não houve aula", em dois passos
@@ -150,7 +135,9 @@ export function MissedRollActions({
         <SubmitButton variant="destructive" pendingLabel="Registrando…" aria-describedby={effectId}>
           Confirmar que não houve
         </SubmitButton>
-        <BackButton onClick={hide} />
+        <CancelButton className="h-11 px-4" onClick={hide}>
+          Voltar
+        </CancelButton>
       </div>
     </form>
   );

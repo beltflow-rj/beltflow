@@ -11,6 +11,7 @@ import { SubscriptionControls } from "@/components/finance/student/subscription-
 import {
   canSubscribeStudent,
   competenceTitle,
+  CURRENT_PLAN_ID,
   discountText,
   dueDayText,
   endingPlanText,
@@ -357,7 +358,9 @@ export function FinanceSection({
       </p>
 
       <div className="grid gap-3">
-        <h3 className="text-base">Plano atual</h3>
+        <h3 id={CURRENT_PLAN_ID} tabIndex={-1} className="w-fit text-base">
+          Plano atual
+        </h3>
         {current ? (
           <CurrentPlan plan={current} today={today} />
         ) : ending ? (

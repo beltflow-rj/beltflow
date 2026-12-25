@@ -4,7 +4,7 @@ import { CalendarPlus, CircleMinus } from "lucide-react";
 import { type ReactNode, useActionState, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
+import { CancelButton, Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
@@ -192,9 +192,7 @@ export function LostForm({ action }: { action: FormAction }) {
       <p className="text-muted-foreground text-xs">Dá para reabrir depois, se a pessoa voltar.</p>
       <div className="flex flex-wrap gap-2">
         <SubmitButton pendingLabel="Salvando…">Marcar como perdido</SubmitButton>
-        <Button
-          type="button"
-          variant="ghost"
+        <CancelButton
           className="h-11 rounded-full"
           onClick={() => {
             flushSync(() => setOpen(false));
@@ -202,7 +200,7 @@ export function LostForm({ action }: { action: FormAction }) {
           }}
         >
           Cancelar
-        </Button>
+        </CancelButton>
       </div>
     </form>
   );

@@ -4,7 +4,7 @@ import { Undo2 } from "lucide-react";
 import { useActionState, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { FormMessage, SubmitButton, useFormError } from "@/components/forms/form-parts";
+import { FormFields, FormMessage, SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
 import { voidGraduationAction } from "@/features/graduation/actions";
@@ -80,18 +80,20 @@ export function VoidGraduation({
   return (
     <form action={formAction} className="grid gap-3 rounded-lg border p-3">
       {message}
-      <TextareaField
-        id={reasonId}
-        name="reason"
-        label="Motivo da anulação"
-        hint={`De ${L.voidReasonMin} a ${L.voidReasonMax} caracteres. Não registre dados de saúde.`}
-        minLength={L.voidReasonMin}
-        maxLength={L.voidReasonMax}
-        required
-        rows={3}
-        defaultValue={state.values?.reason ?? ""}
-        errors={state.fieldErrors?.reason}
-      />
+      <FormFields locked={pending} legend="Anulação">
+        <TextareaField
+          id={reasonId}
+          name="reason"
+          label="Motivo da anulação"
+          hint={`De ${L.voidReasonMin} a ${L.voidReasonMax} caracteres. Não registre dados de saúde.`}
+          minLength={L.voidReasonMin}
+          maxLength={L.voidReasonMax}
+          required
+          rows={3}
+          defaultValue={state.values?.reason ?? ""}
+          errors={state.fieldErrors?.reason}
+        />
+      </FormFields>
       <p id={descriptionId} className="text-sm">
         {startingPoint
           ? "O aluno volta para Faixa a confirmar. A nova confirmação vai pedir justificativa."

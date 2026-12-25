@@ -985,3 +985,58 @@ it("nenhuma tela leva o foco com a resposta sem perguntar", () => {
     "components/students/photo-batch.tsx": 3,
   });
 });
+
+// Encerrar ou anular um plano ficou sem resposta, a pessoa fechou o formulário, e a página nova diz que tinha dado
+// certo: o botão que recebeu o foco sai com o plano, e o foco caía no começo da página (Sprint 18a).
+describe("o plano que tinha sido encerrado ou anulado", () => {
+  const title = () => createElement("h3", { id: "plano-atual", tabIndex: -1 }, "Plano atual");
+  const page = (piece: ReactNode) =>
+    createElement("div", null, title(), piece, createElement("input", { name: "search" }));
+  const past = (voided: boolean) =>
+    createElement(VoidPastSubscription, {
+      ...{ slug: "academia-demo", subscriptionId: "l0", label: "Adulto" },
+      ...{ notice: { effect: "Sai da conta.", next: "Ligue de novo." }, billedCompetences: [] },
+      voided,
+    });
+  /** O navegador tira o foco do que saiu da tela; o mini-dom, não. */
+  const leaves = async (after: ReactNode) => {
+    const focused = doc.activeElement;
+    // O efeito do React roda com o botão já fora: aqui, o foco sai antes de ele rodar.
+    doc.activeElement = doc.body;
+    await render(after);
+    return focused;
+  };
+
+  it.each([
+    ["Encerrar plano", () => subscription(true), () => subscription()],
+    ["Anular ligação", () => subscription(true), () => subscription()],
+    ["Anular ligação", () => past(false), () => past(true)],
+  ] as const)("%s: o foco vai para Plano atual", async (opens, before, after) => {
+    await mount(page(before()));
+    await click(opens);
+    await refuse({ message: "Não recebemos a resposta.", unanswered: true });
+    await click(opens === "Encerrar plano" ? "Cancelar" : "Voltar");
+    expect((await leaves(page(after()))).textContent).toBe(opens);
+    expect(doc.activeElement.textContent).toBe("Plano atual");
+  });
+
+  it("quem já foi para outro lugar fica nele, e a ficha que abre sem plano não leva o foco", async () => {
+    await mount(page(subscription()));
+    expect(doc.activeElement).toBe(doc.body);
+    await render(page(subscription(true)));
+    await click("Encerrar plano");
+    await refuse({ message: "Não recebemos a resposta.", unanswered: true });
+    await click("Cancelar");
+    field("search").focus();
+    await render(page(subscription()));
+    expect(doc.activeElement.name).toBe("search");
+  });
+
+  it("fechado sem envio nenhum, o plano que outra pessoa encerrou não leva o foco", async () => {
+    await mount(page(subscription(true)));
+    await click("Encerrar plano");
+    await click("Cancelar");
+    await leaves(page(subscription()));
+    expect(doc.activeElement).toBe(doc.body);
+  });
+});

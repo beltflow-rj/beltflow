@@ -31,7 +31,7 @@ import { FINANCE_LIMITS as L } from "@/lib/validations/finance";
 import { formatDateBR } from "@/lib/students/domain";
 
 import { useRefresh, useRefreshWhenClosed } from "../use-request-id";
-import { CloseButton } from "./inline-form";
+import { CloseButton, usePlanGone } from "./inline-form";
 import { PlanFields, type PlanValues } from "./plan-fields";
 import { useAttemptAction } from "./use-attempt-action";
 import {
@@ -140,6 +140,7 @@ export function SubscriptionControls({
   const result = last?.status === "success" && last.attempt > opened.attempt ? last : null;
   const mode: Mode = result ? "idle" : opened.mode;
 
+  const doubtRef = usePlanGone(current === null);
   const refresh = useRefresh();
   useRefreshWhenClosed(subState, mode === "subscribe");
   useRefreshWhenClosed(endState, mode === "end");
@@ -164,6 +165,7 @@ export function SubscriptionControls({
     dismiss();
     flushSync(() => setOpened({ mode: "idle", attempt: 0 }));
     ({ subscribe: subscribeRef, end: endRef, void: voidRef })[from].current?.focus();
+    doubtRef.current = error !== null;
     if (error) refresh();
   }
 

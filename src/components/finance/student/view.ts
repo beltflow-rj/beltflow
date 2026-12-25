@@ -26,6 +26,9 @@ import { formatDateBR, STUDENT_STATUS_LABELS, type StudentStatus } from "@/lib/s
 // dependência de servidor nem de React (testados em tests/unit/finance-student-view.test.ts). O
 // banco continua decidindo: aqui só se monta o que a tela mostra e o que ela oferece.
 
+/** O título "Plano atual" da ficha: recebe o foco quando o botão de um plano encerrado ou anulado sai da tela. */
+export const CURRENT_PLAN_ID = "plano-atual";
+
 /** Plano que o seletor oferece (só o necessário vai para o navegador). */
 export type PlanOption = { id: string; name: string; amountCents: number };
 

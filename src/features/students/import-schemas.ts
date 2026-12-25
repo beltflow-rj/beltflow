@@ -109,7 +109,7 @@ export function csvErrorMessage({ key, place }: Pick<CsvError, "key" | "place">)
       const where = place
         ? `Na linha ${place.line}${place.column ? `, ${place.column}` : ""}, as`
         : "As";
-      return `${where} aspas abrem e não fecham, e o que vem depois foi parar dentro da mesma célula. Corrija essa célula na planilha e envie de novo.`;
+      return `${where} aspas abrem e não fecham, e o que vem depois foi parar dentro da mesma célula. Corrija essa célula na planilha e envie de novo. Se for só uma anotação comprida, encurte ou apague o texto.`;
     }
     case "import_file_too_large":
       return IMPORT_FILE_TOO_LARGE;

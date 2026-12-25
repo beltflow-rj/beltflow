@@ -150,6 +150,48 @@ test("sem internet nenhuma: a página pedida não chega, e o envio seguinte sai 
   await expect(page).toHaveURL(new RegExp(`/app/${slug}/settings$`));
 });
 
+test("anular um plano sem resposta, e ele tinha sido anulado: ao fechar, o foco vai para Plano atual", async ({
+  page,
+}) => {
+  const id = uniqueSuffix();
+  const academy = await createPilotAcademy(id);
+  const owner = await supabaseAs(academy.ownerEmail, PASSWORD);
+  const { id: student } = await createStudent(owner, `Theo ${id}`, {
+    academyId: academy.academyId,
+    track: false,
+  });
+  const plan = await owner.rpc("save_membership_plan", {
+    ...{ p_academy_id: academy.academyId, p_plan_id: null as never, p_name: "Mensal" },
+    ...{ p_amount_cents: 15000, p_description: null as never },
+  });
+  await owner.rpc("subscribe_student", {
+    ...{ p_student_id: student, p_plan_id: plan.data!, p_starts_on: todayInAcademy() },
+    ...{ p_discount_kind: "none" as const, p_discount_value: null as never },
+    ...{ p_due_day: null as never, p_notes: null as never },
+  });
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  await page.goto(studentUrl(student, `/app/${academy.slug}`));
+  const undo = page.getByRole("button", { name: "Anular ligação: Mensal" });
+  await waitForHydration(undo);
+  await undo.click();
+  const form = page.getByRole("form", { name: "Anular ligação: Mensal" });
+  await form.getByLabel("Motivo da anulação").fill("Ligado no aluno errado");
+  // Grava, e a resposta se perde.
+  let lost = false;
+  await page.route("**/*", async (route) => {
+    if (lost || !isAction(route)) return route.continue();
+    lost = true;
+    await route.fetch();
+    await route.abort();
+  });
+  await form.getByRole("button", { name: "Confirmar anulação" }).click();
+  await expect(alert(page)).toBeVisible();
+  await form.getByRole("button", { name: "Voltar" }).click();
+  await expect(page.getByText("Sem plano: o aluno não recebe mensalidade.")).toBeVisible();
+  await expect(undo).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Plano atual" })).toBeFocused();
+});
+
 test("o cadastro que ficou preso e chega depois do repetido não entra em dobro", async ({
   page,
   isMobile,

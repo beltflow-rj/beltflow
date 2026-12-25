@@ -18,6 +18,7 @@ const NOW = new Date("2026-12-24T12:00:00Z");
 
 const mocks = vi.hoisted(() => ({
   role: "owner",
+  nameFails: false,
   /** A conta da sessão da requisição. */
   userId: "u",
   rpc: vi.fn(),
@@ -32,7 +33,13 @@ vi.mock("@/lib/auth/session", () => ({ getCurrentUser: async () => ({ id: mocks.
 vi.mock("@/lib/data/academies", () => ({
   requireAcademy: async () => ({ academy: ACADEMY, membership: { id: "m", role: mocks.role } }),
 }));
-vi.mock("@/lib/data/classes", () => ({ classExists: async () => true }));
+vi.mock("@/lib/data/classes", () => ({
+  classExists: async () => true,
+  classNameOf: async () => {
+    if (mocks.nameFails) throw new Error("fora");
+    return "Infantil";
+  },
+}));
 vi.mock("@/lib/data/attendance", () => ({ getScheduledSlot: mocks.slot }));
 vi.mock("@/lib/data/students", () => ({
   getAcademySettings: async () => ({ timezone: "America/Sao_Paulo" }),
@@ -340,16 +347,20 @@ describe("abrir a chamada com a tela velha", () => {
     expect(await open()).toMatchObject({
       status: "error",
       message:
-        "A grade da turma mudou, e a tela já foi atualizada. Se ainda faltar a chamada, toque de novo em Abrir chamada.",
+        "A grade da turma Infantil mudou, e a tela já foi atualizada. Se ainda faltar a chamada, toque de novo em Abrir chamada.",
     });
     expect(paths()).toEqual(["/app/academia-a/attendance"]);
+    // Sem conseguir ler o nome, a frase é a mesma, sem ele.
+    mocks.nameFails = true;
+    expect((await open()).message).toMatch(/^A grade da turma mudou, e a tela já foi atualizada/);
+    mocks.nameFails = false;
   });
 
   it("outra recusa diz o motivo dela, e a tela fica como está", async () => {
     refuse("correction_window_expired");
     expect(await open()).toMatchObject({
       status: "error",
-      message: expect.not.stringContaining("A grade da turma mudou"),
+      message: expect.not.stringContaining("A grade da turma"),
     });
     expect(paths()).toEqual([]);
   });

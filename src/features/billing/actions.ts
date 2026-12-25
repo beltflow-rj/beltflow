@@ -24,7 +24,7 @@ import {
   PILOT_FIELDS,
   pilotSchema,
   PLAN_FEATURES_FIELD,
-  PLAN_FIELDS,
+  planValues,
   planPayload,
   planSchema,
   REACTIVATE_FIELDS,
@@ -187,7 +187,7 @@ export async function savePlatformPlanAction(
   const gate = await platformGate(PLATFORM_PLANS_PATH);
   if (!gate.ok) return gate.state;
   if (!isPlanCode(code)) return { status: "error", message: BILLING_INVALID };
-  const values = formValues(formData, [...PLAN_FIELDS]);
+  const values = planValues(formData);
   const features = formData.getAll(PLAN_FEATURES_FIELD).filter((v) => typeof v === "string");
   const parsed = planSchema.safeParse({ ...values, features });
   if (!parsed.success) return validationError(parsed.error, values);

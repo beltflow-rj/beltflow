@@ -61,7 +61,7 @@ import {
   PILOT_FIELDS,
   pilotSchema,
   PLAN_FEATURES_FIELD,
-  PLAN_FIELDS,
+  planValues,
   REACTIVATE_FIELDS,
   reasonSchema,
   SUSPEND_FIELDS,
@@ -115,7 +115,7 @@ type SheetForm = {
 /** O formulário envia pela folha, que fecha e mostra a confirmação no topo quando dá certo (useSheet). */
 function useSheetForm(
   action: FormAction,
-  fields: readonly string[],
+  fields: readonly string[] | ((formData: FormData) => Record<string, string>),
   successMessage: string,
 ): SheetForm {
   const { send, state, pending, sent } = useSheet();
@@ -125,7 +125,7 @@ function useSheetForm(
     action: (formData) =>
       send({
         run: (prev) => action(prev as ActionState<never>, formData),
-        values: formValues(formData, [...fields]),
+        values: typeof fields === "function" ? fields(formData) : formValues(formData, [...fields]),
         successMessage,
       }),
     pending,
@@ -1183,7 +1183,7 @@ export function PlanForm({
   studentLimit: number;
   features: readonly PlanFeature[];
 }) {
-  const form = useSheetForm(action, PLAN_FIELDS, "Nova versão do plano salva.");
+  const form = useSheetForm(action, planValues, "Nova versão do plano salva.");
   const appFeatures = PLAN_FEATURES.filter((f) => f !== "priority_support");
   return (
     <form key={formKey(form.state)} action={form.action} noValidate className="grid gap-4">
@@ -1235,7 +1235,10 @@ export function PlanForm({
             id={`${idPrefix}-feature-priority_support`}
             value="priority_support"
             label={PLAN_FEATURE_LABELS.priority_support}
-            defaultChecked={features.includes("priority_support")}
+            defaultChecked={
+              form.value("prioritySupport", features.includes("priority_support") ? "on" : "") !==
+              ""
+            }
           />
           {form.errors("features") ? (
             <p className="text-destructive text-xs">{form.errors("features")?.join(" ")}</p>

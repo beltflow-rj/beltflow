@@ -449,7 +449,9 @@ export function createRollStore(
         studentId: entry.studentId,
         status: entry.status,
         seq: entry.seq,
-        tap: kept ?? newTap(row?.saved ?? null, last, entry.seq, now(), session.state.changedAt),
+        tap:
+          kept ??
+          newTap(row?.saved ?? null, last, entry.seq, now(), session.state.changedAt, entry.all),
         // Avulso: o retrato depois de recarregar pode não trazê-lo (a inclusão ainda no ar, ou
         // removido e incluído de novo), e a linha é refeita com estes dados.
         ...(row && row.group === "dropIns"

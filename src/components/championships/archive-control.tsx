@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useActionState, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
+import { CancelButton, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 
@@ -68,9 +68,7 @@ export function ArchiveChampionshipControl({
         <SubmitButton ref={confirmRef} pendingLabel="Arquivando…">
           Arquivar
         </SubmitButton>
-        <Button
-          type="button"
-          variant="ghost"
+        <CancelButton
           className="h-11 rounded-full"
           onClick={() => {
             flushSync(() => setConfirming(false));
@@ -78,7 +76,7 @@ export function ArchiveChampionshipControl({
           }}
         >
           Cancelar
-        </Button>
+        </CancelButton>
       </div>
     </form>
   );

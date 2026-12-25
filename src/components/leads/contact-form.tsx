@@ -4,7 +4,7 @@ import { MessageSquarePlus } from "lucide-react";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { FormMessage, focusReply, SubmitButton } from "@/components/forms/form-parts";
+import { CancelButton, FormMessage, focusReply, SubmitButton } from "@/components/forms/form-parts";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
@@ -146,9 +146,7 @@ export function QuickContactForm({
         <SubmitButton ref={submitRef} pendingLabel="Registrando…">
           Registrar
         </SubmitButton>
-        <Button
-          type="button"
-          variant="ghost"
+        <CancelButton
           className="h-11 rounded-full"
           onClick={() => {
             flushSync(() => setOpenedAt(null));
@@ -156,7 +154,7 @@ export function QuickContactForm({
           }}
         >
           Cancelar
-        </Button>
+        </CancelButton>
       </div>
     </form>
   );
