@@ -35,6 +35,7 @@ const preview = (over: Partial<GenerationPreview> = {}): GenerationPreview => ({
   cancelled: [],
   alreadyGenerated: 0,
   zeroAmount: 0,
+  nextPlanMonth: null,
   ...over,
 });
 
@@ -388,6 +389,7 @@ describe("emptyInvoicesState", () => {
     filtered: false,
     canManage: true,
     monthLabel: "dezembro de 2026",
+    maxCompetence: "2027-01-01",
     hasActivePlans: true,
     preview: null,
   };
@@ -423,12 +425,45 @@ describe("emptyInvoicesState", () => {
     expect(s.text).toContain("bolsa");
   });
 
-  it("ninguém com plano no mês: leva aos planos", () => {
+  it("ninguém com plano no mês nem depois: manda ligar os alunos e leva aos planos", () => {
     const s = emptyInvoicesState({
       ...base,
       preview: preview(),
     });
-    expect(s.link).toBe("plans");
+    expect(s).toMatchObject({
+      text: "Nenhum aluno tem plano neste mês. Ligue os alunos a um plano na ficha de cada aluno.",
+      link: "plans",
+    });
+  });
+
+  it("logo depois de importar: os planos começam no mês que vem, e o link leva a ele", () => {
+    const s = emptyInvoicesState({ ...base, preview: preview({ nextPlanMonth: "2027-01-01" }) });
+    expect(s).toEqual({
+      title: "Nenhuma mensalidade em dezembro de 2026.",
+      text: "Os planos dos alunos começam em janeiro de 2027.",
+      link: { month: "2027-01" },
+    });
+    // Um bolsista ligado hoje não esconde o resto da academia.
+    expect(
+      emptyInvoicesState({
+        ...base,
+        preview: preview({ zeroAmount: 1, nextPlanMonth: "2027-01-01" }),
+      }),
+    ).toMatchObject({
+      text: "Quem já tem plano neste mês não paga (bolsa ou desconto total). Os outros planos começam em janeiro de 2027.",
+      link: { month: "2027-01" },
+    });
+    // Mais longe do que a tela abre: diz o mês, sem link que não funciona.
+    expect(
+      emptyInvoicesState({ ...base, preview: preview({ nextPlanMonth: "2027-02-01" }) }),
+    ).toMatchObject({ text: "Os planos dos alunos começam em fevereiro de 2027.", link: null });
+    // Com alguém a cobrar neste mês, o próximo passo é gerar.
+    expect(
+      emptyInvoicesState({
+        ...base,
+        preview: preview({ toCreate: 1, nextPlanMonth: "2027-01-01" }),
+      }).text,
+    ).toContain("Use “Gerar mensalidades” acima");
   });
 
   it("admin com planos: quem gera é o dono ou o financeiro", () => {

@@ -336,24 +336,27 @@ export function generationPreviewLines(preview: GenerationPreview): string[] {
 export type EmptyInvoicesState = {
   title: string;
   text: string;
-  /** Link de próximo passo: os planos, ou nenhum. */
-  link: "plans" | null;
+  /** Link de próximo passo: os planos, outro mês ("AAAA-MM") ou nenhum. */
+  link: "plans" | { month: string } | null;
 };
 
 /**
  * Lista vazia: o texto diz o próximo passo. Com filtro ou busca, só avisa (o "Limpar filtros" fica
- * ao lado). Sem plano ativo, leva aos planos. Com algo a gerar, aponta para "Gerar mensalidades".
+ * ao lado). Sem plano ativo, leva aos planos. Com algo a gerar, aponta para "Gerar mensalidades". Com os
+ * planos começando depois (logo depois de importar a planilha), leva ao mês em que começam.
  */
 export function emptyInvoicesState(input: {
   filtered: boolean;
   canManage: boolean;
   monthLabel: string;
+  /** O último mês que a tela abre. */
+  maxCompetence: string;
   /** null = não deu para conferir (a tela não afirma nada sobre os planos). */
   hasActivePlans: boolean | null;
   /** Prévia da geração (só para quem grava e em mês que aceita geração); null = sem prévia. */
   preview: GenerationPreview | null;
 }): EmptyInvoicesState {
-  const { filtered, canManage, monthLabel, hasActivePlans, preview } = input;
+  const { filtered, canManage, monthLabel, maxCompetence, hasActivePlans, preview } = input;
   if (filtered) {
     return {
       title: "Nenhuma mensalidade com esse filtro.",
@@ -380,6 +383,14 @@ export function emptyInvoicesState(input: {
   }
   if (preview && preview.toCreate > 0) {
     return { title, text: "Use “Gerar mensalidades” acima para criar as do mês.", link: null };
+  }
+  if (preview?.nextPlanMonth) {
+    const next = preview.nextPlanMonth;
+    return {
+      title,
+      text: `${preview.zeroAmount > 0 ? "Quem já tem plano neste mês não paga (bolsa ou desconto total). Os outros planos" : "Os planos dos alunos"} começam em ${formatCompetence(next)}.`,
+      link: next <= maxCompetence ? { month: competenceMonth(next) } : null,
+    };
   }
   if (preview && preview.zeroAmount > 0) {
     return {

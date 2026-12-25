@@ -115,6 +115,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
           filtered,
           canManage,
           monthLabel,
+          maxCompetence: settings.maxCompetence,
           hasActivePlans: plans?.ok ? plans.value.active.length > 0 : null,
           preview: previewValue,
         })
@@ -380,6 +381,14 @@ export default async function FinancePage({ params, searchParams }: Props) {
                 <Link href={financePlansPath(slug)}>
                   <ListChecks aria-hidden />
                   Ver planos
+                </Link>
+              </Button>
+            ) : empty.link ? (
+              <Button asChild variant="outline" className="mt-3 h-11 rounded-full px-5">
+                <Link href={href(empty.link)}>
+                  <CalendarDays aria-hidden />
+                  Ver {formatCompetence(`${empty.link.month}-01`)}
+                  <LinkPending />
                 </Link>
               </Button>
             ) : null}

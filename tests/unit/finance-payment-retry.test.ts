@@ -356,6 +356,7 @@ describe("Gerar mensalidades", () => {
         cancelled: [],
         alreadyGenerated: 0,
         zeroAmount: 0,
+        nextPlanMonth: null,
         ...over,
       },
     });

@@ -293,6 +293,36 @@ describe("Ativos sem plano continua à vista", () => {
   });
 });
 
+describe("logo depois de importar: o mês de hoje não tem plano nenhum, e o que vem tem todos", () => {
+  const list = (html: string) => html.slice(html.indexOf('id="invoices-title"'));
+  beforeEach(() => {
+    db.subscriptions = [1, 2].map((n) =>
+      subscription(n, `Aluno ${n}`, { starts_on: "2027-03-01" }),
+    );
+    db.withoutPlan = [];
+  });
+
+  it("diz o mês em que os planos começam, com o link para ele, e não manda ligar plano", async () => {
+    const html = await open({ month: "" });
+    expect(text(html)).toContain("Nada a gerar em fevereiro de 2027 agora.");
+    expect(text(list(html))).toContain(
+      "Nenhuma mensalidade em fevereiro de 2027. Os planos dos alunos começam em março de 2027. Ver março de 2027",
+    );
+    expect(list(html)).toMatch(/<a href="\/app\/academia-a\/finance\?month=2027-03"[^>]*\bh-11\b/);
+    expect(text(html)).not.toMatch(/Ligue os alunos|Ver planos/);
+    // No mês que vem, o próximo passo é gerar.
+    expect(text(await open())).toContain("2 mensalidades serão geradas.");
+  });
+
+  it("sem plano nenhum à frente, manda ligar os alunos", async () => {
+    db.subscriptions = [];
+    const html = await open({ month: "" });
+    expect(text(list(html))).toContain(
+      "Nenhum aluno tem plano neste mês. Ligue os alunos a um plano na ficha de cada aluno. Ver planos",
+    );
+  });
+});
+
 describe("leitura que falha", () => {
   const COUNT_FAILED = "Não foi possível conferir agora quantas serão geradas.";
   const WITHOUT_PLAN_FAILED = "Não foi possível conferir agora quem está ativo e sem plano.";

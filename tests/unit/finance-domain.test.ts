@@ -354,6 +354,19 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
     );
   });
 
+  it("o próximo mês em que um plano começa: o primeiro, e só de quem pode ser cobrado", () => {
+    const starts = (...days: string[]) =>
+      days.map((startsOn, i) => c({ subscriptionId: `s${i}`, studentId: `a${i}`, startsOn }));
+    const next = (competence: string, links: GenerationCandidate[]) =>
+      preview(competence, links, []).nextPlanMonth;
+    expect(next("2026-12-01", starts("2027-03-10", "2027-01-01", "2026-12-31"))).toBe("2027-01-01");
+    expect(next("2027-01-01", starts("2027-03-10", "2027-01-31"))).toBe("2027-03-01");
+    expect(next("2026-12-01", starts("2026-01-01", "2026-12-31"))).toBeNull();
+    const [future] = starts("2027-01-01");
+    for (const gone of [{ voided: true }, { studentArchived: true }])
+      expect(next("2026-12-01", [{ ...future!, ...gone }])).toBeNull();
+  });
+
   it("afastado que não sai na conta não é citado: já tem a do mês, bolsa, cancelada ou plano encerrado", () => {
     const away = (id: string, over: Partial<GenerationCandidate> = {}) =>
       c({ subscriptionId: `s-${id}`, studentId: id, studentStatus: "on_leave", ...over });

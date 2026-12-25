@@ -244,6 +244,8 @@ export type GenerationPreview = {
   alreadyGenerated: number;
   /** Alunos do mês sem mensalidade por valor zero (bolsa ou desconto que zera). */
   zeroAmount: number;
+  /** O primeiro mês, depois deste, em que um plano começa; null: nenhum plano ainda vai começar. */
+  nextPlanMonth: string | null;
 };
 
 /** Quem saiu (inativo ou cancelado) e continua com plano aberto. */
@@ -292,10 +294,12 @@ export function previewGeneration(
   };
   const chosen = new Map<string, GenerationCandidate>();
   const latest = new Map<string, GenerationCandidate>();
+  let nextStart: string | null = null;
   for (const c of candidates) {
     if (c.studentArchived || c.voided) continue;
     const newest = latest.get(c.studentId);
     if (!newest || c.startsOn > newest.startsOn) latest.set(c.studentId, c);
+    if (c.startsOn > last && (nextStart === null || c.startsOn < nextStart)) nextStart = c.startsOn;
     if (c.startsOn > last || (c.endsOn !== null && c.endsOn < competence)) continue;
     const current = chosen.get(c.studentId);
     if (!current || c.startsOn < current.startsOn) chosen.set(c.studentId, c);
@@ -311,6 +315,7 @@ export function previewGeneration(
     cancelled: [],
     alreadyGenerated: 0,
     zeroAmount: 0,
+    nextPlanMonth: nextStart && competenceOf(nextStart),
   };
   const dueDates: GenerationDueDate[] = [];
   for (const c of chosen.values()) {
