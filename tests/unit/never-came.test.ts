@@ -63,6 +63,11 @@ vi.mock("@/features/actions/actions", () => {
   const action = async () => ({ status: "idle" });
   return { actOnAlertAction: action, dismissAlertAction: action, snoozeAlertAction: action };
 });
+/** Que contagem a leitura pediu no select ("exact", "planned", "estimated"); undefined quando não pediu. */
+const countAsked = (ops: unknown[][]) => {
+  const [, , options] = ops.find(([op]) => op === "select")!;
+  return (options as { count?: string } | undefined)?.count;
+};
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     from: (table: string) => {
@@ -72,7 +77,12 @@ vi.mock("@/lib/supabase/server", () => ({
       const answer = () => {
         if (db.failing) return { data: null, error: { message: "tempo esgotado" }, count: null };
         const [, from, to] = ops.find(([op]) => op === "range") as [string, number, number];
-        return { data: db.rows.slice(from, to + 1), error: null, count: db.rows.length };
+        // Como o PostgREST: o total só vem a pedido.
+        return {
+          data: db.rows.slice(from, to + 1),
+          error: null,
+          count: countAsked(ops) ? db.rows.length : null,
+        };
       };
       const query: Record<string, unknown> = {
         then: (done: (value: unknown) => void) => done(answer()),
@@ -197,12 +207,19 @@ describe("listNeverCame: o que a leitura pede ao banco", () => {
 
   it("sem turma valendo hoje ou sem falta, o aluno não vem: os dois são obrigatórios na consulta", async () => {
     await listNeverCame(ACADEMY.id, TODAY);
-    const [, columns, options] = db.calls[0]![0] as [string, string, unknown];
+    const [, columns] = db.calls[0]![0] as [string, string];
     expect(columns).toContain("class_enrollments!inner(classes!inner(");
     expect(columns).toContain("absence:attendance!inner(class_sessions!inner(");
     // A presença, não: ela é o que tem de faltar.
     expect(columns).toContain("presence:attendance(");
-    expect(options).toEqual({ count: "exact" });
+  });
+
+  // As outras leituras em páginas pedem { count: "exact" }; esta não pode. A contagem é outra consulta, e na academia
+  // que a estatística do Postgres ainda não conhece ela passa dos 8 s do banco: com 150 alunos e 12 dias de aula, a
+  // lista não carregava. "planned" e "estimated" podem errar o total, e a leitura pararia antes do fim.
+  it("não pede contagem nenhuma: na academia nova, ela derrubava a lista", async () => {
+    await listNeverCame(ACADEMY.id, TODAY);
+    expect(countAsked(db.calls[0]!)).toBeUndefined();
   });
 
   it("nome, turmas de hoje por nome e a primeira falta, da mais antiga para a mais nova", async () => {
