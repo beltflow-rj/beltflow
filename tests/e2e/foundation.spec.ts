@@ -1,6 +1,14 @@
 import { expect, test } from "./fixtures";
 
-import { formAlert, signIn, signOut, signUpAndConfirm, SUPER_ADMIN, uniqueSuffix } from "./helpers";
+import {
+  formAlert,
+  signIn,
+  signOut,
+  signUpAndConfirm,
+  SUPER_ADMIN,
+  uniqueSuffix,
+  waitForHydration,
+} from "./helpers";
 
 test.describe("Fundação — fluxo completo do piloto", () => {
   test("visitante é redirecionado para o login ao acessar área protegida", async ({ page }) => {
@@ -12,6 +20,36 @@ test.describe("Fundação — fluxo completo do piloto", () => {
   test("login com senha errada mostra erro genérico", async ({ page }) => {
     await signIn(page, SUPER_ADMIN.email, "SenhaErrada123", { expectSuccess: false });
     await expect(formAlert(page)).toContainText("E-mail ou senha inválidos");
+  });
+
+  test("a recusa que demora não leva para o e-mail quem já digita a senha", async ({ page }) => {
+    await page.goto("/login");
+    const email = page.getByLabel("E-mail");
+    const password = page.getByLabel("Senha", { exact: true });
+    await waitForHydration(page.getByRole("button", { name: "Entrar" }));
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route(/\/login$/, async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.continue();
+    });
+
+    await email.fill("sem-arroba");
+    await email.press("Enter");
+    await expect(page.getByRole("button", { name: "Entrando…" })).toBeVisible();
+    await password.pressSequentially("Metade");
+    answer();
+    await expect(email).toHaveAttribute("aria-invalid", "true");
+    await page.keyboard.type("Resto");
+
+    // O resto da senha caía no e-mail, à vista de quem está do lado.
+    await expect(password).toBeFocused();
+    await expect(email).toHaveValue("sem-arroba");
+    // Sem ninguém digitando, o foco vai para o campo com erro.
+    await password.press("Enter");
+    await expect(email).toBeFocused();
   });
 
   test("Plataforma: a tabela Academias cabe inteira em 1366 e em 1536 px", async ({ page }) => {

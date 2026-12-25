@@ -65,7 +65,7 @@ export function ExtraSessionForm({ slug, classes, defaultDate, bounds }: Props) 
   return (
     <form ref={formRef} action={formAction} noValidate className="grid gap-5">
       <div ref={messageRef} tabIndex={-1} className="rounded-lg empty:hidden">
-        <FormMessage state={{ ...state, message }} />
+        <FormMessage state={{ ...state, message }} focus={false} />
       </div>
 
       {/* <select> nativo só lê o padrão ao montar: a key remonta com o valor enviado. */}
