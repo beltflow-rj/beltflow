@@ -1,4 +1,4 @@
-// Sprint 14: o Mural de recados (20270101001900, S1139 a S1202).
+// Sprint 14: o Mural de recados (20270101001900, S1139 a S1208).
 import { replaceInFunction } from "../lib/sabotage.mjs";
 
 export const sprint = "14-mural";
@@ -81,6 +81,10 @@ export const sabotages = [
   [
     "S1155 a chave aceita a turma de outra academia",
     "alter table public.announcement_classes drop constraint announcement_classes_academy_id_class_id_fkey;",
+  ],
+  [
+    "S1207 a chave aceita o recado de outra academia",
+    "alter table public.announcement_classes drop constraint announcement_classes_academy_id_announcement_id_fkey;",
   ],
   // As regras de cada campo.
   [
@@ -191,6 +195,12 @@ export const sabotages = [
     "and false then",
   ),
   inSave(
+    "S1208",
+    "salvar sem mudar nada troca a versão que os outros abriram",
+    "return p_id;",
+    "update public.announcements an set updated_at = now() where an.id = p_id; return p_id;",
+  ),
+  inSave(
     "S1194",
     "tirar uma turma não é gravado",
     " and v_old_class_ids <@ v_class_ids then",
@@ -268,6 +278,25 @@ export const sabotages = [
     "where",
   ),
   inPortal("S1184", "os mais antigos primeiro", "an.published_at desc", "an.published_at"),
+  // As datas que o portal mostra.
+  inPortal(
+    "S1203",
+    "o publicado de novo mostra a data em que foi escrito",
+    "mine.names, an.published_at,",
+    "mine.names, an.created_at,",
+  ),
+  inPortal(
+    "S1204",
+    "todo recado aparece como editado",
+    "an.edited_at, an.expires_on",
+    "an.updated_at, an.expires_on",
+  ),
+  inPortal(
+    "S1205",
+    "todo recado vale só até hoje",
+    "an.edited_at, an.expires_on",
+    "an.edited_at, v_today",
+  ),
   // Histórico e exportação.
   [
     "S1185 o texto do recado aparece no Histórico",
@@ -324,6 +353,15 @@ export const sabotages = [
       "public.export_academy_data(uuid)",
       "from public.announcements an where an.academy_id = p_academy_id",
       "from public.announcements an",
+    ),
+  ],
+  [
+    "S1206 a exportação troca a data em que foi tirado pela da edição",
+    replaceInFunction(
+      "S1206",
+      "public.export_academy_data(uuid)",
+      "'withdrawn_at', an.withdrawn_at",
+      "'withdrawn_at', an.edited_at",
     ),
   ],
 ];

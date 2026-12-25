@@ -73,6 +73,21 @@ function firstInvalid(box: HTMLElement, fieldErrors: ActionState["fieldErrors"])
   return scope?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? null;
 }
 
+/**
+ * Depois do último envio, a pessoa trocou de campo ou digitou. Aí a resposta que chega não leva o foco para um campo:
+ * o resto do texto cairia nele, e no login a senha ia parar, à vista, no e-mail. Fora do componente, porque há
+ * formulário que remonta na resposta.
+ */
+let movedSinceSubmit = false;
+if (typeof document !== "undefined") {
+  document.addEventListener("submit", () => (movedSinceSubmit = false), true);
+  const mark = () => {
+    if (!focusIsLost()) movedSinceSubmit = true;
+  };
+  document.addEventListener("focusin", mark);
+  document.addEventListener("input", mark);
+}
+
 /** O grupo de opções (ChoicePills) não recebe foco: quem recebe é a primeira. */
 function focusOn(field: HTMLElement) {
   (field.querySelector<HTMLElement>('[type="radio"]') ?? field).focus();
@@ -98,29 +113,31 @@ export function FormMessage({
   focus?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const { pending } = useFormStatus();
   const { status, message, fieldErrors, values } = state;
   // Pelas partes, e não pelo objeto: há quem monte o estado a cada desenho (`{ ...state, message }`),
   // e a tela pularia para o erro a cada letra digitada. Uma resposta nova traz partes novas.
   useEffect(() => {
-    if (status !== "error" || !ref.current) return;
+    if (pending || status !== "error" || !ref.current) return;
     const field = firstInvalid(ref.current, fieldErrors);
     (field ?? ref.current).scrollIntoView({ block: "nearest" });
     // Quem enviou com Enter continua num campo do formulário: vai para o primeiro com erro.
-    if (focus && field?.closest("form")?.contains(document.activeElement)) focusOn(field);
-  }, [focus, status, message, fieldErrors, values]);
+    if (focus && !movedSinceSubmit && field?.closest("form")?.contains(document.activeElement))
+      focusOn(field);
+  }, [focus, pending, status, message, fieldErrors, values]);
   // Pelo objeto: a segunda recusa igual também tira o foco do botão. Só o foco perdido volta: o estado
   // montado a cada desenho não tira ninguém do campo em que está digitando.
   useEffect(() => {
-    if (!focus || state.status !== "error") return;
+    if (!focus || pending || state.status !== "error") return;
     // Depois dos outros efeitos: quem leva o foco por conta própria já o levou.
     queueMicrotask(() => {
       if (!ref.current || !focusIsLost()) return;
-      const field = firstInvalid(ref.current, state.fieldErrors);
+      const field = movedSinceSubmit ? null : firstInvalid(ref.current, state.fieldErrors);
       if (field) focusOn(field);
       // Sem campo com erro, ou com ele desabilitado ou escondido.
       if (focusIsLost()) ref.current.focus();
     });
-  }, [focus, state]);
+  }, [focus, pending, state]);
   if (status === "idle" || !message)
     // Erro só no campo (Esqueci minha senha): sem texto, fica a marca do lugar, que leva ao formulário.
     return status === "error" ? <div ref={ref} hidden /> : null;

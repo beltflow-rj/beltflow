@@ -185,6 +185,14 @@ class D extends N {
     c.nodeType = 8;
     return c;
   }
+  listeners: [string, (event: object) => void][] = [];
+  override addEventListener(...[type, listener]: any[]) {
+    this.listeners.push([type, listener]);
+  }
+  /** Avisa só quem ouve o documento: aqui, focar e digitar não disparam nada sozinhos. */
+  emit(type: string) {
+    for (const [name, listener] of this.listeners) if (name === type) listener({});
+  }
   getElementById(id: string) {
     return this.documentElement.all().find((e) => e.getAttribute("id") === id) ?? null;
   }

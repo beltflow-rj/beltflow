@@ -9,7 +9,8 @@ import { type ActionState, initialActionState } from "@/lib/forms";
 
 // Envio recusado: o foco vai para o primeiro campo com erro ou, sem campo, para a mensagem. O botão para
 // durante o envio (e o formulário pode remontar), e o foco caía no <body>, no começo da página. Os
-// formulários são os reais; só as Server Actions são trocadas. No navegador: tests/e2e/finance.spec.ts.
+// formulários são os reais; só as Server Actions são trocadas. No navegador: tests/e2e/finance.spec.ts e
+// foundation.spec.ts.
 
 const server = vi.hoisted(() => ({ answer: {} as object }));
 const reply = vi.hoisted(() => async () => ({ ...server.answer }) as never);
@@ -21,7 +22,10 @@ vi.mock("next/navigation", async (importOriginal) => ({
   useRouter: () => ({ push() {} }),
 }));
 vi.mock("@/features/attendance/actions", () => ({ openSessionAction: reply }));
-vi.mock("@/features/auth/actions", () => ({ requestPasswordResetAction: reply }));
+vi.mock("@/features/auth/actions", () => ({
+  requestPasswordResetAction: reply,
+  signInAction: reply,
+}));
 vi.mock("@/features/platform/actions", () => ({ createAcademyAction: reply }));
 vi.mock("@/features/students/actions", () => ({
   removePhotoAction: reply,
@@ -38,6 +42,9 @@ const { PlanForm } = await import("@/components/finance/plans/plan-form");
 const { ConfirmTwice } = await import("@/components/leads/confirm-twice");
 const { ForgotPasswordForm } =
   await import("../../src/app/(auth)/forgot-password/forgot-password-form");
+const { LoginForm } = await import("../../src/app/(auth)/login/login-form");
+const { ExtraSessionForm } =
+  await import("../../src/app/app/[academySlug]/attendance/extra-session-form");
 const { StudentPhotoForm } =
   await import("../../src/app/app/[academySlug]/students/[studentId]/student-photo");
 const { CreateAcademyForm } = await import("../../src/app/platform/create-academy-form");
@@ -90,8 +97,19 @@ const plan = () =>
     listHref: "/planos",
   });
 
+const photo = () =>
+  createElement(StudentPhotoForm, {
+    slug: "academia-demo",
+    studentId: "s1",
+    hasPhoto: false,
+    uploadBlocked: null,
+    maxBytes: 1000,
+    accept: "image/png",
+  });
+
 beforeEach(() => {
   doc.activeElement = doc.body;
+  doc.emit("submit");
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -157,19 +175,27 @@ describe("o foco que se perdeu no envio", () => {
   });
 
   it("foto que não abre: o botão para enquanto ela é preparada, e o foco volta ao campo", async () => {
-    await mount(
-      createElement(StudentPhotoForm, {
-        slug: "academia-demo",
-        studentId: "s1",
-        hasPhoto: false,
-        uploadBlocked: null,
-        maxBytes: 1000,
-        accept: "image/png",
-      }),
-    );
+    await mount(photo());
     field("photo").files = [{}];
     await act(async () => form().onSubmit({ preventDefault() {} }));
     expect(doc.activeElement.name).toBe("photo");
+  });
+
+  it("sem foto escolhida, do botão para o campo", async () => {
+    await mount(createElement("div", null, photo(), createElement("input", { name: "note" })));
+    field("photo").files = [];
+    field("note").focus();
+    await act(async () => form().onSubmit({ preventDefault() {} }));
+    expect(doc.activeElement.name).toBe("photo");
+  });
+
+  it("quando o formulário remonta com a pessoa digitando, vai para a mensagem, e não para um campo", async () => {
+    await mount(createElement(CreateAcademyForm));
+    doc.emit("submit");
+    field("ownerEmail").focus();
+    doc.emit("input");
+    await refuse({ message: REVIEW, fieldErrors: { name: ["Informe o nome."] } });
+    expect(doc.activeElement.textContent).toBe(REVIEW);
   });
 });
 
@@ -180,6 +206,55 @@ describe("o foco que não se perdeu", () => {
     expect(doc.activeElement.name).toBe("name");
     await refuse(FAILED, field("amount"));
     expect(doc.activeElement.name).toBe("amount");
+  });
+
+  it("quem já digita em outro campo do mesmo formulário: o resto do texto não cai no campo com erro", async () => {
+    const refusal = () => ({ message: REVIEW, fieldErrors: { name: ["Informe o nome."] } });
+    await mount(plan());
+    for (const sign of ["focusin", "input"]) {
+      doc.emit("submit");
+      field("description").focus();
+      doc.emit(sign);
+      await refuse(refusal(), field("description"));
+      expect(doc.activeElement.name, sign).toBe("description");
+    }
+    // O envio seguinte começa de novo.
+    doc.emit("submit");
+    await refuse(refusal(), field("description"));
+    expect(doc.activeElement.name).toBe("name");
+  });
+
+  it("a foto que não abre não interrompe quem já escreve em outro campo", async () => {
+    await mount(createElement("div", null, photo(), createElement("input", { name: "note" })));
+    field("photo").files = [{}];
+    field("note").focus();
+    await act(async () => form().onSubmit({ preventDefault() {} }));
+    expect(find((el) => el.getAttribute("role") === "alert").textContent).not.toBe("");
+    expect(doc.activeElement.name).toBe("note");
+  });
+
+  it("o aviso com que o login abre não é resposta a envio nenhum", async () => {
+    await mount(createElement(LoginForm, { next: "/app", initialError: "Entre de novo." }));
+    expect(find((el) => el.getAttribute("role") === "alert").textContent).toBe("Entre de novo.");
+    expect(doc.activeElement).toBe(doc.body);
+    await refuse(FAILED);
+    expect(doc.activeElement.textContent).toBe(FAILED.message);
+  });
+
+  it("a tela que se atualiza sozinha não volta à recusa antiga da aula extra", async () => {
+    const extra = () =>
+      createElement(ExtraSessionForm, {
+        slug: "academia-demo",
+        classes: [{ id: "c1", name: "Adulto" }],
+        defaultDate: "2027-02-15",
+        bounds: { min: "2027-01-16", max: "2027-02-15" },
+      });
+    await mount(extra());
+    await refuse({ message: "x", fieldErrors: { classId: ["Escolha a turma."] } });
+    expect(doc.activeElement.name).toBe("classId");
+    doc.activeElement = doc.body;
+    await render(extra());
+    expect(doc.activeElement).toBe(doc.body);
   });
 
   it("quem já está em outro lugar da tela não é interrompido", async () => {

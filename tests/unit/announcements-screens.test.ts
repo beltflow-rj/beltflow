@@ -297,11 +297,14 @@ describe("a lista", () => {
     // Texto simples: HTML é só texto, e as quebras de linha ficam à vista.
     expect(html).toContain("Exame &lt;b&gt;de faixa&lt;/b&gt;");
     expect(html).toMatch(/whitespace-pre-line">Dia 20\.\n&lt;script&gt;/);
-    // O cartão corta o que passa dele: título, turmas e texto quebram a palavra ou o link comprido.
+    // O cartão corta o que passa dele: título, turmas e texto quebram a palavra ou o link comprido. A classe é a do
+    // próprio elemento: a de um vizinho não serve, e o "Para: " do leitor de tela sai do caminho.
     for (const shown of ["Exame &lt;b&gt;", "Turmas: Adultos", "Dia 20."]) {
-      const before = html.slice(0, html.indexOf(shown));
-      const near = [...before.matchAll(/class="([^"]*)"/g)].slice(-2).map((match) => match[1]);
-      expect(near.join(" ").split(" "), shown).toContain("wrap-anywhere");
+      const before = html
+        .slice(0, html.indexOf(shown))
+        .replace(/<span class="sr-only">[^<]*<\/span>/g, "");
+      const own = /<\w+ class="([^"]*)">$/.exec(before)?.[1] ?? "";
+      expect(own.split(" "), shown).toContain("wrap-anywhere");
     }
     expect(html).not.toContain("<script>");
   });
@@ -356,13 +359,12 @@ describe("a lista", () => {
     expect(html).toMatch(/<details class="[^"]*">/);
     const text = seen(html);
     expect(text).toContain("Já terminados ou tirados (2)");
-    expect(text).toContain("Recado 1 Terminou em 20/12/2026");
-    // 02:00 em UTC ainda é dia 22 na academia.
-    expect(text).toContain("Recado 2 Tirado em 22/12/2026");
+    // O que terminou vem antes: é o que ainda pode voltar. 02:00 em UTC ainda é dia 22 na academia.
+    expect(text).toMatch(/Recado 1 Terminou em 20\/12\/2026.*Recado 2 Tirado em 22\/12\/2026/);
     expect(html).toContain(`${id(1)}/edit`);
     expect(html).not.toContain(`${id(2)}/edit`);
     expect(html).not.toMatch(/Copiar para o WhatsApp|Tirar do mural/);
-    expect(text).not.toContain("últimos tirados");
+    expect(text).not.toContain("Aqui aparecem só os últimos");
   });
 
   it("passou do que a página mostra: diz quantos há e onde estão todos", async () => {
@@ -373,7 +375,7 @@ describe("a lista", () => {
       const text = seen(await list());
       expect(text).toContain("Já terminados ou tirados (45)");
       expect(text).toContain(
-        "Aqui aparecem só os 30 últimos que terminaram e os 10 últimos tirados;",
+        "Aqui aparecem só os últimos: até 30 que terminaram e até 10 tirados;",
       );
       // Só o dono exporta: para os outros, a tela da exportação é 404.
       expect(text.includes("a exportação dos dados leva todos."), role).toBe(role === "owner");
@@ -389,10 +391,14 @@ describe("a lista", () => {
     expect(text).not.toContain("Nenhum recado");
     expect(text).toContain("Novo recado");
     expect(text).toContain("Recado 2");
-    db.failing = ["past"];
-    text = seen(await list());
-    expect(text).toContain("Recado 1");
-    expect(text).toContain("Não foi possível carregar os recados que já terminaram.");
+    // Os terminados e os tirados são duas leituras: se uma falha, a página não mostra a outra como se fosse tudo.
+    for (const part of ["past", "withdrawn"]) {
+      db.failing = [part];
+      text = seen(await list());
+      expect(text, part).toContain("Recado 1");
+      expect(text, part).toContain("Não foi possível carregar os recados que já terminaram.");
+      expect(text, part).not.toContain("Já terminados ou tirados");
+    }
     db.failing = [];
     db.live = [row(1, { audience: "todos" })];
     expect(seen(await list())).toContain("Não foi possível carregar os recados agora.");
@@ -494,6 +500,7 @@ describe("editar", () => {
       row(1, {
         ...inClasses([ADULTS, "Adultos", null], [OLD, "Kids", "2026-12-20T12:00:00Z"]),
         expires_on: "2027-01-05",
+        published_at: "2026-12-13T15:00:00+00:00",
       }),
     ];
     const html = await edit();
@@ -504,7 +511,8 @@ describe("editar", () => {
       expect(input(html, "classIds", classId)).toContain("checked");
     const text = seen(html);
     expect(text).toContain("Kids (arquivada: ninguém vê)");
-    expect(text).toContain("Turmas: Adultos e Kids Publicado em 24/12/2026 Editado em 24/12/2026");
+    // Corrigir não é publicar de novo: a prévia mantém a data de publicação e põe hoje em "Editado em".
+    expect(text).toContain("Turmas: Adultos e Kids Publicado em 13/12/2026 Editado em 24/12/2026");
     expect(text).toContain("Cada aluno vê só o nome das turmas dele.");
     expect(text).not.toContain("Este recado terminou");
     expect(text).not.toContain("Ninguém vê este recado");
@@ -518,7 +526,7 @@ describe("editar", () => {
   });
 
   it("o que terminou volta ao portal: diz isso, com um novo prazo já preenchido", async () => {
-    db.live = [row(1, { expires_on: "2026-12-20" })];
+    db.live = [row(1, { expires_on: "2026-12-20", published_at: "2026-12-13T15:00:00+00:00" })];
     const html = await edit();
     const text = seen(html);
     expect(text).toContain(

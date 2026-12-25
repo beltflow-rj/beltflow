@@ -41,7 +41,7 @@
 2. **Configurações:** telefone, cidade, UF e fuso.
 3. **Professores:** a ficha de todos que dão aula, inclusive a do mestre, com "Sem acesso ao painel". A ligação com o acesso fica para a conversa com ele.
 4. **Turmas** e horários.
-5. **Alunos → Importar planilha:** primeiro três alunos. Confira as três fichas e só então mande a planilha inteira. Ligou uma coluna errada? **Desfazer a importação**, em até 7 dias, tira quem ninguém usou ainda; corrija a planilha e mande de novo. Os planos ficam de fora nesta hora, e a tela avisa.
+5. **Alunos → Importar planilha:** primeiro três alunos. Confira as três fichas e só então mande a planilha inteira. **Antes, procure e-mails repetidos na planilha:** se o mesmo e-mail aparece com dois responsáveis diferentes, o app junta os dois num só, sem avisar. Pergunte ao mestre e corrija antes de importar. Ligou uma coluna errada? **Desfazer a importação**, em até 7 dias, tira quem ninguém usou ainda; corrija a planilha e mande de novo. Os planos ficam de fora nesta hora, e a tela avisa.
 6. **Fotos:** Alunos → **Enviar fotos**. O arquivo precisa ter o nome completo do aluno ("Ana Maria Souza.jpg") ou o número da matrícula ("0042.jpg"). Confira a miniatura e o nome de cada uma antes de enviar. JPG, PNG ou WebP. Menor precisa ter o responsável legal vinculado antes.
 7. **Página da academia:** textos e logo pela Plataforma, com a sua outra conta. Depois, com o acesso de Administrador, **Configurações → Site da academia**: ligue as turmas que aparecem. Turma que ninguém ligou fica fora.
 8. **Números de antes:** Resultados → **Informar os números de antes**, com o que está na folha da conversa com o mestre. O que ele não souber fica vazio.
@@ -74,9 +74,11 @@
 > **1. Alunos, numa planilha** (mando o modelo). Se você já tem uma lista sua, manda do jeito que está.
 > - Nome completo e data de nascimento
 > - Telefone, e-mail e data de matrícula
-> - Turma, plano e dia de vencimento
+> - Turma, plano e dia de vencimento. Se o aluno só vem em alguns dias, escreve os dias junto da turma: "Adulto noite, ter e qui"
 > - Faixa, grau, desde quando está na faixa e a data do último grau
 > - Se é menor: nome, telefone, e-mail e parentesco do responsável
+>
+> **Sobre o e-mail:** é um por pessoa, de quem vai usar o portal (o aluno adulto ou o responsável da criança). Não repete o da academia nem o do casal. Se a pessoa não tem, deixa em branco e manda o telefone: ela entra no portal quando tiver um.
 >
 > **2. Turmas:** nome, dias, horários e professor.
 > **3. Planos:** nome e valor. E quem tem desconto ou bolsa.

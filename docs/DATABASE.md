@@ -797,7 +797,7 @@ Contrato: `docs/sprints/sprint-10d/CONTRACT_10D.md`. Não destrutiva.
   - **`portal_announcements(slug, aluno)`:** a porta é `private.portal_resolve`. Só os que valem hoje, da academia toda ou de turma não arquivada em que o aluno está matriculado hoje; `class_names` traz só as turmas dele, e o autor nunca sai. Continua lendo com a academia suspensa, como o resto do portal.
   - **Recriadas, com a mesma assinatura:** `export_academy_data` (assunto `announcements`), `private.erase_academy` (as duas tabelas na lista), `private.audit_subject` (o título do recado; na turma, o nome dela e o recado) e `private.audit_action_text` (as frases do Mural). Quem recriar depois parte desses corpos. No Histórico, o título de hoje diz de qual recado se trata (`hoje "..."`, quando na época era outro), e o texto aparece só como alterado. `published_at` guarda o valor, fora da lista de campos: é por ele que a frase diz "publicou de novo".
   - Pelo PostgREST, `announcements` tem duas chaves para `profiles`: o nome do autor pede `profiles!announcements_created_by_fkey`.
-  - pgTAP `68_announcements.sql` (133 asserções), sabotagens S1139 a S1202 e conexões de verdade em `supabase/tests/concurrency/announcements.mjs`.
+  - pgTAP `68_announcements.sql` (136 asserções), sabotagens S1139 a S1208 e conexões de verdade em `supabase/tests/concurrency/announcements.mjs`.
 - `import_students` roda com `enable_seqscan = off`: num banco sem estatísticas, a varredura inteira passava do corte de 8 s. Quem recriar a função mantém a linha (A5b do teste 61 confere).
 - pgTAP `60_starting_belt_batch.sql` e `61_import_classes_plans.sql`; sabotagens S740 a S799; duas conexões em `supabase/tests/concurrency/starting_belt_batch.mjs`.
 

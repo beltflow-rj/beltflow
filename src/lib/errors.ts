@@ -412,11 +412,26 @@ export function dbErrorKey(error: { message?: string } | null): string | undefin
   return key !== undefined && Object.hasOwn(DB_ERROR_MESSAGES, key) ? key : undefined;
 }
 
+/**
+ * O que vai ao log quando o banco falha por um motivo sem mensagem nossa: o código e, se houver, o nome da restrição
+ * ou a chave que faltou traduzir. O resto da mensagem fica de fora, porque pode trazer o que a pessoa digitou.
+ */
+function logUnexpected({ message = "", code = "" }: { message?: string; code?: string }) {
+  const name =
+    code === "P0001"
+      ? /^[a-z][a-z0-9_]{2,60}$/.exec(message)?.[0]
+      : /constraint "([a-z0-9_]{1,63})"/.exec(message)?.[1];
+  console.error(
+    ["[db]", /^[A-Z0-9]{5,8}$/.test(code) ? code : "sem código", name].join(" ").trim(),
+  );
+}
+
 export function translateDbError(error: { message?: string; code?: string } | null): string {
   if (!error) return GENERIC_ERROR;
   // Só as chaves do próprio mapa ("constructor" ou "toString" não são chaves nossas).
   const key = dbErrorKey(error);
   if (key) return DB_ERROR_MESSAGES[key] ?? GENERIC_ERROR;
+  logUnexpected(error);
   if (error.code === "23514") return "Algum dado não atende às regras de validação.";
   if (error.code === "23505") return "Já existe um registro com estes dados.";
   if (error.code === "42501") return DB_ERROR_MESSAGES.forbidden ?? GENERIC_ERROR;

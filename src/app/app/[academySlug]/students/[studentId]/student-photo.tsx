@@ -77,7 +77,7 @@ export function StudentPhotoForm({
   // O erro que nasce aqui não passa pela FormMessage. O botão para enquanto a foto é preparada, e o foco
   // iria para o começo da página: vai para o campo.
   useEffect(() => {
-    if (clientError) fileRef.current?.focus();
+    if (clientError && document.activeElement === document.body) fileRef.current?.focus();
   }, [clientError]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -87,6 +87,7 @@ export function StudentPhotoForm({
     const file = fileRef.current?.files?.[0];
     if (!file) {
       setClientError("Escolha uma foto.");
+      fileRef.current?.focus();
       return;
     }
     setClientError(null);
