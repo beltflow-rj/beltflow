@@ -206,6 +206,9 @@ function toInstant(value: string | Date): Date {
   return date;
 }
 
+/** Montar um formatador custa dezenas de vezes mais que usar: um por fuso e opções, e as telas têm muitas horas. */
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
 /**
  * Formata um instante no fuso da academia, em pt-BR. Ex.: formatInTimeZone(aula.starts_at,
  * fuso, { weekday: "long", day: "2-digit", month: "2-digit" }) → "sexta-feira, 18/12".
@@ -215,7 +218,13 @@ export function formatInTimeZone(
   timeZone: string,
   options: Intl.DateTimeFormatOptions = {},
 ): string {
-  return new Intl.DateTimeFormat("pt-BR", { ...options, timeZone }).format(toInstant(value));
+  const key = JSON.stringify([timeZone, options]);
+  let formatter = formatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("pt-BR", { ...options, timeZone });
+    formatters.set(key, formatter);
+  }
+  return formatter.format(toInstant(value));
 }
 
 /** Hora de um instante no fuso da academia, em 24 h: "19:00" (meia-noite é "00:00"). */
