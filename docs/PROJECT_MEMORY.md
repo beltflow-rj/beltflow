@@ -2,7 +2,7 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 25/12/2026 — **Sprint 15 (da primeira chamada à primeira cobrança) concluída** e Sprint 16 em construção; app no ar no ambiente de teste (só dados fictícios); contas de GitHub, Vercel e Supabase da BeltFlow criadas, no plano gratuito. A última revisão completa deste arquivo foi em 22/12/2026. Todo o código planejado para antes do piloto está em `develop`. **O que falta é a 10b-2 (o dia da subida para a nuvem)**, que depende da lista do fundador.
+> **Última atualização:** 25/12/2026 — **Sprints 15 (da primeira chamada à primeira cobrança) e 16 (do cadastro ao portal) concluídas**; plano da Sprint 17 pronto, à espera do fundador; app no ar no ambiente de teste (só dados fictícios); contas de GitHub, Vercel e Supabase da BeltFlow criadas, no plano gratuito. A última revisão completa deste arquivo foi em 22/12/2026. Todo o código planejado para antes do piloto está em `develop`. **O que falta é a 10b-2 (o dia da subida para a nuvem)**, que depende da lista do fundador.
 
 ---
 
@@ -12,12 +12,12 @@
 
 | Assunto | Situação |
 |---|---|
-| Código | Sprints 01 a 10a, 10b-1, 10c, 10d, 11 (a e b) e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #61), inclusive as Sprints 12 a 15 e as correções do ensaio |
+| Código | Sprints 01 a 10a, 10b-1, 10c, 10d, 11 (a e b) e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #64), inclusive as Sprints 12 a 16 e as correções do ensaio |
 | Próximo passo | **10b-2, o dia da subida:** `docs/CLOUD_RUNBOOK.md`. Só com o fundador, em **05/02/2027**. Primeiro dia do piloto: **15/02/2027**, **data limite** escolhida por ele em 24/12 ("se conseguirmos lançar antes vamos pra cima"); falta o mestre confirmar (`docs/PILOT_CALENDAR.md`) |
 | O que trava | A lista do fundador: `docs/FOUNDER_CHECKLIST.md` (domínio, Resend, advogado, mestre, data, Supabase Pro, Vercel Pro, repositório privado). Domínio e advogado são os que mais demoram |
 | Decisões para confirmar | **N1 a N6** (ensaio do app), **M1 a M10** (Mural), **K1 a K4** (cópia da nuvem) e **F1 a F6** (Sprint 15), em `docs/DECISIONS.md`. As anteriores, até E6, ele já confirmou |
-| Sprint em andamento | **Sprint 16, aprovada em 24/12 com as cinco recomendações** ("Aprovo com todas"): `docs/sprints/SPRINT_16_PLAN.md` (chamada sem sinal, e-mail repetido na planilha, convite do portal por turma), sem mudança no banco. Contrato em `docs/sprints/sprint-16/CONTRACT.md`. As três partes estão em `feature/s16-roll-resend`, `feature/s16-import-guardians` e `feature/s16-portal-invites` (as correções, em `-fixes`), e se juntam na `feature/sprint-16-integration`. Precisa estar pronta antes de 05/02 |
-| Próxima sprint | Nada aprovado depois da 16. As lacunas conferidas que sobraram estão em `docs/research/PILOT_GAPS_24_12_2026.md`; dias de treino na ficha de cada aluno, só se o mestre disser que há muitas combinações |
+| Sprint em andamento | Nenhuma. A última foi a **Sprint 16** (chamada sem sinal, e-mail repetido na planilha, convite do portal por turma), PR #63: `docs/sprints/SPRINT_16.md` |
+| Próxima sprint | **Sprint 17 (da matrícula ao pagamento): o plano espera a aprovação do fundador** (`docs/sprints/SPRINT_17_PLAN.md`). Não construir antes. As lacunas conferidas que sobraram estão em `docs/research/PILOT_GAPS_24_12_2026.md`; dias de treino na ficha de cada aluno, só se o mestre disser que há muitas combinações |
 | Em stand-by | **WhatsApp automático:** ele está resolvendo. Não propor de novo; a pesquisa está em `docs/WHATSAPP_STANDBY.md` |
 | Depois do piloto | 09b (pagamento online) |
 | Instagram e vídeos | Em outra sessão e outra branch (seção 0.3b) |
