@@ -273,6 +273,16 @@ export async function cutText(page: Page): Promise<string[]> {
   });
 }
 
+/** O aviso cabe inteiro no miolo do cartão: o que passa da beira dele, para os lados ou para baixo, some. */
+export async function expectInsideCard(page: Page, notice: Locator) {
+  await expect(notice).toBeVisible();
+  const box = (await notice.boundingBox())!;
+  const content = (await page.locator('main [data-slot="card-content"]').boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(content.x);
+  expect(box.x + box.width).toBeLessThanOrEqual(content.x + content.width);
+  expect(box.y + box.height).toBeLessThanOrEqual(content.y + content.height);
+}
+
 export const personCard = (page: Page, name: string) =>
   page.getByRole("listitem", { name, exact: true });
 
