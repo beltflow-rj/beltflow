@@ -26,12 +26,12 @@
 - [ ] 3.1 Mande o link para o seu celular, abra, entre como professor e aceite.
 - [ ] 3.2 **Frequência → Abrir chamada:** marque uns presentes, uma falta e uma justificada.
 - [ ] 3.3 Deixe a mesma chamada aberta no computador, como mestre, e mude a marcação de um aluno. Em até um minuto o celular mostra a mudança.
-- [ ] 3.4 Desligue a internet do celular, marque um aluno e ligue de novo. A marcação tem de ser gravada.
+- [ ] 3.4 Desligue a internet do celular, marque três alunos e ligue de novo, **sem tocar em mais nada**. Em até um minuto as três ficam salvas sozinhas.
 - [ ] 3.5 **Fechar chamada.** Como mestre, veja a frequência na Visão geral.
 - [ ] 3.6 Confira que o professor **não** vê Financeiro no menu.
 
 ## 4. A aluna entra no portal (celular, 5 min)
-- [ ] 4.1 Como mestre, abra a ficha de "Ana Fictícia Moura", ponha o e-mail `aluna@academia.test` e, em **Acesso ao portal**, crie o convite e copie o link.
+- [ ] 4.1 Como mestre, **Alunos → Convidar para o portal**. A tela diz quem está sem e-mail, quem falta conferir e quem já dá para convidar. Em Infantil, veja a família do e-mail repetido: a tela pergunta criança por criança. Crie o convite da "Ana Fictícia Moura" e copie o link.
 - [ ] 4.2 Saia da conta do professor no celular, abra o link, entre como aluna e aceite os termos.
 - [ ] 4.3 Passe pelas abas: presença, faixa e mensalidade batem com o que o mestre vê?
 
