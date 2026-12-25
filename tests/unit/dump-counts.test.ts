@@ -54,8 +54,11 @@ describe("contagem no banco e comparação", () => {
   });
 
   it("iguais: devolve o total do que foi comparado", () => {
-    // As de versão do Auth e do Storage, que o dump não copia, não entram na conta.
-    const found = { "auth.users": 2, "public.plans": 0, "auth.schema_migrations": 70 };
+    // As de versão do Auth e do Storage, que o dump nunca copia, não entram na conta.
+    const found = {
+      ...{ "auth.users": 2, "public.plans": 0 },
+      ...{ "auth.schema_migrations": 70, "storage.migrations": 84 },
+    };
     expect(compareCounts({ "auth.users": 2, "public.plans": 0 }, found)).toEqual({
       tables: 2,
       rows: 2,
@@ -66,13 +69,14 @@ describe("contagem no banco e comparação", () => {
   it("acusa linha a mais, linha a menos e tabela que só existe de um lado, mesmo vazia", () => {
     const { diffs } = compareCounts(
       { "public.students": 3, "auth.schema_migrations": 70, "public.plans": 1 },
-      { "public.students": 2, "auth.schema_migrations": 69, "private.audit_entities": 0 },
+      // O dump que parou antes do Storage: a tabela existe, vazia, e a cópia não a traz.
+      { "public.students": 2, "auth.schema_migrations": 69, "storage.objects": 0 },
     );
     expect(diffs).toEqual([
       "public.students: cópia 3, banco 2",
       "auth.schema_migrations: cópia 70, banco 69",
       "public.plans: cópia 1, banco ausente",
-      "private.audit_entities: cópia ausente, banco 0",
+      "storage.objects: cópia ausente, banco 0",
     ]);
   });
 });

@@ -1,6 +1,9 @@
-// Partes puras da conferência de uma cópia (scripts/verify-backup.mjs): de onde ela veio, o roteiro que o
-// psql roda no banco descartável e a leitura da saída dele. Nada aqui toca em banco nem em arquivo.
-// Testadas em tests/unit/backup-check.test.ts.
+// Partes puras da cópia da nuvem (scripts/backup-cloud.mjs) e da conferência dela (scripts/verify-backup.mjs):
+// onde ela pode ficar, se está inteira, de onde veio, o roteiro que o psql roda no banco descartável e a
+// leitura da saída dele. Nada aqui toca em banco nem em arquivo. Testadas em tests/unit/backup-check.test.ts.
+import { createHash } from "node:crypto";
+import nodePath from "node:path";
+
 import { COPY_LINE, COUNT_ROWS_SQL, COUNTED_SCHEMAS, parseCounts } from "./dump-counts.mjs";
 
 /**
@@ -11,6 +14,53 @@ import { COPY_LINE, COUNT_ROWS_SQL, COUNTED_SCHEMAS, parseCounts } from "./dump-
 export function copySource(meta) {
   return meta?.source === "cloud" || meta?.source === "local" ? meta.source : "unknown";
 }
+
+/**
+ * Por que a cópia não pode ficar nesta pasta ("repo" ou "onedrive"), ou vazio quando pode. Compara pelo
+ * caminho relativo: `c:/Users` e `C:\\Users` são o mesmo lugar, e `beltflow-copias` não fica dentro de `beltflow`.
+ * @param {string} dir
+ * @param {{ repo: string, oneDrive: (string | undefined)[] }} forbidden
+ * @param {Pick<typeof nodePath, "relative" | "isAbsolute" | "sep">} [path]
+ */
+export function folderRefusal(dir, { repo, oneDrive }, path = nodePath) {
+  const inside = (parent) => {
+    const way = path.relative(parent, dir);
+    return way !== ".." && !way.startsWith(`..${path.sep}`) && !path.isAbsolute(way);
+  };
+  if (inside(repo)) return "repo";
+  return oneDrive.some((folder) => folder && inside(folder)) ? "onedrive" : "";
+}
+
+/** A impressão digital de um arquivo da cópia: com um byte a menos, já é outra. */
+export const fingerprint = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+/**
+ * O texto de um arquivo da cópia. Byte que não é UTF-8 é recusado: o Node o trocaria por um sinal qualquer
+ * sem avisar, e o nome do aluno entraria estragado com a contagem certa.
+ * @param {Uint8Array} bytes
+ */
+export function decodeText(bytes) {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error("o arquivo tem letras estragadas (bytes que não são UTF-8)");
+  }
+}
+
+/** Como cada dump termina quando foi até o fim. O cortado carrega sem erro nenhum, só que com menos. */
+const ENDINGS = {
+  // O CLI escreve esta linha depois que o pg_dump acabou bem.
+  "data.sql": /\nRESET ALL;\s*$/,
+  // Esta é do próprio pg_dump; depois dela vem só um comentário curto.
+  "schema.sql": /\n-- PostgreSQL database dump complete\n[^]{0,200}$/,
+};
+
+/**
+ * O dump foi até o fim?
+ * @param {"data.sql" | "schema.sql"} file
+ * @param {string} text
+ */
+export const isWhole = (file, text) => ENDINGS[file].test(text.slice(-300));
 
 const EXTENSION = /^CREATE EXTENSION .*;$/gm;
 const SEQUENCE_LINE = /^SELECT pg_catalog\.setval\('"([^"]+)"\./;
@@ -65,6 +115,8 @@ export function buildCheck(schema, data) {
     "\\set ON_ERROR_STOP off",
     ...[...new Set(homes)].map((name) => `create schema if not exists ${name};`),
     ...extensions,
+    // Na saída de erros também: o que falhou até aqui não conta como o erro da conferência.
+    `\\warn '${STEP}extensions'`,
     "\\set ON_ERROR_STOP on",
     // Daqui em diante, numa transação que nunca é gravada: nenhuma outra sessão chega a ver uma linha.
     "begin;",
@@ -93,8 +145,8 @@ export function buildCheck(schema, data) {
 }
 
 /**
- * Lê o que o psql escreveu. `error` é o código do último erro, porque os das extensões, que não param
- * nada, vêm antes.
+ * Lê o que o psql escreveu. `error` é o código do erro que parou o roteiro; vazio quando a conexão caiu
+ * sem o banco dizer nada. Os erros das extensões, que não param nada, vêm antes e ficam de fora.
  * @param {string} stdout
  * @param {string} stderr
  */
@@ -102,26 +154,41 @@ export function readCheck(stdout, stderr) {
   const lines = stdout.split(/\r?\n/);
   const steps = lines.filter((line) => line.startsWith(STEP)).map((l) => l.slice(STEP.length));
   const last = steps.at(-1) ?? "";
+  const [, errors = stderr] = stderr.split(`${STEP}extensions`);
   return {
     finished: last === "end",
     last,
     links: steps.filter((name) => name.startsWith("link ")).length,
     counts: parseCounts(lines.slice(lines.indexOf(`${STEP}count`) + 1).join("\n")),
-    error: [...stderr.matchAll(/(?:ERROR|FATAL):\s+([0-9A-Z]{5})\b/g)].at(-1)?.[1] ?? "",
+    error: [...errors.matchAll(/(?:ERROR|FATAL):\s+([0-9A-Z]{5})\b/g)].at(-1)?.[1] ?? "",
   };
 }
 
 /**
- * Onde a conferência parou, numa frase: só o nome da tabela e o código do erro do Postgres.
+ * Por que a conferência parou, numa frase: só o nome da tabela e o código do erro do Postgres. Separa o
+ * que é da cópia do que é deste computador: culpar o arquivo quando faltou disco manda refazer à toa.
  * @param {{ last: string, error: string }} result
  */
 export function explainStop({ last, error }) {
   const code = error ? `código ${error}` : "sem código de erro";
-  if (last === "") return `O banco descartável não foi criado (${code}).`;
-  if (last === "schema") return `O esquema da cópia não se montou (${code}).`;
-  if (last === "count") return `A contagem das linhas não terminou (${code}).`;
-  if (last.startsWith("link ")) {
-    return `Há linha em ${last.slice(5)} que aponta para outra que não está na cópia (${code}).`;
+  const unfinished = (why) =>
+    `A conferência não terminou, e isso não diz nada da cópia: ${why} (${code}).`;
+  const failed = (why) => `A cópia NÃO passou. ${why} (${code}).`;
+  if (error.startsWith("53")) return unfinished("faltou disco ou memória no Docker");
+  if (error === "" || error.startsWith("57")) {
+    return unfinished("o Docker ou o banco local parou no meio");
   }
-  return `A carga parou na tabela ${last} (${code}).`;
+  if (last === "") return unfinished("o banco descartável não foi criado");
+  if (last === "schema") return failed("O esquema não se montou");
+  if (error === "23503") {
+    return failed(
+      `Há linha em ${last.replace("link ", "")} que aponta para outra que não está na cópia`,
+    );
+  }
+  if (last === "count" || last.startsWith("link ")) {
+    return unfinished(
+      `parou em ${last === "count" ? "contar as linhas" : `conferir os vínculos de ${last.slice(5)}`}`,
+    );
+  }
+  return failed(`A carga parou na tabela ${last}`);
 }

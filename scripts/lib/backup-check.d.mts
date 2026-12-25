@@ -1,4 +1,16 @@
 // Tipos de scripts/lib/backup-check.mjs, para o teste em TypeScript.
+export function folderRefusal(
+  dir: string,
+  forbidden: { repo: string; oneDrive: (string | undefined)[] },
+  path?: {
+    relative(from: string, to: string): string;
+    isAbsolute(p: string): boolean;
+    sep: string;
+  },
+): "" | "repo" | "onedrive";
+export function fingerprint(bytes: Uint8Array | string): string;
+export function decodeText(bytes: Uint8Array): string;
+export function isWhole(file: "data.sql" | "schema.sql", text: string): boolean;
 export function copySource(
   meta: { source?: unknown } | null | undefined,
 ): "cloud" | "local" | "unknown";
