@@ -117,7 +117,7 @@ test("a conta começa na primeira chamada da academia; abrir a aula tira ela da 
   // A mesma chamada, se tivesse sido aberta há um mês: as duas da semana aparecem, a mais recente antes.
   openedLongAgo(academy, first);
   await page.goto(home);
-  await expect(agenda(page)).toContainText("2 aulas dos últimos 7 dias ficaram sem chamada.");
+  await expect(agenda(page)).toContainText("2 aulas de outros dias ficaram sem chamada.");
   const link = agenda(page).getByRole("link", { name: "Ver quais foram" });
   await expectTapTarget(link);
   await link.click();
@@ -140,7 +140,7 @@ test("a conta começa na primeira chamada da academia; abrir a aula tira ela da 
   await expect(rows(page)).not.toContainText("Ontem");
   await expect(page.getByRole("region", { name: "Chamadas em aberto" })).toContainText("Ontem, ");
   await page.goto(home);
-  await expect(agenda(page)).toContainText("1 aula dos últimos 7 dias ficou sem chamada.");
+  await expect(agenda(page)).toContainText("1 aula de outro dia ficou sem chamada.");
 });
 
 test("Não houve aula pede o motivo, tira a aula da lista, e Reabrir aula desfaz", async ({
@@ -295,7 +295,7 @@ test("a aula esquecida continua na lista quando a turma muda de hora, e se resol
 
   await loginAs(page, academy.ownerEmail, PASSWORD);
   await page.goto(`/app/${academy.slug}`);
-  await expect(agenda(page)).toContainText("2 aulas dos últimos 7 dias ficaram sem chamada.");
+  await expect(agenda(page)).toContainText("2 aulas de outros dias ficaram sem chamada.");
   await page.goto(attendanceUrl(academy.slug));
   await expect(rows(page)).toHaveCount(2);
   for (const ago of [1, 2]) await expect(rowOn(page, ago)).toContainText("17:30–18:45");
@@ -379,7 +379,7 @@ test("a turma que mudou de hora e voltou: a chamada feita não vira aula sem cha
 
   await loginAs(page, academy.ownerEmail, PASSWORD);
   await page.goto(`/app/${academy.slug}`);
-  await expect(agenda(page)).toContainText("1 aula dos últimos 7 dias ficou sem chamada.");
+  await expect(agenda(page)).toContainText("1 aula de outro dia ficou sem chamada.");
   await page.goto(attendanceUrl(academy.slug));
   await expect(rows(page)).toHaveCount(1);
   await expect(rowOn(page, 2)).toContainText("19:00–20:00");
@@ -387,8 +387,11 @@ test("a turma que mudou de hora e voltou: a chamada feita não vira aula sem cha
   // A chamada de hoje está fechada, e a lista logo abaixo tem uma por fazer.
   const highlight = page.getByRole("region", { name: "Chamada de hoje fechada", exact: true });
   await expect(highlight).toContainText("1 aula de outro dia ficou sem chamada.");
-  await highlight.getByRole("link", { name: "Ver qual foi" }).click();
+  // Pelo teclado, o link leva junto quem lê a tela: o próximo Tab já cai no primeiro botão da lista.
+  await highlight.getByRole("link", { name: "Ver qual foi" }).press("Enter");
   await expect(page).toHaveURL(/#aulas-sem-chamada$/);
+  await page.keyboard.press("Tab");
+  await expect(openButton(rows(page))).toBeFocused();
   await skip(rows(page), "Feriado");
   await expect(page.getByRole("region", { name: "Chamada em dia", exact: true })).toBeVisible();
   await expect(missed(page)).toHaveCount(0);
@@ -487,7 +490,7 @@ test("o professor perde os botões depois de 48 horas, o financeiro não vê, e 
 
   await loginAs(page, academy.ownerEmail, PASSWORD);
   await page.goto(home);
-  await expect(agenda(page)).toContainText("1 aula dos últimos 7 dias ficou sem chamada.");
+  await expect(agenda(page)).toContainText("1 aula de outro dia ficou sem chamada.");
   try {
     await suspendAcademy(academy.academyId);
     await page.goto(home);
@@ -594,7 +597,7 @@ test("lista comprida cabe no celular; quem trabalha em duas academias vê em cad
   await expect(rowOn(page, 5).getByLabel("Motivo")).toHaveValue("Viagem para o campeonato");
 
   await page.goto(`/app/${academy.slug}`);
-  await expect(agenda(page)).toContainText("8 aulas dos últimos 7 dias ficaram sem chamada.");
+  await expect(agenda(page)).toContainText("8 aulas de outros dias ficaram sem chamada.");
   await page.setViewportSize({ width: 320, height: 812 });
   await expectNoHorizontalScroll(page);
   await expectWithinScreenWidth(page, agenda(page).getByRole("link", { name: "Ver quais foram" }));

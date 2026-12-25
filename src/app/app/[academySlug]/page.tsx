@@ -29,7 +29,7 @@ import { dismissOnboardingAction } from "@/features/onboarding/actions";
 import { todayIn } from "@/lib/classes/domain";
 import { formatDateLong, formatTimeRange } from "@/lib/classes/format";
 import { attendancePath, classesPath, missedRollsPath, rollPath } from "@/lib/classes/paths";
-import { MISSED_ROLLS_DAYS, pickHomeSlots } from "@/lib/classes/slots";
+import { pickHomeSlots } from "@/lib/classes/slots";
 import { getTeam, requireAcademy } from "@/lib/data/academies";
 import { alertCounts, listAlerts, refreshAlerts } from "@/lib/data/actions";
 import {
@@ -292,8 +292,8 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
                 ) : (
                   <>
                     {today.missed === 1
-                      ? `1 aula dos últimos ${MISSED_ROLLS_DAYS} dias ficou sem chamada.`
-                      : `${today.missed} aulas dos últimos ${MISSED_ROLLS_DAYS} dias ficaram sem chamada.`}{" "}
+                      ? "1 aula de outro dia ficou sem chamada."
+                      : `${today.missed} aulas de outros dias ficaram sem chamada.`}{" "}
                     <Link
                       href={missedRollsPath(slug)}
                       className="text-action-ink focus-visible:ring-ring/50 -my-3 inline-flex min-h-11 items-center rounded-full font-bold underline underline-offset-4 outline-none focus-visible:ring-3"

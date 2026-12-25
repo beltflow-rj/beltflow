@@ -99,11 +99,11 @@ describe("aulas sem chamada, na Agenda de hoje", () => {
     expect(await render()).not.toMatch(/sem chamada/);
     mocks.missed.mockResolvedValue([{}]);
     const one = await render();
-    expect(one).toContain("1 aula dos últimos 7 dias ficou sem chamada.");
+    expect(one).toContain("1 aula de outro dia ficou sem chamada.");
     expect(one).toMatch(LINK);
     mocks.missed.mockResolvedValue([{}, {}, {}]);
     const three = await render();
-    expect(three).toContain("3 aulas dos últimos 7 dias ficaram sem chamada.");
+    expect(three).toContain("3 aulas de outros dias ficaram sem chamada.");
     expect(three).toMatch(LINK);
     // O cartão de destaque continua com as chamadas abertas de outros dias.
     expect(three).toContain(ASK);

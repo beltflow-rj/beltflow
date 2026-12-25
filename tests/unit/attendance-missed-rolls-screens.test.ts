@@ -111,7 +111,7 @@ describe("a seção", () => {
     const markup = html([item(), item({ key: "b", className: "Adulto", instructor: null })]);
     const text = textOf(markup);
     expect(markup).toContain('id="aulas-sem-chamada"');
-    expect(text).toContain(`Aulas sem chamada ${INTRO} ${COPY}`);
+    expect(text).toContain(`Aulas sem chamada 2 ${INTRO} ${COPY}`);
     expect(text).toContain("Infantil Ontem, quarta-feira, 23 de dezembro, 17:30–18:30");
     expect(text).toContain("Professor: Rita Nogueira (fictícia)");
     expect(text).toContain("Sem professor");
@@ -442,6 +442,8 @@ describe("registrar que não houve aula, na tela", () => {
     find((el) => el.localName === "button" && el.textContent.startsWith(label));
   const click = (label: string) => act(async () => props(button(label)).onClick());
   const reason = () => find((el) => el.name === "reason");
+  /** As demais aulas estão recolhidas (o <details> sem `open`)? */
+  const folded = () => find((el) => el.localName === "details").getAttribute("open") === null;
   /** Envia o motivo. O botão para durante o envio, e o foco cai no começo da página. */
   const send = async (answer: object, text = "Feriado") => {
     mocks.answer = answer;
@@ -519,10 +521,13 @@ describe("registrar que não houve aula, na tela", () => {
     await show(nine.slice(1));
     expect(reason()).toBe(typed);
     expect(box.textContent).toContain("Mais 3 aulas");
-    // Resolvidas todas as que estavam à vista, também.
+    expect(folded()).toBe(true);
+    // Resolvidas todas as que estavam à vista, também. A lista não acabou: as recolhidas se abrem.
     await show(nine.slice(6));
     expect(reason()).toBe(typed);
     expect(box.all().filter((el) => el.localName === "ul")).toHaveLength(1);
+    expect(folded()).toBe(false);
+    expect(find((el) => el.localName === "summary").textContent).toBe("3 aulas");
     // A que entrou na lista com a tela aberta (virou o dia) fica à vista.
     await show([item({ key: "nova", className: "Turma nova" }), ...nine.slice(6)]);
     expect(reason()).toBe(typed);

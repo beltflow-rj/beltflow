@@ -76,8 +76,16 @@ export function MissedRolls({
             className="grid min-w-0 scroll-mt-6 gap-3"
           >
             <div>
-              <h2 id="missed-rolls-title" className="text-xl font-extrabold tracking-[-0.02em]">
+              <h2
+                id="missed-rolls-title"
+                className="flex items-baseline gap-2 text-xl font-extrabold tracking-[-0.02em]"
+              >
                 Aulas sem chamada
+                {result.ok ? (
+                  <span className="text-muted-foreground text-sm font-semibold tabular-nums">
+                    {items.length}
+                  </span>
+                ) : null}
               </h2>
               {result.ok ? (
                 <p className="text-muted-foreground mt-1 text-sm text-pretty">
