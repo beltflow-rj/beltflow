@@ -73,6 +73,8 @@ import { uuidSchema } from "@/lib/validations/schemas";
 
 /** O que a equipe recebe ao convidar: o link (uma vez só) e a mensagem pronta para colar. */
 export type PortalInvitationCreated = {
+  /** Por ele a tela sabe se o link que ela mostra continua valendo. */
+  invitationId: string;
   inviteUrl: string;
   message: string;
   expiresAt: string | null;
@@ -154,6 +156,7 @@ export async function createPortalInvitationAction(
     status: "success",
     message: "Convite criado. Copie o link ou a mensagem e envie pelo canal que preferir.",
     data: {
+      invitationId: created.invitationId,
       inviteUrl,
       message: portalInviteMessage(academy.name, parsedKind.data, inviteUrl),
       expiresAt: created.expiresAt,

@@ -11,8 +11,10 @@ import { type ActionState, initialActionState, settledAction } from "@/lib/forms
 
 import { ConfirmAction } from "./confirm-action";
 import { CopyMessageButton, InviteReady } from "./invite-ready";
+import { useLastLoaded } from "./portal-links";
 import {
   isExpired,
+  openInvitationId,
   type PortalAccessState,
   portalAccessDetail,
   portalAccessLabel,
@@ -34,7 +36,8 @@ export type PortalAccessActions = {
 type Props = {
   academyName: string;
   kind: PortalKind;
-  access: PortalAccessState;
+  /** null: não carregou agora. O painel fica com a de antes; sem nenhuma, não aparece. */
+  access: PortalAccessState | null;
   timeZone: string;
   /** Agora (ISO), vindo do servidor: a tela e o servidor concordam sobre o que venceu. */
   now: string;
@@ -87,7 +90,7 @@ const SUSPENDED_TEXTS = {
 export function PortalAccessPanel({
   academyName,
   kind,
-  access,
+  access: loaded,
   timeZone,
   now,
   actions,
@@ -96,6 +99,8 @@ export function PortalAccessPanel({
   email,
   followedByGuardian = false,
 }: Props) {
+  // Uma atualização que falha não leva o link recém-criado, que não aparece de novo.
+  const access = useLastLoaded(loaded);
   const nowDate = new Date(now);
   const [inviteState, inviteAction] = useActionState<ActionState<PortalInviteData>, FormData>(
     settledAction(actions?.invite ?? (async () => initialActionState)),
@@ -110,9 +115,19 @@ export function PortalAccessPanel({
     initialActionState,
   );
   const [last, setLast] = useState<"invite" | "revokeInvite" | "revokeAccess" | null>(null);
+  /** O convite criado aqui que a página já mostrou aberto. */
+  const [listed, setListed] = useState<string | null>(null);
+  if (!access) return null;
 
+  // O link sai como em Convidar para o portal (portal-links.tsx): quando a página já mostrou este convite aberto, e ele
+  // deixou de estar (desfizeram a conferência, revogaram, a pessoa aceitou). Antes disso, a página é mais velha que ele.
+  const open = openInvitationId(access, nowDate);
+  const invitationId = inviteState.data?.invitationId;
+  if (open && open === invitationId && open !== listed) setListed(open);
+  const dropped = listed !== null && listed === invitationId && listed !== open;
+  const shown = last === "invite" && dropped ? null : last;
   const created =
-    last === "invite" && inviteState.status === "success" ? inviteState.data?.inviteUrl : null;
+    shown === "invite" && inviteState.status === "success" ? inviteState.data?.inviteUrl : null;
   const message = created
     ? portalInviteMessage(academyName, kind, created, {
         email,
@@ -127,13 +142,15 @@ export function PortalAccessPanel({
   const suspension = portalSuspension(access, block);
   const suspended = suspension ? SUSPENDED_TEXTS[suspension] : null;
   const inviteEmail = email?.trim();
-  const canInvite = actions !== null && block === null && (access.state === "none" || expired);
+  // Com o link à vista, não oferece criar outro: a página pode ainda não ter visto o convite.
+  const canInvite =
+    actions !== null && block === null && !created && (access.state === "none" || expired);
   const lastState =
-    last === "invite"
+    shown === "invite"
       ? inviteState
-      : last === "revokeInvite"
+      : shown === "revokeInvite"
         ? revokeInviteState
-        : last === "revokeAccess"
+        : shown === "revokeAccess"
           ? revokeAccessState
           : null;
 
@@ -189,7 +206,7 @@ export function PortalAccessPanel({
         </div>
       ) : null}
 
-      {lastState && !(last === "invite" && created) ? <FormMessage state={lastState} /> : null}
+      {lastState && !created ? <FormMessage state={lastState} /> : null}
 
       {created && message ? (
         <InviteReady

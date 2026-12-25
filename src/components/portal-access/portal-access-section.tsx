@@ -14,7 +14,8 @@ import {
 /**
  * A seção "Acesso ao portal" das fichas (aluno e responsável), num SectionCard. Quem chama decide
  * se a seção aparece (can.seePortalAccess) e se as ações vêm (can.managePortalAccess); sem a
- * situação (falha ao carregar), a seção avisa e o resto da ficha continua.
+ * situação (falha ao carregar), a seção avisa e o resto da ficha continua. O painel fica na mesma
+ * posição da árvore mesmo assim: ele pode ter o link que só aparece uma vez.
  */
 export function PortalAccessSection({
   id = "portal",
@@ -53,25 +54,24 @@ export function PortalAccessSection({
       tone="navy"
       contentClassName="grid gap-4"
     >
-      {access ? (
-        <PortalAccessPanel
-          academyName={academyName}
-          kind={kind}
-          access={access}
-          timeZone={timeZone}
-          now={new Date().toISOString()}
-          actions={actions}
-          block={block}
-          editHref={editHref}
-          email={email}
-          followedByGuardian={followedByGuardian}
-        />
-      ) : (
+      {access ? null : (
         <p role="status" className="text-muted-foreground text-sm">
           Não foi possível carregar o acesso ao portal agora. Recarregue a página para tentar de
           novo.
         </p>
       )}
+      <PortalAccessPanel
+        academyName={academyName}
+        kind={kind}
+        access={access}
+        timeZone={timeZone}
+        now={new Date().toISOString()}
+        actions={actions}
+        block={block}
+        editHref={editHref}
+        email={email}
+        followedByGuardian={followedByGuardian}
+      />
       {footnote ? <p className="text-muted-foreground text-sm text-pretty">{footnote}</p> : null}
     </SectionCard>
   );

@@ -22,7 +22,11 @@ export type PortalAccessState = (
 };
 
 /** O que a ação de convidar devolve: o link aparece uma vez só, logo depois de criar. */
-export type PortalInviteData = { inviteUrl: string; expiresAt?: string | null };
+export type PortalInviteData = {
+  invitationId: string;
+  inviteUrl: string;
+  expiresAt?: string | null;
+};
 
 /** Ação de formulário no formato do app (useActionState). */
 export type PortalFormAction<TData = undefined> = (
