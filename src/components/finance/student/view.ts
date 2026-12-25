@@ -591,6 +591,8 @@ export function planLabel(plan: Pick<PlanLink, "planName" | "startsOn" | "endsOn
 export type PlanBrief = {
   /** Fica sem mensalidade porque ninguém ligou um plano: a regra de "Ativos sem plano", no mês de hoje. */
   withoutPlan: boolean;
+  /** Já houve alguma ligação, mesmo anulada ou encerrada. */
+  hadPlan: boolean;
   /** "Mensal, R$ 135,00, vence no dia 10". null: sem plano. */
   text: string | null;
   /** O primeiro mês que ainda sai, e se ainda sai algum de hoje em diante. */
@@ -615,6 +617,7 @@ export function planBrief(
   const zero = plan !== undefined && plan.expectedAmountCents === 0;
   return {
     withoutPlan: !plan,
+    hadPlan: current !== null || history.length > 0,
     text: !plan
       ? null
       : zero

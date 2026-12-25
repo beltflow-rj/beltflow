@@ -13,8 +13,8 @@ import {
 } from "@/lib/students/domain";
 import type { EnrollmentRequested } from "@/lib/students/enrollment";
 
-// Os dois cartões do alto da ficha (Sprint 17, parte A): "Aluno cadastrado", no dia do cadastro, e "Está como
-// Experimental". A conta é feita no servidor, já pelo papel: para o navegador só vão as frases, e a do professor não
+// Os cartões do alto da ficha (Sprint 17, parte A): "Aluno cadastrado", no dia do cadastro, "Está como Experimental" e
+// o do Ativo a quem falta turma ou plano. A conta é feita no servidor, já pelo papel: para o navegador só vão as frases, e a do professor não
 // diz se há plano. O que não carregou nunca vira "falta".
 
 /** Uma frase, com o lugar de resolver como link. */
@@ -36,7 +36,10 @@ export type SummaryStudent = {
     relationship: GuardianRelationship;
     isLegal: boolean;
   }[];
-  classes: Loaded<readonly { className: string; startsOn: string }[]>;
+  /** As matrículas abertas. A turma arquivada continua aberta, mas não tem chamada. */
+  classes: Loaded<readonly { className: string; startsOn: string; classArchived: boolean }[]>;
+  /** Em quantas turmas ele já entrou, contando as que deixou. Sem isto, valem as abertas. */
+  joined?: Loaded<number>;
   /** null para quem não vê dinheiro. */
   plan: Loaded<PlanBrief | null>;
 };
@@ -53,6 +56,8 @@ export type EnrollmentSummary = {
   complete: boolean;
   /** Quando sai a primeira mensalidade. */
   next: SummaryLine | null;
+  /** "Cadastrar outro aluno": a mãe com dois filhos. */
+  another: string;
 };
 
 export type ExperimentalSummary = {
@@ -63,6 +68,9 @@ export type ExperimentalSummary = {
   ask: SummaryText | null;
   notes: SummaryLine[];
 };
+
+/** O aluno Ativo a quem falta turma ou plano. */
+export type ActiveSummary = { missing: SummaryLine[]; notes: SummaryLine[] };
 
 const AT = {
   guardians: "#responsaveis",
@@ -77,6 +85,7 @@ const step = (text: SummaryText, sentence: string | null = null): SummaryLine =>
   fact: sentence,
 });
 const UNREAD_PLAN = fact("Não deu para conferir o plano agora. Recarregue a página.");
+const UNREAD_CLASSES = fact("Não deu para conferir as turmas agora. Recarregue a página.");
 const FINANCE_IS_WITH = step(["Mensalidade: é com o dono ou o financeiro."]);
 
 /** Com quem é a mensalidade, para quem não a resolve. O professor lê sempre: a frase não diz se há plano. */
@@ -95,21 +104,38 @@ function guardianText({ fullName, relationship, isLegal }: SummaryStudent["guard
 const needsLegalGuardian = ({ birthDate, today, guardians }: SummaryStudent) =>
   isMinor(birthDate, today) && !guardians.some((g) => g.isLegal);
 
+/** Leu as turmas, e ele não está em nenhuma com chamada. */
+const withoutClass = ({ classes }: SummaryStudent) =>
+  classes.ok && classes.value.every((c) => c.classArchived);
+const withoutPlan = ({ plan }: SummaryStudent) => plan.ok && plan.value?.withoutPlan === true;
+
+const NO_CLASS = "Está sem turma.";
+const NO_PLAN = "Está sem plano.";
+const MISSING_CLASS = step(
+  [{ href: AT.classes, label: "Turma" }, ". Sem ela, ele não aparece na chamada."],
+  NO_CLASS,
+);
+const MISSING_PLAN = step(
+  [{ href: AT.finance, label: "Plano" }, ". Sem ele, a mensalidade não sai."],
+  NO_PLAN,
+);
+
 /**
  * Quais cartões a ficha mostra. O do cadastro sai só no dia em que ela nasceu, para quem cadastra. O de Experimental
- * não aparece junto com o de quem se matriculou, que já diz o que falta.
+ * não aparece junto com o de quem se matriculou, que já diz o que falta, nem o do Ativo (activeSummary) com ele.
  */
 export function recordCards(
   student: { status: StudentStatus; archived: boolean; createdAt: string },
   asked: EnrollmentRequested | null,
   { canEdit, today, timeZone }: { canEdit: boolean; today: string; timeZone: string },
-): { receipt: EnrollmentRequested | null; experimental: boolean } {
-  if (student.archived) return { receipt: null, experimental: false };
+): { receipt: EnrollmentRequested | null; experimental: boolean; active: boolean } {
+  if (student.archived) return { receipt: null, experimental: false, active: false };
   const bornToday = todayIn(timeZone, new Date(student.createdAt)) === today;
   const receipt = canEdit && bornToday ? asked : null;
   return {
     receipt,
     experimental: student.status === "experimental" && receipt?.situation !== "enrolled",
+    active: student.status === "active" && receipt === null,
   };
 }
 
@@ -119,7 +145,8 @@ export function enrollmentSummary(
   asked: EnrollmentRequested,
 ): EnrollmentSummary {
   const { slug, role, status, guardians, classes } = student;
-  const enrolled = asked.situation === "enrolled";
+  // Quem veio experimentar e virou Ativo no mesmo dia também se matriculou.
+  const enrolled = asked.situation === "enrolled" || status === "active";
   const experimental = status === "experimental";
   const plan = student.plan.ok ? student.plan.value : null;
   const failed: SummaryLine[] = [];
@@ -150,7 +177,11 @@ export function enrollmentSummary(
         "O responsável da ficha não mudou.",
       ),
     );
-  const lost = classes.ok ? asked.classes - classes.value.length : 0;
+  // A turma que entrou e alguém tirou entrou: só o que ainda faltar vai em "Falta".
+  const joined =
+    student.joined ?? (classes.ok ? { ok: true, value: classes.value.length } : classes);
+  const readClasses = classes.ok && joined.ok;
+  const lost = readClasses ? asked.classes - joined.value : 0;
   if (lost > 0) {
     const [marked, rest] =
       lost === 1
@@ -161,8 +192,10 @@ export function enrollmentSummary(
           ];
     failed.push(step([{ href: AT.classes, label: marked }, rest], marked + rest));
   }
-  const withoutPlan = plan?.withoutPlan === true && can.manageFinance(role);
-  if (asked.plan && withoutPlan)
+  const needsPlan = withoutPlan(student) && can.manageFinance(role);
+  // O mesmo no plano que entrou e foi anulado.
+  const planLost = asked.plan !== false && needsPlan && plan?.hadPlan === false;
+  if (planLost)
     failed.push(
       step(
         [
@@ -196,19 +229,11 @@ export function enrollmentSummary(
           ". Sem ele, o aluno continua Experimental.",
         ]),
       );
-    if (classes.ok && classes.value.length === 0 && lost <= 0)
-      missing.push(
-        step([{ href: AT.classes, label: "Turma" }, ". Sem ela, ele não aparece na chamada."]),
-      );
-    if (withoutPlan && !asked.plan)
-      missing.push(
-        step([{ href: AT.finance, label: "Plano" }, ". Sem ele, a mensalidade não sai."]),
-      );
+    if (readClasses && withoutClass(student) && lost <= 0) missing.push(MISSING_CLASS);
+    if (needsPlan && !planLost) missing.push(MISSING_PLAN);
   }
 
-  const notes = classes.ok
-    ? []
-    : [fact("Não deu para conferir as turmas agora. Recarregue a página.")];
+  const notes = readClasses ? [] : [UNREAD_CLASSES];
   // Quem veio experimentar lê da mensalidade no outro cartão.
   const money = enrolled ? planNote(student) : null;
   if (money) notes.push(money);
@@ -240,6 +265,7 @@ export function enrollmentSummary(
           ".",
         ])
       : null,
+    another: `/app/${slug}/students/new`,
   };
 }
 
@@ -253,24 +279,62 @@ function experimentalFact({ plan }: SummaryStudent): string {
 
 /** O cartão de quem está como Experimental: o que falta para ele entrar de vez, para quem está lendo. */
 export function experimentalSummary(student: SummaryStudent): ExperimentalSummary {
-  const { role, plan } = student;
+  const { role } = student;
   const needsGuardian = needsLegalGuardian(student);
-  const withoutPlan = plan.ok && plan.value?.withoutPlan === true;
+  const needsPlan = withoutPlan(student) && can.manageFinance(role);
   const steps: ExperimentalSummary["steps"] = [];
   let ask: SummaryText | null = null;
 
   if (!can.editStudents(role)) {
-    ask = ["avise o dono ou um administrador, que muda o status."];
-    if (withoutPlan && can.manageFinance(role))
+    ask = ["Avise o dono ou um administrador, que muda o status."];
+    if (needsPlan)
       ask.push(" O plano você liga em ", { href: AT.finance, label: "Mensalidades" }, ".");
   } else if (needsGuardian && !can.linkGuardians(role)) {
-    ask = ["avise o dono ou um administrador, que vincula o responsável legal."];
+    ask = ["Avise o dono ou um administrador, que vincula o responsável legal."];
+    if (withoutClass(student))
+      ask.push(" A turma você escolhe em ", { href: AT.classes, label: "Turmas" }, ".");
   } else {
-    if (needsGuardian) steps.push({ href: AT.guardians, label: "vincule o responsável legal" });
-    steps.push({ href: AT.status, label: "mude o status para Ativo" });
-    if (withoutPlan && can.manageFinance(role))
-      steps.push({ href: AT.finance, label: "ligue um plano" });
+    if (needsGuardian) steps.push({ href: AT.guardians, label: "Vincule o responsável legal" });
+    steps.push({ href: AT.status, label: "Mude o status para Ativo" });
+    if (withoutClass(student)) steps.push({ href: AT.classes, label: "Matricule em uma turma" });
+    if (needsPlan) steps.push({ href: AT.finance, label: "Ligue um plano" });
   }
+  const notes = can.manageEnrollments(role) && !student.classes.ok ? [UNREAD_CLASSES] : [];
   const money = planNote(student);
-  return { fact: experimentalFact(student), steps, ask, notes: money ? [money] : [] };
+  if (money) notes.push(money);
+  return { fact: experimentalFact(student), steps, ask, notes };
+}
+
+/**
+ * O Ativo a quem falta turma ou plano: ele treina fora da chamada, ou sem mensalidade, e ninguém mais avisa. null:
+ * nada falta. O professor lê só da turma, e a resposta dele é a mesma com e sem plano.
+ */
+export function activeSummary(student: SummaryStudent): ActiveSummary | null {
+  const { role, classes, plan } = student;
+  const missing: SummaryLine[] = [];
+  if (withoutClass(student))
+    missing.push(
+      can.manageEnrollments(role)
+        ? MISSING_CLASS
+        : step(
+            [
+              "Turma. Sem ela, ele não aparece na chamada. Avise o dono, um administrador ou o professor.",
+            ],
+            NO_CLASS,
+          ),
+    );
+  if (withoutPlan(student) && can.seeFinance(role))
+    missing.push(
+      can.manageFinance(role)
+        ? MISSING_PLAN
+        : step(["Plano. Sem ele, a mensalidade não sai. É com o dono ou o financeiro."], NO_PLAN),
+    );
+  if (missing.length === 0) return null;
+  return {
+    missing,
+    notes: [
+      ...(classes.ok ? [] : [UNREAD_CLASSES]),
+      ...(can.seeFinance(role) && !plan.ok ? [UNREAD_PLAN] : []),
+    ],
+  };
 }
