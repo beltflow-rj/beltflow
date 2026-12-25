@@ -490,7 +490,7 @@ export async function listPendingInvoices(academyId: string): Promise<PendingInv
 /**
  * As mensalidades de um envio que ficou sem resposta, para a tela que recarregou mostrá-las de novo, também as que já
  * entraram e saíram da lista. O valor é o que este envio gravou. Sem gravação, o que falta; se a mensalidade mudou
- * depois da marca, o valor cheio: a ação compara, vê que mudou e a deixa de fora.
+ * depois da marca, também com `stale`, e a ação a deixa de fora.
  */
 export async function lostBatchInvoices(
   academyId: string,
@@ -515,11 +515,11 @@ export async function lostBatchInvoices(
   const versions = new Map(items.map((i) => [i.invoiceId, i.version]));
   return mapPendingRows(data, repeated, payments, requestId).map((i) => {
     const row = rows.get(i.id)!;
-    const same = versions.get(i.id) === i.version;
-    return {
-      ...i,
-      balanceCents: row.payments[0]?.amount_cents ?? (same ? i.balanceCents : row.amount_cents),
-    };
+    const sent = row.payments[0];
+    if (sent) return { ...i, balanceCents: sent.amount_cents };
+    if (versions.get(i.id) === i.version) return i;
+    // Paga ou cancelada por outra pessoa não falta nada, e a tela mostra o valor dela.
+    return { ...i, balanceCents: i.balanceCents || row.amount_cents, stale: true };
   });
 }
 

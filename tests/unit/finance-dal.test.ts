@@ -926,7 +926,7 @@ describe("listPendingInvoices", () => {
     expect(calls("students")[0]?.calls).toContainEqual(["eq", "academy_id", ACADEMY]);
   });
 
-  it("o envio que a aba guardou: o valor gravado, o que falta ou, se mudou, o cheio", async () => {
+  it("o envio que a aba guardou: o valor gravado ou o que falta; a que mudou vem marcada", async () => {
     mocks.results.invoices = {
       data: [
         // Entrou: o pagamento do próprio envio não vira aviso.
@@ -949,7 +949,9 @@ describe("listPendingInvoices", () => {
     };
     const items = ["i1", "i2", "i3", "i4"].map((invoiceId) => ({ invoiceId, version: "v1" }));
     const list = await dal.lostBatchInvoices(ACADEMY, { requestId: REQUEST, items });
-    expect(list.map((i) => i.balanceCents)).toEqual([12000, 10000, 15000, 15000]);
+    expect(list.map((i) => i.balanceCents)).toEqual([12000, 10000, 10000, 15000]);
+    // O valor de antes pode voltar a bater, com um estorno: quem diz que mudou é a marca.
+    expect(list.map((i) => i.stale ?? false)).toEqual([false, false, true, true]);
     expect(list[0]!.payments).toEqual([seen("p2")]);
     const [query] = calls("invoices");
     expect(query?.calls).toEqual(

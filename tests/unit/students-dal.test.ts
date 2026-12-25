@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { withBrazilCode } from "@/lib/students/domain";
+
 // Revisão antes do piloto, lote 2: a leitura de alunos e responsáveis (src/lib/data/students.ts).
 // Falha ao ler não é "não encontrado"; a foto sai por uma rota do app, sem link assinado; e o aviso
 // de cadastro repetido procura só na academia da URL.
@@ -306,7 +308,7 @@ describe("cadastro repetido", () => {
   });
 
   it("outro nome, com o mesmo responsável: pela ficha escolhida, pelo e-mail ou pelo telefone", async () => {
-    const ana = { id: GUARDIAN, email: "ana@beltflow.test", phone: "20988887777" };
+    const ana = { id: GUARDIAN, email: "ana@beltflow.test", phone: "21988887777" };
     const row = (id: string, full_name: string, guardians: object) => ({
       ...studentRow,
       id,
@@ -334,6 +336,13 @@ describe("cadastro repetido", () => {
     expect(await found({ id: GUARDIAN })).toEqual(both);
     expect(await found({ email: ana.email, phone: "" })).toEqual(both);
     expect(await found({ email: "outra@beltflow.test", phone: ana.phone })).toEqual(both);
+    // O 55 só de um lado, qualquer que seja.
+    const phone = withBrazilCode(ana.phone);
+    expect(phone).toBe(`55${ana.phone}`);
+    expect(await found({ email: "", phone })).toEqual(both);
+    ana.phone = phone;
+    expect(await found({ email: "", phone: phone.slice(2) })).toEqual(both);
+    ana.phone = phone.slice(2);
     // Campo em branco não é igual a campo em branco.
     expect(await found({ email: "", phone: "" })).toEqual([["teo", false]]);
     expect(await found(null)).toEqual([["teo", false]]);

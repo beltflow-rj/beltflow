@@ -363,6 +363,18 @@ describe("a gravação", () => {
     expect(sent.map((s) => s.p_invoice_id)).toEqual([id(1), id(5)]);
   });
 
+  it("a que mudou depois da marca fica de fora, também quando o valor volta a bater; a que já entrou, não", async () => {
+    add(1);
+    add(2);
+    await send([2]);
+    const items = [1, 2].map((n) => ({ invoiceId: id(n), amountCents: 15000, stale: true }));
+    expect(await send([], { items })).toEqual({
+      status: "success",
+      data: { recorded: [ok(2)], left: [left(1, "changed", 15000)] },
+    });
+    expect(paymentsIn()).toBe(1);
+  });
+
   it("uma das cinco falha: as outras quatro e as seguintes entram, cada uma com o motivo dela", async () => {
     range(8).forEach((n) => add(n));
     // Entre a leitura e a gravação, outra pessoa registrou metade, ou tudo.

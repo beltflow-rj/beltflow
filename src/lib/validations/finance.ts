@@ -185,6 +185,7 @@ export const batchPaymentSchema = z.object({
       z.object({
         invoiceId: rowId,
         amountCents: z.int().min(L.amountMinCents).max(L.amountMaxCents),
+        stale: z.boolean().optional(),
       }),
     )
     .min(1, { error: BATCH_MESSAGES.noneMarked })

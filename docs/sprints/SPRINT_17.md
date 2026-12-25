@@ -16,7 +16,7 @@
 - São gravações em sequência. A parte que falha não segura as outras, e a ficha diz o que não entrou.
 - O mesmo cadastro reenviado em até 30 minutos abre a ficha que já existe. Ele preenche o que está vazio e nunca troca o que já está lá.
 - Sem resposta do servidor, só o mesmo envio pode ser repetido, no cadastro e nos pagamentos. O que já entrou não entra em dobro.
-- O professor não vê responsável nem dinheiro, nem se há plano. O administrador não vê dinheiro.
+- O professor não vê responsável nem dinheiro, nem se há plano. O administrador vê, e não muda, o que é dinheiro.
 - Pagamentos: até 50 por vez, sem "Marcar todos", com a data vazia, e só o valor que falta de cada mensalidade.
 
 ## Como foi feito
@@ -42,5 +42,6 @@ Duas partes ao mesmo tempo, cada uma com construtor, revisor e corretor diferent
 - **Nada foi provado em aparelho de verdade,** com leitor de tela real nem na nuvem.
 - **Dois aparelhos cadastrando o mesmo aluno no mesmo segundo** criam duas fichas, como antes. Fechar pede mudar o banco.
 - **"Novas matrículas"** conta a criança cadastrada à mão no dia em que ela ficou Ativa, e não na data da matrícula.
+- **Dois colegas confirmando no mesmo segundo** o mesmo Pix em dois meses do mesmo aluno: entram os dois. Com alguns segundos de diferença, a tela avisa.
 - **Data errada em vários pagamentos** se corrige estornando um por um.
 - **Conta de outra pessoa da mesma academia no aparelho:** o pagamento entra em nome dela, no de um e no de vários. Está na fila.

@@ -231,7 +231,11 @@ export function BatchPayments({ slug, owner, invoices, today, record, lookUp }: 
   ): Sending => ({
     batch: {
       ...batch,
-      items: sent.map((i) => ({ invoiceId: i.id, amountCents: i.balanceCents })),
+      items: sent.map((i) => ({
+        invoiceId: i.id,
+        amountCents: i.balanceCents,
+        ...(i.stale ? { stale: true } : {}),
+      })),
       shown: [...new Set(sent.flatMap((i) => dayPayments(i, batch.paidOn, told).map((p) => p.id)))],
     },
     sent,

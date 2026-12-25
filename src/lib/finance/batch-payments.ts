@@ -29,6 +29,8 @@ export type PendingInvoice = {
   balanceCents: number;
   /** A última mudança da mensalidade no banco. */
   version: string;
+  /** Do envio sem resposta: a mensalidade mudou depois da marca, e o valor pode ser outro. A ação a deixa de fora. */
+  stale?: boolean;
   /** Os últimos pagamentos do aluno, em qualquer mensalidade: o mesmo Pix não entra duas vezes. */
   payments: DayPayment[];
 };
@@ -39,7 +41,7 @@ export type BatchPayment = {
   /** O número do envio, um só para todas: o banco separa por mensalidade. */
   requestId: string;
   /** Cada mensalidade com o valor que a tela mostrou. */
-  items: { invoiceId: string; amountCents: number }[];
+  items: { invoiceId: string; amountCents: number; stale?: boolean }[];
   /** Os pagamentos deste dia que a tela avisou que o aluno já tem. */
   shown: string[];
 };

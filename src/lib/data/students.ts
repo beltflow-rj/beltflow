@@ -5,7 +5,7 @@ import { cache } from "react";
 import type { DiscountKind } from "@/lib/finance/domain";
 import { fetchAllRows } from "@/lib/paging";
 import type { BeltColor, GuardianRelationship, StudentStatus } from "@/lib/students/domain";
-import { nameKey, normalizeSearch, todayIn } from "@/lib/students/domain";
+import { nameKey, normalizeSearch, todayIn, withBrazilCode } from "@/lib/students/domain";
 import { photoNeedsGuardian, type PhotoTarget } from "@/lib/students/photo-batch";
 import { createClient } from "@/lib/supabase/server";
 
@@ -437,7 +437,10 @@ export async function findSameStudents(
     if (guardian === null) return false;
     if (guardian.id != null) return g.id === guardian.id;
     const same = (typed: string, record: string | null) => typed !== "" && typed === record;
-    return same(guardian.email, g.email) || same(guardian.phone, g.phone);
+    // O 55 vem em uns telefones, e em outros não.
+    return (
+      same(guardian.email, g.email) || same(withBrazilCode(guardian.phone), withBrazilCode(g.phone))
+    );
   };
   return (data ?? [])
     .map((s) => ({ ...s, sameName: nameKey(s.full_name) === key }))

@@ -67,7 +67,11 @@ type Answer =
  * gravou (a resposta se perdeu) volta como registrada, também se a academia foi suspensa depois; com outros
  * dados, ou estornada, é a regra de record_payment (payment_request_mismatch).
  */
-function known(invoice: BatchInvoice, amountCents: number, batch: BatchPayment): Answer | null {
+function known(
+  invoice: BatchInvoice,
+  { amountCents, stale }: BatchPayment["items"][number],
+  batch: BatchPayment,
+): Answer | null {
   const { sent, status, balanceCents } = invoice;
   if (sent) {
     const same =
@@ -79,7 +83,7 @@ function known(invoice: BatchInvoice, amountCents: number, batch: BatchPayment):
   }
   if (status === "cancelled") return { left: "cancelled" };
   if (status === "paid") return { left: "paid" };
-  return balanceCents === amountCents ? null : { left: "changed", balanceCents };
+  return balanceCents === amountCents && !stale ? null : { left: "changed", balanceCents };
 }
 
 /**
@@ -173,14 +177,15 @@ export async function recordPaymentBatchAction(
   if (ids.some((id) => !invoices.has(id))) return { status: "error", message: NOT_FOUND };
 
   const answers = new Map<string, Answer>();
-  for (const { invoiceId, amountCents } of batch.items) {
+  for (const item of batch.items) {
+    const { invoiceId } = item;
     const invoice = invoices.get(invoiceId)!;
     // Os deste envio, no outro mês do mesmo aluno, não contam.
     const unseen = (sameDay.get(invoice.studentId) ?? [])
       .filter((p) => p.requestId !== batch.requestId && !batch.shown.includes(p.id))
       .map(({ id, paidOn, amountCents, method }) => ({ id, paidOn, amountCents, method }));
     const answer =
-      known(invoice, amountCents, batch) ??
+      known(invoice, item, batch) ??
       (unseen.length > 0 ? { left: "same_day" as const, payments: unseen } : null);
     if (answer) answers.set(invoiceId, answer);
   }
@@ -273,9 +278,10 @@ async function readAgain(academyId: string, batch: BatchPayment, answers: Map<st
   } catch {
     // Sem a releitura, ninguém sabe: todas ficam em dúvida.
   }
-  for (const { invoiceId, amountCents } of items) {
+  for (const item of items) {
+    const { invoiceId } = item;
     const invoice = now?.get(invoiceId);
-    const answer = invoice && known(invoice, amountCents, batch);
+    const answer = invoice && known(invoice, item, batch);
     if (answer) answers.set(invoiceId, answer);
     // Mudou e voltou ao valor de antes: continua de fora, com o que falta agora.
     else if (invoice && isLeft(answers.get(invoiceId), "changed"))
