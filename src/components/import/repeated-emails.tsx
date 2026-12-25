@@ -53,7 +53,8 @@ export function RepeatedEmailsNotice({
   }));
   return (
     <ImportNote as="div" tone="warning" data-import-repeated-emails>
-      <div className="grid gap-4">
+      {/* wrap-anywhere: um e-mail comprido e sem hífen alargava a grade, e a página rolava de lado no celular. */}
+      <div className="grid gap-4 wrap-anywhere">
         {conflicts.length > 0 ? (
           <Part>
             <p>

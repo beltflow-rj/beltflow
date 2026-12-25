@@ -378,7 +378,8 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
     const id = uniqueSuffix();
     const academy = await createPilotAcademy(id);
     const owner = await supabaseAs(academy.ownerEmail, PASSWORD);
-    const long = `responsavel-com-um-endereco-de-email-bem-comprido-${id}@escolinha-de-jiu-jitsu.exemplo.test`;
+    // Sem hífen nem ponto no meio: não há onde quebrar a linha.
+    const long = `responsavelcomumenderecodeemailbemcomprido${id}@escolinhadejiujitsu.exemplo.test`;
     const kids = (email: (index: number) => string) =>
       familySheet(
         Array.from({ length: 40 }, (_, i) => [
