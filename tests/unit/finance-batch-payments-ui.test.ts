@@ -176,9 +176,10 @@ describe("Conferir", () => {
     for (const n of [1, 2, 3])
       expect(sheet().textContent).toContain(`Aluno ${n}, março de 2027, R$ 150,00`);
     expect(props(button("Registrar 3")!).disabled).toBe(true);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(599)));
     await submit();
     expect(sent).toEqual([]);
-    await ready();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1)));
     expect(props(button("Registrar 3")!).disabled).toBe(false);
     await submit();
     expect(sent[0]).toMatchObject({
