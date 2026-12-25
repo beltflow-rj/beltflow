@@ -26,6 +26,8 @@ const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   revalidatePath: vi.fn(),
   role: "owner" as string,
+  /** A conta da sessão da requisição. */
+  userId: "u",
   scope: {
     student: true as boolean,
     plan: true as boolean,
@@ -53,6 +55,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ rpc: mocks.rpc }) }));
+vi.mock("@/lib/auth/session", () => ({ getCurrentUser: async () => ({ id: mocks.userId }) }));
 vi.mock("@/lib/data/academies", () => ({
   // A URL pode trazer o slug em outra forma; a academia resolvida tem o canônico.
   requireAcademy: async () => ({
@@ -121,6 +124,7 @@ beforeEach(() => {
   mocks.rpc.mockResolvedValue({ data: "99999999-0000-4000-8000-000000000001", error: null });
   mocks.revalidatePath.mockClear();
   mocks.role = "owner";
+  mocks.userId = "u";
   mocks.scope.student = true;
   mocks.scope.plan = true;
   mocks.scope.owner = STUDENT_ID;
@@ -168,11 +172,12 @@ const ALL = {
       form({ competence: competenceMonth(competenceOf(today())) }),
     ),
   cancel: () =>
-    actions.cancelInvoiceAction("academia-a", INVOICE_ID, idle, form({ reason: "Trancou" })),
+    actions.cancelInvoiceAction("academia-a", INVOICE_ID, "u", idle, form({ reason: "Trancou" })),
   pay: () =>
     actions.recordPaymentAction(
       "academia-a",
       INVOICE_ID,
+      "u",
       idle,
       form({ amount: "180", method: "pix" }),
     ),
@@ -180,6 +185,7 @@ const ALL = {
     actions.reversePaymentAction(
       "academia-a",
       PAYMENT_ID,
+      "u",
       idle,
       form({ reason: "Lançado em duplicidade" }),
     ),
@@ -264,7 +270,7 @@ describe("escopo: id de outra academia não chega à RPC", () => {
       message: NOT_FOUND,
     });
     expect(
-      await actions.recordPaymentAction("academia-a", "1 or 1=1", idle, form({ amount: "1" })),
+      await actions.recordPaymentAction("academia-a", "1 or 1=1", "u", idle, form({ amount: "1" })),
     ).toEqual({ status: "error", message: NOT_FOUND });
     expect(await actions.saveMembershipPlanAction("academia-a", "nope", idle, form({}))).toEqual({
       status: "error",
@@ -392,6 +398,7 @@ describe("dinheiro: reais em texto viram centavos inteiros", () => {
     const result = await actions.recordPaymentAction(
       "academia-a",
       INVOICE_ID,
+      "u",
       idle,
       form({ amount: "90,25", paidOn: "", method: "cash", reference: "  recibo 12 " }),
     );
@@ -410,6 +417,7 @@ describe("dinheiro: reais em texto viram centavos inteiros", () => {
     await actions.recordPaymentAction(
       "academia-a",
       INVOICE_ID,
+      "u",
       idle,
       form({ amount: "10", method: "pix", requestId }),
     );
@@ -421,6 +429,7 @@ describe("dinheiro: reais em texto viram centavos inteiros", () => {
     const bad = await actions.recordPaymentAction(
       "academia-a",
       INVOICE_ID,
+      "u",
       idle,
       form({ amount: "10", method: "pix", requestId: "x'; drop" }),
     );
@@ -502,6 +511,7 @@ describe("datas no fuso da academia", () => {
     const result = await actions.recordPaymentAction(
       "academia-a",
       INVOICE_ID,
+      "u",
       idle,
       form({ amount: "10", paidOn: addDaysIso(today(), 1), method: "pix" }),
     );
@@ -842,6 +852,7 @@ describe("erros do banco: chave traduzida, no campo certo", () => {
     const short = await actions.reversePaymentAction(
       "academia-a",
       PAYMENT_ID,
+      "u",
       idle,
       form({ reason: "erro" }),
     );
@@ -878,6 +889,7 @@ describe("revalidação com o slug canônico", () => {
     await actions.recordPaymentAction(
       "ACADEMIA-A",
       INVOICE_ID,
+      "u",
       idle,
       form({ amount: "180", method: "pix" }),
     );
@@ -912,5 +924,47 @@ describe("revalidação com o slug canônico", () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { message: "invoice_cancelled" } });
     await ALL.pay();
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+});
+
+describe("cada um com a sua conta (Sprint 18a)", () => {
+  // Alguém entrou com a própria conta noutra aba: a tela aberta por "u" agora manda com a sessão de "outra".
+  const REASON = { reason: "Lançado duas vezes" };
+  const PAYMENT = { amount: "150,00", paidOn: "2026-12-10", method: "cash", reference: "Recibo 3" };
+  const sends = {
+    "o pagamento não foi registrado": [
+      () => actions.recordPaymentAction("academia-a", INVOICE_ID, "u", idle, form({ ...PAYMENT })),
+      PAYMENT,
+    ],
+    "o pagamento não foi estornado": [
+      () => actions.reversePaymentAction("academia-a", PAYMENT_ID, "u", idle, form(REASON)),
+      REASON,
+    ],
+    "a mensalidade não foi cancelada": [
+      () => actions.cancelInvoiceAction("academia-a", INVOICE_ID, "u", idle, form(REASON)),
+      REASON,
+    ],
+  } as const;
+
+  it("recusa a sessão de outra conta, com Entrar de novo e o que foi digitado, sem gravar", async () => {
+    mocks.userId = "outra";
+    for (const [undone, [send, values]] of Object.entries(sends)) {
+      expect(await send(), undone).toEqual({
+        status: "error",
+        message: `Outra conta entrou neste aparelho, e ${undone}. Toque em Entrar de novo para voltar à sua conta.`,
+        code: "session_changed",
+        values,
+      });
+    }
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("o id da tela só recusa: a mesma conta, sem o papel, continua sem permissão", async () => {
+    mocks.role = "instructor";
+    for (const [send] of Object.values(sends)) {
+      expect(await send()).toMatchObject({ status: "error", message: FORBIDDEN });
+    }
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 });

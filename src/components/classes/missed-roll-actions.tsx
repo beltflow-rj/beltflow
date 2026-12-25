@@ -4,6 +4,7 @@ import { CalendarOff } from "lucide-react";
 import { useActionState, useCallback, useId, useRef, useState } from "react";
 import { flushSync, useFormStatus } from "react-dom";
 
+import { useOpenedBy } from "@/components/app/opened-by";
 import { useReportRow } from "@/components/app/row-results";
 import { DaySlotOpenForm } from "@/components/classes/day-slot-open-form";
 import { SubmitButton, useFormError } from "@/components/forms/form-parts";
@@ -57,8 +58,9 @@ export function MissedRollActions({
   context: string;
 }) {
   const report = useReportRow();
+  const userId = useOpenedBy();
   const [state, formAction] = useActionState<ActionState, FormData>(async (prev, formData) => {
-    const skip = settledAction(skipMissedRollAction.bind(null, slug), ["reason"]);
+    const skip = settledAction(skipMissedRollAction.bind(null, slug, userId), ["reason"]);
     const next = await skip(prev, formData);
     report(rowId, next);
     return next;

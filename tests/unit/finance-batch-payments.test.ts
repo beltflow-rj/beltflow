@@ -174,7 +174,7 @@ function add(n: number, over: Partial<Invoice> = {}) {
 }
 const range = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
 const send = (numbers: number[], over: Partial<BatchPayment> = {}) =>
-  recordPaymentBatchAction("academia-a", {
+  recordPaymentBatchAction("academia-a", "u", {
     paidOn: "2027-03-10",
     method: "pix",
     requestId: REQUEST,
@@ -289,6 +289,22 @@ describe("nada é gravado", () => {
     expect(sent).toEqual([]);
   });
 
+  it("a sessão de outra conta, da mesma academia ou não: nada entra em nome dela", async () => {
+    add(1);
+    mocks.user = { id: "outra" };
+    const refused = {
+      status: "error",
+      message:
+        "Outra conta entrou neste aparelho, e os pagamentos não foram registrados. Toque em Entrar de novo para voltar à sua conta.",
+      code: "session_changed",
+    };
+    expect(await send([1])).toEqual(refused);
+    mocks.slugs = ["academia-b"];
+    expect(await send([1])).toEqual(refused);
+    expect(mocks.reads).toBe(0);
+    expect(sent).toEqual([]);
+  });
+
   it("a sessão de uma conta de outra academia: a mesma frase, exista esta ou não", async () => {
     add(1);
     mocks.slugs = ["academia-b"];
@@ -296,7 +312,7 @@ describe("nada é gravado", () => {
     expect(await send([1])).toEqual(refused);
     const batch = { paidOn: "2027-03-10", method: "pix", requestId: REQUEST } as const;
     expect(
-      await recordPaymentBatchAction("nao-existe", { ...batch, items: [], shown: [] }),
+      await recordPaymentBatchAction("nao-existe", "u", { ...batch, items: [], shown: [] }),
     ).toEqual(refused);
     expect(mocks.reads).toBe(0);
     expect(sent).toEqual([]);

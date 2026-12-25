@@ -173,6 +173,7 @@ describe("F1: id de outra academia não chega à RPC", () => {
     expect(
       await openSessionAction(
         "academia-a",
+        USER.id,
         idle,
         form({ classId: CLASS_ID, sessionDate: today, startTime: "10:00", durationMinutes: "60" }),
       ),
@@ -601,6 +602,7 @@ describe("F7: caminhos com o slug canônico da academia", () => {
     await expect(
       openSessionAction(
         " ACADEMIA-A ",
+        USER.id,
         idle,
         form({ classId: CLASS_ID, sessionDate: today, startTime: "10:00", durationMinutes: "60" }),
       ),

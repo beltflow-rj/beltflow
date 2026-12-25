@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import { refuseOtherAccount } from "@/features/auth/other-account";
 import { isCalendarDate, todayIn } from "@/lib/classes/domain";
 import { ROUTE_FILES } from "@/lib/classes/paths";
 import { requireAcademy } from "@/lib/data/academies";
@@ -478,13 +479,16 @@ export async function generateInvoicesAction(
   };
 }
 
-/** Cancela uma mensalidade sem pagamento ativo (cancel_invoice). Bind: (slug, invoiceId). Campo: reason. */
+/** Cancela uma mensalidade sem pagamento ativo (cancel_invoice). Bind: (slug, invoiceId, userId). Campo: reason. */
 export async function cancelInvoiceAction(
   slug: string,
   invoiceId: string,
+  userId: string,
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  const refused = await refuseOtherAccount(userId, "a mensalidade não foi cancelada");
+  if (refused) return { ...refused, values: formValues(formData, [...REASON_FIELDS]) };
   const { academy, membership } = await requireAcademy(slug);
   if (!can.manageFinance(membership.role)) return { status: "error", message: FORBIDDEN };
   const id = uuidSchema.safeParse(invoiceId);
@@ -523,9 +527,12 @@ export async function cancelInvoiceAction(
 export async function recordPaymentAction(
   slug: string,
   invoiceId: string,
+  userId: string,
   _prev: ActionState<PaymentResult>,
   formData: FormData,
 ): Promise<ActionState<PaymentResult>> {
+  const refused = await refuseOtherAccount(userId, "o pagamento não foi registrado");
+  if (refused) return { ...refused, values: formValues(formData, [...PAYMENT_FIELDS]) };
   const { academy, membership } = await requireAcademy(slug);
   if (!can.manageFinance(membership.role)) return { status: "error", message: FORBIDDEN };
   const id = uuidSchema.safeParse(invoiceId);
@@ -582,13 +589,16 @@ export async function recordPaymentAction(
   };
 }
 
-/** Estorna um pagamento (reverse_payment), com motivo. Bind: (slug, paymentId). Campo: reason. */
+/** Estorna um pagamento (reverse_payment), com motivo. Bind: (slug, paymentId, userId). Campo: reason. */
 export async function reversePaymentAction(
   slug: string,
   paymentId: string,
+  userId: string,
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  const refused = await refuseOtherAccount(userId, "o pagamento não foi estornado");
+  if (refused) return { ...refused, values: formValues(formData, [...REASON_FIELDS]) };
   const { academy, membership } = await requireAcademy(slug);
   if (!can.manageFinance(membership.role)) return { status: "error", message: FORBIDDEN };
   const id = uuidSchema.safeParse(paymentId);

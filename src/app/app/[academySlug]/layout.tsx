@@ -23,6 +23,7 @@ import { notFound } from "next/navigation";
 import { navBadge } from "@/components/actions/view";
 import { AcademyReadOnlyProvider } from "@/components/app/academy-read-only";
 import { AppShell, type NavSection } from "@/components/app/app-shell";
+import { OpenedByProvider } from "@/components/app/opened-by";
 import { BillingBannerStrip } from "@/components/billing/billing-banner";
 import { UnsavedRollsNotice } from "@/components/classes/unsaved-rolls-notice";
 import { SupportSheetProvider, SupportSheetTrigger } from "@/components/support/support-sheet";
@@ -261,7 +262,9 @@ export default async function AcademyLayout({
         </>
       }
     >
-      <AcademyReadOnlyProvider kind={readOnly}>{children}</AcademyReadOnlyProvider>
+      <OpenedByProvider userId={user.id}>
+        <AcademyReadOnlyProvider kind={readOnly}>{children}</AcademyReadOnlyProvider>
+      </OpenedByProvider>
     </AppShell>
   );
   // A folha do Fale com a BeltFlow fica fora do menu, uma vez só: o item do menu, o aviso da

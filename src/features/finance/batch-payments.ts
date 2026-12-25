@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
+import { refuseOtherAccount } from "@/features/auth/other-account";
 import { getCurrentUser } from "@/lib/auth/session";
 import { todayIn } from "@/lib/classes/domain";
 import { ROUTE_FILES } from "@/lib/classes/paths";
@@ -134,13 +135,16 @@ export async function resumePaymentBatchAction(
  *
  * `success`: o servidor disse o que houve com cada uma, e o próximo envio pode ter outro número. `error`: não
  * disse (recusa geral, ou alguma sem resposta clara), e a tela tenta de novo com o mesmo, que não repete nada;
- * o que entrou, se entrou, vem em `data`.
+ * o que entrou, se entrou, vem em `data`. `userId`: quem abriu a tela; com a sessão de outra conta, nada é gravado.
  */
 export async function recordPaymentBatchAction(
   slug: string,
+  userId: string,
   input: BatchPayment,
 ): Promise<ActionState<BatchResult>> {
   const startedAt = Date.now();
+  const refused = await refuseOtherAccount(userId, "os pagamentos não foram registrados");
+  if (refused) return refused;
   const allowed = await financeAcademy(slug);
   if (!("academy" in allowed)) return allowed;
   const { academy } = allowed;

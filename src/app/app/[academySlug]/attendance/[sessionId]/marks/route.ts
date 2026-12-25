@@ -1,7 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { recordAttendance } from "@/features/attendance/record-attendance";
-import { isOtherAccount, readTabClock } from "@/features/attendance/roll-requests";
+import { readTabClock } from "@/features/attendance/roll-requests";
+import { isOtherAccount } from "@/features/auth/other-account";
 import { ROLL_USER_HEADER } from "@/lib/classes/paths";
 import type { RecordAttendanceResult } from "@/lib/classes/results";
 import { requireAcademy } from "@/lib/data/academies";

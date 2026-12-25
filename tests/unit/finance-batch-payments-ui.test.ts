@@ -95,7 +95,7 @@ const element = (invoices: PendingInvoice[], kind: "suspended" | null = null, ow
       owner,
       invoices,
       today: "2027-03-15",
-      record: (batch) => (sent.push(batch), answer(batch)),
+      record: (_, batch) => (sent.push(batch), answer(batch)),
       lookUp: (lost) => (lookedUp.push(lost), lookUp(lost)),
     }),
   );

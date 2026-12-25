@@ -18,6 +18,8 @@ const NOW = new Date("2026-12-24T12:00:00Z");
 
 const mocks = vi.hoisted(() => ({
   role: "owner",
+  /** A conta da sessão da requisição. */
+  userId: "u",
   rpc: vi.fn(),
   slot: vi.fn(),
   revalidatePath: vi.fn(),
@@ -26,7 +28,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ rpc: mocks.rpc }) }));
-vi.mock("@/lib/auth/session", () => ({ getCurrentUser: async () => null }));
+vi.mock("@/lib/auth/session", () => ({ getCurrentUser: async () => ({ id: mocks.userId }) }));
 vi.mock("@/lib/data/academies", () => ({
   requireAcademy: async () => ({ academy: ACADEMY, membership: { id: "m", role: mocks.role } }),
 }));
@@ -57,7 +59,7 @@ function skip(over: Record<string, string> = {}, slug = "academia-a") {
     ...over,
   };
   for (const [key, value] of Object.entries(values)) data.set(key, value);
-  return skipMissedRollAction(slug, { status: "idle" }, data);
+  return skipMissedRollAction(slug, "u", { status: "idle" }, data);
 }
 const paths = () => mocks.revalidatePath.mock.calls.map(([path]) => path as string);
 const nothingSaved = () => {
@@ -66,6 +68,7 @@ const nothingSaved = () => {
 };
 
 beforeEach(() => {
+  mocks.userId = "u";
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
   mocks.role = "owner";
   mocks.revalidatePath.mockClear();
@@ -327,7 +330,7 @@ describe("abrir a chamada com a tela velha", () => {
     data.set("classId", CLASS_ID);
     data.set("scheduleId", SCHEDULE_ID);
     data.set("sessionDate", "2026-12-23");
-    return openSessionAction("academia-a", { status: "idle" }, data);
+    return openSessionAction("academia-a", "u", { status: "idle" }, data);
   };
   const refuse = (message: string) =>
     mocks.rpc.mockResolvedValue({ data: null, error: { code: "P0001", message } });
@@ -349,5 +352,34 @@ describe("abrir a chamada com a tela velha", () => {
       message: expect.not.stringContaining("A grade da turma mudou"),
     });
     expect(paths()).toEqual([]);
+  });
+});
+
+describe("com a sessão de outra conta (Sprint 18a)", () => {
+  const refused = (undone: string) =>
+    `Outra conta entrou neste aparelho, e ${undone}. Toque em Entrar de novo para voltar à sua conta.`;
+
+  it("nem Não houve aula, nem Abrir chamada, nem Aula extra gravam, e o que foi digitado volta", async () => {
+    mocks.userId = "outra";
+    expect(await skip({ reason: "Chuva forte" })).toEqual({
+      status: "error",
+      message: refused("nada foi registrado"),
+      code: "session_changed",
+      values: {
+        ...{ classId: CLASS_ID, scheduleId: SCHEDULE_ID, sessionDate: "2026-12-23" },
+        reason: "Chuva forte",
+      },
+    });
+    const data = new FormData();
+    const extra = { classId: CLASS_ID, sessionDate: "2026-12-23", startTime: "10:00" };
+    for (const [key, value] of Object.entries(extra)) data.set(key, value);
+    expect(await openSessionAction("academia-a", "u", { status: "idle" }, data)).toEqual({
+      status: "error",
+      message: refused("a chamada não foi aberta"),
+      code: "session_changed",
+      values: { ...extra, scheduleId: "", durationMinutes: "" },
+    });
+    expect(mocks.slot).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 });

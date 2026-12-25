@@ -14,6 +14,7 @@ import {
 } from "react";
 
 import { ReadOnlyNotice, useAcademyReadOnly } from "@/components/app/academy-read-only";
+import { useOpenedBy } from "@/components/app/opened-by";
 import { browserStorage } from "@/components/classes/roll-tab";
 import { Field, FormFields, FormMessage, focusReply } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
@@ -65,7 +66,7 @@ type Props = {
   /** Hoje no fuso da academia: o último dia que a data aceita. */
   today: string;
   /** recordPaymentBatchAction com o slug no bind. */
-  record: (batch: BatchPayment) => Promise<ActionState<BatchResult>>;
+  record: (userId: string, batch: BatchPayment) => Promise<ActionState<BatchResult>>;
   /** resumePaymentBatchAction com o slug no bind. */
   lookUp: (lost: LostBatch) => Promise<ActionState<PendingInvoice[]>>;
 };
@@ -98,9 +99,10 @@ type Answer = ActionState<BatchResult> & {
  */
 export function BatchPayments({ slug, owner, invoices, today, record, lookUp }: Props) {
   const readOnly = useAcademyReadOnly() !== null;
+  const openedBy = useOpenedBy();
   const [answer, send, pending] = useActionState<Answer, Sending>(
     async (_, sending) => {
-      const state = await settleFormAction(() => record(sending.batch));
+      const state = await settleFormAction(() => record(openedBy, sending.batch));
       // A recusa sem `data` (sessão, permissão) não fala do envio de antes. A da data fala: ele também foi recusado.
       const told = state.data || state.fieldErrors;
       const lost = state.unanswered || (sending.repeats && !told);

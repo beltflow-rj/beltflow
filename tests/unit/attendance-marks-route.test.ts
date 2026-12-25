@@ -19,8 +19,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/features/attendance/record-attendance", () => ({ recordAttendance: mocks.record }));
 vi.mock("@/features/attendance/roll-requests", () => ({
   readTabClock: mocks.tabClock,
-  isOtherAccount: mocks.isOtherAccount,
 }));
+vi.mock("@/features/auth/other-account", () => ({ isOtherAccount: mocks.isOtherAccount }));
 
 vi.mock("@/lib/data/academies", () => ({ requireAcademy: mocks.requireAcademy }));
 vi.mock("@/lib/data/attendance", () => ({ getSessionRoll: mocks.getSessionRoll }));
