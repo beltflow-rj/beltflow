@@ -28,8 +28,8 @@ vi.mock("next/navigation", async (original) => ({
   useRouter: () => ({ refresh() {} }),
 }));
 vi.mock("next/link", () => ({
-  default: ({ href, children }: { href: string; children: ReactNode }) =>
-    createElement("a", { href }, children),
+  default: ({ children, ...link }: { href: string; children: ReactNode }) =>
+    createElement("a", link, children),
 }));
 
 const { BatchPayments } = await import("@/components/finance/payments/batch-payments");
@@ -103,8 +103,22 @@ const recordAll = async (batch: BatchPayment): Promise<ActionState<BatchResult>>
   data: { recorded: batch.items, left: [] },
 });
 
+/** Onde cada caixa começa na tela: o mini-dom não desenha. */
+const top = { section: 0, bar: 1 };
+const scrolled: string[] = [];
+Object.assign(HTMLElement.prototype, {
+  getBoundingClientRect(this: HTMLElement) {
+    return { top: this.localName === "section" ? top.section : top.bar };
+  },
+  scrollIntoView(this: HTMLElement) {
+    scrolled.push(this.localName);
+  },
+});
+
 beforeEach(() => {
   vi.useFakeTimers();
+  Object.assign(top, { section: 0, bar: 1 });
+  scrolled.length = 0;
   sent.length = 0;
   drawn.length = 0;
   answer = recordAll;
@@ -136,6 +150,19 @@ describe("marcar", () => {
     expect(reads("2 marcadas, 2 fora da busca")).toBe(true);
     await search("");
     expect(markedBoxes()).toBe(2);
+  });
+
+  it("buscar com a lista rolada leva ao começo dela; com ela no começo, nada se mexe", async () => {
+    await mount(list(3));
+    await search("aluno 2");
+    expect(scrolled).toEqual([]);
+    Object.assign(top, { section: -900, bar: 64 });
+    await mark(0);
+    expect(scrolled).toEqual([]);
+    await search("aluno");
+    expect(scrolled).toEqual(["section"]);
+    await search("");
+    expect(scrolled).toEqual(["section", "section"]);
   });
 
   it("em cinquenta, as outras param, e desmarcar uma solta", async () => {
@@ -189,6 +216,9 @@ describe("Conferir", () => {
   });
 });
 
+const WAITING =
+  "Não recebemos a resposta do servidor. Até ele responder, as marcas, a data e a forma ficam paradas. Toque em Conferir e repita o mesmo envio: o que já entrou não entra em dobro.";
+
 /** Marca as `n` primeiras, confere e envia. */
 async function sendFirst(n: number) {
   await setDate("2027-03-10");
@@ -197,6 +227,35 @@ async function sendFirst(n: number) {
   await ready();
   await submit();
 }
+
+describe("o foco, quando a folha fecha", () => {
+  const active = () => (doc.activeElement as El).textContent;
+  const close = async (from: () => unknown) => {
+    await mount(list(2));
+    await setDate("2027-03-10");
+    await mark(0);
+    await click("Conferir");
+    await act(async () => {
+      doc.activeElement = from();
+      props(sheet()).onClose({});
+    });
+  };
+
+  // No Safari, o botão tocado não recebe o foco: ao fechar, ele está no <body>, na folha ou num botão dela.
+  it.each<[string, () => unknown]>([
+    ["perdido", () => doc.body],
+    ["na folha", sheet],
+    ["num botão da folha", () => button("Voltar")],
+  ])("%s, volta ao Conferir", async (_, from) => {
+    await close(from);
+    expect(active()).toBe("Conferir");
+  });
+
+  it("em outro campo, fica nele", async () => {
+    await close(() => inputs("search")[0]);
+    expect(doc.activeElement).toBe(inputs("search")[0]);
+  });
+});
 
 describe("a resposta", () => {
   it("as registradas saem da lista e das marcas; quem ficou de fora tem o motivo e a ficha", async () => {
@@ -216,9 +275,12 @@ describe("a resposta", () => {
     expect(sheet().open).toBe(false);
     expect(reads("2 pagamentos registrados, no total de R$ 300,00.")).toBe(true);
     expect(reads("Ficaram de fora (3):")).toBe(true);
-    expect(reads("Aluno 3, março de 2027: já estava paga")).toBe(true);
-    expect(reads("Aluno 5, março de 2027: o que falta mudou para R$ 50,00")).toBe(true);
-    expect(box.all().some((e) => e.getAttribute("href")?.includes("/students/s3"))).toBe(true);
+    expect(reads("Aluno 3 (abre em outra aba), março de 2027: já estava paga")).toBe(true);
+    expect(
+      reads("Aluno 5 (abre em outra aba), março de 2027: o que falta mudou para R$ 50,00"),
+    ).toBe(true);
+    const link = box.all().find((e) => e.getAttribute("href")?.includes("/students/s3"))!;
+    expect(link.getAttribute("target")).toBe("_blank");
     expect(boxes()).toHaveLength(4);
     // Só a que nem saiu continua marcada.
     expect(markedBoxes()).toBe(1);
@@ -244,7 +306,8 @@ describe("a resposta", () => {
     expect(sheet().textContent).toContain(lost);
     await click("Voltar");
     expect(sheet().open).toBe(false);
-    expect(reads(lost)).toBe(true);
+    expect(reads(WAITING)).toBe(true);
+    expect(reads("Toque de novo em Registrar")).toBe(false);
     expect(markedBoxes()).toBe(3);
     answer = recordAll;
     await click("Conferir");
@@ -253,6 +316,70 @@ describe("a resposta", () => {
     expect(sent[1]).toEqual(sent[0]);
     expect(reads("3 pagamentos registrados, no total de R$ 450,00.")).toBe(true);
     expect(reads("Nenhuma mensalidade a receber.")).toBe(true);
+  });
+
+  it("sem resposta: tudo para até o servidor dizer o que houve, também depois de uma recusa geral", async () => {
+    const stopped = () =>
+      box.all().filter((e) => e.localName === "fieldset" && props(e).disabled).length;
+    answer = async () => {
+      throw new TypeError("Failed to fetch");
+    };
+    await mount(list(3));
+    await sendFirst(2);
+    await click("Voltar");
+    // A data e a forma, e as marcas. A busca continua.
+    expect(stopped()).toBe(2);
+    await search("aluno 3");
+    expect(boxes()).toHaveLength(1);
+    expect(reads("2 marcadas, 2 fora da busca")).toBe(true);
+    // A tela se atualizou, e a que entrou já não vem na lista: o envio é o mesmo.
+    await act(async () => root.render(element(list(3).slice(1))));
+    answer = async () => ({ status: "error", message: "Sua sessão terminou." });
+    await click("Conferir");
+    await ready();
+    await submit();
+    expect(sent[1]).toEqual(sent[0]);
+    expect(reads("Sua sessão terminou.")).toBe(true);
+    expect(stopped()).toBe(2);
+    expect(reads("Envio sem resposta: toque em Conferir para repetir o mesmo.")).toBe(true);
+    answer = recordAll;
+    await click("Conferir");
+    await ready();
+    await submit();
+    expect(sent[2]).toEqual(sent[0]);
+    expect(reads("2 pagamentos registrados, no total de R$ 300,00.")).toBe(true);
+    expect(stopped()).toBe(0);
+    expect(reads("Envio sem resposta")).toBe(false);
+  });
+
+  it("uma recusa sem envio perdido não para nada", async () => {
+    answer = async () => ({ status: "error", message: "Sua sessão terminou." });
+    await mount(list(2));
+    await sendFirst(1);
+    expect(reads("Envio sem resposta")).toBe(false);
+    await mark(0, false);
+    expect(markedBoxes()).toBe(0);
+  });
+
+  it("em dúvida e fora da lista nova: continua nela e marcada, até o próximo envio", async () => {
+    answer = async (batch) => ({
+      status: "error",
+      data: {
+        recorded: [],
+        left: [{ invoiceId: batch.items[0]!.invoiceId, reason: "unconfirmed" }],
+      },
+    });
+    await mount(list(3));
+    await sendFirst(1);
+    await act(async () => root.render(element(list(3).slice(1))));
+    expect(boxes()).toHaveLength(3);
+    expect(markedBoxes()).toBe(1);
+    answer = recordAll;
+    await click("Conferir");
+    await ready();
+    await submit();
+    expect(sent[1]).toEqual(sent[0]);
+    expect(boxes()).toHaveLength(2);
   });
 
   it("alguma sem confirmação: ela continua marcada, com o mesmo número", async () => {
@@ -265,7 +392,9 @@ describe("a resposta", () => {
     });
     await mount(list(3));
     await sendFirst(2);
-    expect(reads("Aluno 2, março de 2027: não deu para confirmar: continua marcada")).toBe(true);
+    expect(
+      reads("Aluno 2 (abre em outra aba), março de 2027: não deu para confirmar: continua marcada"),
+    ).toBe(true);
     expect(markedBoxes()).toBe(1);
     answer = recordAll;
     await click("Conferir");

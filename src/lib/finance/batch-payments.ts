@@ -139,6 +139,14 @@ export function batchQuestion(
 
 export const batchSubmitLabel = (n: number) => `Registrar ${payments(n)}`;
 
+/** Sem resposta, com a folha fechada: a tela para, e o caminho de volta é "Conferir". */
+export const BATCH_UNANSWERED_CLOSED =
+  "Não recebemos a resposta do servidor. Até ele responder, as marcas, a data e a forma ficam paradas. Toque em Conferir e repita o mesmo envio: o que já entrou não entra em dobro.";
+
+/** O mesmo, na barra que fica à vista com a lista rolada. */
+export const BATCH_WAITING = "Envio sem resposta: toque em Conferir para repetir o mesmo.";
+
+/** Na folha, ao lado do botão. */
 export const batchUnansweredMessage = (n: number) =>
   `Não recebemos a resposta do servidor. Toque de novo em ${batchSubmitLabel(n)}: o que já entrou não entra em dobro.`;
 

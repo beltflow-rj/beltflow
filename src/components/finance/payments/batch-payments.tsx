@@ -19,6 +19,8 @@ import { Input } from "@/components/ui/input";
 import {
   BATCH_MAX,
   BATCH_MESSAGES,
+  BATCH_UNANSWERED_CLOSED,
+  BATCH_WAITING,
   batchQuestion,
   type BatchPayment,
   type BatchResult,
@@ -54,27 +56,35 @@ type Props = {
   record: (batch: BatchPayment) => Promise<ActionState<BatchResult>>;
 };
 
+type Sending = { batch: BatchPayment; sent: PendingInvoice[] };
+
 /** A resposta com o que foi enviado: quem entrou sai da lista, e o resultado ainda precisa do nome. */
-type Answer = ActionState<BatchResult> & { sent: PendingInvoice[] };
+type Answer = ActionState<BatchResult> & {
+  sent: PendingInvoice[];
+  /** O envio que ficou sem resposta e pode ter entrado: até o servidor dizer, só ele sai de novo. */
+  waiting: Sending | null;
+};
 
 /**
  * "Registrar vários pagamentos" (Sprint 17b): marca quem pagou num dia, confere a frase final com o extrato e
  * grava. A busca roda aqui, na lista que já veio, e não desmarca ninguém. O número do envio nasce quando a folha
  * abre e só troca quando o servidor disse o que houve com cada uma (useRequestId): sem resposta, tentar de novo não
- * repete o que já entrou, e a lista fica como estava, para a que entrou voltar do banco como registrada.
+ * repete o que já entrou, e a lista fica como estava, para a que entrou voltar do banco como registrada. Até lá, marcas,
+ * data e forma ficam paradas: desmarcar quem já entrou esconderia o pagamento dele do resultado.
  */
 export function BatchPayments({ slug, invoices, today, record }: Props) {
   const readOnly = useAcademyReadOnly() !== null;
-  const [answer, send, pending] = useActionState<
-    Answer,
-    { batch: BatchPayment; sent: PendingInvoice[] }
-  >(
-    async (_, { batch, sent }) => {
-      const state = await settleFormAction(() => record(batch));
-      return { ...state, sent };
+  const [answer, send, pending] = useActionState<Answer, Sending>(
+    async (before, sending) => {
+      const state = await settleFormAction(() => record(sending.batch));
+      // A recusa sem `data` (sessão, permissão) não fala do envio de antes. A da data fala: ele também foi recusado.
+      const told = state.data || state.fieldErrors;
+      const waiting = state.unanswered ? sending : told ? null : before.waiting;
+      return { ...state, sent: sending.sent, waiting };
     },
-    { status: "idle", sent: [] },
+    { status: "idle", sent: [], waiting: null },
   );
+  const { waiting } = answer;
   const { requestId, renew } = useRequestId(answer);
   const [query, setQuery] = useState("");
   const [paidOn, setPaidOn] = useState("");
@@ -91,6 +101,8 @@ export function BatchPayments({ slug, invoices, today, record }: Props) {
   const dateRef = useRef<HTMLInputElement>(null);
   const replyRef = useRef<HTMLDivElement>(null);
   const reviewRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLElement>(null);
+  const searchBarRef = useRef<HTMLDivElement>(null);
 
   const [seen, setSeen] = useState(answer);
   if (seen !== answer) {
@@ -113,17 +125,22 @@ export function BatchPayments({ slug, invoices, today, record }: Props) {
     if (!answer.unanswered) setOpen(false);
   }
 
-  const list = useMemo(
-    () =>
+  const list = useMemo(() => {
+    const now =
       recorded.from === invoices && recorded.ids.size > 0
         ? invoices.filter((i) => !recorded.ids.has(i.id))
-        : invoices,
-    [invoices, recorded],
-  );
+        : invoices;
+    // A que ficou em dúvida e saiu da lista nova pode ter entrado agora há pouco: fica, no alto, até o próximo envio.
+    const doubt = answer.data?.left.filter((l) => l.reason === "unconfirmed") ?? [];
+    const kept = answer.sent.filter(
+      ({ id }) => doubt.some((l) => l.invoiceId === id) && !now.some((i) => i.id === id),
+    );
+    return kept.length > 0 ? [...kept, ...now] : now;
+  }, [invoices, recorded, answer]);
   const search = useMemo(() => pendingMatcher(list), [list]);
   const shown = useMemo(() => search(query), [search, query]);
   const repeated = useMemo(() => homonyms(invoices), [invoices]);
-  const marked = list.filter((i) => marks.has(i.id));
+  const marked = waiting ? waiting.sent : list.filter((i) => marks.has(i.id));
   const shownMarked = shown.filter((i) => marks.has(i.id)).length;
   const full = marked.length >= BATCH_MAX;
 
@@ -150,6 +167,18 @@ export function BatchPayments({ slug, invoices, today, record }: Props) {
     focusReply(answer.fieldErrors?.paidOn ? dateRef.current : replyRef.current);
   }, [answer, open]);
 
+  // Com a lista rolada, os primeiros achados nasciam atrás da busca, que está presa no alto. Sem mexer no foco.
+  const searched = useRef(query);
+  useEffect(() => {
+    if (searched.current === query) return;
+    searched.current = query;
+    const [section, bar] = [listRef.current, searchBarRef.current];
+    if (!section || !bar) return;
+    // Solta, a busca está no começo da lista, a menos de uma borda dele.
+    if (bar.getBoundingClientRect().top - section.getBoundingClientRect().top > 2)
+      section.scrollIntoView({ block: "start" });
+  }, [query]);
+
   function review() {
     const date = !paidOn
       ? BATCH_MESSAGES.dateRequired
@@ -172,13 +201,17 @@ export function BatchPayments({ slug, invoices, today, record }: Props) {
       requestId,
       items: marked.map((i) => ({ invoiceId: i.id, amountCents: i.balanceCents })),
     };
-    startTransition(() => send({ batch, sent: marked }));
+    startTransition(() => send(waiting ?? { batch, sent: marked }));
   }
 
-  /** A folha fechou: o navegador devolve o foco ao botão que a abriu, menos o Safari, que não foca botão no toque. */
+  /**
+   * A folha fechou: o navegador devolve o foco ao botão que a abriu, menos o Safari, que não foca botão no toque. Nele o
+   * foco se perde ou ainda está na folha. Quem já está em outro lugar fica lá.
+   */
   function closed() {
     setOpen(false);
-    if (document.activeElement === document.body) reviewRef.current?.focus();
+    const active = document.activeElement;
+    if (!active || active === document.body || active.closest("dialog")) reviewRef.current?.focus();
   }
 
   const { data } = answer;
@@ -187,13 +220,15 @@ export function BatchPayments({ slug, invoices, today, record }: Props) {
     answer.status === "idle" || answer.fieldErrors ? null : (
       <div ref={replyRef} tabIndex={-1} className="grid gap-4 rounded-2xl">
         {answer.message ? (
-          // Cita o botão que está na folha: a pessoa pode ter marcado mais uma depois.
+          // Cita o botão que está à vista: o da folha ou, com ela fechada, "Conferir".
           <FormMessage
             state={
               answer.unanswered
                 ? {
                     ...answer,
-                    message: batchUnansweredMessage(marked.length || answer.sent.length),
+                    message: open
+                      ? batchUnansweredMessage(answer.sent.length)
+                      : BATCH_UNANSWERED_CLOSED,
                   }
                 : answer
             }
@@ -213,7 +248,7 @@ export function BatchPayments({ slug, invoices, today, record }: Props) {
       </div>
     );
 
-  if (list.length === 0) {
+  if (list.length === 0 && !waiting) {
     return (
       <div className="grid min-w-0 gap-6">
         {reply}
@@ -255,7 +290,7 @@ export function BatchPayments({ slug, invoices, today, record }: Props) {
         <ReadOnlyNotice />
       ) : (
         <FormFields
-          locked={pending}
+          locked={pending || waiting !== null}
           legend="Data e forma do pagamento"
           className="max-w-xl sm:grid-cols-2"
         >
@@ -292,10 +327,14 @@ export function BatchPayments({ slug, invoices, today, record }: Props) {
 
       {/* Sem overflow-hidden: ele soltaria a busca e a barra, que ficam presas na tela. */}
       <section
+        ref={listRef}
         aria-label="Mensalidades a receber"
-        className="bg-card shadow-card min-w-0 rounded-(--radius-card) border"
+        className="bg-card shadow-card min-w-0 scroll-mt-16 rounded-(--radius-card) border lg:scroll-mt-0"
       >
-        <div className="bg-card sticky top-16 z-10 rounded-t-(--radius-card) border-b px-4 py-2 sm:px-6 sm:py-3 lg:top-0">
+        <div
+          ref={searchBarRef}
+          className="bg-card sticky top-16 z-10 rounded-t-(--radius-card) border-b px-4 py-2 sm:px-6 sm:py-3 lg:top-0"
+        >
           <label htmlFor="batch-search" className="sr-only">
             Buscar pelo aluno, pelo responsável ou pela matrícula
           </label>
@@ -320,7 +359,7 @@ export function BatchPayments({ slug, invoices, today, record }: Props) {
         {readOnly ? (
           rows
         ) : (
-          <fieldset disabled={pending} className="min-w-0">
+          <fieldset disabled={pending || waiting !== null} className="min-w-0">
             <legend className="sr-only">Quem pagou neste dia</legend>
             {rows}
           </fieldset>
@@ -334,6 +373,7 @@ export function BatchPayments({ slug, invoices, today, record }: Props) {
                 {BATCH_MESSAGES.noneMarked}
               </p>
             ) : null}
+            {waiting && !pending ? <p className="text-sm text-pretty">{BATCH_WAITING}</p> : null}
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0 text-sm leading-snug tabular-nums">
                 <div aria-live="polite" className="text-pretty">

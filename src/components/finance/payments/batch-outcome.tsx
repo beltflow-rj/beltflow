@@ -83,9 +83,13 @@ export function BatchOutcome({
                   <li key={left.invoiceId} className="wrap-anywhere">
                     <Link
                       href={`${studentPath(slug, invoice.studentId)}#mensalidades`}
+                      // Em outra aba: a volta traria a tela sem as marcas.
+                      target="_blank"
+                      rel="noopener noreferrer"
                       className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
                     >
                       {studentLabel(invoice, repeated)}
+                      <span className="sr-only"> (abre em outra aba)</span>
                     </Link>
                     , {formatCompetence(invoice.competence)}:{" "}
                     <MoneyText>{leftReasonText(left)}</MoneyText>
