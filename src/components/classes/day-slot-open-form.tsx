@@ -19,6 +19,7 @@ export function DaySlotOpenForm({
   slug,
   classId,
   scheduleId,
+  extra,
   sessionDate,
   context,
   className,
@@ -27,6 +28,8 @@ export function DaySlotOpenForm({
   slug: string;
   classId: string;
   scheduleId: string;
+  /** O horário já saiu da grade: a aula abre como extra, na hora e com a duração que ele tinha. */
+  extra?: { startTime: string; durationMinutes: number };
   sessionDate: string;
   /** Complemento para leitor de tela: "Treino livre, 07:00–08:00". */
   context: string;
@@ -43,7 +46,14 @@ export function DaySlotOpenForm({
     // grid-cols-1: na coluna estreita (320 px), o botão encolhe em vez de passar da borda.
     <form action={formAction} className={cn("grid grid-cols-1 gap-2", className)}>
       <input type="hidden" name="classId" value={classId} />
-      <input type="hidden" name="scheduleId" value={scheduleId} />
+      {extra ? (
+        <>
+          <input type="hidden" name="startTime" value={extra.startTime} />
+          <input type="hidden" name="durationMinutes" value={extra.durationMinutes} />
+        </>
+      ) : (
+        <input type="hidden" name="scheduleId" value={scheduleId} />
+      )}
       <input type="hidden" name="sessionDate" value={sessionDate} />
       {tone === "highlight" ? (
         <SubmitButton pendingLabel="Abrindo…" className={cn(highlightButtonClass, "w-fit")}>

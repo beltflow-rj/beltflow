@@ -43,6 +43,11 @@ function MissedRollRow({ slug, item, today }: { slug: string; item: MissedRoll; 
             rowId={item.key}
             classId={item.classId}
             scheduleId={item.scheduleId}
+            extra={
+              item.offGrid
+                ? { startTime: item.startTime, durationMinutes: item.durationMinutes }
+                : undefined
+            }
             sessionDate={item.sessionDate}
             context={`${item.className}, ${day}, ${formatTimeRange(item.startTime, item.endTime)}`}
           />

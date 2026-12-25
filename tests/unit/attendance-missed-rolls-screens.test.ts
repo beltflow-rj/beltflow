@@ -68,6 +68,8 @@ const item = (over: Partial<MissedRoll> = {}): MissedRoll => ({
   sessionDate: "2026-12-23",
   startTime: "17:30",
   endTime: "18:30",
+  durationMinutes: 60,
+  offGrid: false,
   instructor: { id: "i1", fullName: "Rita Nogueira (fictícia)", active: true },
   action: "open",
   ...over,
@@ -116,6 +118,15 @@ describe("a seção", () => {
     expect(markup).toContain('name="sessionDate" value="2026-12-23"');
     // O nome da turma não é título: os testes da Demo contam os títulos das aulas de hoje.
     expect(markup).not.toContain("<h3");
+  });
+
+  it("horário que já saiu da grade: Abrir chamada vai como aula extra, na hora e na duração dele", () => {
+    const [openForm] = html([item({ offGrid: true, durationMinutes: 75 })]).split("</form>");
+    expect(openForm).toContain('name="startTime" value="17:30"');
+    expect(openForm).toContain('name="durationMinutes" value="75"');
+    expect(openForm).not.toContain('name="scheduleId"');
+    // Na grade, quem dá a hora é o horário.
+    expect(html([item()])).not.toMatch(/name="(startTime|durationMinutes)"/);
   });
 
   it("até 6 à vista; as demais, recolhidas", () => {

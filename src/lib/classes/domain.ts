@@ -138,7 +138,8 @@ const MINUTES_PER_DAY = 24 * 60;
 /** "HH:MM", "HH:MM:SS" ou "HH:MM:SS.ffffff" (como o Postgres devolve `time`), de 00:00 a 23:59. */
 const TIME_OF_DAY = /^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d(?:\.\d{1,6})?)?$/;
 
-function minutesOfDay(time: string): number {
+/** Minutos desde a meia-noite: "19:00:00" → 1140. */
+export function minutesOfDay(time: string): number {
   const found = TIME_OF_DAY.exec(time);
   if (!found) throw new RangeError(`Horário inválido: ${JSON.stringify(time)}. Use HH:MM.`);
   return Number(found[1]) * 60 + Number(found[2]);

@@ -219,7 +219,8 @@ const UNCONFIRMED = "Não foi possível confirmar se ficou registrado. Recarregu
 
 /**
  * "Não houve aula" num horário da grade sem chamada: abre a aula e a cancela com o motivo (open_session e
- * cancel_session). Campos do FormData: classId, scheduleId, sessionDate (de hoje − 30 até ontem) e reason. Com a
+ * cancel_session). Campos do FormData: classId, scheduleId, sessionDate (de hoje − 30 até ontem) e reason. O horário
+ * que já saiu da grade abre como aula extra, com a hora e a duração dele, lidas aqui no banco. Com a
  * aula já aberta ou fechada por alguém, recusa: open_session devolveria essa mesma aula, e o cancelamento cairia
  * nela. Já cancelada é sucesso. São duas gravações: se só a primeira valer, a resposta diz onde a aula ficou. Se o
  * banco não responder a uma delas, a gravação pode ter valido, e a resposta sai de como a aula está agora.
@@ -255,7 +256,7 @@ export async function skipMissedRollAction(
     return { status: "error", message: GENERIC_ERROR, values };
   }
   if (!scheduled) return { status: "error", message: NOT_FOUND, values };
-  const { className, startTime, session } = scheduled;
+  const { className, startTime, durationMinutes, offGrid, session } = scheduled;
   if (session && session.status !== "cancelled") {
     return { status: "error", message: ALREADY_OPENED, values };
   }
@@ -271,7 +272,11 @@ export async function skipMissedRollAction(
   const supabase = await createClient();
   const { data: sessionId, error: openError } = await supabase.rpc(
     "open_session",
-    openSessionArgs({ ...slot, startTime: null, durationMinutes: null }),
+    openSessionArgs(
+      offGrid
+        ? { ...slot, scheduleId: null, startTime, durationMinutes }
+        : { ...slot, startTime: null, durationMinutes: null },
+    ),
   );
   if (dbErrorKey(openError)) {
     return { status: "error", message: translateDbError(openError), values };

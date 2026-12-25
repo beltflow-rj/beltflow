@@ -57,6 +57,14 @@ function query(table: string) {
       keep((row) => comparable(at(row, column)) <= comparable(value)),
     lt: (column: string, value: unknown) =>
       keep((row) => comparable(at(row, column)) < comparable(value)),
+    /** Só o filtro da grade: "active.eq.true,updated_at.gte.<instante>". */
+    or: (filter: string) => {
+      const found = /^active\.eq\.true,updated_at\.gte\.(.+Z)$/.exec(filter);
+      if (!found) throw new Error(`filtro fora do teste: ${filter}`);
+      return keep(
+        (row) => row.active === true || comparable(row.updated_at) >= comparable(found[1]),
+      );
+    },
     order: (column: string) => {
       rows.sort((a, b) => (comparable(at(a, column)) < comparable(at(b, column)) ? -1 : 1));
       return chain;
@@ -159,6 +167,8 @@ describe("o que entra", () => {
         sessionDate: "2026-12-23",
         startTime: "19:00",
         endTime: "20:00",
+        durationMinutes: 60,
+        offGrid: false,
         instructor: { id: "i1", fullName: TEACHER.full_name, active: true },
         action: "open",
       },
@@ -233,6 +243,49 @@ describe("o que entra", () => {
     // Ele voltou para a grade no dia 24.
     wednesday.updated_at = "2026-12-24T11:00:00+00:00";
     expect(await days()).toEqual(["2026-12-21", "2026-12-18"]);
+  });
+
+  it("a turma mudou de hora hoje: as esquecidas continuam, na hora em que eram, fora da grade", async () => {
+    const changedAt = "2026-12-24T11:00:00.123456+00:00";
+    const grid = db.tables.class_schedules!;
+    const before = grid.map((row) => ({ ...row }));
+    for (const row of grid) Object.assign(row, { active: false, updated_at: changedAt });
+    grid.push(
+      ...before.map((row) => ({
+        ...row,
+        id: `nova-${row.id}`,
+        starts_at: "19:30:00",
+        created_at: changedAt,
+        updated_at: changedAt,
+      })),
+    );
+    const list = await missed();
+    expect(list.map((item) => `${item.key} ${item.startTime} ${item.offGrid}`)).toEqual([
+      "2026-12-23:qua 19:00 true",
+      "2026-12-21:seg 19:00 true",
+      "2026-12-18:sex 19:00 true",
+    ]);
+    // O prazo do professor é o da hora em que a aula era.
+    expect((await missed({ role: "instructor" })).map((item) => item.action)).toEqual([
+      "open",
+      "expired",
+      "expired",
+    ]);
+  });
+
+  it("o horário que saiu da grade vale até o dia em que saiu, desde o primeiro dia do período", async () => {
+    const [, wednesday, friday] = db.tables.class_schedules as [Row, Row, Row];
+    // 17/12, primeiro dia do período: aula às 07:00, e o horário saiu às 09:00.
+    const thursday = schedule("qui", 4, {
+      starts_at: "07:00:00",
+      active: false,
+      updated_at: "2026-12-17T12:00:00+00:00",
+    });
+    Object.assign(friday, { active: false, updated_at: "2026-12-19T12:00:00+00:00" });
+    // Saiu no próprio dia 23, antes da aula.
+    Object.assign(wednesday, { active: false, updated_at: "2026-12-23T12:00:00+00:00" });
+    db.tables.class_schedules = [thursday, wednesday, friday];
+    expect(await days()).toEqual(["2026-12-18", "2026-12-17"]);
   });
 
   it("professor padrão inativo não aparece: open_session não o usaria", async () => {
@@ -366,8 +419,21 @@ describe("getScheduledSlot: o horário e a aula que já existe nele", () => {
     expect(await getScheduledSlot(ACADEMY, slot)).toEqual({
       className: "Infantil",
       startTime: "19:00",
+      durationMinutes: 60,
+      offGrid: false,
       session: null,
     });
+  });
+
+  it("o horário que saiu da grade vem com a hora, a duração e o aviso; noutro dia da semana, não existe", async () => {
+    const [, wednesday] = db.tables.class_schedules as [Row, Row];
+    Object.assign(wednesday, { active: false, starts_at: "17:30:00", duration_minutes: 75 });
+    expect(await getScheduledSlot(ACADEMY, slot)).toMatchObject({
+      startTime: "17:30",
+      durationMinutes: 75,
+      offGrid: true,
+    });
+    expect(await getScheduledSlot(ACADEMY, { ...slot, sessionDate: "2026-12-22" })).toBeNull();
   });
 
   it("acha a aula do horário e a extra da turma no mesmo instante, e nenhuma outra", async () => {
