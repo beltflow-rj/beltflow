@@ -463,6 +463,23 @@ describe("listDaySlots: a tela do dia sai da mesma conta", () => {
     expect(await days()).not.toContain(YESTERDAY);
   });
 
+  it("a hora nova que ainda vinha quando a turma mudou: o caminho da aula extra, para quem faz a chamada", async () => {
+    // Às 19:20 a das 19:00 já tinha chamada, e a turma passou para as 19:30.
+    moveWednesday("2026-12-23T22:20:00+00:00");
+    db.tables.class_sessions!.push(session("feita", YESTERDAY, { schedule_id: "qua" }));
+    for (const [role, action] of [
+      ["owner", "extra"],
+      ["admin", "extra"],
+      ["instructor", "extra"],
+      ["financial", "none"],
+    ] as const) {
+      expect((await day(YESTERDAY, { role }))[1], role).toMatchObject({
+        sameAs: { startTime: "19:00", cancelled: false, ahead: true },
+        action,
+      });
+    }
+  });
+
   it("a esquecida é pedida na hora que está na grade; se o horário saiu dela, como aula fora da grade", async () => {
     const shown = async () =>
       (await day(YESTERDAY)).map((s) => [s.startTime, s.offGrid, s.action, s.maybeDoneAt]);

@@ -1229,6 +1229,21 @@ describe("slotAction", () => {
       );
     }
   });
+
+  it("se ela ainda ia começar quando a turma mudou, o caminho é a aula extra, para quem ainda pode abrir uma", () => {
+    const slot = {
+      ...unopened,
+      session: null,
+      sameAs: { startTime: "07:00", cancelled: false, ahead: true },
+    };
+    for (const role of ["owner", "admin", "instructor"] as const) {
+      expect(action(slot, role, during), role).toBe("extra");
+      expect(action(slot, role, lastMinute, "2026-12-20"), role).toBe("extra");
+    }
+    expect(action(slot, "financial", during)).toBe("none");
+    expect(action(slot, "instructor", expired, "2026-12-20")).toBe("none");
+    expect(action(slot, "owner", expired, "2026-12-20")).toBe("extra");
+  });
 });
 
 describe("emptyDayReason (texto do dia sem aula)", () => {

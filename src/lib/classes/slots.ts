@@ -643,9 +643,11 @@ export function emptyDayReason(
  *   chamada fica só leitura);
  * - "expired": nenhum botão, só "Prazo do professor encerrado" (professor, aula não aberta e fora
  *   das 48 h: open_session recusaria com correction_window_expired);
- * - "none": nenhuma ação (financeiro, data futura, ou a hora nova de uma aula já respondida: sameAs).
+ * - "extra": a hora nova de uma aula já feita (sameAs), que ainda ia começar quando a turma mudou: sem
+ *   botão, só o caminho para a "Aula extra", se houve treino nas duas;
+ * - "none": nenhuma ação (financeiro, data futura, ou outra hora nova de uma aula já respondida).
  */
-export type SlotAction = "open" | "continue" | "review" | "view" | "expired" | "none";
+export type SlotAction = "open" | "continue" | "review" | "view" | "expired" | "extra" | "none";
 
 export function slotAction(
   slot: Pick<MergedSlot, "date" | "startsAt" | "durationMinutes" | "session"> &
@@ -665,12 +667,13 @@ export function slotAction(
     if (!editable) return "view";
     return session.status === "open" ? "continue" : "review";
   }
-  if (!can.takeAttendance(ctx.role) || slot.date > ctx.today || slot.sameAs) return "none";
+  if (!can.takeAttendance(ctx.role) || slot.date > ctx.today) return "none";
   const editable = canEditSession(
     ctx.role,
     { startsAt: slot.startsAt, durationMinutes: slot.durationMinutes, status: "open" },
     now,
   );
+  if (slot.sameAs) return slot.sameAs.ahead && editable ? "extra" : "none";
   return editable ? "open" : "expired";
 }
 

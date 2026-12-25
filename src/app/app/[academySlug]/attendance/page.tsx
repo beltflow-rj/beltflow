@@ -30,6 +30,7 @@ import {
 import {
   attendancePath,
   classesPath,
+  EXTRA_SESSION_ANCHOR,
   MISSED_ROLLS_ANCHOR,
   newClassPath,
   rollPath,
@@ -58,8 +59,7 @@ export const metadata: Metadata = { title: "Frequência" };
 /** Quantos dias para trás a seção "Chamadas em aberto" olha. */
 const OPEN_SESSIONS_DAYS = 7;
 
-/** Âncoras da página: o formulário "Aula extra" (ação principal) e as chamadas em aberto. */
-const EXTRA_ANCHOR = "aula-extra";
+/** Âncora das chamadas em aberto. As outras, a Visão geral também usa (paths.ts). */
 const OPEN_SESSIONS_ANCHOR = "chamadas-em-aberto";
 
 function OpenSessionRow({
@@ -210,7 +210,7 @@ export default async function AttendancePage({
         }
         action={
           extraSession ? (
-            <ActionLink href={`#${EXTRA_ANCHOR}`} icon={<Plus aria-hidden />}>
+            <ActionLink href={`#${EXTRA_SESSION_ANCHOR}`} icon={<Plus aria-hidden />}>
               Nova aula extra
             </ActionLink>
           ) : null
@@ -340,7 +340,7 @@ export default async function AttendancePage({
       ) : null}
 
       {extraSession ? (
-        <Card id={EXTRA_ANCHOR} className="scroll-mt-6 sm:px-1">
+        <Card id={EXTRA_SESSION_ANCHOR} className="scroll-mt-6 sm:px-1">
           <CardHeader>
             <CardTitle>
               <h2 className="text-lg font-extrabold tracking-[-0.02em]">Aula extra</h2>

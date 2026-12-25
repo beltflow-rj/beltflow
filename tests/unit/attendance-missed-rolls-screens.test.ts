@@ -254,6 +254,29 @@ describe("a aula do dia, na Frequência e na Agenda de hoje", () => {
     }
   });
 
+  it("se pode ter havido treino nas duas horas, ela diz a saída e leva ao formulário, só a quem abre uma extra", () => {
+    const same = "É a mesma aula das 19:00, que já tem chamada.";
+    const slot = daySlot({
+      sameAs: { startTime: "19:00", cancelled: false, ahead: true },
+      action: "extra",
+    });
+    const [card, summary] = both(slot);
+    for (const [markup, href] of [
+      [card!, "#aula-extra"],
+      [summary!, "/app/academia-a/attendance#aula-extra"],
+    ] as const) {
+      expect(textOf(markup)).toContain(`${same} Se for outro treino, abra uma aula extra .`);
+      expect(markup).toMatch(new RegExp(`<a[^>]*href="${href}"[^>]*>abra uma aula extra</a>`));
+      // Um caminho só: abrir a da grade seria abrir a mesma aula de novo.
+      expect(markup).not.toMatch(/<button|<form/);
+      expect(textOf(markup)).not.toContain("Não aberta");
+    }
+    for (const markup of [...both({ ...slot, action: "none" }), ...both(slot, "suspended")]) {
+      expect(textOf(markup)).toContain(same);
+      expect(markup).not.toMatch(/outro treino|<a /);
+    }
+  });
+
   it("a que pode ser a mesma avisa antes do botão; quem não pode abrir só lê o aviso", () => {
     const warning = "A turma já tem a chamada das 19:30 deste dia.";
     const ask = "Se for a mesma aula, não abra outra.";
@@ -535,6 +558,37 @@ describe("a página da Frequência", () => {
     mocks.role = "owner";
     mocks.readOnly = true;
     expect(highlight(await page())).not.toContain("<form");
+  });
+
+  it("se a turma já tem chamada que pode ser a da aula de agora, o destaque não traz o botão, e o cartão avisa antes dele", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${today}T10:20:00Z`) });
+    mocks.slots = [daySlot({ maybeDoneAt: "06:30" })];
+    const markup = await page();
+    expect(textOf(highlight(markup))).toContain(
+      "Infantil está acontecendo agora, até as 08:00, mas a turma já tem a chamada das 06:30. Confira se não é a mesma aula antes de abrir.",
+    );
+    expect(highlight(markup)).not.toMatch(/<form|<button|<a /);
+    expect(textOf(markup)).toContain(
+      "A turma já tem a chamada das 06:30 deste dia. Se for a mesma aula, não abra outra. Abrir chamada",
+    );
+  });
+
+  it("o caminho da aula extra, no cartão, leva ao formulário que está na tela", async () => {
+    mocks.classes = [{ id: "turma-1", name: "Infantil" }];
+    mocks.slots = [
+      closed(),
+      daySlot({
+        key: "nova",
+        startTime: "19:00",
+        sameAs: { startTime: "07:00", cancelled: false, ahead: true },
+        action: "extra",
+      }),
+    ];
+    for (const date of [undefined, addDaysIso(today, -1)]) {
+      const markup = await page(date);
+      expect(markup).toMatch(/<a[^>]*href="#aula-extra"[^>]*>abra uma aula extra<\/a>/);
+      expect(markup.match(/id="aula-extra"/g)).toHaveLength(1);
+    }
   });
 
   it("fora do prazo do professor, o destaque e a aula dizem a quem pedir", async () => {
