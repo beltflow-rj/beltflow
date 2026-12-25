@@ -296,7 +296,7 @@ describe("afastado com plano aberto", () => {
     ] as const) {
       const html = render({ studentStatus, history });
       expect(text(html)).toContain(
-        `Aluno ${who} com plano até 15/01/2027. As mensalidades continuam sendo geradas até janeiro de 2027. Se ele ${unpaid}, use “Corrigir último dia” em Planos anteriores, com um dia até 31/12/2026.`,
+        `Aluno ${who} com plano até 15/01/2027. As mensalidades continuam sendo geradas até janeiro de 2027. Se ele ${unpaid}, use “Corrigir último dia” em Planos anteriores. O mês do último dia é cobrado inteiro: para não cobrar janeiro de 2027, escolha um dia até 31/12/2026.`,
       );
       expect(buttons(html.slice(html.indexOf(HISTORY)), "Corrigir último dia")).toHaveLength(1);
       expect(text(render({ studentStatus, history }, { kind: "suspended" }))).not.toContain(

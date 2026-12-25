@@ -23,6 +23,7 @@ import {
   voidBlockedText,
   voidNotice,
 } from "@/components/finance/student/view";
+import { addDaysIso } from "@/lib/classes/domain";
 import { previewGeneration } from "@/lib/finance/domain";
 import { parseBRLToCents } from "@/lib/finance/money";
 
@@ -300,7 +301,7 @@ describe("planStop: what the page says to do, done to the letter, stops the char
         expect(after.billed, at).toEqual([]);
         after.voided = true;
       } else {
-        const day = stop.lastDay ?? today;
+        const day = stop.before ? addDaysIso(stop.before, -1) : today;
         if (stop.exit === "end") {
           expect(endsOn, at).toBeNull();
           expect(day >= startsOn, at).toBe(true);
@@ -328,7 +329,7 @@ describe("planStop: what the page says to do, done to the letter, stops the char
     const old = { ...current!, ...link("Kids", "2026-10-01", "2026-12-14"), id: "s0" };
     const stop = (billed: string[]) =>
       planStop({ ...rest, current, history: [{ ...old, billedCompetences: billed }] });
-    expect(stop(["2026-12-01"])).toMatchObject({ exit: "end", lastDay: null });
+    expect(stop(["2026-12-01"])).toMatchObject({ exit: "end", before: null });
     expect(stop([])).toMatchObject({ exit: "void" });
   });
 
@@ -349,7 +350,7 @@ describe("planStop: what the page says to do, done to the letter, stops the char
   it("no plan, a scholarship or an archived student: nothing is charged", () => {
     expect(planStop({ ...plans(), current: null })).toBeNull();
     expect(planStop(plans({ endsOn: TODAY, billed: [], cents: 0 }))).toBeNull();
-    const quiet = { exit: "end", lastDay: null, charges: false };
+    const quiet = { exit: "end", before: null, charges: false };
     expect(planStop(plans({ billed: [], cents: 0 }))).toMatchObject(quiet);
     expect(planStop(plans({ billed: [] }, { studentArchived: true }))).toMatchObject(quiet);
   });
@@ -397,12 +398,12 @@ describe("openPlanWarning", () => {
     });
   });
 
-  it("this month not billed yet: the last day that leaves it out", () => {
+  it("this month not billed yet: the last day that leaves it out, for who can end the plan", () => {
     expect(warning("on_leave", { billed: [] }).next).toBe(
-      "Se ele não vai pagar, encerre o plano abaixo, com o último dia até 30/11/2026.",
+      "Se ele não vai pagar, encerre o plano abaixo. O mês do último dia é cobrado inteiro: para não cobrar dezembro de 2026, escolha um dia até 30/11/2026.",
     );
     expect(warning("on_leave", { billed: [] }, { canManage: false }).next).toBe(
-      "Se ele não vai pagar, peça ao dono ou ao financeiro para encerrar o plano, com o último dia até 30/11/2026.",
+      "Se ele não vai pagar, peça ao dono ou ao financeiro para encerrar o plano.",
     );
   });
 
@@ -429,7 +430,7 @@ describe("openPlanWarning", () => {
       "Se ele não vai mais pagar, cancele a mensalidade de janeiro de 2027, em Financeiro, e depois use “Anular ligação” abaixo.",
     );
     expect(warning("on_leave", ahead, { canManage: false }).next).toBe(
-      "Se ele não vai pagar, peça ao dono ou ao financeiro para cancelar a mensalidade de janeiro de 2027 e depois anular a ligação com o plano.",
+      "Se ele não vai pagar, peça ao dono ou ao financeiro para anular a ligação com o plano.",
     );
     expect(warning("on_leave", { billed: ["2026-12-01", "2027-01-01"] }).next).toBe(
       "Se ele não vai pagar, cancele a mensalidade de janeiro de 2027, em Financeiro, e depois encerre o plano abaixo.",
@@ -438,7 +439,8 @@ describe("openPlanWarning", () => {
 
   it("next month already paid: it stays, and the plan ends with it", () => {
     const ahead = { startsOn: "2027-01-01", billed: ["2027-01-01"], paid: ["2027-01-01"] };
-    const end = "Se ele não vai pagar, encerre o plano abaixo, com o último dia até 31/01/2027.";
+    const end =
+      "Se ele não vai pagar, encerre o plano abaixo. O mês do último dia é cobrado inteiro: para não cobrar fevereiro de 2027, escolha um dia até 31/01/2027.";
     expect(warning("on_leave", ahead).next).toBe(end);
     const billed = ["2026-12-01", "2027-01-01"];
     expect(warning("on_leave", { billed, paid: ["2027-01-01"] }).next).toBe(end);
@@ -447,7 +449,7 @@ describe("openPlanWarning", () => {
   it("a plan with a last day that still charges: until when, and the button in past plans", () => {
     expect(warning("on_leave", { endsOn: "2027-01-15" })).toEqual({
       fact: "Aluno afastado com plano até 15/01/2027. As mensalidades continuam sendo geradas até janeiro de 2027.",
-      next: "Se ele não vai pagar, use “Corrigir último dia” em Planos anteriores, com um dia até 31/12/2026.",
+      next: "Se ele não vai pagar, use “Corrigir último dia” em Planos anteriores. O mês do último dia é cobrado inteiro: para não cobrar janeiro de 2027, escolha um dia até 31/12/2026.",
     });
     const now = { startsOn: "2026-12-01", endsOn: TODAY, billed: [] };
     expect(warning("inactive", now).next).toBe(
@@ -475,7 +477,7 @@ describe("onLeaveNotice (Mudar status para Afastado)", () => {
 
   it("this month not billed yet: until which day, or undo the link that started in it", () => {
     expect(onLeaveNotice(plans({ billed: [] }), owner)).toBe(
-      `${GOES_ON} encerre o plano em Mensalidades, na ficha, com o último dia até 30/11/2026.`,
+      `${GOES_ON} encerre o plano em Mensalidades, na ficha. O mês do último dia é cobrado inteiro: para não cobrar dezembro de 2026, escolha um dia até 30/11/2026.`,
     );
     for (const startsOn of ["2026-12-01", TODAY, "2027-01-01"]) {
       expect(onLeaveNotice(plans({ startsOn, billed: [] }), owner), startsOn).toBe(
@@ -495,10 +497,10 @@ describe("onLeaveNotice (Mudar status para Afastado)", () => {
     const fact =
       "O último dia do plano é 15/01/2027, e as mensalidades seguem saindo até janeiro de 2027.";
     expect(onLeaveNotice(ending, owner)).toBe(
-      `${fact} Se ele não vai pagar, use “Corrigir último dia” em Planos anteriores, na ficha, com um dia até 31/12/2026.`,
+      `${fact} Se ele não vai pagar, use “Corrigir último dia” em Planos anteriores, na ficha. O mês do último dia é cobrado inteiro: para não cobrar janeiro de 2027, escolha um dia até 31/12/2026.`,
     );
     expect(onLeaveNotice(ending, admin)).toBe(
-      `${fact} Se ele não vai pagar, peça ao dono ou ao financeiro para corrigir o último dia do plano, com um dia até 31/12/2026.`,
+      `${fact} Se ele não vai pagar, peça ao dono ou ao financeiro para corrigir o último dia do plano.`,
     );
     // Its last month was already billed: nothing else comes out.
     expect(onLeaveNotice(plans({ endsOn: "2026-12-31" }), owner)).toBeNull();

@@ -47,7 +47,7 @@
   - plano aberto: **Encerrar plano**, com o último dia até a véspera do mês a livrar;
   - plano que já tem último dia (o cartão não diz que ele está aberto): **Corrigir último dia**, em Planos anteriores, até a mesma véspera;
   - plano que começa no mês a livrar ou depois: **Anular ligação**, porque encerrar não tira o primeiro mês;
-  - na ficha, o mês a livrar é o de hoje ou, se a mensalidade dele já saiu, o seguinte. A que já saiu à frente se cancela antes (com ela, o botão nem aparece), e o texto diz qual; a que já foi paga fica, e o plano acaba com ela.
+  - na ficha, o mês a livrar é o de hoje ou, se a mensalidade dele já saiu, o seguinte. Quando encerrar hoje não basta, o texto diz o mês e até que dia ir. A mensalidade que já saiu à frente se cancela antes (com ela, o botão nem aparece), e o texto diz qual; a que já foi paga fica, e o plano acaba com ela.
 - **Ativos sem plano** continua à vista depois de gerar o mês e quando não há nada a gerar, também na forma curta do cartão.
 - A confirmação diz quantas e quanto: `Confirma a geração de 104 mensalidades de março de 2027, no total de R$ 15.600,00?` Em "Gerar de novo", o total é o das que saem ali, e a lista diz quem está afastado. O botão de confirmar traz a pergunta para o leitor de tela. Se a conta mudou com a pergunta aberta, nada é gerado, e a tela se atualiza.
 - Só dono e financeiro (quem gera). Se a leitura falhar, vale o texto de hoje: não deu para conferir.

@@ -425,7 +425,8 @@ test("cada caso de quem tranca: o status, a ficha e o cartão dizem a mesma saí
     "com plano aberto. O plano não se encerra sozinho e as mensalidades continuam sendo geradas.";
   const GOES_ON = "O plano continua: as mensalidades seguem saindo.";
   const cancelFirst = `cancele a mensalidade de ${LABEL}, em Financeiro, e depois`;
-  const correct = `com um dia até ${formatDateBR(EVE)}.`;
+  const until = (label: string, day: string) =>
+    `O mês do último dia é cobrado inteiro: para não cobrar ${label}, escolha um dia até ${formatDateBR(day)}.`;
   for (const [studentId, before, after] of [
     [
       davi,
@@ -439,8 +440,8 @@ test("cada caso de quem tranca: o status, a ficha e o cartão dizem a mesma saí
     ],
     [
       lia,
-      `O último dia do plano é ${formatDateBR(endOfPlan)}, e as mensalidades seguem saindo até ${LABEL}. Se ele não vai pagar, use “Corrigir último dia” em Planos anteriores, na ficha, ${correct}`,
-      `Aluno afastado com plano até ${formatDateBR(endOfPlan)}. As mensalidades continuam sendo geradas até ${LABEL}. Se ele não vai pagar, use “Corrigir último dia” em Planos anteriores, ${correct}`,
+      `O último dia do plano é ${formatDateBR(endOfPlan)}, e as mensalidades seguem saindo até ${LABEL}. Se ele não vai pagar, use “Corrigir último dia” em Planos anteriores, na ficha. ${until(LABEL, EVE)}`,
+      `Aluno afastado com plano até ${formatDateBR(endOfPlan)}. As mensalidades continuam sendo geradas até ${LABEL}. Se ele não vai pagar, use “Corrigir último dia” em Planos anteriores. ${until(LABEL, EVE)}`,
     ],
   ] as const) {
     await page.goto(studentUrl(academy.slug, studentId));
@@ -455,7 +456,7 @@ test("cada caso de quem tranca: o status, a ficha e o cartão dizem a mesma saí
   await page.goto(studentUrl(academy.slug, zeca));
   await expect(
     section.getByText(
-      `Aluno inativo com plano até ${formatDateBR(TODAY)}. As mensalidades continuam sendo geradas até ${THIS_LABEL}. Se ele não vai mais pagar, use “Corrigir último dia” em Planos anteriores, com um dia até ${formatDateBR(lastMonthEnd)}.`,
+      `Aluno inativo com plano até ${formatDateBR(TODAY)}. As mensalidades continuam sendo geradas até ${THIS_LABEL}. Se ele não vai mais pagar, use “Corrigir último dia” em Planos anteriores. ${until(THIS_LABEL, lastMonthEnd)}`,
     ),
   ).toBeVisible();
 
@@ -473,7 +474,7 @@ test("cada caso de quem tranca: o status, a ficha e o cartão dizem a mesma saí
   await page.goto(financeUrl(academy.slug));
   await expect(next.onLeave.getByRole("link")).toHaveText([name("Lia"), name("Nina")]);
   await expect(next.onLeave).toContainText(
-    `encerre o plano na ficha, com o último dia até ${formatDateBR(EVE)}. Se o plano já tem último dia, use “Corrigir último dia” na ficha, em Planos anteriores, ${correct}`,
+    `encerre o plano na ficha, com o último dia até ${formatDateBR(EVE)}. Se o plano já tem último dia, use “Corrigir último dia” na ficha, em Planos anteriores, com um dia até ${formatDateBR(EVE)}.`,
   );
 
   // Cada um segue o que leu. Do Davi, primeiro a mensalidade: sem isso o botão nem está na ficha.

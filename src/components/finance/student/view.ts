@@ -161,8 +161,8 @@ export type PlanStop = {
   /** Ainda vai sair mensalidade. Bolsa, desconto que zera e aluno arquivado não geram nenhuma. */
   charges: boolean;
   exit: PlanExit;
-  /** Até que dia o plano pode ir. null: não há dia a dizer, ou serve hoje, que o formulário já traz. */
-  lastDay: string | null;
+  /** O mês antes do qual o plano tem de acabar. null: não há dia a escolher, ou serve hoje, o do formulário. */
+  before: string | null;
   /** As mensalidades à frente que o banco manda cancelar antes. */
   cancelFirst: string[];
 };
@@ -205,29 +205,31 @@ export function planStop({
     endsOn: plan.endsOn,
     charges,
     exit,
-    lastDay: exit === "void" || todayWorks ? null : addDaysIso(month, -1),
+    before: exit === "void" || todayWorks ? null : month,
     cancelFirst: plan.billedCompetences.filter((m) => m >= month),
   };
 }
 
 /** O que fazer, com o botão que está na ficha. `where`: onde ele fica, no plano aberto e no encerrado. */
 function stopPlanText(
-  { endsOn, exit, lastDay, cancelFirst }: Omit<PlanStop, "charges">,
+  { endsOn, exit, before, cancelFirst }: Omit<PlanStop, "charges">,
   canManage: boolean,
   where: { open: string; ended: string },
 ): string {
   const place = endsOn === null ? where.open : where.ended;
-  const day = lastDay && formatDateBR(lastDay);
   const [button, request] = {
     end: [`encerre o plano ${place}`, "encerrar o plano"],
     correct: [`use “Corrigir último dia” ${place}`, "corrigir o último dia do plano"],
     void: [`use “Anular ligação” ${place}`, "anular a ligação com o plano"],
   }[exit];
-  const until = day ? `, com ${exit === "end" ? "o último dia" : "um dia"} até ${day}` : "";
-  const invoices = cancelFirst.length > 0 ? invoicesText(cancelFirst) : null;
-  if (canManage)
-    return `${invoices ? `cancele ${invoices}, em Financeiro, e depois ` : ""}${button}${until}.`;
-  return `peça ao dono ou ao financeiro para ${invoices ? `cancelar ${invoices} e depois ` : ""}${request}${until}.`;
+  // O dia e a mensalidade a cancelar são com quem grava, e a ficha diz a ele.
+  if (!canManage) return `peça ao dono ou ao financeiro para ${request}.`;
+  const first =
+    cancelFirst.length > 0 ? `cancele ${invoicesText(cancelFirst)}, em Financeiro, e depois ` : "";
+  const day = before
+    ? ` O mês do último dia é cobrado inteiro: para não cobrar ${formatCompetence(before)}, escolha um dia até ${formatDateBR(addDaysIso(before, -1))}.`
+    : "";
+  return `${first}${button}.${day}`;
 }
 
 /**
@@ -274,7 +276,7 @@ export function onLeaveNotice(
         : `O último dia do plano é ${formatDateBR(stop.endsOn)}, e as mensalidades seguem saindo até ${formatCompetence(competenceOf(stop.endsOn))}.`;
   if (!seesFinance) return `${fact} Avise o dono ou o financeiro.`;
   const next = stopPlanText(
-    stop ?? { endsOn: null, exit: "end", lastDay: null, cancelFirst: [] },
+    stop ?? { endsOn: null, exit: "end", before: null, cancelFirst: [] },
     canManage,
     { open: "em Mensalidades, na ficha", ended: "em Planos anteriores, na ficha" },
   );
