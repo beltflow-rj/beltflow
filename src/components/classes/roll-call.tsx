@@ -676,7 +676,7 @@ export function RollCall({
         await rollStore.idle(sessionId);
         if (touches.since(asked) && !live.current.savingToClose) await touches.calm();
       },
-      attempts,
+      { attempts, wasSlow: () => watching.current?.wasSlow() ?? false },
     );
   }
 

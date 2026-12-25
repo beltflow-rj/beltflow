@@ -61,6 +61,7 @@ Com as três partes juntas, quatro agentes viveram as cenas do piloto: a BeltFlo
 ## Limites
 - **Nada foi provado em aparelho de verdade,** com leitor de tela real, no WhatsApp real nem na nuvem. O roteiro para o fundador é `docs/TEST_SCRIPT.md`.
 - **Marcação parada mora na aba do navegador.** Recarregar, ou sair e voltar para a chamada, não a perde. Fechar a aba perde, e o navegador pergunta antes. Em outro aparelho, ela não aparece. Passadas 12 horas do toque, ela não sai mais sozinha, e recarregar a descarta.
+- **Duas pessoas marcando o mesmo aluno** no instante entre a leitura do banco e a gravação: vale a que chegar por último. Com internet lenta, esse instante é maior. Fechar de vez pede mudar o banco.
 - **Lista que anda na hora do toque:** o toque não marca ninguém, e a tela pede outro. Se ele cair em **Tentar todas** ou num link, vale.
 - **Convite aceito no mesmo instante em que alguém desfaz a conferência:** a conta pode ser desligada, e a pessoa precisa de outro link. Raro; fechar de vez pede mudar o banco.
 - **Histórico:** a ficha que saiu por "Desfazer importação" aparece como mudança de situação. Dizer melhor pede mudar o banco.

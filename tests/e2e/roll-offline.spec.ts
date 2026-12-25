@@ -1596,6 +1596,37 @@ test.describe("chamada com o sinal ruim", () => {
     expect(await recorded()).toEqual({ Ana: "present" });
   });
 
+  for (const button of ["Tentar todas", "Confirmar e fechar"]) {
+    test(`${button}, com a leitura demorando: lê de novo antes de mandar, e não passa por cima do mestre`, async ({
+      page,
+    }) => {
+      await page.clock.install();
+      const { network, recorded, sessionId } = await openRoll(page);
+      network.set("down");
+      await park(page, "Ana", "Presente");
+      await park(page, "Bia", "Presente");
+      if (button === "Confirmar e fechar") {
+        await page.getByRole("button", { name: "Fechar chamada" }).click();
+        await expect(page.getByRole("button", { name: button })).toBeEnabled();
+      }
+      network.set("up", "held");
+      network.sent.length = 0;
+      const before = network.reads;
+      await page.getByRole("button", { name: button }).click();
+      await expect.poll(() => network.reads).toBe(before + 1);
+      await page.clock.fastForward(3_000);
+      network.release("up");
+      // Antes: as duas saíam aqui, por cima do que o mestre marcou enquanto a resposta voltava.
+      await expect.poll(() => network.reads).toBe(before + 2);
+      expect(network.sent).toEqual([]);
+      await markElsewhere(academy, sessionId, "Ana", "excused");
+      network.release("up");
+      await expect(rollRow(page, "Ana")).toContainText(changedTo("Justificada"));
+      await expect.poll(recorded).toEqual({ Ana: "excused", Bia: "present" });
+      expect(await statusOf(sessionId)).toBe("open");
+    });
+  }
+
   test("a página recarrega: só sai a marcação de quem ninguém mudou, e a outra pergunta, também na segunda recarga", async ({
     page,
   }) => {

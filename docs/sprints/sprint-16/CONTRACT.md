@@ -31,7 +31,7 @@ As do contrato da Sprint 15 (`docs/sprints/sprint-15/CONTRACT.md`, "Regras comun
 - **Requisição presa** (Wi-Fi ligado, sem internet): cortar aos 20 segundos, com `AbortController`, e tratar como falta de resposta. Enquanto havia uma presa, a tela nem tentava ler.
 - **Fechar chamada** lê e manda antes o que falta, com o texto que já existe ("Salvando as últimas marcações…"). Se não der, o aviso de hoje continua.
 - Desfazer, remover avulso e marcação recusada não saem sozinhos.
-- **Internet lenta:** o que a tela leu há mais de 2 segundos não libera o envio, porque alguém pode ter marcado nesse meio tempo. Duas leituras lentas seguidas, com o aluno igual nas duas, liberam.
+- **Internet lenta:** o que a tela leu há mais de 2 segundos não libera o envio, porque alguém pode ter marcado nesse meio tempo. Duas leituras lentas seguidas, com o aluno igual nas duas, liberam. Vale para o envio sozinho, a fila, **Tentar de novo**, **Tentar todas** e **Fechar chamada**.
 - **A fila lê antes de mandar** o que esperou nela mais de 2 segundos, atrás de uma requisição presa ou lenta, e o que veio de **Marcar todos presentes**. Só sai o que passa pela trava, e vale também para Desfazer e Remover avulso, que ainda não tinham saído. O resto volta à linha, que pergunta. A leitura é da fila, e não da tela: ela acontece também com a pessoa já fora da chamada, e a linha continua em "Salvando…", sem aviso falso de falta de sinal.
 
 **3. A lista não anda debaixo do dedo** (depois do uso com o Wi-Fi ruim).
