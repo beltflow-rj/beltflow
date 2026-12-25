@@ -717,6 +717,62 @@ describe("telefone com +55 numa linha com outro erro (ensaio, abuso-3)", () => {
   });
 });
 
+describe("telefone com ramal ou texto junto (Sprint 16)", () => {
+  it("dígito depois de letra: vai como veio, porque juntar o ramal daria outro número", () => {
+    // 21333344442 tem 11 dígitos: o banco aceitaria.
+    expect(normalizeImportPhone(" (21) 3333-4444 ramal 2 ")).toBe("(21) 3333-4444 ramal 2");
+    for (const phone of ["2133334444 R.12", "(21) 3333-4444\nramal 2", "(21) 3333-4444 após as 18"])
+      expect(normalizeImportPhone(phone)).toBe(phone);
+  });
+
+  it("texto depois do número inteiro, espaço e pontuação continuam passando", () => {
+    for (const phone of [
+      "(21) 99999-0001 Ana",
+      "(21) 99999-0001 (mãe)",
+      "21.99999.0001",
+      "021 99999 0001",
+    ])
+      expect(normalizeImportPhone(phone)).toBe("21999990001");
+    expect(normalizeImportPhone("+55 (21) 99999-0001 Ana")).toBe("5521999990001");
+    // Sem número nenhum, como antes.
+    expect(normalizeImportPhone("não tem")).toBe("não tem");
+  });
+
+  const row = (extra: ImportRow): ImportRow => ({
+    full_name: "Lia Prado",
+    birth_date: "2018-05-10",
+    guardian_full_name: "Carla Prado",
+    guardian_phone: "21999990001",
+    ...extra,
+  });
+  const messages = (extra: ImportRow, errorKey: string, errorMessage: string) =>
+    importRowMessages(row(extra), { outcome: "error", errorKey, errorMessage }, "2026-12-22");
+
+  it("a linha diz por quê no lugar da frase geral do banco, do aluno e do responsável", () => {
+    expect(
+      messages({ phone: "(21) 3333-4444 ramal 2" }, "import_phone_invalid", "Frase geral."),
+    ).toEqual(["Telefone com ramal ou texto junto: deixe só o número, com DDD."]);
+    expect(
+      messages(
+        { guardian_phone: "(21) 3333-4444 ramal 2" },
+        "import_guardian_invalid",
+        "Frase geral.",
+      ),
+    ).toEqual(["Telefone do responsável com ramal ou texto junto: deixe só o número, com DDD."]);
+    // Com outro erro na linha, sai junto com ele.
+    expect(
+      messages({ phone: "2133334444 r2" }, "import_birth_date_invalid", "Data inválida."),
+    ).toEqual(["Data inválida.", "Telefone com ramal ou texto junto: deixe só o número, com DDD."]);
+  });
+
+  it("a prévia mostra o que veio, e o número com +55 como fica na ficha", () => {
+    expect(
+      importRowDetails(row({ guardian_phone: "(21) 3333-4444 ramal 2" })).guardianContact,
+    ).toBe("(21) 3333-4444 ramal 2");
+    expect(importRowDetails({ phone: "5521999990001" }).phone).toBe("+55 (21) 99999-0001");
+  });
+});
+
 describe("datas da faixa e vencimento errados saem com os outros problemas da linha", () => {
   const today = "2026-12-22";
   const messages = (extra: ImportRow) =>
