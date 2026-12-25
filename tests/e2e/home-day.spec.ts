@@ -127,6 +127,11 @@ test("aviso respondido vai para Lembrar depois por 3 dias, com a resposta à vis
   await expect(alertCard(page, ana)).toContainText(`Lembrar em ${ddmm(7)}`);
   await expect(alertCard(page, bruno)).toContainText(`Lembrar em ${ddmm(3)}`);
   await expect(page.getByText("Mandou a mensagem?")).toHaveCount(0);
+  // A página do aviso usa o mesmo nome da lista.
+  await page.goto(`/app/${a.slug}/actions/${ana}`);
+  await expect(page.getByText("Situação: Lembrar depois.")).toBeVisible();
+  await expect(page.getByText(/Silenciado/)).toHaveCount(0);
+  await page.goBack();
   await expect(alertCard(page, caio)).toHaveCount(0);
 
   // Outro contato num aviso guardado por mais tempo: a data dele fica.

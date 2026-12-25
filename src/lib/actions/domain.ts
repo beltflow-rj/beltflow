@@ -183,7 +183,7 @@ export const ALERT_KIND_DESCRIPTIONS: Record<AlertKind, string> = {
 
 export const ALERT_STATUS_LABELS: Record<AlertStatus, string> = {
   open: "Aberto",
-  snoozed: "Silenciado",
+  snoozed: "Lembrar depois",
   done: "Feito",
   dismissed: "Dispensado",
   resolved: "Resolvido sozinho",
@@ -193,7 +193,7 @@ export const ALERT_STATUS_LABELS: Record<AlertStatus, string> = {
 export const ALERT_EVENT_KIND_LABELS: Record<AlertEventKind, string> = {
   opened: "Aviso aberto",
   action: "Ação registrada",
-  snooze: "Silenciado",
+  snooze: "Lembrar depois",
   dismiss: "Dispensado",
   auto_close: "Fechado sozinho",
   reopen: "Reaberto",
