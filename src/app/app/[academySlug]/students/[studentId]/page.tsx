@@ -29,6 +29,7 @@ import { SectionCard } from "@/components/app/section-card";
 import { PortalAccessSection } from "@/components/portal-access/portal-access-section";
 import { portalInviteBlock } from "@/components/portal-access/view";
 import { toStudentCertificates } from "@/components/certificates/view";
+import { takesAbsence } from "@/components/classes/class-view";
 import { planBrief, statusNotice } from "@/components/finance/student/view";
 import { BeltChip } from "@/components/students/belt-chip";
 import {
@@ -696,6 +697,7 @@ export default async function StudentPage({
                 slug={academy.slug}
                 studentId={student.id}
                 studentName={student.fullName}
+                takesAbsence={!student.archived && takesAbsence(student.status)}
                 enrollments={enrollments.value}
                 // Para o navegador vão só as opções que a pessoa pode usar.
                 options={canEnrollNow && enrollOptions.ok ? enrollOptions.value : []}

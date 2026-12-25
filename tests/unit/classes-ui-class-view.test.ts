@@ -8,6 +8,7 @@ import {
   instructorName,
   notTrainingNote,
   toEnrollListItems,
+  takesAbsence,
   unenrollDescription,
 } from "@/components/classes/class-view";
 
@@ -113,10 +114,17 @@ describe("toEnrollListItems", () => {
 });
 
 describe("unenrollDescription", () => {
+  it("só fala da falta de quem a leva: o afastado e quem parou, não", () => {
+    expect(unenrollDescription("Ana", false)).toBe(
+      "Ana sai da turma depois de hoje e ainda aparece na chamada de hoje.",
+    );
+    const all = ["experimental", "active", "on_leave", "inactive", "cancelled"] as const;
+    expect(all.filter(takesAbsence)).toEqual(["experimental", "active"]);
+  });
   it("fala do aluno pelo nome, sem pronome de gênero", () => {
-    const text = unenrollDescription("Ana Almeida (fictício)");
+    const text = unenrollDescription("Ana Almeida (fictício)", true);
     expect(text).toBe(
-      "Ana Almeida (fictício) sai da turma depois de hoje e ainda aparece na chamada de hoje.",
+      "Ana Almeida (fictício) sai da turma depois de hoje e ainda aparece na chamada de hoje. Se a chamada fechar assim, conta falta: antes de fechar, marque Justificada.",
     );
     expect(text).not.toMatch(/\b(ele|ela|o inclui|a inclui)\b/i);
   });
