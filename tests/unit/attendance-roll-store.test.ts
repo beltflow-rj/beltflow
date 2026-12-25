@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { clearRollStorage } from "@/components/app/sign-out-form";
 import {
+  failureSummary,
   initRollState,
   markTapAction,
   NETWORK_ERROR,
@@ -1197,8 +1198,8 @@ describe("roll-store: recarregar não passa por cima de outra pessoa (a trava, D
     tap(store, ana, "absent");
     tap(store, bia, "excused");
     expect(stored(storage).map(({ status, tap }) => [status, tap])).toEqual([
-      ["absent", { before: "present", mine: [] }],
-      ["excused", { before: null, mine: [] }],
+      ["absent", { before: "present", mine: [], at: T0, sends: 0 }],
+      ["excused", { before: null, mine: [], at: T0, sends: 0 }],
     ]);
     // Outro toque no mesmo aluno: a de antes, ainda sem resposta, pode ter chegado.
     tap(store, ana, "excused");
@@ -1252,6 +1253,8 @@ describe("roll-store: recarregar não passa por cima de outra pessoa (a trava, D
     expect(stored(storage)[0]!.tap).toEqual({
       before: "present",
       mine: [{ status: "absent", seq: T0 }],
+      at: T0,
+      sends: 0,
     });
     server.calls[0]!.respond(saved);
     await tick();
@@ -1307,6 +1310,109 @@ describe("roll-store: recarregar não passa por cima de outra pessoa (a trava, D
       unsure: ["Ana Almeida (fictício)"],
       changed: ["Ana Almeida (fictício)"],
     });
+  });
+});
+
+describe("roll-store: o envio sozinho depois de uma leitura (resend)", () => {
+  const twelveHours = 12 * 60 * 60 * 1000;
+  /** A leitura da tela aberta: o que o banco tem, no instante dela. */
+  let clock = T0;
+  function read(store: RollStore, snapshot = groups) {
+    clock += 1_000;
+    store.dispatch(SESSION, { type: "rebase", groups: snapshot, renderedAt: clock });
+  }
+  /** A chamada com um toque em cada aluno, todos sem resposta. */
+  async function parked(storage: MemoryStorage, now = () => T0) {
+    const store = page(storage, now);
+    const server = fakeServer();
+    openRoll(store, server.send);
+    tap(store, ana, "absent");
+    tap(store, bia, "present");
+    server.calls[0]!.drop();
+    await tick();
+    server.calls[1]!.drop();
+    await tick();
+    return { store, server };
+  }
+
+  it("manda tudo o que ficou parado num envio só, com o mesmo id de aba e o mesmo seq; sem leitura nova, nada sai", async () => {
+    const { store, server } = await parked(new MemoryStorage());
+    // Antes de uma leitura, a tela não sabe se alguém mudou os alunos.
+    expect(store.resend(SESSION)).toBe(0);
+    read(store);
+    expect(store.resend(SESSION)).toBe(2);
+    await tick();
+    expect(server.calls).toHaveLength(3);
+    expect(server.calls[2]!.marks).toEqual([server.calls[0]!.marks[0], server.calls[1]!.marks[0]]);
+    expect(rollSync(store.getState(SESSION)!)).toEqual({ pending: 2, failed: 0, unsure: 0 });
+    // A caminho, ela não sai de novo; e a que falhou espera a próxima leitura.
+    expect(store.resend(SESSION)).toBe(0);
+    server.calls[2]!.drop();
+    await tick();
+    expect(store.resend(SESSION)).toBe(0);
+    read(store);
+    expect(store.resend(SESSION)).toBe(2);
+    server.calls[3]!.respond({ ok: true, saved: 2, at: clock + 1 });
+    await tick();
+    expect(rowOf(store, ana)).toMatchObject({ saved: "absent", sync: "saved", failure: null });
+    expect(store.resend(SESSION)).toBe(0);
+    expect(createRollStore().resend(SESSION)).toBe(0);
+  });
+
+  it("no máximo 5 envios sozinhos por toque, contando os de cada recarga; o toque recomeça a conta", async () => {
+    const storage = new MemoryStorage();
+    tap(openedPage(storage), ana, "absent");
+    let store = createRollStore();
+    // Três recargas sem sinal: cada uma manda uma vez.
+    for (let i = 1; i <= 3; i += 1) store = openedPage(storage, 1);
+    await tick();
+    // Na última, a tela lê bem e não consegue gravar.
+    for (const sent of [1, 1, 0]) {
+      read(store);
+      expect(store.resend(SESSION)).toBe(sent);
+      await tick();
+    }
+    expect(rowOf(store, ana).failure).toMatchObject({ system: "same", tap: { sends: 5 } });
+    // Recarregar de novo não dá mais envios.
+    openedPage(storage, 0);
+    const again = openedPage(storage, 0);
+    const mark = retryEntry(rowOf(again, ana))!;
+    const request = again.nextRequest();
+    again.dispatch(SESSION, { type: "request", request, entries: [mark] });
+    again.send(SESSION, [{ ...mark, request }]);
+    await tick();
+    read(again);
+    expect(again.resend(SESSION)).toBe(1);
+  });
+
+  /** A página recarregada, sem sinal nenhum: diz se a chamada mandou alguma coisa ao abrir. */
+  function openedPage(storage: MemoryStorage, sent?: number) {
+    const store = page(storage);
+    const calls: SentMark[][] = [];
+    openRoll(store, (marks) => {
+      calls.push(marks);
+      return Promise.reject(new TypeError("fetch"));
+    });
+    if (sent !== undefined) expect(calls).toHaveLength(sent);
+    return store;
+  }
+
+  it("com a tela aberta por mais de 12 horas desde o toque: não sai mais, e a linha para de prometer", async () => {
+    let device = T0;
+    const { store, server } = await parked(new MemoryStorage(), () => device);
+    device = T0 + twelveHours;
+    read(store);
+    expect(store.resend(SESSION)).toBe(2);
+    await tick();
+    server.calls[2]!.drop();
+    await tick();
+    device += 1;
+    read(store);
+    expect(store.resend(SESSION)).toBe(0);
+    await tick();
+    expect(server.calls).toHaveLength(3);
+    const state = store.getState(SESSION)!;
+    expect(failureSummary(state)).toMatchObject({ count: 2, sharedMessage: NETWORK_ERROR });
   });
 });
 

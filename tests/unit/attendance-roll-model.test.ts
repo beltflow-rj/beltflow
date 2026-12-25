@@ -24,7 +24,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 //   "Salvando…".
 // - L (a trava do envio sozinho, D-S16-3): a marcação que sai sem ninguém tocar nunca troca o que
 //   outro aparelho gravou e a leitura já mostrava, nunca vai para uma chamada que a tela já sabe
-//   fechada ou cancelada, e nunca é desfazer nem remover.
+//   fechada ou cancelada, nunca é desfazer nem remover, e sai no máximo 5 vezes por toque.
+// - R (o envio sozinho acontece): no fim, com a rede boa, uma leitura basta para sair tudo o que a
+//   trava deixa.
 //
 // A exploração também confere a cobertura (MIN_COVERAGE): requisições cortadas (antes e depois de
 // chegar ao servidor), o banco ignorando a mais velha da aba, páginas recarregadas com marcações a
@@ -106,7 +108,7 @@ const CONFIGS: ModelConfig[] = [
     steps: 60,
     firstSeed: 20_001,
     seeds: 350,
-    weights: { netFail: 6, other: 10, reload: 4, read: 4, fast: 0.3, leave: 0.4, expire: 0.1 },
+    weights: { netFail: 6, other: 10, reload: 2, read: 12, fast: 0.3, leave: 0.3, expire: 0.1 },
   },
 ];
 
@@ -160,9 +162,10 @@ async function minimize(cfg: ModelConfig, seed: number, trace: Act[], cat: strin
 
 /** Com outro aparelho na chamada: marcações que saem sozinhas e as que a trava segura. */
 const MIN_COVERAGE_EXTERNAL: Record<string, number> = {
-  "leitura:aplicada": 200,
+  "leitura:aplicada": 500,
   "sozinha:saiu": 100,
-  "sozinha:a-trava-segurou": 20,
+  "sozinha:depois-da-leitura": 10,
+  "sozinha:a-trava-segurou": 100,
 };
 
 /** Situações que a exploração precisa visitar (senão ela não prova nada sobre elas). */
@@ -171,7 +174,7 @@ const MIN_COVERAGE: Record<string, number> = {
   "fila:sem-resposta": 200,
   "cortada:none": 100,
   "cortada:arrived": 20,
-  "cortada:processed": 20,
+  "cortada:processed": 10,
   // O caminho próprio das marcações: o banco ignora a mais velha da aba, e a página recarrega com
   // marcações a caminho.
   "banco-ignora-pelo-seq": 50,
@@ -190,6 +193,7 @@ const MIN_COVERAGE: Record<string, number> = {
   "servidor:reopen:ok": 20,
   "leitura:aplicada": 200,
   "sozinha:saiu": 200,
+  "sozinha:depois-da-leitura": 100,
 };
 
 // A busca é trabalho, não prazo: numa máquina ocupada ela passa dos 5 s do padrão do Vitest.
@@ -825,15 +829,74 @@ describe("modelo da chamada: a trava do envio sozinho (D-S16-3)", () => {
     expect(dbOf(w, "A")).toBe("absent");
   });
 
-  it("a marcação de antes desta mesma aba que acabou chegando não conta como mudança de outra pessoa", async () => {
+  it("a marcação de antes desta mesma aba que acabou chegando não conta como mudança de outra pessoa: a correção sai sozinha", async () => {
     const w = await scenario({}, true);
     await unheardTap(w, "A", "present");
     await lostTap(w, "A", "absent"); // a pessoa corrige, sem sinal
     await readNow(w);
-    expect(rowOf(w, "A")).toMatchObject({
-      shown: "present",
-      failure: { status: "absent", system: "same" },
-    });
+    expect(rowOf(w, "A")).toMatchObject({ saved: "present", shown: "absent", sync: "pending" });
+    await answered(w);
+    expect(dbOf(w, "A")).toBe("absent");
+    await finish(w);
+  });
+
+  it("a tela volta a ler o banco: o que ficou sem resposta sai sozinho, num envio só, uma vez cada", async () => {
+    const w = await scenario({ B: "absent" });
+    await lostTap(w, "A", "present");
+    await lostTap(w, "B", "excused"); // a correção de uma marcação já salva
+    await lostTap(w, "C", "absent");
+    await w.apply({ t: "addDropIn", i: 0 });
+    await w.apply({ t: "netFail", k: k(w, lastCall(w)) });
+    const before = records(w);
+    // A leitura que se perde não manda nada.
+    await w.apply({ t: "read" });
+    await w.apply({ t: "readLost" });
+    expect(records(w)).toBe(before);
+    await readNow(w);
+    expect(records(w)).toBe(before + 1);
+    expect(w.calls.at(-1)!.marks).toHaveLength(4);
+    await answered(w);
+    expect(["A", "B", "C", "G"].map((key) => dbOf(w, key))).toEqual([
+      "present",
+      "excused",
+      "absent",
+      "present",
+    ]);
+    await readNow(w);
+    expect(records(w)).toBe(before + 1);
+    await finish(w);
+  });
+
+  it("ler bem e falhar ao gravar 5 vezes: daí em diante, só no toque, e o toque recomeça a conta", async () => {
+    const w = await scenario();
+    await lostTap(w, "A", "present");
+    for (let i = 1; i <= 7; i += 1) {
+      const before = records(w);
+      await readNow(w);
+      if (i > 5) expect(records(w)).toBe(before);
+      else await w.apply({ t: "netFail", k: k(w, lastCall(w)) });
+    }
+    expect(rowOf(w, "A")).toMatchObject({ failure: { system: "same", tap: { sends: 5 } } });
+    await w.apply({ t: "retry", k: 0 });
+    await w.apply({ t: "netFail", k: k(w, lastCall(w)) });
+    const before = records(w);
+    await readNow(w);
+    expect(records(w)).toBe(before + 1);
+    await answered(w);
+    expect(dbOf(w, "A")).toBe("present");
+    await finish(w);
+  });
+
+  it("Falta por engano e Presente de novo, sem resposta: a tela manda o Presente mesmo com ele no banco, e a Falta que chega depois é ignorada", async () => {
+    const w = await scenario({ A: "present" });
+    await lostTap(w, "A", "absent"); // #1: vai chegar só no fim
+    await lostTap(w, "A", "present");
+    await readNow(w); // o banco ainda mostra Presente
+    expect(rowOf(w, "A")).toMatchObject({ shown: "present", sync: "pending" });
+    await answered(w);
+    // Antes: a falha saía aqui, sem envio, e a Falta que chegasse depois vencia em silêncio.
+    arriveAfterCut(w, 1);
+    expect(dbOf(w, "A")).toBe("present");
     await finish(w);
   });
 
@@ -882,6 +945,7 @@ describe("modelo da chamada: a trava do envio sozinho (D-S16-3)", () => {
     await other(w, "A", "absent");
     await readNow(w);
     expect(rowOf(w, "A")).toMatchObject({ failure: { system: "changed" } });
+    await w.apply({ t: "netFail", k: k(w, lastCall(w)) }); // as outras saem, e o sinal cai de novo
     await w.apply({ t: "extClose" });
     await w.apply({ t: "rerender" });
     await w.apply({ t: "render" });

@@ -18,7 +18,6 @@ import {
 import { MinorBadge, NoMarkBadge, RollPill } from "@/components/classes/roll-badges";
 import {
   failureMayBeSaved,
-  failureReason,
   failureTitle,
   type RollGroupName,
   type RollRow,
@@ -180,14 +179,14 @@ function RowBadges({ row }: { row: RollRow }) {
  * pode ter sido gravada), e "Tentar de novo" manda essa marcação de novo. Enquanto a falha está na
  * linha, ela entra na descrição dos botões, e a marcação que aparece sem confirmação do banco tem
  * a borda tracejada. Se outra pessoa mudou o aluno, a linha mostra o que está no sistema e pergunta
- * (failureReason).
+ * (`reason`: failureReason).
  */
 export function RollRowItem({
   row,
   editable,
   disabled,
   showNoMark = true,
-  showFailureReason = true,
+  reason = null,
   onMark,
   onRemoveDropIn,
   onRetry,
@@ -200,8 +199,8 @@ export function RollRowItem({
   disabled: boolean;
   /** Só leitura: mostrar "Sem marcação" em quem não tem marcação (não na aula cancelada). */
   showNoMark?: boolean;
-  /** Mostrar o motivo da falha na linha (false quando o aviso acima da lista já diz o motivo). */
-  showFailureReason?: boolean;
+  /** O motivo da falha (null quando o aviso acima da lista já o diz). */
+  reason?: string | null;
   /** Toque num dos botões Presente, Falta e Justificada. */
   onMark: (studentId: string, status: AttendanceStatus) => void;
   /** "Remover avulso". */
@@ -314,7 +313,7 @@ export function RollRowItem({
             <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
             <span className="wrap-anywhere">
               <span className="font-semibold">{failureTitle(failure, row.group)}</span>
-              {showFailureReason ? ` ${failureReason(failure)}` : null}
+              {reason ? ` ${reason}` : null}
             </span>
           </p>
           {editable ? (
@@ -322,6 +321,7 @@ export function RollRowItem({
               type="button"
               variant="outline"
               className="h-11 px-4"
+              data-retry={row.studentId}
               aria-describedby={`${describedBy} ${failureId}`}
               disabled={disabled}
               onClick={() => onRetry(row.studentId)}

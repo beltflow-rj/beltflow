@@ -35,12 +35,19 @@ import { RollDropInSearch } from "@/components/classes/roll-drop-in-search";
 import { rollHighlight } from "@/components/classes/roll-highlight";
 import {
   fetchRollSnapshot,
+  readWhenIdle,
+  ROLL_CALM_MS,
   ROLL_REFRESH_MS,
   rollIsQuiet,
+  type RollWatch,
   watchRoll,
 } from "@/components/classes/roll-refresh";
 import { rollControlId, RollRowItem } from "@/components/classes/roll-row";
-import { MarkAllDone, RollFailureSummary } from "@/components/classes/roll-summary";
+import {
+  MarkAllDone,
+  type RetryAllStatus,
+  RollFailureSummary,
+} from "@/components/classes/roll-summary";
 import {
   clearableRows,
   clearMarksText,
@@ -48,6 +55,7 @@ import {
   clearStatus,
   closeFailureText,
   closeListText,
+  failureReason,
   failureSummary,
   groupFailedCount,
   groupRows,
@@ -69,6 +77,7 @@ import {
   type RollGroupsInput,
   type RollRow,
   rollSync,
+  rowsToResend,
   someMainMarked,
   unmarkedMainIds,
   unsavedCountText,
@@ -217,10 +226,14 @@ export function RollCall({
     () => ({ main, onLeave, dropIns, others }),
     [main, onLeave, dropIns, others],
   );
+  // Academia suspensa ou encerrada (09a): nada pode ser gravado.
+  const readOnly = useAcademyReadOnly();
+  const canSend = canEdit && !readOnly;
   const cancelled = status === "cancelled";
   const closed = status === "closed";
+  const page = { renderedAt, cancelled, closed, canSend };
   // O que a tela mostra antes de a chamada entrar na memória da aba (servidor e hidratação).
-  const [initial] = useState(() => initRollState(groups, { renderedAt, cancelled, closed }));
+  const [initial] = useState(() => initRollState(groups, page));
   const state = useSyncExternalStore(
     rollStore.subscribe,
     () => rollStore.getState(sessionId) ?? initial,
@@ -236,9 +249,9 @@ export function RollCall({
 
   // O que a abertura lê sem reabrir a chamada quando muda: reabrir a cada retrato novo
   // reconstruiria o estado à toa (o retrato novo entra pelo "rebase" abaixo).
-  const opening = useRef({ groups, renderedAt, cancelled, closed, title, startTime, endTime });
+  const opening = useRef({ groups, page, title, startTime, endTime });
   useLayoutEffect(() => {
-    opening.current = { groups, renderedAt, cancelled, closed, title, startTime, endTime };
+    opening.current = { groups, page, title, startTime, endTime };
   });
 
   // A chamada entra na memória da aba ao montar, antes de qualquer toque, e sai ao desmontar
@@ -262,9 +275,7 @@ export function RollCall({
       },
       initial,
       groups: atOpen.groups,
-      renderedAt: atOpen.renderedAt,
-      cancelled: atOpen.cancelled,
-      closed: atOpen.closed,
+      ...atOpen.page,
       send: (entries, signal) => postMarks(slug, sessionId, userId, entries, signal),
       tabClock: async (tabId) => {
         const clock = await attendanceTabClockAction(slug, sessionId, tabId);
@@ -280,8 +291,8 @@ export function RollCall({
   useLayoutEffect(() => {
     if (seenGroups.current === groups) return;
     seenGroups.current = groups;
-    dispatch({ type: "rebase", groups, renderedAt, cancelled, closed });
-  }, [groups, renderedAt, cancelled, closed, dispatch]);
+    dispatch({ type: "rebase", groups, renderedAt, cancelled, closed, canSend });
+  }, [groups, renderedAt, cancelled, closed, canSend, dispatch]);
 
   // O controle usado saiu da tela ("Tentar de novo", "Tentar todas", "Marcar todos presentes"):
   // o foco vai para o lugar certo na mesma renderização, e não para o começo da página (quem usa
@@ -302,10 +313,9 @@ export function RollCall({
   // do fechamento de antes ("2 faltas registradas…") deixa de valer e não volta mais: ao voltar,
   // ele puxaria o foco no meio dos toques.
   const [undone, setUndone] = useState<{ groups: RollGroupsInput; close: unknown } | null>(null);
+  const [retryingAll, setRetryingAll] = useState<RetryAllStatus>("idle");
   // A recusa de "Cancelar aula" que já ficou para trás: a pessoa mexeu na chamada depois dela.
   const [pastCancel, setPastCancel] = useState<ActionState<undefined> | null>(null);
-  // Academia suspensa ou encerrada (09a): nada pode ser gravado.
-  const readOnly = useAcademyReadOnly();
 
   // Fechando, cancelando ou reabrindo: nada de toque novo, que chegaria ao banco depois.
   const locked = close.pending || cancel.pending || reopen.pending;
@@ -350,57 +360,99 @@ export function RollCall({
     };
   }, [router, sessionId]);
 
+  /**
+   * Uma falha pode sair da tela sem ninguém tocar. Se o foco está no botão dela, ele vai para a
+   * marcação do aluno, e não para o começo da página.
+   */
+  const keepFocus = useCallback(() => {
+    const roll = rollStore.getState(sessionId);
+    const on = document.activeElement?.closest<HTMLElement>("[data-retry]")?.dataset.retry;
+    const row = on === "all" ? roll && retryAllRows(roll)[0] : on && roll?.rows[on];
+    if (row) focusNext.current = () => rowControl(row, row.failure?.status ?? null);
+  }, [sessionId]);
+
   // Outra pessoa pode estar na mesma chamada, em outro aparelho: ao voltar para a aba e, com a
   // chamada aberta à vista, de tempos em tempos, a tela busca o que o banco tem e mostra (o mesmo
   // "rebase" do retrato da página). Só com nada a caminho, e a leitura cruzada com um toque é jogada
   // fora: a marcação da pessoa nunca some. Aula fechada, cancelada ou reaberta em outro aparelho: a
-  // página inteira se atualiza (a leitura acabou de mostrar que há conexão).
-  const live = useRef({ locked, status });
+  // página inteira se atualiza (a leitura acabou de mostrar que há conexão). Depois da leitura que
+  // vale, sai sozinho o que ficou sem resposta (rollStore.resend).
+  const live = useRef({ locked, status, canSend });
   useLayoutEffect(() => {
-    live.current = { locked, status };
+    live.current = { locked, status, canSend };
   });
   const rollOpen = status === "open";
-  const checkNow = useRef<() => void>(() => {});
+  const watching = useRef<RollWatch | null>(null);
+  const lastTouch = useRef(Number.NEGATIVE_INFINITY);
+  const noteTouch = () => {
+    lastTouch.current = performance.now();
+  };
   useEffect(() => {
     const quiet = () => {
       const roll = rollStore.getState(sessionId);
       return roll && !live.current.locked && rollIsQuiet(roll) ? roll : null;
     };
-    // A volta pelo navegador pode trazer uma página mais velha que o que a aba já tinha lido, e só
-    // uma leitura diz se outra pessoa mudou o aluno de uma marcação parada.
-    const opened = quiet();
-    const now =
-      opened !== null &&
-      (opened.snapshotAt > opening.current.renderedAt || rollSync(opened).failed > 0);
     const watch = watchRoll(
       async (signal) => {
         const asking = quiet();
-        if (!asking) return;
+        if (!asking) return "crossed";
         const before = sends.current;
         const tabId = needsTabClock(asking) ? rollStore.tabId(sessionId) : null;
         const snapshot = await fetchRollSnapshot(slug, sessionId, userId, signal, tabId);
+        if (!snapshot) {
+          dispatch({ type: "denied" });
+          return "denied";
+        }
         const roll = quiet();
-        if (signal.aborted || !snapshot || !roll || sends.current !== before) return;
-        if (snapshot.renderedAt <= roll.snapshotAt) return;
+        if (signal.aborted || !roll || sends.current !== before) return "crossed";
+        if (snapshot.renderedAt <= roll.snapshotAt) return "crossed";
         if (snapshot.status !== live.current.status) {
           router.refresh();
-          return;
+          return "refreshing";
         }
         const { groups: fresh, renderedAt: readAt, clock } = snapshot;
+        keepFocus();
         dispatch({
           type: "rebase",
           groups: fresh,
           renderedAt: readAt,
           cancelled: snapshot.status === "cancelled",
           closed: snapshot.status === "closed",
+          canSend: live.current.canSend,
           clock,
         });
+        setRetryingAll((now) => (now === "unreachable" ? "idle" : now));
+        return "shown";
       },
-      { everyMs: rollOpen ? ROLL_REFRESH_MS : null, now },
+      {
+        everyMs: rollOpen ? ROLL_REFRESH_MS : null,
+        parked: {
+          waiting: () => {
+            const roll = quiet();
+            return roll !== null && rowsToResend(roll).length > 0;
+          },
+          calmIn: () => lastTouch.current + ROLL_CALM_MS - performance.now(),
+          send: () => {
+            keepFocus();
+            if (rollStore.resend(sessionId) === 0) return;
+            changed.current = true;
+            sends.current += 1;
+          },
+        },
+      },
     );
-    checkNow.current = watch.check;
+    watching.current = watch;
+    // A volta pelo navegador pode trazer uma página mais velha que o que a aba já tinha lido, e só
+    // uma leitura diz se dá para mandar a marcação parada: a tela não espera a próxima.
+    const opened = rollStore.getState(sessionId);
+    if (
+      opened &&
+      (opened.snapshotAt > opening.current.page.renderedAt || rollSync(opened).failed > 0)
+    ) {
+      void rollStore.idle(sessionId).then(watch.check);
+    }
     return watch.stop;
-  }, [router, slug, sessionId, userId, rollOpen, dispatch]);
+  }, [router, slug, sessionId, userId, rollOpen, dispatch, keepFocus]);
 
   /**
    * Põe na fila de envio (uma requisição por vez; o que chegar no meio sai junto na próxima). Sem
@@ -447,7 +499,7 @@ export function RollCall({
         return;
       case "none":
         // Tocou no que a tela já mostra: se outro aparelho mudou, a tela mostra o valor do banco já.
-        checkNow.current();
+        watching.current?.check();
         return;
     }
   }
@@ -477,13 +529,26 @@ export function RollCall({
     submit([entry]);
   }
 
-  function retryAll() {
+  const readNow = () =>
+    readWhenIdle(
+      async () => watching.current?.read() ?? "unreachable",
+      () => rollStore.idle(sessionId),
+    );
+
+  /**
+   * "Tentar todas" lê o banco antes, para deixar de fora o aluno que outra pessoa mudou. Sem a leitura
+   * (sem resposta, a sessão acabou, a chamada foi fechada agora), nada sai, e a tela diz por quê.
+   */
+  async function retryAll() {
     if (!canEdit || locked) return;
-    const [first] = retryAllRows(state);
-    if (!first) return;
-    const status = first.failure?.status ?? null;
-    focusNext.current = () => rowControl(first, status);
-    submit(retryEntries(state));
+    setRetryingAll("reading");
+    const result = await readNow();
+    setRetryingAll(result === "unreachable" ? "unreachable" : "idle");
+    const roll = rollStore.getState(sessionId);
+    const [first] = roll ? retryAllRows(roll) : [];
+    if (result !== "shown" || !roll || !first || live.current.locked) return;
+    focusNext.current = () => rowControl(first, first.failure?.status ?? null);
+    submit(retryEntries(roll));
   }
 
   function markAllPresent() {
@@ -578,7 +643,11 @@ export function RollCall({
         disabled={locked}
         showNoMark={!cancelled}
         // O aluno que outra pessoa mudou pergunta na própria linha, mesmo com o motivo comum acima.
-        showFailureReason={!failures?.sharedMessage || row.failure?.system === "changed"}
+        reason={
+          row.failure && (!failures?.sharedMessage || row.failure.system === "changed")
+            ? failureReason(state, row.failure)
+            : null
+        }
         onMark={handleMark}
         onRemoveDropIn={handleRemoveDropIn}
         onRetry={handleRetry}
@@ -594,7 +663,11 @@ export function RollCall({
         <div className="grid min-w-0 gap-3 sm:gap-4 lg:col-start-1 lg:row-start-1">{aside}</div>
       ) : null}
 
-      <div className="grid min-w-0 gap-4 sm:gap-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+      <div
+        className="grid min-w-0 gap-4 sm:gap-6 lg:col-start-2 lg:row-span-2 lg:row-start-1"
+        onPointerDownCapture={noteTouch}
+        onKeyDownCapture={noteTouch}
+      >
         {/* No topo, logo depois do aviso de que a aula foi cancelada; reaberta, o resultado entra
             no lugar do botão. */}
         {cancelled && canReopen ? (
@@ -613,6 +686,7 @@ export function RollCall({
             canEdit={canEdit}
             disabled={locked}
             signInHref={`/login?next=${encodeURIComponent(rollPath(slug, sessionId))}`}
+            retryAll={retryingAll}
             onRetryAll={retryAll}
           />
         ) : null}

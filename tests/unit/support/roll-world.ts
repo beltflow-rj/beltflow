@@ -32,7 +32,8 @@
 //   voltar/avançar, um por endereço, com o instante antigo), e renderiza de novo na tela
 //   (revalidação), como RollCall faz (open, close, rebase, refresh ao sair depois de marcar);
 // - a leitura que a tela aberta faz sozinha (GET no caminho das marcações, roll-refresh.ts), feita e
-//   entregue em dois passos: a que cruza com um envio é jogada fora;
+//   entregue em dois passos: a que cruza com um envio é jogada fora, e a que vale manda de novo o que
+//   ficou parado (a lista está sempre calma: a pausa de 3 s é provada em roll-refresh);
 // - a pessoa toca exatamente como os manipuladores de src/components/classes/roll-call.tsx;
 // - relógio falso (vi.useFakeTimers) para o corte de 20 s de cada requisição. O corte não alcança o
 //   servidor: a que já tinha saído inteira do navegador chega (antes de qualquer pedido mais novo) e
@@ -64,12 +65,14 @@ import {
   retryAllRows,
   retryEntries,
   retryEntry,
+  ROLL_RESEND_MAX,
   ROLL_SEND_TIMEOUT_MS,
   type RollEntry,
   type RollGroupsInput,
   type RollRow,
   type RollState,
   rollSync,
+  rowsToResend,
   unmarkedMainIds,
 } from "@/components/classes/roll-state";
 import { createRollStore, type RollStore, type SentMark } from "@/components/classes/roll-store";
@@ -385,8 +388,8 @@ export class World {
   clientClosed = false;
   /** Enquanto a chamada manda sozinha: o instante da leitura em que ela se baseou. */
   aloneAt: number | null = null;
-  /** A última marcação de cada aluno que saiu sozinha. Um toque nele a tira daqui. */
-  alone = new Map<string, { seq: number; readAt: number }>();
+  /** A última marcação de cada aluno que saiu sozinha, e quantas vezes. Um toque nele a tira daqui. */
+  alone = new Map<string, { seq: number; readAt: number; times: number }>();
   /** O que a tela sabia do banco no último toque em cada aluno. */
   tapSaw = new Map<string, AttendanceStatus | null>();
   reading: Reading | null = null;
@@ -575,6 +578,16 @@ export class World {
     }
     this.count("leitura:aplicada");
     this.applyRebase(snap, { clock });
+    // Depois da leitura que vale, sai o que ficou parado (RollCall: parked).
+    this.aloneAt = snap.renderedAt;
+    if (this.store.resend(SESSION) > 0) {
+      m.changed = true;
+      this.sends += 1;
+      this.count("sozinha:depois-da-leitura");
+    }
+    this.aloneAt = null;
+    for (const row of failedRows(this.state()!))
+      if (this.heldByLock({ studentId: row.studentId })) this.count("sozinha:a-trava-segurou");
   }
 
   /** A tela lê o banco (o servidor lê o relógio da aba antes das listas: a rota). */
@@ -860,8 +873,11 @@ export class World {
   /** Estas marcações saíram sem ninguém tocar, com a leitura feita em `readAt`. */
   leftAlone(marks: SentMark[], readAt: number) {
     for (const m of marks) {
-      this.alone.set(m.studentId, { seq: m.seq, readAt });
+      const times = (this.alone.get(m.studentId)?.times ?? 0) + 1;
+      this.alone.set(m.studentId, { seq: m.seq, readAt, times });
       this.count("sozinha:saiu");
+      if (times > ROLL_RESEND_MAX)
+        this.fail("L-limite", `${this.key(m.studentId)} saiu sozinha ${times} vezes`);
       if (m.status === null)
         this.fail("L-toque", `${this.key(m.studentId)}: desfazer ou remover saiu sem toque`);
     }
@@ -1110,11 +1126,13 @@ export class World {
         renderedAt: snap.renderedAt,
         cancelled: snap.cancelled,
         closed: snap.closed,
+        canSend: snap.props.canEdit,
       }),
       groups: snap.groups,
       renderedAt: snap.renderedAt,
       cancelled: snap.cancelled,
       closed: snap.closed,
+      canSend: snap.props.canEdit,
       send: this.makeSend(),
     });
     this.aloneAt = null;
@@ -1140,7 +1158,7 @@ export class World {
   }
 
   /** Outra pessoa mudou o aluno desta marcação parada, e a linha pergunta em vez de sair sozinha. */
-  heldByLock(m: { studentId: string; status: AttendanceStatus | null }): boolean {
+  heldByLock(m: { studentId: string }): boolean {
     const row = this.state()?.rows[m.studentId];
     return row?.failure?.system === "changed" && this.lastWrite.get(m.studentId)?.by === "other";
   }
@@ -1170,6 +1188,7 @@ export class World {
       renderedAt: snap.renderedAt,
       cancelled: snap.cancelled,
       closed: snap.closed,
+      canSend: read ? this.mount.props.canEdit : snap.props.canEdit,
       clock: read?.clock,
     });
     if (!read) {
@@ -1924,6 +1943,18 @@ export class World {
       if (row.sync === "pending")
         this.fail("I5", `${this.key(row.studentId)} continua "Salvando…" com a fila parada`);
     }
+    if (this.violation) return;
+    // R (o envio sozinho acontece): com a rede boa, uma leitura manda o que podia sair, e a seguinte
+    // não acha mais nada parado.
+    for (let i = 0; i < 2 && !this.violation; i += 1) {
+      this.reading = null;
+      await this.apply({ t: "read" });
+      await this.apply({ t: "readBack" });
+      if (i > 0 && !rollIsQuiet(this.state()!)) this.fail("R", "saiu sozinha de novo, já salva");
+      await this.settleAll();
+    }
+    for (const row of this.canUi() ? rowsToResend(this.state()!) : [])
+      this.fail("R", `${this.key(row.studentId)} continua parada com a rede boa`);
     if (this.violation) return;
     // Retrato novo com tudo parado: a dúvida acabou, e a tela é o banco.
     if (this.logging) this.log.push("--- retrato novo com tudo parado ---");

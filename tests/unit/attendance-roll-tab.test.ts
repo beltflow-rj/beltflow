@@ -143,6 +143,20 @@ describe("fila guardada", () => {
     expect(storage.map.size).toBe(0);
   });
 
+  it("as 12 horas contam do toque de cada marcação, e não da última vez que a fila foi guardada", () => {
+    const storage = new MemoryStorage();
+    const early = { studentId: ANA, status: "absent" as const, seq: 7 };
+    const late = { studentId: BIA, status: "present" as const, seq: 8 };
+    const both = [
+      { ...early, tap: newTap(null, undefined, 7, T0) },
+      { ...late, tap: newTap(null, undefined, 8, T0 + 60_000) },
+    ];
+    // Guardada de novo a cada envio sozinho.
+    saveQueue(storage, USER_A, SESSION, both, T0 + QUEUE_MAX_AGE_MS);
+    expect(loadQueue(storage, USER_A, SESSION, T0 + QUEUE_MAX_AGE_MS)).toEqual(both);
+    expect(loadQueue(storage, USER_A, SESSION, T0 + QUEUE_MAX_AGE_MS + 1)).toEqual([both[1]]);
+  });
+
   it("marcação com defeito fica de fora; um aluno aparece uma vez (vale o maior seq)", () => {
     const storage = new MemoryStorage();
     storage.map.set(
@@ -172,31 +186,37 @@ describe("fila guardada", () => {
 
 describe("o toque de cada marcação (a trava do envio sozinho)", () => {
   const seen = { studentId: ANA, status: "present" as const, seq: 7 };
+  const fresh = { at: T0, sends: 0 };
 
   it("guarda o que o banco tinha e as marcações do aluno ainda sem resposta; a mesma de novo não se conta", () => {
-    expect(newTap("excused", undefined, 1)).toEqual({ before: "excused", mine: [] });
-    const first = { ...seen, tap: newTap(null, undefined, 7) };
-    const second = newTap(null, first, 8);
-    expect(second).toEqual({ before: null, mine: [{ status: "present", seq: 7 }] });
-    const third = newTap("absent", { studentId: ANA, status: null, seq: 8, tap: second }, 9);
+    expect(newTap("excused", undefined, 1, T0)).toEqual({ before: "excused", mine: [], ...fresh });
+    const first = { ...seen, tap: newTap(null, undefined, 7, T0) };
+    const second = newTap(null, first, 8, T0);
+    expect(second).toEqual({ before: null, mine: [{ status: "present", seq: 7 }], ...fresh });
+    const third = newTap("absent", { studentId: ANA, status: null, seq: 8, tap: second }, 9, T0);
     expect(third).toEqual({
       before: "absent",
       mine: [
         { status: "present", seq: 7 },
         { status: null, seq: 8 },
       ],
+      ...fresh,
     });
-    // "Tentar de novo" (o mesmo seq): as mais velhas continuam, e ela não vira uma mais velha.
-    expect(newTap("excused", { ...seen, seq: 8, tap: second }, 8)).toEqual({
+    // "Tentar de novo" (o mesmo seq): as mais velhas continuam, e ela não vira uma mais velha. É um
+    // toque novo: a hora e a conta de envios sozinhos recomeçam.
+    const spent = { ...second, sends: 5 };
+    expect(newTap("excused", { ...seen, seq: 8, tap: spent }, 8, T0 + 1)).toEqual({
       before: "excused",
       mine: [{ status: "present", seq: 7 }],
+      at: T0 + 1,
+      sends: 0,
     });
   });
 
   it("muitos toques seguidos no mesmo aluno: ficam os mais novos", () => {
     let mark: PersistedMark | undefined;
     for (let seq = 1; seq <= 40; seq += 1)
-      mark = { studentId: ANA, status: "absent", seq, tap: newTap(null, mark, seq) };
+      mark = { studentId: ANA, status: "absent", seq, tap: newTap(null, mark, seq, T0) };
     expect(mark!.tap!.mine).toHaveLength(20);
     expect(mark!.tap!.mine.at(-1)).toEqual({ status: "absent", seq: 39 });
   });
@@ -205,7 +225,7 @@ describe("o toque de cada marcação (a trava do envio sozinho)", () => {
     const storage = new MemoryStorage();
     const mark: PersistedMark = {
       ...seen,
-      tap: { before: null, mine: [{ status: "absent", seq: 3 }] },
+      tap: { before: null, mine: [{ status: "absent", seq: 3 }], at: T0, sends: 2 },
     };
     saveQueue(storage, USER_A, SESSION, [mark], T0);
     expect(loadQueue(storage, USER_A, SESSION, T0)).toEqual([mark]);
@@ -213,10 +233,15 @@ describe("o toque de cada marcação (a trava do envio sozinho)", () => {
       undefined,
       null,
       {},
-      { before: "late", mine: [] },
-      { before: null },
-      { before: null, mine: [{ status: "present", seq: 0 }] },
-      { before: null, mine: ["present"] },
+      { ...fresh, before: "late", mine: [] },
+      { ...fresh, before: null },
+      { ...fresh, before: null, mine: [{ status: "present", seq: 0 }] },
+      { ...fresh, before: null, mine: ["present"] },
+      // Guardada pela versão de antes do envio sozinho, ou com a conta estragada.
+      { before: null, mine: [] },
+      { before: null, mine: [], at: T0 },
+      { before: null, mine: [], at: T0, sends: -1 },
+      { before: null, mine: [], at: "agora", sends: 0 },
     ]) {
       storage.map.set(
         `beltflow.roll-queue.v1.${USER_A}.${SESSION}`,

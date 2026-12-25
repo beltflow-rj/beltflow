@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { RollRowItem } from "@/components/classes/roll-row";
 import {
+  failureReason,
   failureSummary,
   initRollState,
   NETWORK_ERROR,
@@ -13,7 +14,11 @@ import {
   type RollState,
   SIGNED_IN_AGAIN,
 } from "@/components/classes/roll-state";
-import { MarkAllDone, RollFailureSummary } from "@/components/classes/roll-summary";
+import {
+  MarkAllDone,
+  type RetryAllStatus,
+  RollFailureSummary,
+} from "@/components/classes/roll-summary";
 import type { LeftRoll } from "@/components/classes/roll-store";
 import { FailedRoll, SavingRoll } from "@/components/classes/unsaved-rolls-notice";
 import type { AttendanceStatus } from "@/lib/classes/domain";
@@ -51,7 +56,6 @@ function renderRow(state: RollState): string {
       row: state.rows[carla.studentId]!,
       editable: true,
       disabled: false,
-      showFailureReason: false,
       onMark: () => {},
       onRemoveDropIn: () => {},
       onRetry: () => {},
@@ -204,14 +208,13 @@ describe("aviso do layout: compacto e com o horário inteiro (ux-UX01-AVISO-LIST
 
 describe("o que falta salvar, no lugar de Marcar todos presentes (ux-UX3-04)", () => {
   it("'Todos da lista têm marcação.' com o sinal verde só quando tudo foi salvo", () => {
-    const done = renderToStaticMarkup(
-      createElement(MarkAllDone, { counts: { failed: 0, changed: 0, waiting: 0 } }),
-    );
+    const none = { failed: 0, alone: 0, changed: 0, waiting: 0 };
+    const done = renderToStaticMarkup(createElement(MarkAllDone, { counts: none }));
     expect(done).toContain("Todos da lista têm marcação.");
     expect(done).toContain("text-success");
     // Antes: o mesmo sinal verde com as 8 marcações paradas na fila.
     const waiting = renderToStaticMarkup(
-      createElement(MarkAllDone, { counts: { failed: 0, changed: 0, waiting: 8 } }),
+      createElement(MarkAllDone, { counts: { ...none, waiting: 8 } }),
     );
     expect(waiting).toContain("8 marcações ainda estão sendo salvas.");
     expect(waiting).not.toContain("text-success");
@@ -220,12 +223,18 @@ describe("o que falta salvar, no lugar de Marcar todos presentes (ux-UX3-04)", (
     expect(done).toContain("lucide-check-check");
     expect(waiting).not.toContain("Todos da lista");
     const failed = renderToStaticMarkup(
-      createElement(MarkAllDone, { counts: { failed: 2, changed: 0, waiting: 1 } }),
+      createElement(MarkAllDone, { counts: { ...none, failed: 2, waiting: 1 } }),
     );
     expect(failed).toContain("Restam 2 marcações para salvar: toque em Tentar todas.");
     expect(failed).toContain("text-destructive");
+    // Esperando o sinal: ainda falta salvar, e não há o que tocar.
+    const alone = renderToStaticMarkup(
+      createElement(MarkAllDone, { counts: { ...none, alone: 8 } }),
+    );
+    expect(alone).toContain("Restam 8 marcações para salvar.");
+    expect(alone).toContain("text-destructive");
     const changed = renderToStaticMarkup(
-      createElement(MarkAllDone, { counts: { failed: 0, changed: 1, waiting: 0 } }),
+      createElement(MarkAllDone, { counts: { ...none, changed: 1 } }),
     );
     expect(changed).toContain("Resta conferir 1 aluno na lista.");
     expect(changed).toContain("text-destructive");
@@ -239,7 +248,9 @@ describe("outra pessoa mudou o aluno com a marcação desta tela parada (D-S16-3
     tap("absent", 1),
     {
       type: "resolve",
-      entries: [{ ...entry("absent", 1), seq: 7, tap: { before: null, mine: [] } }],
+      entries: [
+        { ...entry("absent", 1), seq: 7, tap: { before: null, mine: [], at: 1_000, sends: 0 } },
+      ],
       result: unanswered,
     },
     {
@@ -250,11 +261,13 @@ describe("outra pessoa mudou o aluno com a marcação desta tela parada (D-S16-3
   );
 
   it("a linha mostra o que está no sistema, diz qual marcação ficou parada e pergunta, com Tentar de novo", () => {
+    const row = state.rows[carla.studentId]!;
     const html = renderToStaticMarkup(
       createElement(RollRowItem, {
-        row: state.rows[carla.studentId]!,
+        row,
         editable: true,
         disabled: false,
+        reason: failureReason(state, row.failure!),
         onMark: () => {},
         onRemoveDropIn: () => {},
         onRetry: () => {},
@@ -284,7 +297,10 @@ describe("outra pessoa mudou o aluno com a marcação desta tela parada (D-S16-3
 });
 
 describe("sessão que acabou no meio da chamada: o caminho para entrar de novo (ux-UX3-05, ux-UX3-06)", () => {
-  const summary = (over: Partial<Parameters<typeof RollFailureSummary>[0]["failures"]>) =>
+  const summary = (
+    over: Partial<Parameters<typeof RollFailureSummary>[0]["failures"]>,
+    retryAll?: RetryAllStatus,
+  ) =>
     renderToStaticMarkup(
       createElement(RollFailureSummary, {
         failures: {
@@ -299,6 +315,7 @@ describe("sessão que acabou no meio da chamada: o caminho para entrar de novo (
         canEdit: true,
         disabled: false,
         signInHref: "/login?next=%2Fapp%2Facademia-demo%2Fattendance%2Fx",
+        retryAll,
         onRetryAll: () => {},
       }),
     );
@@ -315,6 +332,18 @@ describe("sessão que acabou no meio da chamada: o caminho para entrar de novo (
   it("'Tentar todas' só aparece quando mais de uma marcação pode ir de novo agora", () => {
     expect(summary({ count: 3, retriable: 1 })).not.toContain("Tentar todas");
     expect(summary({ count: 3, retriable: 2 })).toContain("Tentar todas");
+  });
+
+  it("'Tentar todas' lê o banco antes de mandar: ocupado e ainda com o foco; sem resposta, diz ao lado", () => {
+    const two = { count: 2, retriable: 2 };
+    const reading = summary(two, "reading");
+    expect(reading).toContain('aria-busy="true"');
+    expect(reading).toContain("animate-spin");
+    expect(reading).not.toContain("disabled=");
+    expect(reading).not.toContain("Ainda sem resposta");
+    const unreachable = summary(two, "unreachable");
+    expect(unreachable).toMatch(/role="status"[^>]*>Ainda sem resposta do servidor\./);
+    expect(unreachable).toContain('aria-busy="false"');
   });
 
   it("de volta à chamada com a própria conta, a falha diz que já dá para tentar de novo", () => {
