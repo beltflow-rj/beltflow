@@ -8,6 +8,7 @@ import {
   createStudent,
   definition,
   formatDateBR,
+  invoiceRow,
   loginAs,
   monthParam,
 } from "./finance-helpers";
@@ -35,6 +36,8 @@ const noNumber = null as unknown as number;
 
 const TODAY = todayInAcademy();
 const THIS_MONTH = competenceOf(TODAY);
+const THIS_LABEL = formatCompetence(THIS_MONTH);
+const LAST_MONTH = addMonths(THIS_MONTH, -1);
 /** O mês a gerar, e o último dia em que um plano pode terminar para ficar fora dele. */
 const MONTH = addMonths(THIS_MONTH, 1);
 const LABEL = formatCompetence(MONTH);
@@ -151,6 +154,10 @@ function dueText(dueOn: string[]): string {
   return new Intl.ListFormat("pt-BR").format(days.map(([day, n]) => `${n} em ${day}`));
 }
 
+/** Gera as mensalidades do mês pela API, como o dono. */
+const generate = async (owner: Client, academyId: string, competence: string) =>
+  done(await owner.rpc("generate_invoices", { p_academy_id: academyId, p_competence: competence }));
+
 /** As mensalidades do mês no banco. */
 async function invoicesOf(owner: Client, academyId: string, competence = MONTH) {
   return ok(
@@ -221,13 +228,14 @@ test("o total e os vencimentos da tela são os que o banco grava, e quem passa e
   // Confirma sabendo quantas e quanto, e o banco grava exatamente isso.
   await waitForHydration(trigger);
   await trigger.click();
-  await expect(
-    region.getByText(
-      `Confirma a geração de 3 mensalidades de ${LABEL}, no total de ${formatBRL(cents)}?`,
-    ),
-  ).toBeVisible();
+  const question = `Confirma a geração de 3 mensalidades de ${LABEL}, no total de ${formatBRL(cents)}?`;
+  await expect(region.getByText(question)).toBeVisible();
+  // O foco já está em confirmar: quem usa leitor de tela ouve a pergunta junto.
+  const confirm = region.getByRole("button", { name: "Confirmar geração" });
+  await expect(confirm).toBeFocused();
+  await expect(confirm).toHaveAccessibleDescription(question);
   const shownDueDates = await dueDates.textContent();
-  await region.getByRole("button", { name: "Confirmar geração" }).click();
+  await confirm.click();
   await expect(region.getByRole("status")).toHaveText(`3 mensalidades geradas para ${LABEL}.`);
   const invoices = await invoicesOf(owner, academy.academyId);
   expect(invoices.reduce((sum, i) => sum + i.amount_cents, 0)).toBe(cents);
@@ -281,10 +289,11 @@ test("quem tranca: o status avisa, a ficha avisa, e a saída que elas mostram ti
   test.setTimeout(150_000);
   if (isMobile) await page.setViewportSize({ width: 320, height: 812 });
   const id = uniqueSuffix();
-  const { add, ...academy } = await financeAcademy(id);
+  const { add, owner, ...academy } = await financeAcademy(id);
   const name = (first: string) => `${first} Trancou ${id}`;
   // O João já paga. O Rui veio na planilha, e o plano dele só começa no mês que vem.
   const joao = await add(name("João"), { cents: 15000, startsOn: THIS_MONTH });
+  await generate(owner, academy.academyId, THIS_MONTH);
   const rui = await add(name("Rui"), { cents: 12000, startsOn: MONTH });
   const free = await add(name("Bolsista"), { cents: 12000, discount: { kind: "scholarship" } });
   const section = card(page, "Mensalidades");
@@ -344,7 +353,9 @@ test("quem tranca: o status avisa, a ficha avisa, e a saída que elas mostram ti
   const { region, onLeave } = generateCard(page);
   await expect(region.getByText("2 mensalidades serão geradas.")).toBeVisible();
   await expect(onLeave.getByRole("link")).toHaveText([name("João"), name("Rui")]);
-  await expect(onLeave).toContainText(`Se o plano só começa em ${LABEL}, use “Anular ligação”.`);
+  await expect(onLeave).toContainText(
+    `Se o plano começa em ${LABEL} ou depois, use “Anular ligação”.`,
+  );
 
   // João: encerrar com o último dia que a tela disse.
   const lastDay = /último dia até (\d{2})\/(\d{2})\/(\d{4})\./.exec(
@@ -364,7 +375,7 @@ test("quem tranca: o status avisa, a ficha avisa, e a saída que elas mostram ti
 
   // Rui: anular a ligação que ainda não começou. Só com ele na lista, encerrar nem é mencionado.
   await expect(onLeave).toContainText(
-    `use “Anular ligação” na ficha: o plano só começa em ${LABEL}.`,
+    "use “Anular ligação” na ficha: encerrar o plano não tira o primeiro mês da conta.",
   );
   await expect(onLeave).not.toContainText("encerre o plano");
   await onLeave.getByRole("link", { name: name("Rui") }).click();
@@ -380,6 +391,165 @@ test("quem tranca: o status avisa, a ficha avisa, e a saída que elas mostram ti
   await expect(onLeave).toHaveCount(0);
   // Afastado sem plano não é "ativo sem plano".
   await expect(region.getByRole("link")).toHaveCount(0);
+});
+
+test("cada caso de quem tranca: o status, a ficha e o cartão dizem a mesma saída, ela está na tela e funciona", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(240_000);
+  if (isMobile) await page.setViewportSize({ width: 320, height: 812 });
+  const id = uniqueSuffix();
+  const { add, owner, ...academy } = await financeAcademy(id);
+  const name = (first: string) => `${first} Saída ${id}`;
+  const lastMonthEnd = lastDayOf(LAST_MONTH);
+  const endOfPlan = `${MONTH.slice(0, 8)}15`;
+  // Davi: o plano só começa no mês que vem, que já foi gerado. Lia: plano com fim marcado para o mês que vem.
+  const davi = await add(name("Davi"), { cents: 15000, startsOn: MONTH });
+  await generate(owner, academy.academyId, MONTH);
+  const lia = await add(name("Lia"), { cents: 15000, startsOn: LAST_MONTH, endsOn: endOfPlan });
+  await generate(owner, academy.academyId, THIS_MONTH);
+  // Nina: o plano começou no dia 1º, e ninguém gerou o mês dela. Zeca: encerrado hoje, antes de gerar o mês.
+  const nina = await add(name("Nina"), { cents: 15000, startsOn: THIS_MONTH });
+  const zeca = await add(
+    name("Zeca"),
+    { cents: 15000, startsOn: LAST_MONTH, endsOn: TODAY },
+    "inactive",
+  );
+  const section = card(page, "Mensalidades");
+  const status = card(page, "Status");
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+
+  // Mudar status e a ficha.
+  const OPEN =
+    "com plano aberto. O plano não se encerra sozinho e as mensalidades continuam sendo geradas.";
+  const GOES_ON = "O plano continua: as mensalidades seguem saindo.";
+  const cancelFirst = `cancele a mensalidade de ${LABEL}, em Financeiro, e depois`;
+  const until = (label: string, day: string) =>
+    `O mês do último dia é cobrado inteiro: para não cobrar ${label}, escolha um dia até ${formatDateBR(day)}.`;
+  for (const [studentId, before, after] of [
+    [
+      davi,
+      `${GOES_ON} Se ele não vai pagar, ${cancelFirst} use “Anular ligação” em Mensalidades, na ficha.`,
+      `Aluno afastado ${OPEN} Se ele não vai pagar, ${cancelFirst} use “Anular ligação” abaixo.`,
+    ],
+    [
+      nina,
+      `${GOES_ON} Se ele não vai pagar, use “Anular ligação” em Mensalidades, na ficha.`,
+      `Aluno afastado ${OPEN} Se ele não vai pagar, use “Anular ligação” abaixo.`,
+    ],
+    [
+      lia,
+      `O último dia do plano é ${formatDateBR(endOfPlan)}, e as mensalidades seguem saindo até ${LABEL}. Se ele não vai pagar, use “Corrigir último dia” em Planos anteriores, na ficha. ${until(LABEL, EVE)}`,
+      `Aluno afastado com plano até ${formatDateBR(endOfPlan)}. As mensalidades continuam sendo geradas até ${LABEL}. Se ele não vai pagar, use “Corrigir último dia” em Planos anteriores. ${until(LABEL, EVE)}`,
+    ],
+  ] as const) {
+    await page.goto(studentUrl(academy.slug, studentId));
+    const select = status.getByLabel("Novo status");
+    await waitForHydration(select);
+    await select.selectOption({ label: "Afastado" });
+    await expect(status.getByText(before)).toBeVisible();
+    await status.getByRole("button", { name: "Mudar status" }).click();
+    await expect(section.getByText(after)).toBeVisible();
+    await expectNoHorizontalScroll(page);
+  }
+  await page.goto(studentUrl(academy.slug, zeca));
+  await expect(
+    section.getByText(
+      `Aluno inativo com plano até ${formatDateBR(TODAY)}. As mensalidades continuam sendo geradas até ${THIS_LABEL}. Se ele não vai mais pagar, use “Corrigir último dia” em Planos anteriores. ${until(THIS_LABEL, lastMonthEnd)}`,
+    ),
+  ).toBeVisible();
+
+  // Os cartões dos dois meses.
+  const now = generateCard(page, THIS_LABEL);
+  await page.goto(financeUrl(academy.slug, THIS_MONTH));
+  await expect(now.onLeave.getByRole("link")).toHaveText([name("Nina")]);
+  await expect(now.onLeave).toContainText("use “Anular ligação” na ficha: encerrar o plano não");
+  await expect(now.left.getByRole("link")).toHaveText([name("Zeca")]);
+  await expect(now.left).toContainText(
+    `O aluno saiu, mas o plano ainda vale em ${THIS_LABEL}: o mês do último dia é cobrado inteiro. Se ele não vai mais pagar, use “Corrigir último dia” na ficha, em Planos anteriores, com um dia até ${formatDateBR(lastMonthEnd)}.`,
+  );
+  await expectNoHorizontalScroll(page);
+  const next = generateCard(page);
+  await page.goto(financeUrl(academy.slug));
+  await expect(next.onLeave.getByRole("link")).toHaveText([name("Lia"), name("Nina")]);
+  await expect(next.onLeave).toContainText(
+    `encerre o plano na ficha, com o último dia até ${formatDateBR(EVE)}. Se o plano já tem último dia, use “Corrigir último dia” na ficha, em Planos anteriores, com um dia até ${formatDateBR(EVE)}.`,
+  );
+
+  // Cada um segue o que leu. Do Davi, primeiro a mensalidade: sem isso o botão nem está na ficha.
+  const undoButton = section.getByRole("button", { name: /^Anular ligação/ });
+  const undoLink = async (studentId: string) => {
+    await page.goto(studentUrl(academy.slug, studentId));
+    await waitForHydration(undoButton);
+    await undoButton.click();
+    const form = section.getByRole("form", { name: /^Anular ligação/ });
+    await form.getByLabel("Motivo da anulação").fill("Trancou (teste)");
+    await form.getByRole("button", { name: "Confirmar anulação" }).click();
+    await expect(section.getByText("Ligação anulada.")).toBeVisible();
+  };
+  const correctLastDay = async (studentId: string, day: string) => {
+    await page.goto(studentUrl(academy.slug, studentId));
+    await section.getByText("Planos anteriores (1)").click();
+    const fix = section.getByRole("button", { name: /^Corrigir último dia/ });
+    await waitForHydration(fix);
+    await fix.click();
+    const form = section.getByRole("form", { name: /^Corrigir último dia/ });
+    await form.getByLabel("Último dia do plano").fill(day);
+    await form.getByRole("button", { name: "Salvar último dia" }).click();
+    await expect(section.getByText(`Último dia corrigido: ${formatDateBR(day)}.`)).toBeVisible();
+    await expect(section.getByText("com plano até")).toHaveCount(0);
+  };
+  await page.goto(studentUrl(academy.slug, davi));
+  await expect(undoButton).toHaveCount(0);
+  await section.getByRole("link", { name: `Abrir ${LABEL}` }).click();
+  const cancel = invoiceRow(page, name("Davi")).getByRole("button", {
+    name: /^Cancelar mensalidade/,
+  });
+  await waitForHydration(cancel);
+  await cancel.click();
+  const dialog = page.getByRole("dialog", { name: "Cancelar mensalidade" });
+  await dialog.getByLabel("Motivo").fill("Trancou (teste)");
+  await dialog.getByRole("button", { name: "Cancelar mensalidade" }).click();
+  await expect(invoiceRow(page, name("Davi"))).toContainText("Cancelada");
+  await undoLink(davi);
+  await undoLink(nina);
+  await correctLastDay(lia, EVE);
+  await correctLastDay(zeca, lastMonthEnd);
+  for (const [competence, { region }] of [
+    [THIS_MONTH, now],
+    [MONTH, next],
+  ] as const) {
+    await page.goto(financeUrl(academy.slug, competence));
+    await expect(region.getByText(/^Nada a gerar em /)).toBeVisible();
+    await expect(region.getByRole("link")).toHaveCount(0);
+    await expect(region.getByRole("button")).toHaveCount(0);
+  }
+});
+
+test("celular lento: a escolha feita antes de a página terminar de carregar também avisa", async ({
+  page,
+}) => {
+  const id = uniqueSuffix();
+  const { add, ...academy } = await financeAcademy(id);
+  const joao = await add(`João Lento ${id}`, { cents: 15000 });
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  // O HTML chega, e o JavaScript só depois do toque.
+  let release = () => {};
+  const scripts = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/_next\/static\/.*\.js/, async (route) => {
+    await scripts;
+    await route.continue();
+  });
+  await page.goto(studentUrl(academy.slug, joao), { waitUntil: "commit" });
+  const status = card(page, "Status");
+  const select = status.getByLabel("Novo status");
+  await select.selectOption({ label: "Afastado" });
+  await expect(status.getByText("as mensalidades seguem saindo")).toHaveCount(0);
+  release();
+  await waitForHydration(select);
+  await expect(select).toHaveValue("on_leave");
+  await expect(status.getByText("as mensalidades seguem saindo")).toBeVisible();
 });
 
 test("mais de dez nomes: os outros abrem no toque, e o cartão cabe em 320 px", async ({ page }) => {
@@ -425,6 +595,7 @@ test.describe("as regras", () => {
     const id = uniqueSuffix();
     const { add, owner, ...academy } = await financeAcademy(id);
     const joao = await add(`João Papel ${id}`, { cents: 15000 });
+    await generate(owner, academy.academyId, THIS_MONTH);
     const eva = await add(`Eva Papel ${id}`);
     const invite = async (role: "instructor" | "financial") => {
       const email = `${role}-conferencia-${id}@beltflow.test`;
@@ -486,17 +657,19 @@ test.describe("as regras", () => {
       cents: 9990,
       discount: { kind: "percent", value: 33 },
     });
-    done(
-      await owner.rpc("generate_invoices", {
-        p_academy_id: academy.academyId,
-        p_competence: MONTH,
-      }),
-    );
+    await generate(owner, academy.academyId, MONTH);
     const [first] = await invoicesOf(owner, academy.academyId);
     done(
       await owner.rpc("cancel_invoice", {
         p_invoice_id: first!.id,
-        p_reason: "Valor errado (teste)",
+        p_reason: "Trancou (teste)",
+      }),
+    );
+    done(
+      await owner.rpc("change_student_status", {
+        p_student_id: ana,
+        p_to: "on_leave",
+        p_reason: none,
       }),
     );
     await add(`Bia Denovo ${id}`, { cents: 12050 });
@@ -504,6 +677,8 @@ test.describe("as regras", () => {
     await loginAs(page, academy.ownerEmail, PASSWORD);
     await page.goto(financeUrl(academy.slug));
     const { region, total } = generateCard(page);
+    // Ela volta a ser cobrada se alguém gerar de novo: a lista diz que ela está afastada.
+    await expect(region).toContainText(`cancelada: Ana Denovo ${id} (aluno afastado).`);
     // A cancelada fica fora do total do mês.
     await expect(total).toHaveText(formatBRL(12050));
     const again = region.getByRole("button", { name: "Gerar de novo para ele" });
@@ -517,6 +692,37 @@ test.describe("as regras", () => {
     const live = (await invoicesOf(owner, academy.academyId)).filter((i) => i.status === "open");
     expect(live.map((i) => i.student_id)).toContain(ana);
     expect(live.reduce((sum, i) => sum + i.amount_cents, 0)).toBe(cents);
+  });
+
+  test("a conta muda com a pergunta aberta: nada é gerado, ela se refaz, e o banco grava o que ela diz", async ({
+    page,
+  }) => {
+    test.setTimeout(150_000);
+    const id = uniqueSuffix();
+    const { add, owner, ...academy } = await financeAcademy(id);
+    await add(`Ana Conta ${id}`, { cents: 15000 });
+    await loginAs(page, academy.ownerEmail, PASSWORD);
+    await page.goto(financeUrl(academy.slug));
+    const { region, total, trigger } = generateCard(page);
+    await waitForHydration(trigger);
+    await trigger.click();
+    await expect(
+      region.getByText(/^Confirma a geração de 1 mensalidade .* R\$ 150,00\?$/),
+    ).toBeVisible();
+    // Em outro computador, o financeiro liga mais um aluno.
+    await add(`Bia Conta ${id}`, { cents: 99000 });
+    const confirm = region.getByRole("button", { name: "Confirmar geração" });
+    await confirm.click();
+    await expect(region.getByRole("alert")).toContainText("e nada foi gerado");
+    expect(await invoicesOf(owner, academy.academyId)).toEqual([]);
+    await expect(total).toHaveText(formatBRL(114000));
+    await expect(
+      region.getByText(/^Confirma a geração de 2 mensalidades .* R\$ 1\.140,00\?$/),
+    ).toBeVisible();
+    await confirm.click();
+    await expect(region.getByRole("status")).toHaveText(`2 mensalidades geradas para ${LABEL}.`);
+    const invoices = await invoicesOf(owner, academy.academyId);
+    expect(invoices.reduce((sum, i) => sum + i.amount_cents, 0)).toBe(114000);
   });
 
   test("duas academias do mesmo dono: cada tela só mostra os alunos dela", async ({ page }) => {

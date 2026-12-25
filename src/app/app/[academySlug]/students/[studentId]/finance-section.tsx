@@ -13,12 +13,12 @@ import {
   discountText,
   dueDayText,
   endingPlanText,
-  hasChargedPlan,
   lastDayLimits,
   lastEndedPlan,
   openPlanWarning,
   periodText,
   type PlanOption,
+  planStop,
   voidNotice,
 } from "@/components/finance/student/view";
 import { VoidPastSubscription } from "@/components/finance/student/void-subscription";
@@ -29,7 +29,7 @@ import {
   type StudentSubscription,
   STUDENT_INVOICES_LIMIT,
 } from "@/lib/data/finance";
-import { formatCompetence, isPending, PAYMENT_METHOD_LABELS } from "@/lib/finance/domain";
+import { formatCompetence, hasLeft, isPending, PAYMENT_METHOD_LABELS } from "@/lib/finance/domain";
 import { formatBRL } from "@/lib/finance/money";
 import { financePath, financePlansPath } from "@/lib/finance/paths";
 import { formatDateBR, formatDateTimeBR } from "@/lib/students/domain";
@@ -311,14 +311,12 @@ export function FinanceSection({
   const lastEnded = lastEndedPlan(history);
   // Só sem plano atual: com um, antecipar o fim do anterior deixaria um mês sem plano no meio.
   const lastDay = current === null && lastEnded ? lastDayLimits(lastEnded) : null;
-  // O afastado só quando há o que cobrar: com bolsa, o plano aberto não gera nada.
+  // O afastado, e quem saiu com o plano já encerrado, só quando ainda há o que cobrar.
+  const stop = planStop(finance);
+  const away = finance.studentStatus === "on_leave" || hasLeft(finance.studentStatus);
   const warning =
-    finance.inactiveWithOpenSubscription ||
-    (finance.studentStatus === "on_leave" && hasChargedPlan(finance))
-      ? openPlanWarning(finance.studentStatus, finance.studentArchived, {
-          started: current === null || current.startsOn <= today,
-          canManage,
-        })
+    stop && (finance.inactiveWithOpenSubscription || (away && stop.charges))
+      ? openPlanWarning(finance.studentStatus, finance.studentArchived, stop, canManage)
       : null;
 
   return (

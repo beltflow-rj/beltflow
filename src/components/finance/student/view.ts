@@ -1,9 +1,13 @@
 import { addDaysIso } from "@/lib/classes/domain";
 import {
+  addMonths,
   competenceOf,
   DISCOUNT_KIND_LABELS,
   type DiscountKind,
   formatCompetence,
+  type InvoiceStatus,
+  planExit,
+  type PlanExit,
 } from "@/lib/finance/domain";
 import { discountCents, formatBRL, parseBRLToCents } from "@/lib/finance/money";
 import { formatDateBR, STUDENT_STATUS_LABELS, type StudentStatus } from "@/lib/students/domain";
@@ -136,62 +140,147 @@ export function canSubscribeStudent(status: StudentStatus, archived: boolean): b
   return !archived && status !== "inactive" && status !== "cancelled";
 }
 
-/** Tem plano aberto que gera mensalidade. Bolsa, ou desconto que zera, não gera nenhuma. */
-export function hasChargedPlan({
-  current,
-}: {
-  current: { expectedAmountCents: number } | null;
-}): boolean {
-  return current !== null && current.expectedAmountCents > 0;
-}
+// ---------------------------------------------------------------- parar de cobrar
+
+type StudentPlan = PlanLink & { id: string; expectedAmountCents: number };
+
+/** O que a ficha sabe dos planos do aluno (StudentFinance). */
+export type StudentPlans = {
+  today: string;
+  studentArchived: boolean;
+  current: StudentPlan | null;
+  history: readonly StudentPlan[];
+  /** As mensalidades mais recentes, com as canceladas. */
+  invoices: readonly { subscriptionId: string; competence: string; status: InvoiceStatus }[];
+};
+
+/** Como parar de cobrar o plano atual ou, sem ele, o último encerrado. */
+export type PlanStop = {
+  /** Último dia do plano; null = aberto. */
+  endsOn: string | null;
+  /** Ainda vai sair mensalidade. Bolsa, desconto que zera e aluno arquivado não geram nenhuma. */
+  charges: boolean;
+  exit: PlanExit;
+  /** O mês antes do qual o plano tem de acabar. null: não há dia a escolher, ou serve hoje, o do formulário. */
+  before: string | null;
+  /** As mensalidades à frente que o banco manda cancelar antes. */
+  cancelFirst: string[];
+};
 
 /**
- * Como parar de cobrar. O plano que ainda não começou não se encerra antes do início, e encerrado no
- * primeiro dia ele cobra o mês inteiro: a saída é anular a ligação.
+ * O primeiro mês a livrar é o de hoje. Se a mensalidade dele já saiu, ela fica, e é o seguinte; o que já
+ * foi pago à frente também fica. A saída é a do cartão do Financeiro (planExit). null: sem plano, ou o
+ * encerrado não cobra mais nada.
  */
-function stopPlanText(started: boolean, canManage: boolean, where: string): string {
-  if (canManage) return started ? `encerre o plano ${where}.` : `use “Anular ligação” ${where}.`;
-  return `peça ao dono ou ao financeiro para ${started ? "encerrar o plano" : "anular a ligação com o plano"}.`;
+export function planStop({
+  today,
+  studentArchived,
+  current,
+  history,
+  invoices,
+}: StudentPlans): PlanStop | null {
+  const plan = current ?? lastEndedPlan(history);
+  if (!plan) return null;
+  const monthsOf = (...statuses: InvoiceStatus[]) =>
+    invoices
+      .filter((i) => i.subscriptionId === plan.id && statuses.includes(i.status))
+      .map((i) => i.competence);
+  const thisMonth = competenceOf(today);
+  const charges = plan.expectedAmountCents > 0 && !studentArchived;
+  const billed = [plan, ...history].some((p) => p.billedCompetences.includes(thisMonth));
+  const kept = monthsOf("paid", "partial").filter((m) => m > thisMonth);
+  if (billed || !charges) kept.push(thisMonth);
+  const lastKept = kept.toSorted().at(-1);
+  const month = lastKept ? addMonths(lastKept, 1) : thisMonth;
+  if (plan.endsOn !== null) {
+    // A cancelada de que não saiu outra não volta sozinha.
+    const cancelled = monthsOf("cancelled").filter((m) => !plan.billedCompetences.includes(m));
+    let due = month;
+    while (cancelled.includes(due)) due = addMonths(due, 1);
+    if (!charges || plan.endsOn < due) return null;
+  }
+  const exit = planExit(plan, month);
+  const todayWorks = exit === "end" && plan.startsOn <= today && lastKept === thisMonth;
+  return {
+    endsOn: plan.endsOn,
+    charges,
+    exit,
+    before: exit === "void" || todayWorks ? null : month,
+    cancelFirst: plan.billedCompetences.filter((m) => m >= month),
+  };
+}
+
+/** O que fazer, com o botão que está na ficha. `where`: onde ele fica, no plano aberto e no encerrado. */
+function stopPlanText(
+  { endsOn, exit, before, cancelFirst }: Omit<PlanStop, "charges">,
+  canManage: boolean,
+  where: { open: string; ended: string },
+): string {
+  const place = endsOn === null ? where.open : where.ended;
+  const [button, request] = {
+    end: [`encerre o plano ${place}`, "encerrar o plano"],
+    correct: [`use “Corrigir último dia” ${place}`, "corrigir o último dia do plano"],
+    void: [`use “Anular ligação” ${place}`, "anular a ligação com o plano"],
+  }[exit];
+  // O dia e a mensalidade a cancelar são com quem grava, e a ficha diz a ele.
+  if (!canManage) return `peça ao dono ou ao financeiro para ${request}.`;
+  const first =
+    cancelFirst.length > 0 ? `cancele ${invoicesText(cancelFirst)}, em Financeiro, e depois ` : "";
+  const day = before
+    ? ` O mês do último dia é cobrado inteiro: para não cobrar ${formatCompetence(before)}, escolha um dia até ${formatDateBR(addDaysIso(before, -1))}.`
+    : "";
+  return `${first}${button}.${day}`;
 }
 
 /**
- * Aviso da regra 9: aluno fora de atividade, ou afastado, com plano aberto (nada se encerra sozinho).
- * `started`: o plano já começou. `next` é a saída, que só vale na academia que grava.
+ * Aviso da regra 9: aluno fora de atividade, ou afastado, com plano que ainda vale (nada se encerra
+ * sozinho). `next` é a saída, que só vale na academia que grava.
  */
 export function openPlanWarning(
   status: StudentStatus,
   archived: boolean,
-  { started, canManage }: { started: boolean; canManage: boolean },
+  stop: PlanStop,
+  canManage: boolean,
 ): { fact: string; next: string } {
   // O afastado volta: ele deixa de pagar por um tempo, e não de vez.
   const unpaid = !archived && status === "on_leave" ? "não vai pagar" : "não vai mais pagar";
-  const next = `Se ele ${unpaid}, ${stopPlanText(started, canManage, "abaixo")}`;
+  const where = { open: "abaixo", ended: "em Planos anteriores" };
+  const next = `Se ele ${unpaid}, ${stopPlanText(stop, canManage, where)}`;
+  const student = `Aluno ${archived ? "arquivado" : STUDENT_STATUS_LABELS[status].toLowerCase()}`;
+  if (stop.endsOn !== null)
+    return {
+      fact: `${student} com plano até ${formatDateBR(stop.endsOn)}. As mensalidades continuam sendo geradas até ${formatCompetence(competenceOf(stop.endsOn))}.`,
+      next,
+    };
   // Aluno arquivado não recebe mensalidade nova (generate_invoices o pula); os outros, sim.
-  const fact = archived
-    ? "Aluno arquivado com plano aberto. O plano não se encerra sozinho."
-    : `Aluno ${STUDENT_STATUS_LABELS[status].toLowerCase()} com plano aberto. O plano não se encerra sozinho e as mensalidades continuam sendo geradas.`;
-  return { fact, next };
+  const invoices = archived ? "" : " e as mensalidades continuam sendo geradas";
+  return { fact: `${student} com plano aberto. O plano não se encerra sozinho${invoices}.`, next };
 }
 
 /**
- * Ao escolher "Afastado" em Mudar status: o afastamento não encerra o plano (D-S15-2). `finance` é null
+ * Ao escolher "Afastado" em Mudar status: o afastamento não encerra o plano (D-S15-2). `plans` é null
  * para quem não sabe do plano (o professor não vê dinheiro, ou as mensalidades não carregaram). Sem
  * plano que cobra, não há o que avisar.
  */
 export function onLeaveNotice(
-  finance: {
-    today: string;
-    current: { expectedAmountCents: number; startsOn: string } | null;
-  } | null,
+  plans: StudentPlans | null,
   { seesFinance, canManage }: { seesFinance: boolean; canManage: boolean },
 ): string | null {
-  if (finance && !hasChargedPlan(finance)) return null;
-  const fact = finance
-    ? "O plano continua: as mensalidades seguem saindo."
-    : "Se ele tem plano, as mensalidades seguem saindo.";
+  const stop = plans && planStop(plans);
+  if (plans && !stop?.charges) return null;
+  let fact = "Se ele tem plano, as mensalidades seguem saindo.";
+  if (stop)
+    fact =
+      stop.endsOn === null
+        ? "O plano continua: as mensalidades seguem saindo."
+        : `O último dia do plano é ${formatDateBR(stop.endsOn)}, e as mensalidades seguem saindo até ${formatCompetence(competenceOf(stop.endsOn))}.`;
   if (!seesFinance) return `${fact} Avise o dono ou o financeiro.`;
-  const started = !finance?.current || finance.current.startsOn <= finance.today;
-  return `${fact} Se ele não vai pagar, ${stopPlanText(started, canManage, "em Mensalidades, na ficha")}`;
+  const next = stopPlanText(
+    stop ?? { endsOn: null, exit: "end", before: null, cancelFirst: [] },
+    canManage,
+    { open: "em Mensalidades, na ficha", ended: "em Planos anteriores, na ficha" },
+  );
+  return `${fact} Se ele não vai pagar, ${next}`;
 }
 
 /**
@@ -322,19 +411,21 @@ export function endingPlanText(
   return `O plano ${plan.planName} vale ${period}. ${after}${fix}`;
 }
 
+/** As mensalidades de uma ligação pelos meses (da mais antiga à mais recente): até três, um por um. */
+function invoicesText(months: readonly string[]): string {
+  const names = months.map(formatCompetence);
+  if (names.length === 1) return `a mensalidade de ${names[0]}`;
+  return names.length <= 3
+    ? `as mensalidades de ${names.slice(0, -1).join(", ")} e ${names.at(-1)}`
+    : `as ${names.length} mensalidades dela, de ${names[0]} a ${names.at(-1)}`;
+}
+
 /**
  * No lugar de "Anular ligação", quando ela ainda tem mensalidade não cancelada (`months`, da mais
  * antiga à mais recente): diz o que cancelar antes.
  */
 export function voidBlockedText(months: readonly string[]): string {
-  const names = months.map(formatCompetence);
-  const what =
-    names.length === 1
-      ? `a mensalidade de ${names[0]}`
-      : names.length <= 3
-        ? `as mensalidades de ${names.slice(0, -1).join(", ")} e ${names.at(-1)}`
-        : `as ${names.length} mensalidades dela, de ${names[0]} a ${names.at(-1)}`;
-  return `Plano ligado errado? Para anular a ligação, cancele antes ${what}.`;
+  return `Plano ligado errado? Para anular a ligação, cancele antes ${invoicesText(months)}.`;
 }
 
 /** O que a pessoa lê antes de confirmar a anulação. */

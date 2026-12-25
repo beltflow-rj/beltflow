@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { addDaysIso } from "@/lib/classes/domain";
 import { translateDbError, GENERIC_ERROR } from "@/lib/errors";
 import {
   addMonths,
@@ -9,6 +10,7 @@ import {
   competenceOf,
   formatCompetence,
   type GenerationCandidate,
+  generationTotal,
   INVOICE_FILTERS,
   invoiceDisplayStatus,
   isCompetence,
@@ -271,17 +273,84 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
     ).map(([studentId, studentName, studentStatus]) =>
       c({ subscriptionId: studentId, studentId, studentName, studentStatus }),
     );
-    const startsOn = "2026-01-01";
+    const open = { endsOn: null, exit: "end" };
     const result = preview("2026-12-01", people, []);
     expect(result.toCreate).toBe(5);
     expect(result.left).toEqual([
-      { id: "a2", name: "Átila Cancelado", status: "cancelled", startsOn },
-      { id: "a1", name: "Zeca Inativo", status: "inactive", startsOn },
+      { id: "a2", name: "Átila Cancelado", status: "cancelled", ...open },
+      { id: "a1", name: "Zeca Inativo", status: "inactive", ...open },
     ]);
     expect(result.onLeave).toEqual([
-      { id: "a5", name: "Ângela Afastada", status: "on_leave", startsOn },
-      { id: "a3", name: "Bia Afastada", status: "on_leave", startsOn },
+      { id: "a5", name: "Ângela Afastada", status: "on_leave", ...open },
+      { id: "a3", name: "Bia Afastada", status: "on_leave", ...open },
     ]);
+  });
+
+  describe("a saída de cada um: seguindo o botão, ele sai da conta do mês e dos seguintes", () => {
+    const today = "2026-12-24";
+    const away = (over: Partial<GenerationCandidate>) => c({ studentStatus: "on_leave", ...over });
+    /** O que o banco faz com o botão, ou recusa: end_subscription e void_subscription. */
+    const follow = (link: GenerationCandidate, exit: string, month: string) => {
+      if (exit === "void") return { ...link, voided: true };
+      const endsOn = addDaysIso(month, -1);
+      expect(endsOn >= link.startsOn, "o último dia não vem antes do início").toBe(true);
+      expect(link.endsOn === null || endsOn < link.endsOn, "só dá para antecipar").toBe(true);
+      expect(exit, "o encerrado se corrige, o aberto se encerra").toBe(
+        link.endsOn === null ? "end" : "correct",
+      );
+      return { ...link, endsOn };
+    };
+
+    it.each([
+      ["plano antigo, aberto", { startsOn: "2026-10-01" }, "end"],
+      ["começou no dia 1º deste mês", { startsOn: "2026-12-01" }, "void"],
+      ["começa hoje", { startsOn: today }, "void"],
+      ["ainda vai começar", { startsOn: "2026-12-28" }, "void"],
+      ["encerrado hoje: o mês do último dia é cobrado", { endsOn: today }, "correct"],
+      ["com fim marcado para o mês que vem", { endsOn: "2027-01-15" }, "correct"],
+      ["encerrado no mês em que começou", { startsOn: "2026-12-01", endsOn: "2026-12-31" }, "void"],
+    ] as const)("%s", (_name, over, exit) => {
+      const link = away(over);
+      const month = "2026-12-01";
+      expect(preview(month, [link], [], { today }).onLeave).toMatchObject([
+        { exit, endsOn: link.endsOn },
+      ]);
+      const after = [follow(link, exit, month)];
+      for (const m of [month, "2027-01-01", "2027-02-01"])
+        expect(preview(m, after, [], { today }).toCreate, m).toBe(0);
+    });
+
+    it("no cartão do mês que vem, o plano que começou neste já se encerra", () => {
+      const exit = (startsOn: string) =>
+        preview("2027-01-01", [away({ startsOn })], [], { today }).onLeave[0]?.exit;
+      expect(["2026-12-01", today, "2026-12-31"].map(exit)).toEqual(["end", "end", "end"]);
+      expect(exit("2027-01-01")).toBe("void");
+    });
+
+    it.each([
+      ["troca no meio do mês", "2026-12-14", "2026-12-15"],
+      ["troca marcada para o mês que vem", "2026-12-31", "2027-01-01"],
+    ])(
+      "%s: a ficha começa pelo plano novo, e só depois o antigo se corrige",
+      (_name, end, start) => {
+        const month = "2026-12-01";
+        const old = away({ subscriptionId: "old", startsOn: "2026-10-01", endsOn: end });
+        const next = away({ subscriptionId: "new", startsOn: start });
+        for (const links of [
+          [old, next],
+          [next, old],
+        ])
+          expect(preview(month, links, [], { today }).onLeave).toMatchObject([
+            { exit: "void", endsOn: null },
+          ]);
+        const undone = { ...next, voided: true };
+        expect(preview(month, [old, undone], [], { today }).onLeave).toMatchObject([
+          { exit: "correct", endsOn: end },
+        ]);
+        const after = [follow(old, "correct", month), undone];
+        expect(preview(month, after, [], { today }).toCreate).toBe(0);
+      },
+    );
   });
 
   it("afastado que não sai na conta não é citado: já tem a do mês, bolsa, cancelada ou plano encerrado", () => {
@@ -329,6 +398,8 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
     expect(result).toMatchObject({ toCreate: 3, zeroAmount: 1, alreadyGenerated: 1 });
     // A cancelada fica fora do total do mês: só volta em "Gerar de novo", com o valor dela.
     expect(result.cancelled.map((s) => s.amountCents)).toEqual([10001 - 5001]);
+    expect(generationTotal(result, false)).toEqual({ count: 3, cents: result.totalCents });
+    expect(generationTotal(result, true)).toEqual({ count: 4, cents: result.totalCents + 5000 });
   });
 
   it("os vencimentos são os que o banco grava, do primeiro ao último, com quantas em cada um", () => {

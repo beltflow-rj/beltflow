@@ -7,12 +7,14 @@ import {
   formatCompetence,
   type GenerationDueDate,
   type GenerationPreview,
+  generationTotal,
   INVOICE_FILTERS,
   type InvoiceFilter,
   type InvoiceStatus,
   isCompetence,
   isInvoiceFilter,
   isPending,
+  type PlanExit,
 } from "@/lib/finance/domain";
 import { formatBRL } from "@/lib/finance/money";
 import { formatDateBR, type StudentStatus } from "@/lib/students/domain";
@@ -222,18 +224,29 @@ export function dueDatesText(dueDates: readonly GenerationDueDate[]): string {
 export type ReviewGroupText = { reason: string; next: string };
 
 /**
- * Como tirar alguém da conta do mês. Diz até que dia encerrar: com o último dia dentro do mês, o plano
- * ainda vale nele, e a mensalidade sai do mesmo jeito. O plano que começa no próprio mês não se encerra
- * antes do início, e a saída é anular a ligação: é o caso de quem tranca entre a importação e o primeiro
- * mês cobrado.
+ * Como tirar o grupo da conta do mês, com o botão que a ficha de cada um tem (planExit). Encerrar e corrigir
+ * dizem até que dia: com o último dia dentro do mês, a mensalidade sai do mesmo jeito. Com mais de um caso no
+ * grupo, o primeiro vale para todos, e os outros dizem para quem são.
  */
 function stopChargingText(students: readonly ChargedStudent[], competence: string): string {
-  const month = formatCompetence(competence);
-  const starting = students.filter((s) => s.startsOn >= competence).length;
-  if (starting > 0 && starting === students.length)
-    return `use “Anular ligação” na ficha: o plano só começa em ${month}.`;
-  const end = `encerre o plano na ficha, com o último dia até ${formatDateBR(addDaysIso(competence, -1))}.`;
-  return starting > 0 ? `${end} Se o plano só começa em ${month}, use “Anular ligação”.` : end;
+  const has = (exit: PlanExit) => students.some((s) => s.exit === exit);
+  const lastDay = formatDateBR(addDaysIso(competence, -1));
+  const past = "na ficha, em Planos anteriores";
+  const texts: string[] = [];
+  if (has("end")) texts.push(`encerre o plano na ficha, com o último dia até ${lastDay}.`);
+  if (has("correct")) {
+    const correct = `use “Corrigir último dia” ${past}, com um dia até ${lastDay}.`;
+    texts.push(texts.length > 0 ? `Se o plano já tem último dia, ${correct}` : correct);
+  }
+  if (has("void")) {
+    const place = students.every((s) => s.endsOn !== null) ? past : "na ficha";
+    texts.push(
+      texts.length > 0
+        ? `Se o plano começa em ${formatCompetence(competence)} ou depois, use “Anular ligação”.`
+        : `use “Anular ligação” ${place}: encerrar o plano não tira o primeiro mês da conta.`,
+    );
+  }
+  return texts.join(" ");
 }
 
 /** Os grupos de alunos para conferir antes de gerar o mês. */
@@ -241,13 +254,17 @@ export function reviewTexts(
   competence: string,
   { left, onLeave }: { left: readonly ChargedStudent[]; onLeave: readonly ChargedStudent[] },
 ): Record<"left" | "onLeave" | "withoutPlan", ReviewGroupText> {
+  const plan = (students: readonly ChargedStudent[]) =>
+    students.some((s) => s.endsOn !== null)
+      ? `o plano ainda vale em ${formatCompetence(competence)}: o mês do último dia é cobrado inteiro.`
+      : "o plano continua aberto.";
   return {
     left: {
-      reason: "O aluno saiu, mas o plano continua aberto.",
+      reason: `O aluno saiu, mas ${plan(left)}`,
       next: `Se ele não vai mais pagar, ${stopChargingText(left, competence)}`,
     },
     onLeave: {
-      reason: "O aluno se afastou, mas o plano continua aberto.",
+      reason: `O aluno se afastou, mas ${plan(onLeave)}`,
       next: `Se ele não vai pagar, ${stopChargingText(onLeave, competence)}`,
     },
     withoutPlan: {
@@ -275,7 +292,7 @@ export function cancelledStudentsLine(count: number): string {
 export function regenerateConfirmLines(preview: GenerationPreview): string[] {
   const n = preview.cancelled.length;
   const moved = preview.moved + preview.cancelled.filter((s) => s.moved).length;
-  const totalCents = preview.cancelled.reduce((sum, s) => sum + s.amountCents, preview.totalCents);
+  const total = generationTotal(preview, true);
   return [
     n === 1
       ? "Gerar de novo para o aluno que teve a mensalidade cancelada? A cancelada continua na lista, e ele recebe uma nova, com o valor de hoje do primeiro plano dele neste mês."
@@ -285,7 +302,7 @@ export function regenerateConfirmLines(preview: GenerationPreview): string[] {
       : preview.toCreate === 1
         ? "Junto, sai 1 mensalidade que ainda falta neste mês."
         : `Junto, saem ${preview.toCreate} mensalidades que ainda faltam neste mês.`,
-    `Total: ${formatBRL(totalCents)} em ${plural(n + preview.toCreate, "mensalidade", "mensalidades")}.`,
+    `Total: ${formatBRL(total.cents)} em ${plural(total.count, "mensalidade", "mensalidades")}.`,
     movedDueLine(moved, preview.movedDueOn),
   ].filter((line) => line !== null);
 }

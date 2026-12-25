@@ -38,17 +38,22 @@
 - Sem avisos e com gente na lista, a tela não pode dizer "Nada pedindo ação agora".
 
 ## C. Conferência antes de gerar mensalidades, e os textos sobre afastado
-**Arquivos:** `src/lib/finance/*`, `src/lib/data/finance.ts`, `src/components/finance/**`, `src/app/app/[academySlug]/finance/*`, `src/app/app/[academySlug]/students/[studentId]/status-form.tsx` e a página da ficha só no que passar para ele, `src/components/import/student-import-flow.tsx` e `src/lib/import/students.ts` (só os textos), `docs/guides/guia-mestre.html` com o PDF e `docs/PILOT_TRAINING.md`.
+**Arquivos:** `src/lib/finance/*`, `src/lib/data/finance.ts`, `src/components/finance/**`, `src/app/app/[academySlug]/finance/*`, `src/app/app/[academySlug]/students/[studentId]/status-form.tsx` e a página da ficha só no que passar para ele, `src/components/import/student-import-flow.tsx` e `src/lib/import/students.ts` (só os textos), `src/features/finance/actions.ts` (só a geração), `docs/guides/guia-mestre.html` e `docs/guides/guia-financeiro.html` com os PDFs (e a imagem do cartão) e `docs/PILOT_TRAINING.md`.
 
 - `GenerationPreview` ganha `totalCents` (a soma exata do que sai, com desconto e bolsa, pela mesma conta de `private.discount_cents`), `dueDates` (cada vencimento, já com a regra de hoje + 7, e quantas) e `onLeave` (afastados que entram em `toCreate`, por nome). Continua espelho de `generate_invoices`.
 - `withoutPlan`: alunos **ativos**, não arquivados, sem nenhuma ligação não anulada que esteja aberta ou termine do mês em diante. Plano que começa depois conta como ter plano. Bolsista tem plano, então não aparece. Experimental, afastado, inativo e cancelado não entram.
 - **Tela:** antes de gerar, o total e os vencimentos (até 4 dias diferentes, um por um; mais que isso, "de 05/03 a 28/03"); **Afastados que serão cobrados**, com nome e link para as mensalidades na ficha, e a frase para encerrar o plano se não vão pagar; **Ativos sem plano**, com nome e link, e a frase para ligar um plano, inclusive com bolsa para quem treina de graça. Mais de 10 nomes: os demais num `<details>`.
+- **Como parar de cobrar** é uma regra só (`planExit`, em `src/lib/finance/domain.ts`) para o cartão, a ficha e Mudar status, e o botão citado está na ficha. O mês do último dia é cobrado inteiro; por isso:
+  - plano aberto: **Encerrar plano**, com o último dia até a véspera do mês a livrar;
+  - plano que já tem último dia (o cartão não diz que ele está aberto): **Corrigir último dia**, em Planos anteriores, até a mesma véspera;
+  - plano que começa no mês a livrar ou depois: **Anular ligação**, porque encerrar não tira o primeiro mês;
+  - na ficha, o mês a livrar é o de hoje ou, se a mensalidade dele já saiu, o seguinte. Quando encerrar hoje não basta, o texto diz o mês e até que dia ir. A mensalidade que já saiu à frente se cancela antes (com ela, o botão nem aparece), e o texto diz qual; a que já foi paga fica, e o plano acaba com ela.
 - **Ativos sem plano** continua à vista depois de gerar o mês e quando não há nada a gerar, também na forma curta do cartão.
-- A confirmação diz quantas e quanto: `Confirma a geração de 104 mensalidades de março de 2027, no total de R$ 15.600,00?` Em "Gerar de novo", o total é o das que saem ali.
+- A confirmação diz quantas e quanto: `Confirma a geração de 104 mensalidades de março de 2027, no total de R$ 15.600,00?` Em "Gerar de novo", o total é o das que saem ali, e a lista diz quem está afastado. O botão de confirmar traz a pergunta para o leitor de tela. Se a conta mudou com a pergunta aberta, nada é gerado, e a tela se atualiza.
 - Só dono e financeiro (quem gera). Se a leitura falhar, vale o texto de hoje: não deu para conferir.
-- **Situação para Afastado:** ao escolher "Afastado", aparece `O plano continua: as mensalidades seguem saindo. Se ele não vai pagar, encerre o plano em Mensalidades, na ficha.` Para o professor, que não vê dinheiro: `Se ele tem plano, as mensalidades seguem saindo. Avise o dono ou o financeiro.`
-- Na ficha, o afastado com plano aberto ganha o mesmo tipo de aviso que o inativo já tem, para quem vê o financeiro.
-- **Textos:** a importação e o guia do mestre dizem que afastado não é cobrado. Só vale para quem já veio assim na planilha, que entra sem plano. Corrigir os dois, o `PILOT_TRAINING.md` e o PDF (`node docs/guides/render.mjs`).
+- **Situação para Afastado:** ao escolher "Afastado", aparece `O plano continua: as mensalidades seguem saindo. Se ele não vai pagar, encerre o plano em Mensalidades, na ficha.`, ou a saída que vale para o plano dele, pela regra acima. Plano com último dia que ainda cobra também avisa, e diz até quando. A escolha feita antes de o JavaScript chegar (celular lento) avisa do mesmo jeito. Para o professor, que não vê dinheiro: `Se ele tem plano, as mensalidades seguem saindo. Avise o dono ou o financeiro.`
+- Na ficha, o afastado com plano aberto ganha o mesmo tipo de aviso que o inativo já tem, para quem vê o financeiro. O plano com último dia que ainda cobra também avisa, para o afastado e para quem saiu.
+- **Textos:** a importação e o guia do mestre dizem que afastado não é cobrado. Só vale para quem já veio assim na planilha, que entra sem plano. Corrigir os dois, o `PILOT_TRAINING.md` e o PDF (`node docs/guides/render.mjs`). O guia do financeiro, que é quem gera, também manda conferir antes, com a imagem do cartão de agora.
 
 ## Provas
 - Unitários de cada regra, com os negativos (papel, academia suspensa, falha da leitura, fuso), provando que falham sem a regra.

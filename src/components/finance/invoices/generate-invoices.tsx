@@ -2,7 +2,7 @@
 
 import { CircleMinus, CirclePause, CircleSlash, FilePlus2 } from "lucide-react";
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { ReadOnlyNotice, useAcademyReadOnly } from "@/components/app/academy-read-only";
@@ -10,8 +10,17 @@ import { FormMessage, SubmitButton, useFormError } from "@/components/forms/form
 import { Button } from "@/components/ui/button";
 import { generateInvoicesAction } from "@/features/finance/actions";
 import { studentPath } from "@/lib/classes/paths";
-import type { GenerationPreview, GenerationStudent } from "@/lib/finance/domain";
-import { CANCELLED_INVOICE_FIELD, GENERATE_FIELDS } from "@/lib/finance/form-data";
+import {
+  type GenerationPreview,
+  type GenerationStudent,
+  generationTotal,
+} from "@/lib/finance/domain";
+import {
+  CANCELLED_INVOICE_FIELD,
+  GENERATE_FIELDS,
+  SHOWN_TOTAL_FIELD,
+  shownTotal,
+} from "@/lib/finance/form-data";
 import { formatBRL } from "@/lib/finance/money";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 import { cn } from "@/lib/utils";
@@ -42,7 +51,7 @@ type Props = {
   past: boolean;
 };
 
-/** Os nomes, separados por vírgula, com o link da ficha e a situação de quem está inativo ou cancelado. */
+/** Os nomes, separados por vírgula, com o link da ficha e a situação de quem não está treinando. */
 function StudentLinks({
   slug,
   students,
@@ -51,7 +60,7 @@ function StudentLinks({
   students: readonly GenerationStudent[];
 }) {
   return students.map((s, i) => {
-    const label = studentSituation(s.status, false);
+    const label = s.status === "on_leave" ? "aluno afastado" : studentSituation(s.status, false);
     return (
       <span key={s.id}>
         <Link
@@ -78,7 +87,8 @@ function StudentLinks({
  *
  * Quem teve a do mês cancelada fica à parte, com os nomes e "Gerar de novo para eles", que confirma
  * sozinho: cancelar de propósito não volta a cobrar na geração de sempre. A confirmação leva as
- * canceladas que estão na tela: se elas mudaram, a ação recusa e a lista se atualiza aqui mesmo.
+ * canceladas que estão na tela e a conta que a pergunta mostrou: se algo mudou, a ação recusa, e a lista
+ * e a pergunta se atualizam aqui mesmo.
  * Monte com key = mês.
  */
 export function GenerateInvoices({ slug, month, monthLabel, preview, withoutPlan, past }: Props) {
@@ -98,6 +108,7 @@ export function GenerateInvoices({ slug, month, monthLabel, preview, withoutPlan
   const [seen, setSeen] = useState(state);
   const { message: errorMessage, dismiss } = useFormError(state);
   const refresh = useRefresh();
+  const questionId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const regenerateRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
@@ -251,6 +262,14 @@ export function GenerateInvoices({ slug, month, monthLabel, preview, withoutPlan
       {step ? (
         <form action={formAction} className="grid gap-2">
           <input type="hidden" name="competence" value={month} />
+          {preview ? (
+            <input
+              type="hidden"
+              readOnly
+              name={SHOWN_TOTAL_FIELD}
+              value={shownTotal(generationTotal(preview, step === "cancelled"))}
+            />
+          ) : null}
           {step === "cancelled"
             ? cancelled
                 .flatMap((s) => s.invoiceIds)
@@ -265,17 +284,23 @@ export function GenerateInvoices({ slug, month, monthLabel, preview, withoutPlan
                 ))
             : null}
           {errorMessage}
-          {step === "cancelled" && preview ? (
-            regenerateConfirmLines(preview).map((line) => (
+          <div id={questionId} className="grid gap-2">
+            {(step === "cancelled" && preview
+              ? regenerateConfirmLines(preview)
+              : [generateConfirmText(preview, monthLabel)]
+            ).map((line) => (
               <p key={line} className="text-sm">
                 {line}
               </p>
-            ))
-          ) : (
-            <p className="text-sm">{generateConfirmText(preview, monthLabel)}</p>
-          )}
+            ))}
+          </div>
           <div className="flex flex-wrap gap-2">
-            <SubmitButton ref={confirmRef} pendingLabel="Gerando…" className="flex-1 sm:flex-none">
+            <SubmitButton
+              ref={confirmRef}
+              pendingLabel="Gerando…"
+              className="flex-1 sm:flex-none"
+              aria-describedby={questionId}
+            >
               <FilePlus2 aria-hidden />
               Confirmar geração
             </SubmitButton>

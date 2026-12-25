@@ -1265,13 +1265,8 @@ test.describe("Sprint 05 — Mensalidades na ficha do aluno", () => {
   }) => {
     const owner = await supabaseAs(DEMO.owner);
     const name = `E2E Fin Inativo ${letterSuffix()}`;
-    const student = await createStudent(owner, name);
-    await subscribe(
-      owner,
-      student.id,
-      await planIdByName(owner, SEED_PLAN.adult.name),
-      todayInAcademy(),
-    );
+    // Com o mês já cobrado, encerrar basta (sem a mensalidade, a saída seria anular a ligação).
+    const student = await studentWithInvoice(owner, name);
     const changed = await owner.rpc("change_student_status", {
       p_student_id: student.id,
       p_to: "inactive",

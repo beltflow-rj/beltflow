@@ -21,6 +21,6 @@ Papel A4, em pé, tamanho real (100%). Funciona em preto e branco. Dá para usar
 O `render.mjs` não gera o PDF, e avisa, se o texto passar do rodapé, se faltar uma imagem ou se a fonte não carregar.
 
 ## Telas
-As imagens de `img/` são recortes do app de verdade, na Academia Demo, com alunos fictícios. Foram feitas em 23/12/2026, no tamanho de celular. Se um botão ou menu mudar de nome, mude o texto e refaça a imagem. Nunca use tela com dados de aluno real.
+As imagens de `img/` são recortes do app de verdade, na Academia Demo, com alunos fictícios. Foram feitas em 23/12/2026, no tamanho de celular (a de gerar mensalidades foi refeita em 25/12/2026, numa academia de teste com alunos inventados). Se um botão ou menu mudar de nome, mude o texto e refaça a imagem. Nunca use tela com dados de aluno real.
 
 A ordem dos passos vem de `docs/PILOT_TRAINING.md`. As colunas da planilha vêm de `src/lib/import/students.ts`.
