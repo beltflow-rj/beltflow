@@ -54,6 +54,8 @@ vi.mock("@/lib/data/actions", () => ({
     return mocks.linked;
   },
 }));
+// "Ainda não vieram" (Sprint 15) tem o próprio teste: never-came.test.ts.
+vi.mock("@/lib/data/never-came", () => ({ NEVER_CAME_DAYS: 7, listNeverCame: async () => [] }));
 vi.mock("@/features/actions/actions", () => {
   const action = async () => ({ status: "idle" });
   return { actOnAlertAction: action, dismissAlertAction: action, snoozeAlertAction: action };

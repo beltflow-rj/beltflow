@@ -284,6 +284,27 @@ export function countAlerts(n: number): string {
   return plural(n, "aviso", "avisos");
 }
 
+/**
+ * A frase sob o título. "Nada pedindo ação agora" só quando é verdade: sem aviso, mas com gente em
+ * "Ainda não vieram" (Sprint 15), ela diz os dois; se essa lista não carregou (null), fala só dos avisos. Quem não
+ * vê a lista entra com 0. `linked`: ver alertScopeText.
+ */
+export function actionsHeadline({
+  open,
+  neverCame,
+  linked,
+}: {
+  open: number;
+  neverCame: number | null;
+  linked: boolean;
+}): string | null {
+  if (open > 0) return `${countAlerts(open)} pedindo ação. Os mais antigos primeiro.`;
+  if (neverCame === null) return "Nenhum aviso agora.";
+  if (neverCame > 0)
+    return `Nenhum aviso agora. ${plural(neverCame, "aluno ainda não veio", "alunos ainda não vieram")}.`;
+  return linked ? "Nada pedindo ação agora." : null;
+}
+
 /** Contador do menu: até 99, depois "99+"; zero não aparece. */
 export function navBadge(n: number): { text: string; label: string } | null {
   if (!Number.isFinite(n) || n <= 0) return null;
