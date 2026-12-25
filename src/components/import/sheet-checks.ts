@@ -1,5 +1,11 @@
 import type { ImportPreviewData } from "@/features/students/import-actions";
-import { type ImportEmails, importEmails, rowNotes } from "@/lib/import/guardians";
+import {
+  type ImportEmails,
+  importEmails,
+  moveChildEmails,
+  movedEmailNote,
+  rowNotes,
+} from "@/lib/import/guardians";
 import { discountNote, discountRows } from "@/lib/import/links";
 import {
   degreeWarning,
@@ -18,8 +24,11 @@ export type SheetRows = { rows: readonly ImportRow[]; preview: readonly ImportPr
 export const lineIn = (data: ImportPreviewData) => (rowNumber: number) =>
   data.lines[rowNumber - 1] ?? rowNumber + 1;
 
-/** `people`: do e-mail, do telefone e do responsável. `record`: da faixa e do plano. */
-export type RowChecks = { people: string[]; record: string[] };
+/**
+ * `people`: do e-mail, do telefone e do responsável. `record`: da faixa e do plano. `info`: só conta o que mudou, sem pedir
+ * nada, e por isso sem o ícone e fora do "Com aviso".
+ */
+export type RowChecks = { people: string[]; record: string[]; info: string[] };
 
 export type SheetChecks = {
   /** De quem é cada e-mail da planilha. */
@@ -40,11 +49,12 @@ export function sheetChecks(
   { done, personal = true }: { done: boolean; personal?: boolean },
 ): SheetChecks {
   const { today } = data;
+  const { rows: sheetRows, names } = prepareImportRows(data.table, data.mapping);
   const emails = importEmails(sheet.rows, sheet.preview, data.knownGuardians, today, {
     students: data.knownStudents,
     team: data.team,
+    child: data.childEmailsMoved ? moveChildEmails(sheetRows, today) : null,
   });
-  const { names } = prepareImportRows(data.table, data.mapping);
   const discounts = discountRows(data.links?.plans ?? null, names, sheet.preview);
   const options = { done, personal, lineOf: lineIn(data), today };
   const rows = new Map<number, RowChecks>();
@@ -52,7 +62,12 @@ export function sheetChecks(
   for (const result of sheet.preview) {
     if (result.outcome === "duplicate") continue;
     const row = sheet.rows[result.rowNumber - 1] ?? {};
-    const people = rowNotes(emails, row, result, options);
+    const moved = movedEmailNote(emails, row, result, options);
+    const people = [
+      ...rowNotes(emails, row, result, options),
+      ...(moved?.check ? [moved.text] : []),
+    ];
+    const info = moved && !moved.check ? [moved.text] : [];
     // De quem já está cadastrado, só a faixa que ele ganha.
     const degree =
       result.outcome !== "completed" || result.beltFilled
@@ -63,7 +78,7 @@ export function sheetChecks(
       ...(degree ? [degree] : []),
       ...(discount ? [discountNote(discount, done)] : []),
     ];
-    rows.set(result.rowNumber, { people, record });
+    rows.set(result.rowNumber, { people, record, info });
     if (result.outcome !== "error" && people.length + record.length > 0)
       flagged.add(result.rowNumber);
   }

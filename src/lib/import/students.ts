@@ -1039,7 +1039,7 @@ export const isOddPhone = (phone: string): boolean =>
   /^\d{10,13}$/.test(phone) && !BRAZIL_PHONE.test(phone);
 
 /** O e-mail que o banco aceita (private.import_email_ok). */
-const isEmail = (value: string) =>
+export const isEmail = (value: string) =>
   value.length <= 254 && /^[a-z0-9_'+.-]+@([a-z0-9][a-z0-9-]*\.)+[a-z]{2,}$/.test(squish(value));
 const RELATIONSHIP_CODES = new Set(Object.keys(RELATIONSHIP_LABELS));
 const BELT_CODES = new Set<string>(BELTS.map((belt) => belt.value));

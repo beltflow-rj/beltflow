@@ -405,6 +405,26 @@ describe("o e-mail na linha da criança é do responsável", () => {
     expect(file.data?.childEmailsMoved).toBe(false);
   });
 
+  // Conferência (caixa-divide-a-mae-em-duas-fichas): o banco tem de receber o e-mail também na linha do irmão.
+  it("o irmão sem e-mail vai ao banco com o da mãe; com dois e-mails para ela, nada muda", async () => {
+    const send = async (second: string) => {
+      const sheet = KIDS_SHEET.replace("2019;mae@exemplo.test", `2019;${second}`);
+      const moved = await toggle(await sendLinks(await preview(sheet)), true);
+      expect(moved.data?.rows).toEqual(lastCall().rows);
+      return lastCall().rows.map(({ email, guardian_email }) => [email, guardian_email]);
+    };
+    expect(await send("")).toEqual([
+      [undefined, "mae@exemplo.test"],
+      [undefined, "mae@exemplo.test"],
+      ["rui@exemplo.test", undefined],
+    ]);
+    expect(await send("teo@exemplo.test")).toEqual([
+      ["mae@exemplo.test", undefined],
+      ["teo@exemplo.test", undefined],
+      ["rui@exemplo.test", undefined],
+    ]);
+  });
+
   it("menor ou adulto é pelo dia da academia", async () => {
     // Faz 18 anos no dia 23, e na academia ainda é dia 22.
     const csv =

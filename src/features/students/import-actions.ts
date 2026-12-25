@@ -61,10 +61,10 @@ import {
   emailKey,
   type KnownGuardian,
   type KnownStudent,
+  moveChildEmails,
   sheetEmails,
   studentsOutsideSheet,
   type TeamEmail,
-  withEmailOnGuardian,
 } from "@/lib/import/guardians";
 import {
   applyLinks,
@@ -378,9 +378,7 @@ export async function previewStudentImportAction(
     academyMaxDegrees(academy.id),
     academyToday(academy.id),
   ]);
-  const rows = base.childEmailsMoved
-    ? linkedRows.map((row) => withEmailOnGuardian(row, today))
-    : linkedRows;
+  const rows = base.childEmailsMoved ? moveChildEmails(linkedRows, today).rows : linkedRows;
   if (rows.length === 0) {
     // Só a linha de exemplo do modelo: nada para o banco conferir (UX-A2).
     return {

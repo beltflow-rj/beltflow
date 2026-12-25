@@ -143,7 +143,7 @@ const KIND_TONES: Record<ImportRowKind, StatusTone> = {
 const PAGE = 200;
 
 /** A linha que não pede nada. */
-const NO_CHECKS: RowChecks = { people: [], record: [] };
+const NO_CHECKS: RowChecks = { people: [], record: [], info: [] };
 
 const n = (value: number) => value.toLocaleString("pt-BR");
 
@@ -220,8 +220,8 @@ function rowsCsv(data: ImportPreviewData, sheet: SheetRows, done: boolean): stri
     today,
     names: linkNames(data.links),
     notes: (_row, { rowNumber }) => {
-      const { people, record } = checks.rows.get(rowNumber) ?? NO_CHECKS;
-      return [...people, ...record];
+      const { people, record, info } = checks.rows.get(rowNumber) ?? NO_CHECKS;
+      return [...people, ...info, ...record];
     },
   });
 }
@@ -854,7 +854,7 @@ function RowDetails({
   const entering = result.outcome === "create" || result.outcome === "create_inactive_minor";
   const showBelt = !completed || result.beltFilled;
   const minor = rowIsMinor(row, data.today);
-  const { people, record } = checks.rows.get(result.rowNumber) ?? NO_CHECKS;
+  const { people, record, info } = checks.rows.get(result.rowNumber) ?? NO_CHECKS;
   const dates = listText([
     ...(details.beltSince ? [`na faixa desde ${details.beltSince}`] : []),
     ...(details.degreeSince ? [`último grau em ${details.degreeSince}`] : []),
@@ -913,6 +913,11 @@ function RowDetails({
         <RowWarning key={note} data-import-row-note>
           <WholePhones>{note}</WholePhones>
         </RowWarning>
+      ))}
+      {info.map((note) => (
+        <span key={note} className="text-muted-foreground min-w-0 text-pretty break-words">
+          {note}
+        </span>
       ))}
       {!completed && minor && details.guardianNotLegal ? (
         <span className="text-muted-foreground text-pretty">
@@ -1197,12 +1202,15 @@ export function PreviewStep({
   const [filter, setFilter] = useState<Filter>("all");
   const listRef = useRef<HTMLDivElement>(null);
   const checks = useMemo(() => sheetChecks(data, data, { done: false }), [data]);
-  const childEmails = useMemo(
-    // Antes da escolha: marcada a caixa, as linhas da prévia já não têm o e-mail na criança.
-    () =>
-      childEmailCount(prepareImportRows(data.table, data.mapping).rows, data.preview, data.today),
-    [data],
-  );
+  const childEmails = useMemo(() => {
+    const count = (rows: readonly ImportRow[]) => childEmailCount(rows, data.preview, data.today);
+    return {
+      // Antes da escolha: marcada a caixa, as linhas da prévia já não têm o e-mail na criança.
+      count: count(prepareImportRows(data.table, data.mapping).rows),
+      // Só fica nela o de quem teria mais de um (moveChildEmails).
+      left: data.childEmailsMoved && count(data.rows) > 0,
+    };
+  }, [data]);
   const counts = data.counts;
   const empty = data.rows.length === 0;
   const nothing = counts.toCreate + counts.completed === 0;
@@ -1267,8 +1275,9 @@ export function PreviewStep({
 
         {/* Antes dos avisos: a resposta muda de quem são os e-mails, e com isso os avisos. */}
         <ChildEmailsQuestion
-          count={childEmails}
+          count={childEmails.count}
           moved={data.childEmailsMoved}
+          left={childEmails.left}
           pending={checking}
           disabled={committing}
           error={error}

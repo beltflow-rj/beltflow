@@ -15,6 +15,7 @@ import { initialActionState } from "@/lib/forms";
 export function ChildEmailsQuestion({
   count,
   moved,
+  left,
   pending,
   disabled,
   error,
@@ -24,6 +25,8 @@ export function ChildEmailsQuestion({
   count: number;
   /** O e-mail já está na ficha do responsável, nas linhas da tela. */
   moved: boolean;
+  /** Em alguma linha ele não saiu da criança: o responsável teria mais de um. */
+  left: boolean;
   /** A prévia nova está a caminho. */
   pending: boolean;
   disabled: boolean;
@@ -60,6 +63,13 @@ export function ChildEmailsQuestion({
           />
           <span className="text-pretty">O e-mail é do responsável: usar na ficha dele</span>
         </label>
+        {/* Também depois de marcada: é quando a pessoa acha, nas linhas, o que era da própria criança. */}
+        {count > 1 ? (
+          <p className="text-xs text-pretty">
+            Vale para todas as crianças. Onde o e-mail for da própria criança, apague na planilha e
+            envie de novo.
+          </p>
+        ) : null}
         <p aria-live="polite" className="text-xs text-pretty">
           {pending ? (
             <span className="inline-flex items-center gap-1.5">
@@ -67,7 +77,7 @@ export function ChildEmailsQuestion({
               Conferindo a planilha de novo…
             </span>
           ) : moved ? (
-            "Nas linhas abaixo, o e-mail já está na ficha do responsável. Se trocar a planilha, a pergunta volta, desmarcada."
+            `Nas linhas abaixo, o e-mail já está na ficha do responsável${left ? ", menos onde ele teria mais de um" : ""}. Se trocar a planilha, a pergunta volta, desmarcada.`
           ) : (
             "Criança não tem conta. Quem é convidado para o portal é o responsável, pelo e-mail da ficha dele."
           )}

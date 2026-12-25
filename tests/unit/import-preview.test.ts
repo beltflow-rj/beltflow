@@ -11,7 +11,7 @@ import {
 import type { ImportPreviewData } from "@/features/students/import-actions";
 import { translateDbError } from "@/lib/errors";
 import { parseCsv } from "@/lib/import/csv";
-import { type KnownGuardian, withEmailOnGuardian } from "@/lib/import/guardians";
+import { type KnownGuardian, moveChildEmails } from "@/lib/import/guardians";
 import { applyLinks, type ImportLinks, sheetNames } from "@/lib/import/links";
 import {
   annotateDuplicates,
@@ -50,9 +50,7 @@ function previewOf(
     links?.classes?.answers ?? [],
     links?.plans?.answers ?? [],
   );
-  const rows = extra.childEmailsMoved
-    ? linkedRows.map((row) => withEmailOnGuardian(row, today))
-    : linkedRows;
+  const rows = extra.childEmailsMoved ? moveChildEmails(linkedRows, today).rows : linkedRows;
   const preview = annotateDuplicates(
     rows,
     results.map(([outcome, errorKey, gains], index) => ({
@@ -1056,6 +1054,8 @@ describe("e-mail repetido na planilha", () => {
     const child = (name: string, guardian = "Rosa Areiúna", email = "mae@exemplo.test") =>
       `${name};10/05/2018;${email};01/02/2024;${guardian};Mãe;(20) 99999-3010;`;
     const FAMILY = [child("Lia"), child("Téo"), child("Ian")];
+    const ALL =
+      "Vale para todas as crianças. Onde o e-mail for da própria criança, apague na planilha e envie de novo.";
     const family = (extra: Partial<ImportPreviewData> = {}, lines = FAMILY) =>
       previewOf(
         [COLUMNS, ...lines].join("\n"),
@@ -1083,6 +1083,7 @@ describe("e-mail repetido na planilha", () => {
         "Em 3 crianças, o e-mail está na coluna do aluno, e o responsável está sem e-mail. O e-mail é do responsável: usar na ficha dele",
       );
       expect(asked.checked).toBe(false);
+      expect(asked.text).toContain(ALL);
       expect(html.split("data-import-child-emails")).toHaveLength(2);
       expect(repeated(html)).not.toBeNull();
       expect(html.indexOf("data-import-child-emails")).toBeLessThan(
@@ -1101,13 +1102,43 @@ describe("e-mail repetido na planilha", () => {
       expect(asked.checked).toBe(true);
       expect(asked.text).toContain("Em 3 crianças, o e-mail está na coluna do aluno");
       // Em que passo a escolha fica quando o arquivo muda.
-      expect(asked.text).toContain("Se trocar a planilha, a pergunta volta, desmarcada.");
+      expect(asked.text).toContain(
+        "Nas linhas abaixo, o e-mail já está na ficha do responsável. Se trocar a planilha, a pergunta volta, desmarcada.",
+      );
+      // É agora que a pessoa vê, nas linhas, o que era da própria criança.
+      expect(asked.text).toContain(ALL);
       expect(rowText(html, 2)).not.toContain("E-mail:");
       expect(rowText(html, 2)).toContain(
         "Responsável: Rosa Areiúna (mãe), (20) 99999-3010, mae@exemplo.test",
       );
+      // O que mudou, sem o ícone e fora do filtro: não pede nada.
+      expect(rowText(html, 2)).toContain("O e-mail saiu da ficha de Lia e foi para Rosa Areiúna.");
       expect(marks(html, 2)).toEqual([]);
       expect(filters(html)["Com aviso"]).toBeUndefined();
+    });
+
+    // Conferência: o e-mail do próprio aluno de 16 anos virava o da mãe, e "Com aviso" sumia.
+    it("marcada, quem tem 13 anos ou mais e quem ficaria com dois e-mails estão em Com aviso", () => {
+      const teen = child("Bruna Reis", "Sandra Lima").replace("10/05/2018", "20/03/2010");
+      const two = [
+        child("Ana", "Vera Prado", "ana@exemplo.test"),
+        child("Beto", "Vera Prado", "beto@exemplo.test"),
+      ];
+      const lines = [child("Lia"), teen.replace("mae@", "bruna@"), ...two];
+      const html = render(family({ childEmailsMoved: true }, lines));
+      expect(marks(html, 3)).toEqual([
+        "O e-mail saiu da ficha de Bruna e foi para Sandra Lima. Confira se não é de Bruna.",
+      ]);
+      for (const line of [4, 5]) {
+        expect(rowText(html, line)).toContain("E-mail: ");
+        expect(marks(html, line)).toEqual([
+          "A coluna do aluno tem dois e-mails para Vera Prado: confira de quem é cada um.",
+        ]);
+      }
+      expect(filters(html)["Com aviso"]).toBe(3);
+      expect(question(html)!.text).toContain(
+        "Nas linhas abaixo, o e-mail já está na ficha do responsável, menos onde ele teria mais de um. Se trocar",
+      );
     });
 
     it("marcada com duas mães no mesmo e-mail: o aviso de e-mail repetido vale para o resultado", () => {
@@ -1119,9 +1150,12 @@ describe("e-mail repetido na planilha", () => {
     });
 
     it("uma criança só, no singular; nenhuma, sem pergunta", () => {
-      expect(question(render(family({}, [child("Lia")])))!.text).toContain(
+      const one = question(render(family({}, [child("Lia")])))!.text;
+      expect(one).toContain(
         "Em 1 criança, o e-mail está na coluna do aluno, e o responsável está sem e-mail.",
       );
+      // Com uma só, basta não marcar.
+      expect(one).not.toContain("Vale para todas");
       expect(question(render(family({}, [adult("Rui"), LIA])))).toBeNull();
       // Quem já está cadastrado não muda: a mesma planilha enviada de novo não pergunta nada.
       expect(
