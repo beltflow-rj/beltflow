@@ -554,6 +554,7 @@ describe("Conferiu por engano? Desfazer", () => {
   it("o segundo passo diz o que acontece, e a volta fica no mesmo cartão, com a resposta e o foco", async () => {
     const both = [child("Nina Sá", "mother", true), child("Theo Sá", "mother", true)];
     await show([card("Bia", { situation: "open", invitationId: "convite-1", children: both })]);
+    expect(box.textContent).toContain("Ninguém por fazer.");
     await tap("Bia", undo);
     expect(person("Bia").textContent).toContain(
       "Desfazer a conferência? O vínculo com Nina Sá e Theo Sá volta para “Falta conferir”, e o convite aberto deixa de valer.",
@@ -569,6 +570,8 @@ describe("Conferiu por engano? Desfazer", () => {
     ]);
     await show([unverified("Bia", [child("Nina Sá"), child("Theo Sá")])]);
     expect(groupOf("Bia")).toBe("Convite aberto 0");
+    // Ela falta de novo: a tela não diz mais que todos já têm convite.
+    expect(box.textContent).not.toContain("Ninguém por fazer.");
     expect(controls("Bia")).toEqual(["Confirmar vínculo"]);
     expect(offers("Bia")).toBe(false);
     expect(doc.activeElement.textContent).toContain("Conferência desfeita.");

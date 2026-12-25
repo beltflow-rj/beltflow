@@ -616,6 +616,8 @@ export function PortalInvites({
   const todo = TO_DO.map(([group, title]) => [group, title, cardsOf(group)] as const).filter(
     ([, , groupCards]) => groupCards.length > 0,
   );
+  // Desfeita a conferência de quem tinha convite aberto, o cartão fica onde estava, e ainda falta conferir alguém.
+  const nobody = todo.length === 0 && TO_DO.every(([group]) => count(group) === 0);
   const open = cardsOf("open");
   const inside = inGroup("in");
 
@@ -634,7 +636,7 @@ export function PortalInvites({
               {groupCards}
             </Group>
           ))}
-          {todo.length === 0 ? (
+          {nobody ? (
             <p className="text-muted-foreground text-sm wrap-anywhere">{nobodyText}</p>
           ) : null}
           {open.length > 0 ? (
