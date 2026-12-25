@@ -1,14 +1,13 @@
 "use client";
 
-import { type ReactNode, useActionState } from "react";
+import { useRouter } from "next/navigation";
+import { type ReactNode, useActionState, useEffect } from "react";
 
 import { RollCall } from "@/components/classes/roll-call";
-import {
-  cancelSessionAction,
-  closeSessionAction,
-  reopenSessionAction,
-} from "@/features/attendance/actions";
+import { closeRoll } from "@/components/classes/roll-send";
+import { cancelSessionAction, reopenSessionAction } from "@/features/attendance/actions";
 import type { SessionStatus } from "@/lib/classes/domain";
+import { rollPath } from "@/lib/classes/paths";
 import type { RollStudent } from "@/lib/classes/roll";
 import { type ActionState, formValues, initialActionState, settleFormAction } from "@/lib/forms";
 
@@ -47,19 +46,34 @@ type Props = {
 /**
  * Casca da chamada. "Fechar chamada", "Cancelar aula" e "Reabrir aula" guardam o estado AQUI, fora
  * da lista: o resultado ("Chamada fechada. 2 faltas registradas…") continua na tela quando a página
- * renderiza de novo com o status novo e a chamada se reconstrói com o retrato do banco. Monte com
+ * renderiza de novo com o status novo e a chamada se reconstrói com o retrato do banco. "Fechar chamada" vai
+ * por um caminho próprio (closeRoll), que tem corte; as outras duas são Server Actions. Monte com
  * key={sessionId}, para uma aula nunca herdar o resultado (nem a fila de envio) de outra. O erro
  * de cada ação (sem conexão: settleFormAction) aparece no próprio formulário, e a chamada continua
  * na tela com o que não foi salvo; fora dele só aparece o resultado que deu certo.
  */
 export function RollWorkspace({ slug, sessionId, ...roll }: Props) {
+  const router = useRouter();
   const [closeState, closeAction, closePending] = useActionState<
     ActionState<{ absences: number }>,
     FormData
   >(
-    (prev) => settleFormAction(() => closeSessionAction(slug, sessionId, prev)),
+    (prev) =>
+      settleFormAction(async () => {
+        const result = await closeRoll(slug, sessionId);
+        if (result !== "signed_out") return result;
+        // Como na Server Action: o login diz que nada foi salvo, e a pessoa volta para a chamada.
+        router.push(`/login?next=${encodeURIComponent(rollPath(slug, sessionId))}&error=session`);
+        return prev;
+      }),
     initialActionState,
   );
+  // O caminho próprio não traz a página nova. Fora da ação: com a internet caindo logo depois da resposta, a
+  // chamada não fica presa em "Fechando…".
+  const closed = closeState.status === "success";
+  useEffect(() => {
+    if (closed) router.refresh();
+  }, [closed, router]);
   const [cancelState, cancelAction, cancelPending] = useActionState<ActionState, FormData>(
     (prev, formData) =>
       settleFormAction(

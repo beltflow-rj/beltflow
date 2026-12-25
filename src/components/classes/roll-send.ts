@@ -1,3 +1,4 @@
+import { ROLL_SEND_TIMEOUT_MS } from "@/components/classes/roll-state";
 import type { SentMark } from "@/components/classes/roll-store";
 import { rollPath } from "@/lib/classes/paths";
 import type {
@@ -6,13 +7,14 @@ import type {
   RecordAttendanceResult,
 } from "@/lib/classes/results";
 import { translateDbError } from "@/lib/errors";
+import type { ActionState } from "@/lib/forms";
 
-// Caminho próprio das marcações da chamada no navegador (Route Handler
-// attendance/[sessionId]/marks/route.ts, o mesmo núcleo de recordAttendanceAction). As Server
-// Actions do Next saem uma por vez, sem como cancelar a que está no ar: com uma gravação presa
-// (conexão que caiu em silêncio), toda marcação seguinte esperaria atrás dela e estouraria o
-// tempo-limite sem nem ter saído do navegador. Pelo fetch, cada envio sai na hora, a presa é cortada
-// (createRollSender), e a ordem fica com o banco (o seq da aba:
+// Caminhos próprios da chamada no navegador: as marcações (Route Handler
+// attendance/[sessionId]/marks/route.ts, o mesmo núcleo de recordAttendanceAction), a busca de avulso e
+// "Fechar chamada". As Server Actions do Next saem uma por vez, sem como cancelar a que está no ar: com
+// uma gravação presa (conexão que caiu em silêncio), toda marcação seguinte esperaria atrás dela e
+// estouraria o tempo-limite sem nem ter saído do navegador. Pelo fetch, cada envio sai na hora, a presa é
+// cortada (createRollSender), e a ordem fica com o banco (o seq da aba:
 // docs/sprints/ATTENDANCE_ORDERING_PLAN.md). Sem React (testado em
 // tests/unit/attendance-roll-send.test.ts).
 
@@ -95,6 +97,42 @@ export async function searchDropIns(
     if (body?.ok === true && Array.isArray(body.students)) return body;
     if (body?.ok === false && typeof body.error === "string") return body;
     throw new Error("Resposta inválida.");
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Fecha a chamada pelo caminho próprio (close/route.ts), cortado em ROLL_SEND_TIMEOUT_MS: com o Wi-Fi sem
+ * internet, a tela volta a andar e diz que não houve resposta. "signed_out": sem sessão, a resposta manda para
+ * o login. Falha de rede, corte ou resposta fora do formato: rejeita (settleFormAction).
+ */
+export async function closeRoll(
+  slug: string,
+  sessionId: string,
+): Promise<ActionState<{ absences: number }> | "signed_out"> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ROLL_SEND_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${rollPath(slug, sessionId)}/close`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+      credentials: "same-origin",
+      cache: "no-store",
+      redirect: "manual",
+      signal: controller.signal,
+    });
+    if (response.type === "opaqueredirect") return "signed_out";
+    // A conta não vê mais a academia ou a chamada.
+    if (response.status === 404) {
+      return { status: "error", message: translateDbError({ message: "forbidden" }) };
+    }
+    const body = (await response.json()) as ActionState<{ absences: number }> | null;
+    if (typeof body?.message !== "string" || !["success", "error"].includes(body.status)) {
+      throw new Error("Resposta inválida.");
+    }
+    return body;
   } finally {
     clearTimeout(timer);
   }
