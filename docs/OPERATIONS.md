@@ -113,9 +113,38 @@ Vale para a chave secreta do Supabase (`sb_secret_...`), a senha do banco, o seg
 - Chegam em **Plataforma → Mensagens**. Situação: "Nova", "Vista" ou "Resolvida".
 - A tela pede para não escrever dados de alunos. Se alguém escrever mesmo assim, responda pelo canal combinado com a academia e não copie o texto para fora da BeltFlow.
 
-## 8. Pedido de exclusão de dados (LGPD)
-Quem pede é o titular (o aluno adulto ou o responsável legal), à academia; a academia repassa à BeltFlow. No app, o dono só consegue **arquivar** o aluno. Apagar é com a equipe BeltFlow, e só a pedido.
+## 8. Pedido de ver ou de apagar os dados (LGPD)
+Quem pede é o titular (o aluno adulto ou o responsável legal), à academia; a academia repassa à BeltFlow. No app, o dono só consegue **arquivar** o aluno. Tirar a lista completa e apagar são com a equipe BeltFlow, e só a pedido. Corrigir um dado é com a academia, na ficha.
 
+### Quem pede para ver os próprios dados
+**Prazo: 15 dias**, desde o dia em que a pessoa pediu à academia (LGPD, art. 19, II). **O advogado ainda confirma** (`docs/legal/DATA_INVENTORY.md`, seção 7, item 7).
+
+1. **A pessoa fala com a academia,** e o dono ou o administrador confere pessoalmente quem é. O aluno adulto pede os dados dele. O responsável legal pede os do filho menor e os próprios. Quem fez 18 anos pede por si.
+2. **A academia manda o pedido por escrito**, só com o número da matrícula, o dia em que a pessoa pediu e quem ela é: o aluno, a mãe, o pai. Sem nome e sem documento.
+3. **Anotar fora do banco** a data, a academia e a matrícula, sem nome. É uma lista separada da lista das exclusões: aquela se refaz quando uma cópia volta.
+4. **Tirar a lista.** No SQL Editor, colar `supabase/production/06_subject_access.sql`, trocar as duas marcas e rodar o arquivo inteiro. Ele só lê. Confira a academia e a matrícula na primeira linha e baixe em **Export → Download CSV**. Se o responsável quer só os dados dele mesmo, rode de novo com o código dele, como o começo do arquivo explica.
+5. **Baixar a foto**, se houver, em Storage → `student-photos`. A lista traz só o caminho.
+6. **Cuidar do arquivo.** São dados reais, muitas vezes de menor: não mostre a nenhuma IA, nem à do painel do Supabase. Tire da pasta Downloads e deixe em `beltflow-copias`.
+7. **Mandar à academia** pela pasta do Google Drive do cadastro inicial, que só a BeltFlow e o dono abrem (`docs/ASSISTED_SETUP.md`, regra 5; a confirmar, V5 em `docs/DECISIONS.md`). Nunca por WhatsApp nem por e-mail.
+8. **A academia confere antes de entregar.** No Excel: Dados → De Texto/CSV, origem **65001: Unicode (UTF-8)**, delimitador **Vírgula**. A coluna `de_quem` diz de quem é cada linha, e a `confira_antes_de_entregar`, o que olhar. Tirar:
+   - as linhas do outro responsável;
+   - o que um texto livre disser de outra pessoa;
+   - o interessado com o mesmo telefone ou e-mail, se não for a mesma pessoa;
+   - as três últimas colunas, onde está o nome de quem escreveu, registrou ou aprovou, e as linhas "Leia antes".
+
+   **Se as observações da equipe entram, quem diz é o advogado.** Sem a resposta dele, não entregue nem esconda: pergunte à BeltFlow.
+9. **A academia entrega em mãos**, impresso ou em arquivo. Se a pessoa não puder ir, só por um contato que já estava no cadastro, nunca por um novo que veio com o pedido. E guarda a data e quem recebeu.
+10. **Fechar.** Apagar a lista e a foto do computador, da pasta do Drive e das lixeiras, e anotar o dia da entrega.
+
+**O que não se entrega a ninguém:** dado do outro responsável, de outro aluno ou da equipe; senha e códigos de convite, que a lista nem traz; cópias de segurança.
+
+**O que a lista não acha:** apelido ou só o primeiro nome escrito num texto, e o nome escrito na ficha de outro aluno. Pergunte à academia se ela lembra de algum.
+
+**Antes do piloto,** ensaiar uma vez na academia de teste, junto com a exclusão.
+
+Quem ainda não virou aluno: o dono vê tudo na hora, em Interessados.
+
+### Quem pede para apagar
 1. **Conferir quem pede.** O pedido vem do dono ou do administrador da academia, por escrito, com o número da matrícula. Nunca apague a partir de uma mensagem de outra pessoa.
 2. **Anotar fora do banco** a data do pedido, a academia e o identificador do cadastro (`id`), sem nome. É essa lista que se refaz depois de restaurar uma cópia (seção 1), junto com as academias apagadas (seção 10).
 3. **Procurar em Interessados** pelo telefone e pelo e-mail: quem ainda aparece lá sai por "Excluir dados deste interessado" (é o dono que faz).
