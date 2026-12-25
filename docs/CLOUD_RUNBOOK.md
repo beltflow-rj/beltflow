@@ -105,7 +105,7 @@ A última é do próprio Next: sem ela, a chave interna dos formulários muda no
 
 ## 5. Levar o app ao `main` (Claude, com o seu "pode")
 
-1. Abrir o PR `develop` → `main` com o texto de `docs/sprints/sprint-10/PR_MAIN.md` e esperar tudo verde: os dois checks do CI e os cinco `Browser tests`, que o GitHub não exige. Reserve até 40 minutos: o mais demorado leva uns 16 com o repositório público e deve levar mais com ele privado, porque a máquina é menor.
+1. Abrir o PR `develop` → `main` com o texto de `docs/sprints/sprint-10/PR_MAIN.md` e esperar tudo verde: os dois checks do CI e os cinco `Browser tests`. O GitHub deixa fazer o merge sem esses cinco; nós, não. Reserve até 40 minutos: o mais demorado leva uns 16 com o repositório público e deve levar mais com ele privado, porque a máquina é menor.
 2. Com o seu "pode", fazer o merge. A Vercel publica.
 3. Logo depois, você aplica a proteção das branches (seção 8).
 
