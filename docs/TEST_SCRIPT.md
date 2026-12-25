@@ -18,8 +18,9 @@
 - [ ] 2.5 Abra duas fichas e confira turma, plano, faixa e responsável.
 - [ ] 2.6 **Professores:** cadastre o mestre, com faixa preta, e escolha o nome dele em "Acesso ao painel".
 - [ ] 2.7 **Graduações → Conferir faixas:** marque alguns e toque em **Confirmar marcados**.
-- [ ] 2.8 **Financeiro:** gere as mensalidades do mês que vem, registre um pagamento e confira se o total mudou.
-- [ ] 2.9 **Equipe → Convidar pessoa:** `professor@academia.test`, como professor. Copie o link.
+- [ ] 2.8 **Financeiro:** escolha o mês que vem e toque em **Gerar mensalidades**. Antes de confirmar, leia o total, os vencimentos e quem está **sem plano**. Bate com o que você esperava? Confirme, registre um pagamento e confira se o total mudou.
+- [ ] 2.9 Na ficha de um aluno, **Mudar status → Afastado**. A tela avisa que a cobrança continua e diz como parar. Volte para Ativo.
+- [ ] 2.10 **Equipe → Convidar pessoa:** `professor@academia.test`, como professor. Copie o link.
 
 ## 3. O professor dá aula (celular, 10 min)
 - [ ] 3.1 Mande o link para o seu celular, abra, entre como professor e aceite.
@@ -40,6 +41,9 @@
 - [ ] 5.3 **Mural:** como mestre, escreva um recado para todos e outro só para a turma Infantil. No portal da aluna, que é da Adulto Noite, só o primeiro aparece.
 - [ ] 5.4 **Ações, Resultados e Campeonatos:** passe os olhos. Dá para entender o que cada tela quer?
 - [ ] 5.5 **Minha conta → Aparência:** Claro, Escuro e Azul.
+
+## 6. No dia seguinte (2 min)
+- [ ] 6.1 Se alguma turma tinha aula ontem e ninguém abriu a chamada, a **Visão geral** diz quantas ficaram sem. Em **Frequência**, resolva uma com **Abrir chamada** e outra com **Não houve aula**.
 
 ## O que mais ajuda saber
 1. Onde você parou para pensar "e agora?".

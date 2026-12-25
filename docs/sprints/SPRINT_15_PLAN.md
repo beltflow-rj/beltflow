@@ -1,6 +1,6 @@
 # Sprint 15 — Da primeira chamada à primeira cobrança (plano)
 
-> 24/12/2026. **Proposta: espera a aprovação do fundador.** Um tema só: o que passa em branco nas duas primeiras semanas do piloto. São três lacunas pequenas, conferidas no código, e o conserto não muda o banco nem a nuvem. Três agentes em paralelo, um por tela.
+> 24/12/2026. **Aprovado pelo fundador em 24/12/2026, com as três recomendações ("Aprovo com todas").** Contrato: `docs/sprints/sprint-15/CONTRACT.md`. Um tema só: o que passa em branco nas duas primeiras semanas do piloto. São três lacunas pequenas, conferidas no código, e o conserto não muda o banco nem a nuvem. Três agentes em paralelo, um por tela.
 
 ## Para quê
 Em 15/02 sai a primeira chamada; na virada para março, a primeira cobrança. No meio, três coisas passam em branco (nomes inventados):

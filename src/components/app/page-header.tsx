@@ -57,14 +57,16 @@ export function ActionLink({
   icon?: ReactNode;
   className?: string;
 }) {
+  // "#...": o <a> do navegador, que leva o teclado junto; o Link do Next só rola a tela.
+  const Tag = href.startsWith("#") ? "a" : Link;
   // Academia suspensa ou encerrada (09a, UX-A2): a ação de criar some da tela.
   return (
     <WritableOnly>
       <Button asChild variant="action" className={className}>
-        <Link href={href}>
+        <Tag href={href}>
           {children}
           {icon}
-        </Link>
+        </Tag>
       </Button>
     </WritableOnly>
   );

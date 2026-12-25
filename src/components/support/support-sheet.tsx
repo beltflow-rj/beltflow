@@ -17,7 +17,7 @@ import {
 } from "react";
 
 import { StatusPill } from "@/components/app/status-pill";
-import { SubmitButton, useFormError } from "@/components/forms/form-parts";
+import { focusReply, SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
@@ -243,7 +243,7 @@ function SupportForm({
 
   // A confirmação recebe o foco (o botão fica parado durante o envio).
   useEffect(() => {
-    if (state.status === "success") sentRef.current?.focus();
+    if (state.status === "success") focusReply(sentRef.current);
   }, [state]);
 
   const kindErrors = state.status === "error" ? state.fieldErrors?.kind : undefined;

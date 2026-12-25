@@ -66,7 +66,10 @@ export function HighlightArrow() {
   );
 }
 
-/** Ação do cartão de destaque como link: pílula branca com a seta. */
+/**
+ * Ação do cartão de destaque como link: pílula azul com a seta. Para um ponto da mesma tela ("#..."), o <a> do
+ * navegador: o Link do Next rola até lá e deixa o teclado para trás.
+ */
 export function HighlightLink({
   href,
   children,
@@ -76,8 +79,9 @@ export function HighlightLink({
   children: ReactNode;
   className?: string;
 }) {
+  const Tag = href.startsWith("#") ? "a" : Link;
   return (
-    <Link
+    <Tag
       href={href}
       className={cn(
         "inline-flex items-center whitespace-nowrap outline-none focus-visible:ring-3",
@@ -87,7 +91,7 @@ export function HighlightLink({
     >
       {children}
       <HighlightArrow />
-    </Link>
+    </Tag>
   );
 }
 

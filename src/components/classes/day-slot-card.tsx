@@ -3,7 +3,6 @@ import {
   CalendarPlus,
   ClipboardList,
   ClipboardPen,
-  Clock,
   Eye,
   UserRound,
   Users,
@@ -14,6 +13,7 @@ import { LinkPending } from "@/components/app/link-pending";
 import { DaySlotOpenForm } from "@/components/classes/day-slot-open-form";
 import { RollPill } from "@/components/classes/roll-badges";
 import { SessionStatusBadge, type SlotState } from "@/components/classes/session-status-badge";
+import { WindowExpired } from "@/components/classes/window-expired";
 import { Button } from "@/components/ui/button";
 import { formatRollCount, formatTimeRange, slotStatusDetail } from "@/lib/classes/format";
 import { rollPath } from "@/lib/classes/paths";
@@ -30,8 +30,8 @@ const SESSION_LINKS = {
 /**
  * Ação de uma aula do dia, conforme slot.action (o papel e o prazo já foram decididos no DAL):
  * "Abrir chamada" (formulário), "Continuar chamada", "Ver ou corrigir" (fechada, ainda dá para
- * corrigir) ou "Ver chamada" (só leitura), "Prazo do professor encerrado" (só o texto) ou nada
- * (financeiro, data futura).
+ * corrigir) ou "Ver chamada" (só leitura), o prazo do professor encerrado (só o texto, com a quem
+ * pedir) ou nada (financeiro, data futura).
  */
 export function DaySlotAction({
   slug,
@@ -48,6 +48,7 @@ export function DaySlotAction({
       return slot.scheduleId ? (
         <DaySlotOpenForm
           slug={slug}
+          rowId={slot.key}
           classId={slot.classId}
           scheduleId={slot.scheduleId}
           sessionDate={slot.date}
@@ -76,17 +77,7 @@ export function DaySlotAction({
       );
     }
     case "expired":
-      return (
-        <p
-          className={cn(
-            "text-muted-foreground inline-flex items-center gap-1.5 text-sm font-semibold",
-            className,
-          )}
-        >
-          <Clock className="size-4 shrink-0" aria-hidden />
-          Prazo do professor encerrado
-        </p>
-      );
+      return <WindowExpired className={className} />;
     case "none":
       return null;
   }

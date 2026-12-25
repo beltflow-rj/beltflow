@@ -3,7 +3,7 @@
 import { Archive, ArchiveRestore } from "lucide-react";
 import { useActionState } from "react";
 
-import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
+import { FormMessage, focusReply, SubmitButton } from "@/components/forms/form-parts";
 import { setArchivedAction } from "@/features/students/actions";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 
@@ -29,9 +29,9 @@ export function ArchiveControl({ slug, studentId, archived }: Props) {
         <form action={formAction}>
           <input type="hidden" name="intent" value="unarchive" />
           <SubmitButton
+            ref={justChanged ? focusReply : undefined}
             variant="outline"
             pendingLabel="Desarquivando…"
-            autoFocus={justChanged}
             className="h-11 rounded-full px-4"
           >
             <ArchiveRestore aria-hidden />
@@ -46,7 +46,7 @@ export function ArchiveControl({ slug, studentId, archived }: Props) {
           action={formAction}
           fields={{ intent: "archive" }}
           triggerClassName="h-11 rounded-full px-4"
-          autoFocusTrigger={justChanged}
+          focusTrigger={justChanged}
         >
           <Archive aria-hidden />
           Arquivar aluno

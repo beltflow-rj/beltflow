@@ -298,7 +298,7 @@ describe("a prévia com turma e plano", () => {
     const away = rowText(html, 4);
     expect(away).toContain("Afastado");
     expect(away).toContain("Turmas: Infantil e Adulto noite");
-    expect(away).toContain("Fica sem plano: quem está afastado não é cobrado.");
+    expect(away).toContain("Fica sem plano: já vem afastado na planilha, então não é cobrado.");
     expect(away).not.toContain("Plano:");
   });
 
@@ -451,7 +451,7 @@ describe("depois de importar: o que ficou pronto e o próximo passo", () => {
       "1 menor entrou como inativo. Vincule o responsável legal e mude o status para Ativo na ficha. Depois, envie a planilha de novo para ligar a turma e o plano.",
     );
     expect(step("on-leave")).toBe(
-      "1 aluno afastado ficou sem plano, porque quem está afastado não é cobrado. Quando ele voltar, ligue o plano na ficha ou envie a planilha de novo.",
+      "1 aluno já veio afastado na planilha e ficou sem plano, então não é cobrado. Quando ele voltar, mude o status para Ativo na ficha e, depois, ligue o plano ou envie a planilha de novo.",
     );
     // Três que entraram treinando e o que ganhou a faixa.
     expect(step("belts")).toContain("4 alunos com faixa a confirmar.");
@@ -460,6 +460,18 @@ describe("depois de importar: o que ficou pronto e o próximo passo", () => {
       ["Gerar mensalidades", "/app/demo/finance?month=2027-01"],
       ["Conferir faixas", "/app/demo/graduation/confirm"],
     ]);
+  });
+
+  it("vários afastados: ninguém ganha plano antes de voltar a Ativo", () => {
+    const sheet = SHEET.replace(
+      "Davi;13/05/1993;;;01/02/2024;;",
+      "Davi;13/05/1993;;;01/02/2024;Trancado;",
+    );
+    const rows = sheet.split("\n").filter((line) => /^(Aluno|Caio|Davi);/.test(line));
+    const data = previewOf(rows.join("\n"), [["create"], ["create"]], TODAY, LINKS);
+    expect(steps(data).step("on-leave")).toBe(
+      "2 alunos já vieram afastados na planilha e ficaram sem plano, então não são cobrados. Quando voltarem, mude o status para Ativo na ficha e, depois, ligue o plano ou envie a planilha de novo.",
+    );
   });
 
   it("só menor inativo e afastado sem turma ou plano: a dica de ligar na ficha não aparece", () => {

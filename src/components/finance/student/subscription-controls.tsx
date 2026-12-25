@@ -5,7 +5,13 @@ import Link from "next/link";
 import { type ReactNode, type Ref, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { Field, FormMessage, SubmitButton, useFormError } from "@/components/forms/form-parts";
+import {
+  Field,
+  FormMessage,
+  focusReply,
+  SubmitButton,
+  useFormError,
+} from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
@@ -27,6 +33,7 @@ import { formatDateBR } from "@/lib/students/domain";
 
 import { useAttemptAction } from "./use-attempt-action";
 import {
+  endPlanForm,
   firstStartDate,
   type PlanOption,
   previewAmountCents,
@@ -136,7 +143,7 @@ export function SubscriptionControls({
 
   // Deu certo: o botão de envio sumiu, então o foco vai para a confirmação.
   useEffect(() => {
-    if (result) resultRef.current?.focus();
+    if (result) focusReply(resultRef.current);
   }, [result]);
 
   function open(next: Exclude<Mode, "idle">) {
@@ -403,7 +410,7 @@ function SubscribeForm({
       ) : null}
       {kind === "scholarship" ? (
         <p className="text-muted-foreground -mt-2 text-xs">
-          Bolsa integral: nenhuma mensalidade é gerada para o aluno.
+          Bolsa integral: este plano não gera mensalidade.
         </p>
       ) : null}
 
@@ -470,6 +477,7 @@ function EndForm({
   onCancel: () => void;
 }) {
   const descriptionId = useId();
+  const { earliest, suggested, hint } = endPlanForm(current, today);
 
   return (
     <form
@@ -484,14 +492,14 @@ function EndForm({
         name="endsOn"
         type="date"
         label="Último dia do plano"
-        min={current.startsOn}
-        defaultValue={error?.values?.endsOn ?? today}
-        hint={`O plano ${current.planName} começou em ${formatDateBR(current.startsOn)}. O último dia conta.`}
+        min={earliest}
+        defaultValue={error?.values?.endsOn ?? suggested}
+        hint={hint}
         errors={error?.fieldErrors?.endsOn}
       />
       <p id={descriptionId} className="text-sm">
-        Depois desse dia, o aluno não recebe mensalidade nova. As já geradas continuam; não dá para
-        encerrar antes de um mês que já tem mensalidade.
+        O mês desse dia é cobrado inteiro; depois dele, o aluno não recebe mensalidade nova. As já
+        geradas continuam; não dá para encerrar antes de um mês que já tem mensalidade.
       </p>
       <div className="flex flex-wrap gap-2">
         <SubmitButton

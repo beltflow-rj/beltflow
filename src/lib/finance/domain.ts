@@ -1,5 +1,5 @@
 import { addDaysIso } from "@/lib/classes/domain";
-import { discountCents } from "@/lib/finance/money";
+import { discountCents, dueDate } from "@/lib/finance/money";
 import type { StudentStatus } from "@/lib/students/domain";
 import type { Database } from "@/types/database";
 
@@ -185,27 +185,185 @@ export type ExistingInvoice = {
   status: InvoiceStatus;
 };
 
+/** De quem não está treinando: uma mensalidade do mês anterior ou de um depois. */
+export type NearbyInvoice = Omit<ExistingInvoice, "id"> & { competence: string };
+
 /** Aluno citado na prévia, com o link para a ficha. */
 export type GenerationStudent = { id: string; name: string; status: StudentStatus };
+
+/** O botão da ficha que para a cobrança: "Encerrar plano", "Corrigir último dia" ou "Anular ligação". */
+export type PlanExit = "end" | "correct" | "void";
+
+// Nas funções abaixo, `links` são as ligações não anuladas do aluno, da mais antiga à mais nova.
+
+/** Uma ligação do aluno com um plano, só com o que decide de que meses sai mensalidade. */
+export type BillingLink = {
+  startsOn: string;
+  endsOn: string | null;
+  /** Gera mensalidade: não é bolsa, e o desconto não zera. */
+  charges: boolean;
+  /** Os meses em que uma mensalidade desta ligação vale, e os que têm alguma cancelada. */
+  billed: readonly string[];
+  cancelled: readonly string[];
+};
+
+/** De qual ligação é o mês: das que valem nele, a que começou primeiro. */
+export function linkOfMonth<T extends Pick<BillingLink, "startsOn" | "endsOn">>(
+  links: readonly T[],
+  month: string,
+): T | undefined {
+  return links.find(
+    (l) => competenceOf(l.startsOn) <= month && (l.endsOn === null || l.endsOn >= month),
+  );
+}
+
+/**
+ * A mensalidade do mês: "billed" já saiu; "due" sai se alguém gerar o mês; "cancelled" foi cancelada, e só sai
+ * em "Gerar de novo". null: ninguém cobra o mês. É a regra de previewGeneration, para um aluno.
+ */
+export type MonthState = "billed" | "due" | "cancelled" | null;
+
+export function monthState(links: readonly BillingLink[], month: string): MonthState {
+  const link = linkOfMonth(links, month);
+  if (link?.billed.includes(month)) return "billed";
+  if (!link?.charges) return null;
+  return link.cancelled.includes(month) ? "cancelled" : "due";
+}
+
+/** O primeiro mês que ainda sai se alguém o gerar, de `from` em diante ou desde o começo. null: nenhum. */
+export function nextDueMonth(links: readonly BillingLink[], from = ""): string | null {
+  for (const { startsOn, endsOn, charges } of links) {
+    let month = competenceOf(startsOn) > from ? competenceOf(startsOn) : from;
+    while (charges && (endsOn === null || month <= endsOn)) {
+      if (monthState(links, month) === "due") return month;
+      month = addMonths(month, 1);
+    }
+  }
+  return null;
+}
+
+/** O último mês, passado ou à frente, que ainda sai se alguém o gerar. O plano aberto não tem último. null: nenhum. */
+export function lastDueMonth(links: readonly BillingLink[]): string | null {
+  for (const { startsOn, endsOn, charges } of links.toReversed()) {
+    let month = charges && endsOn ? competenceOf(endsOn) : "";
+    while (month >= competenceOf(startsOn)) {
+      if (monthState(links, month) === "due") return month;
+      month = addMonths(month, -1);
+    }
+  }
+  return null;
+}
+
+/**
+ * O primeiro mês, de `month` em diante, que tem de sair da conta de quem para de pagar: o que ainda sai, o deste
+ * mês, também cancelado, e o que vem, também com a mensalidade já gerada. null: nenhum.
+ */
+export function nextMonthToFree(
+  links: readonly BillingLink[],
+  month: string,
+  today: string,
+): string | null {
+  const thisMonth = competenceOf(today);
+  const nextMonth = addMonths(thisMonth, 1);
+  for (let m = month; m <= nextMonth; m = addMonths(m, 1)) {
+    const state = monthState(links, m);
+    if (state === "due" || (state === "cancelled" && m === thisMonth)) return m;
+    if (state && m === nextMonth) return m;
+  }
+  return nextDueMonth(links, month > nextMonth ? month : addMonths(nextMonth, 1));
+}
+
+/** Um passo na ficha: o botão, a ligação dele e até que dia ir. */
+export type PlanStep<T extends BillingLink> = {
+  exit: PlanExit;
+  link: T;
+  until: string | null;
+};
+
+/**
+ * Os passos que tiram `month` e os meses seguintes da conta, com o que o banco aceita (end_subscription e
+ * void_subscription) e na ordem em que a ficha os aceita: da última ligação para trás, porque o último dia de um
+ * plano só se corrige sem outro depois dele. O mês do último dia é cobrado inteiro, então o plano que cobra o
+ * mês acaba até a véspera, ou até a véspera das canceladas dele logo antes, que saem junto. O que começa nesse
+ * mês ou depois não acaba antes do início: só anulando. O que ainda não começou e não cobra nenhum mês antes
+ * também se anula: encerrar só deixaria um plano que nunca valeu. O cartão do Financeiro, a ficha e Mudar status
+ * usam esta mesma regra.
+ */
+export function planSteps<T extends BillingLink>(
+  links: readonly T[],
+  month: string,
+  today: string,
+): PlanStep<T>[] {
+  const payer = linkOfMonth(links, month);
+  if (!payer) return [];
+  const isHis = (m: string) => linkOfMonth(links, m) === payer;
+  /** O último mês que fica. */
+  let before = addMonths(month, -1);
+  while (isHis(before) && monthState(links, before) === "cancelled") before = addMonths(before, -1);
+  if (payer.startsOn > lastDayOf(before) || (payer.startsOn > today && !isHis(before))) {
+    // Sem este plano, o mês pode ser do seguinte.
+    const others = links.filter((link) => link !== payer);
+    const next = nextMonthToFree(others, month, today);
+    const steps = next ? planSteps(others, next, today) : [];
+    return [...steps, { exit: "void", link: payer, until: null }];
+  }
+  const later = links.slice(links.indexOf(payer) + 1).toReversed();
+  return [
+    ...later.map((link): PlanStep<T> => ({ exit: "void", link, until: null })),
+    {
+      exit: payer.endsOn === null ? "end" : "correct",
+      link: payer,
+      until: lastDayOf(before),
+    },
+  ];
+}
+
+/**
+ * Quem não está treinando e entra em `toCreate`. `exit` é o primeiro passo da ficha (planSteps), quando o cartão
+ * consegue dizê-lo para o grupo todo: numa troca de plano, o que cobra o mês só se corrige depois de anular o
+ * novo. "ahead": já saiu a mensalidade de um mês depois, e o banco recusa o botão e a data que tirariam este.
+ * "notice": quem diz o plano ou o dia é o aviso da ficha. `endsOn` é o da última ligação dele.
+ */
+export type ChargedStudent = GenerationStudent & {
+  endsOn: string | null;
+  exit: PlanExit | "ahead" | "notice";
+};
+
+/** Um dia de vencimento e quantas das mensalidades de `toCreate` vencem nele. */
+export type GenerationDueDate = { dueOn: string; count: number };
 
 export type GenerationPreview = {
   /** Quantas mensalidades generate_invoices criaria agora. */
   toCreate: number;
+  /** A soma delas, em centavos, já com o desconto de cada aluno. */
+  totalCents: number;
+  /** Quando elas vencem (o dia que seria gravado, já com hoje + 7), do primeiro ao último. */
+  dueDates: GenerationDueDate[];
   /** Quantas de `toCreate` venceriam hoje ou antes, e por isso vencem em `movedDueOn`. */
   moved: number;
   /** Hoje + 7 dias: o vencimento de quem não pode nascer vencido. */
   movedDueOn: string;
-  /** Inativos e cancelados com plano aberto que entram em `toCreate`, por nome. */
-  left: GenerationStudent[];
+  /** Inativos e cancelados que entram em `toCreate`, por nome. */
+  left: ChargedStudent[];
+  /** Afastados que entram em `toCreate`, por nome: o plano não para com o afastamento (D-S15-2). */
+  onLeave: ChargedStudent[];
   /**
    * Alunos que tiveram a mensalidade deste mês cancelada, por nome. Só voltam com todas as
-   * `invoiceIds` (as canceladas) em p_cancelled_invoice_ids; `moved`: a nova venceria hoje ou antes.
+   * `invoiceIds` (as canceladas) em p_cancelled_invoice_ids; `amountCents` e `dueOn`: o valor e o
+   * vencimento da nova; `moved`: ela venceria hoje ou antes.
    */
-  cancelled: (GenerationStudent & { moved: boolean; invoiceIds: string[] })[];
+  cancelled: (GenerationStudent & {
+    amountCents: number;
+    dueOn: string;
+    moved: boolean;
+    invoiceIds: string[];
+  })[];
   /** Alunos do mês que já têm a mensalidade (não cancelada). */
   alreadyGenerated: number;
   /** Alunos do mês sem mensalidade por valor zero (bolsa ou desconto que zera). */
   zeroAmount: number;
+  /** O primeiro mês, depois deste, em que um plano começa; null: nenhum plano ainda vai começar. */
+  nextPlanMonth: string | null;
 };
 
 /** Quem saiu (inativo ou cancelado) e continua com plano aberto. */
@@ -213,20 +371,76 @@ export function hasLeft(status: StudentStatus): boolean {
   return status === "inactive" || status === "cancelled";
 }
 
+/** Quem parou de treinar, por um tempo ou de vez. O plano não para junto (D-S15-2). */
+export const AWAY_STATUSES = ["on_leave", "inactive", "cancelled"] as const;
+
+export function isAway(status: StudentStatus): boolean {
+  return (AWAY_STATUSES as readonly StudentStatus[]).includes(status);
+}
+
+/** As quantidades somadas por dia, do primeiro ao último. */
+function byDueDate(dates: readonly GenerationDueDate[]): GenerationDueDate[] {
+  const counts = new Map<string, number>();
+  for (const { dueOn, count } of dates) counts.set(dueOn, (counts.get(dueOn) ?? 0) + count);
+  return [...counts]
+    .map(([dueOn, count]) => ({ dueOn, count }))
+    .sort((a, b) => a.dueOn.localeCompare(b.dueOn));
+}
+
+/** O valor da mensalidade pelo preço de hoje, já com o desconto. */
+const amountOf = (c: GenerationCandidate) =>
+  c.planAmountCents - discountCents(c.planAmountCents, c.discountKind, c.discountValue);
+
+/** A saída que o cartão do mês diz (ChargedStudent). `nearby`: as mensalidades deste aluno. */
+function cardExit(
+  candidates: readonly GenerationCandidate[],
+  nearby: readonly NearbyInvoice[],
+  competence: string,
+  today: string,
+): ChargedStudent["exit"] {
+  const isLive = (i: NearbyInvoice) => i.status !== "cancelled";
+  if (nearby.some((i) => isLive(i) && i.competence > competence)) return "ahead";
+  const links = candidates.map((c) => {
+    const own = nearby.filter((i) => i.subscriptionId === c.subscriptionId);
+    return {
+      startsOn: c.startsOn,
+      endsOn: c.endsOn,
+      charges: amountOf(c) > 0,
+      billed: own.filter(isLive).map((i) => i.competence),
+      cancelled: own.filter((i) => !isLive(i)).map((i) => i.competence),
+    };
+  });
+  // A cancelada do mês anterior também tem de sair da conta: a ficha começa por ela.
+  if (monthState(links, addMonths(competence, -1)) === "cancelled") return "notice";
+  const { exit, link, until } = planSteps(links, competence, today)[0]!;
+  // O cartão fala com o grupo todo: o dia é a véspera do mês, e o "Anular ligação", o do plano aberto que começa
+  // no mês ou depois. Outro dia, ou o botão de um dos Planos anteriores, quem diz é o aviso da ficha.
+  const forAll =
+    exit === "void"
+      ? link.endsOn === null && link.startsOn >= competence
+      : until === lastDayOf(addMonths(competence, -1));
+  return forAll ? exit : "notice";
+}
+
 /**
  * Espelho de generate_invoices (migration 20270101000700): por aluno não arquivado, vale a
  * assinatura não anulada em vigor no mês que começou primeiro; não gera se o valor com desconto é
  * zero, se o aluno já tem mensalidade não cancelada no mês ou se a desta assinatura foi cancelada (a
  * não ser que ela venha em p_cancelled_invoice_ids). Do mês de hoje em diante, a que venceria hoje ou
- * antes vale hoje + 7.
+ * antes vale hoje + 7. `nearby` só muda a saída de quem não está treinando.
  */
 export function previewGeneration(
   competence: string,
   candidates: readonly GenerationCandidate[],
   existing: readonly ExistingInvoice[],
-  { today, defaultDueDay }: { today: string; defaultDueDay: number },
+  {
+    today,
+    defaultDueDay,
+    nearby,
+  }: { today: string; defaultDueDay: number; nearby: readonly NearbyInvoice[] },
 ): GenerationPreview {
   const last = lastDayOf(competence);
+  const movedDueOn = addDaysIso(today, 7);
   const billedStudents = new Set(
     existing.filter((i) => i.status !== "cancelled").map((i) => i.studentId),
   );
@@ -234,48 +448,80 @@ export function previewGeneration(
     existing
       .filter((i) => i.status === "cancelled" && i.subscriptionId === subscriptionId)
       .map((i) => i.id);
-  /** Venceria hoje ou antes? Mês que já passou mantém a data. */
-  const isMoved = (c: GenerationCandidate) => {
-    if (competence < competenceOf(today)) return false;
-    const day = String(c.dueDay ?? defaultDueDay).padStart(2, "0");
-    const combined = `${competence.slice(0, 8)}${day}`;
-    const dueOn = combined < last ? combined : last;
-    return (dueOn > c.startsOn ? dueOn : c.startsOn) <= today;
+  /** O vencimento combinado, nunca antes do início do plano, e se ele passa para hoje + 7. */
+  const dueOf = (c: GenerationCandidate) => {
+    const agreed = dueDate(competence, c.dueDay ?? defaultDueDay);
+    const dueOn = agreed > c.startsOn ? agreed : c.startsOn;
+    // Venceria hoje ou antes. Mês que já passou mantém a data.
+    const moved = dueOn <= today && competence >= competenceOf(today);
+    return { dueOn: moved ? movedDueOn : dueOn, moved };
   };
-  const chosen = new Map<string, GenerationCandidate>();
-  for (const c of candidates) {
+  /** As ligações de cada aluno, da mais antiga à mais nova. */
+  const students = new Map<string, GenerationCandidate[]>();
+  let nextStart: string | null = null;
+  for (const c of candidates.toSorted((a, b) => a.startsOn.localeCompare(b.startsOn))) {
     if (c.studentArchived || c.voided) continue;
-    if (c.startsOn > last || (c.endsOn !== null && c.endsOn < competence)) continue;
-    const current = chosen.get(c.studentId);
-    if (!current || c.startsOn < current.startsOn) chosen.set(c.studentId, c);
+    if (c.startsOn > last) nextStart ??= c.startsOn;
+    students.set(c.studentId, [...(students.get(c.studentId) ?? []), c]);
   }
   const preview: GenerationPreview = {
     toCreate: 0,
+    totalCents: 0,
+    dueDates: [],
     moved: 0,
-    movedDueOn: addDaysIso(today, 7),
+    movedDueOn,
     left: [],
+    onLeave: [],
     cancelled: [],
     alreadyGenerated: 0,
     zeroAmount: 0,
+    nextPlanMonth: nextStart && competenceOf(nextStart),
   };
-  for (const c of chosen.values()) {
-    const amount =
-      c.planAmountCents - discountCents(c.planAmountCents, c.discountKind, c.discountValue);
+  const dueDates: GenerationDueDate[] = [];
+  for (const links of students.values()) {
+    const c = linkOfMonth(links, competence);
+    if (!c) continue;
+    const amount = amountOf(c);
     const student = { id: c.studentId, name: c.studentName, status: c.studentStatus };
     const invoiceIds = cancelledIds(c.subscriptionId);
+    const { dueOn, moved } = dueOf(c);
     if (amount <= 0) preview.zeroAmount += 1;
     else if (billedStudents.has(c.studentId)) preview.alreadyGenerated += 1;
     else if (invoiceIds.length > 0) {
-      preview.cancelled.push({ ...student, moved: isMoved(c), invoiceIds });
+      preview.cancelled.push({ ...student, amountCents: amount, dueOn, moved, invoiceIds });
     } else {
       preview.toCreate += 1;
-      if (isMoved(c)) preview.moved += 1;
-      if (hasLeft(c.studentStatus)) preview.left.push(student);
+      preview.totalCents += amount;
+      dueDates.push({ dueOn, count: 1 });
+      if (moved) preview.moved += 1;
+      if (!isAway(c.studentStatus)) continue;
+      const own = nearby.filter((i) => i.studentId === c.studentId);
+      const charged = { ...student, endsOn: links.at(-1)!.endsOn };
+      const exit = cardExit(links, own, competence, today);
+      preview[hasLeft(c.studentStatus) ? "left" : "onLeave"].push({ ...charged, exit });
     }
   }
+  preview.dueDates = byDueDate(dueDates);
   const byName = (a: GenerationStudent, b: GenerationStudent) =>
     a.name.localeCompare(b.name, "pt-BR") || a.id.localeCompare(b.id);
   preview.left.sort(byName);
+  preview.onLeave.sort(byName);
   preview.cancelled.sort(byName);
   return preview;
+}
+
+/** O que sai: quantas, quanto somam e quando vencem. */
+export type GenerationTotal = { count: number; cents: number; dueDates: GenerationDueDate[] };
+
+/** As do mês e, em "Gerar de novo", também as de quem teve a dele cancelada. */
+export function generationTotal(preview: GenerationPreview, again: boolean): GenerationTotal {
+  const cancelled = again ? preview.cancelled : [];
+  return {
+    count: preview.toCreate + cancelled.length,
+    cents: cancelled.reduce((sum, s) => sum + s.amountCents, preview.totalCents),
+    dueDates: byDueDate([
+      ...preview.dueDates,
+      ...cancelled.map(({ dueOn }) => ({ dueOn, count: 1 })),
+    ]),
+  };
 }

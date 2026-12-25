@@ -7,6 +7,7 @@ import {
   type AttendanceStatus,
   type ClassAudience,
   endTimeHHMM,
+  formatTimeHHMM,
   formatTimeInZone,
   isCalendarDate,
   lastNDaysRange,
@@ -30,13 +31,18 @@ import {
 } from "@/lib/classes/roll";
 import { studentSearchTerm } from "@/lib/classes/search";
 import {
+  type DayScheduleInput,
+  type DaySessionInput,
   type EmptyDayReason,
   emptyDayReason,
   mergeDaySlots,
   type MergedSlot,
+  MISSED_ROLLS_DAYS,
+  missedRollSlots,
   type SlotAction,
   slotAction,
   type SlotInstructor,
+  zonedInstant,
 } from "@/lib/classes/slots";
 import {
   attendanceCountsBySession,
@@ -63,6 +69,7 @@ import { createClient } from "@/lib/supabase/server";
 
 const SLOTS_ERROR = "Falha ao carregar as aulas do dia.";
 const OPEN_SESSIONS_ERROR = "Falha ao carregar as chamadas em aberto.";
+const MISSED_ROLLS_ERROR = "Falha ao carregar as aulas sem chamada.";
 const ROLL_ERROR = "Falha ao carregar a chamada.";
 const ATTENDANCE_ERROR = "Falha ao carregar a frequência do aluno.";
 const SEARCH_ERROR = "Falha ao buscar alunos.";
@@ -106,6 +113,42 @@ export type OpenSessionItem = {
   instructor: SlotInstructor | null;
   /** "continue" (editável), "view" (só leitura) ou "none" (sem acesso à página da chamada). */
   action: Extract<SlotAction, "continue" | "view" | "none">;
+};
+
+/** Aula da grade de um dia anterior em que ninguém abriu a chamada (seção "Aulas sem chamada"). */
+export type MissedRoll = {
+  /** Dia e horário da grade: o mesmo horário volta toda semana. */
+  key: string;
+  classId: string;
+  className: string;
+  scheduleId: string;
+  sessionDate: string;
+  startTime: string;
+  endTime: string;
+  durationMinutes: number;
+  /** O horário já saiu da grade (a turma mudou de hora): open_session o recusa, e a aula abre como extra. */
+  offGrid: boolean;
+  /** "HH:MM" da chamada que a turma já tem neste dia e que pode ser desta mesma aula (ver MissedSlot). */
+  maybeDoneAt: string | null;
+  /** Professor padrão da turma, se ainda estiver ativo (o que open_session usaria). */
+  instructor: SlotInstructor | null;
+  /** "open" (abrir a chamada ou dizer que não houve) ou "expired" (professor depois das 48 h). */
+  action: Extract<SlotAction, "open" | "expired">;
+};
+
+/** As aulas sem chamada e o primeiro dia que a lista cobre; null quando a academia ainda não abriu nenhuma chamada. */
+export type MissedRollsSince = { since: string | null; rolls: MissedRoll[] };
+
+/** Um horário da grade num dia, para "Não houve aula". */
+export type ScheduledSlot = {
+  className: string;
+  /** "HH:MM", a hora da grade. */
+  startTime: string;
+  durationMinutes: number;
+  /** Já saiu da grade (ver MissedRoll). */
+  offGrid: boolean;
+  /** A aula que já existe para ele nesse dia; null quando ninguém abriu a chamada. */
+  session: { id: string; status: SessionStatus } | null;
 };
 
 export type SessionRoll = {
@@ -212,7 +255,85 @@ export type StudentAttendance = {
 // ---------------------------------------------------------------- aulas do dia
 
 const SESSION_COLUMNS =
-  "id, class_id, schedule_id, session_date, starts_at, duration_minutes, status, cancel_reason, instructors(id, full_name, active), classes!inner(id, name, archived_at)";
+  "id, class_id, schedule_id, session_date, starts_at, duration_minutes, status, cancel_reason, created_at, instructors(id, full_name, active), classes!inner(id, name, archived_at)";
+
+/**
+ * As aulas de `days` dias a partir de `from` e a grade desses dias, como mergeDaySlots as recebe. Com `left`, vêm também
+ * os horários que saíram da grade de `from` em diante (missedRollSlots).
+ */
+async function readGrid(
+  supabase: SupabaseServerClient,
+  academyId: string,
+  timeZone: string,
+  { from, days, left = false }: { from: string; days: number; left?: boolean },
+  errorMessage: string,
+): Promise<{ sessions: DaySessionInput[]; schedules: DayScheduleInput[] }> {
+  const weekdays = Array.from({ length: Math.min(days, 7) }, (_, i) =>
+    weekdayOf(addDaysIso(from, i)),
+  );
+  // Quem saiu antes do período não esteve em nenhum dia dele.
+  const grid = `active.eq.true,updated_at.gte.${zonedInstant(from, "00:00", timeZone).toISOString()}`;
+  const [sessions, schedules] = await Promise.all([
+    fetchAllRows(
+      (first, last) =>
+        supabase
+          .from("class_sessions")
+          .select(SESSION_COLUMNS, { count: "exact" })
+          .eq("academy_id", academyId)
+          .gte("session_date", from)
+          .lte("session_date", addDaysIso(from, days - 1))
+          .order("starts_at")
+          .order("id")
+          .range(first, last),
+      errorMessage,
+    ),
+    fetchAllRows((first, last) => {
+      const rows = supabase
+        .from("class_schedules")
+        .select(
+          "id, class_id, weekday, starts_at, duration_minutes, active, created_at, updated_at, classes!inner(id, name, archived_at, instructors(id, full_name, active))",
+          { count: "exact" },
+        )
+        .eq("academy_id", academyId)
+        .in("weekday", weekdays);
+      return (left ? rows.or(grid) : rows.eq("active", true))
+        .is("classes.archived_at", null)
+        .order("id")
+        .range(first, last);
+    }, errorMessage),
+  ]);
+  return {
+    sessions: sessions.map((s) => ({
+      id: s.id,
+      classId: s.class_id,
+      className: s.classes.name,
+      classArchived: s.classes.archived_at !== null,
+      scheduleId: s.schedule_id,
+      sessionDate: s.session_date,
+      startsAt: s.starts_at,
+      durationMinutes: s.duration_minutes,
+      status: s.status,
+      cancelReason: s.cancel_reason,
+      instructor: toInstructor(s.instructors),
+      createdAt: s.created_at,
+    })),
+    schedules: schedules.map((s) => ({
+      id: s.id,
+      classId: s.class_id,
+      className: s.classes.name,
+      classArchived: s.classes.archived_at !== null,
+      weekday: s.weekday,
+      startsAt: s.starts_at,
+      durationMinutes: s.duration_minutes,
+      active: s.active,
+      defaultInstructor: toInstructor(s.classes.instructors),
+      // Dia (no fuso da academia) em que o horário entrou na grade: antes dele, não há "Não aberta".
+      createdOn: todayIn(timeZone, new Date(s.created_at)),
+      createdAt: s.created_at,
+      updatedAt: s.updated_at,
+    })),
+  };
+}
 
 /**
  * Alunos de cada turma que podem estar na lista principal na data (matrícula cobrindo a data e
@@ -296,68 +417,14 @@ export async function listDaySlots(
   if (!isCalendarDate(isoDate)) throw new RangeError(`Data inválida: ${JSON.stringify(isoDate)}.`);
   const now = opts.now ?? new Date();
   const supabase = await createClient();
-  const [sessions, scheduleRows] = await Promise.all([
-    fetchAllRows(
-      (from, to) =>
-        supabase
-          .from("class_sessions")
-          .select(SESSION_COLUMNS, { count: "exact" })
-          .eq("academy_id", academyId)
-          .eq("session_date", isoDate)
-          .order("starts_at")
-          .order("id")
-          .range(from, to),
-      SLOTS_ERROR,
-    ),
-    fetchAllRows(
-      (from, to) =>
-        supabase
-          .from("class_schedules")
-          .select(
-            "id, class_id, weekday, starts_at, duration_minutes, active, created_at, classes!inner(id, name, archived_at, instructors(id, full_name, active))",
-            { count: "exact" },
-          )
-          .eq("academy_id", academyId)
-          .eq("weekday", weekdayOf(isoDate))
-          .eq("active", true)
-          .is("classes.archived_at", null)
-          .order("id")
-          .range(from, to),
-      SLOTS_ERROR,
-    ),
-  ]);
-
-  const schedules = scheduleRows.map((s) => ({
-    id: s.id,
-    classId: s.class_id,
-    className: s.classes.name,
-    classArchived: s.classes.archived_at !== null,
-    weekday: s.weekday,
-    startsAt: s.starts_at,
-    durationMinutes: s.duration_minutes,
-    active: s.active,
-    defaultInstructor: toInstructor(s.classes.instructors),
-    // Dia (no fuso da academia) em que o horário entrou na grade: antes dele, não há "Não aberta".
-    createdOn: todayIn(timeZone, new Date(s.created_at)),
-  }));
-  const merged = mergeDaySlots({
-    isoDate,
+  const { sessions, schedules } = await readGrid(
+    supabase,
+    academyId,
     timeZone,
-    sessions: sessions.map((s) => ({
-      id: s.id,
-      classId: s.class_id,
-      className: s.classes.name,
-      classArchived: s.classes.archived_at !== null,
-      scheduleId: s.schedule_id,
-      sessionDate: s.session_date,
-      startsAt: s.starts_at,
-      durationMinutes: s.duration_minutes,
-      status: s.status,
-      cancelReason: s.cancel_reason,
-      instructor: toInstructor(s.instructors),
-    })),
-    schedules,
-  });
+    { from: isoDate, days: 1 },
+    SLOTS_ERROR,
+  );
+  const merged = mergeDaySlots({ isoDate, timeZone, sessions, schedules });
   if (merged.length === 0) return { slots: [], emptyReason: emptyDayReason(schedules, isoDate) };
 
   const withCounts = can.seeAttendanceDetails(opts.role);
@@ -455,6 +522,130 @@ export async function listOpenSessionsBefore(
       action: action === "continue" || action === "view" ? action : "none",
     };
   });
+}
+
+/**
+ * A partir de que dia uma aula sem chamada conta: o dia (no fuso da academia) em que ela abriu a primeira
+ * chamada, fora as canceladas, e nunca antes de `from`; null quando ainda não abriu nenhuma. Vale o dia em que
+ * foi aberta, e não a data da aula: registrar hoje uma aula da semana passada não traz a semana inteira.
+ */
+async function firstRollDay(
+  supabase: SupabaseServerClient,
+  academyId: string,
+  timeZone: string,
+  from: string,
+): Promise<string | null> {
+  const opened = () =>
+    supabase
+      .from("class_sessions")
+      .select("created_at")
+      .eq("academy_id", academyId)
+      .neq("status", "cancelled");
+  // Quem já usava o app antes do período responde na primeira linha do índice de datas; a mais antiga de
+  // todas obrigaria a ler a história inteira a cada visita.
+  const before = await opened()
+    .lt("created_at", zonedInstant(from, "00:00", timeZone).toISOString())
+    .order("session_date")
+    .limit(1)
+    .maybeSingle();
+  if (before.error) throw new Error(MISSED_ROLLS_ERROR);
+  if (before.data) return from;
+  const first = await opened().order("created_at").limit(1).maybeSingle();
+  if (first.error) throw new Error(MISSED_ROLLS_ERROR);
+  return first.data ? todayIn(timeZone, new Date(first.data.created_at)) : null;
+}
+
+/**
+ * Aulas da grade dos `days` dias antes de hoje em que ninguém abriu a chamada, da mais recente para a mais
+ * antiga: a seção "Aulas sem chamada". A regra é a de missedRollSlots, contada desde a primeira chamada da
+ * academia (firstRollDay, `since`). Só para quem faz a chamada: os outros papéis recebem a lista vazia.
+ */
+export async function listMissedRolls(
+  academyId: string,
+  today: string,
+  opts: { role: AcademyRole; now?: Date; days?: number },
+): Promise<MissedRollsSince> {
+  const days = opts.days ?? MISSED_ROLLS_DAYS;
+  if (!isCalendarDate(today)) throw new RangeError(`Data inválida: ${JSON.stringify(today)}.`);
+  if (!Number.isInteger(days) || days < 1) throw new RangeError("days precisa ser 1 ou mais.");
+  if (!can.takeAttendance(opts.role)) return { since: null, rolls: [] };
+  const now = opts.now ?? new Date();
+  const from = addDaysIso(today, -days);
+  const [supabase, { timezone }] = await Promise.all([
+    createClient(),
+    getAcademySettings(academyId),
+  ]);
+  const [since, grid] = await Promise.all([
+    firstRollDay(supabase, academyId, timezone, from),
+    readGrid(supabase, academyId, timezone, { from, days, left: true }, MISSED_ROLLS_ERROR),
+  ]);
+  if (since === null) return { since, rolls: [] };
+  const inGrid = new Set(grid.schedules.flatMap((s) => (s.active ? [s.id] : [])));
+  const to = addDaysIso(today, -1);
+  const missed = missedRollSlots({ from: since, to, timeZone: timezone, ...grid });
+  const rolls = missed.flatMap((slot) => {
+    const action = slotAction(slot, { role: opts.role, today, now });
+    // Horário da grade de um dia que já passou: slotAction só devolve "open" ou "expired".
+    if (slot.scheduleId === null || (action !== "open" && action !== "expired")) return [];
+    return {
+      key: `${slot.date}:${slot.scheduleId}`,
+      classId: slot.classId,
+      className: slot.className,
+      scheduleId: slot.scheduleId,
+      sessionDate: slot.date,
+      startTime: slot.startTime,
+      endTime: slot.endTime,
+      durationMinutes: slot.durationMinutes,
+      offGrid: !inGrid.has(slot.scheduleId),
+      maybeDoneAt: slot.maybeDoneAt,
+      instructor: slot.instructor,
+      action,
+    };
+  });
+  return { since, rolls };
+}
+
+/**
+ * Um horário desta turma e academia, na grade ou que já saiu dela, e a aula que já existe para ele na data, pela
+ * ligação de mergeDaySlots: o mesmo horário da grade ou uma aula da turma no mesmo instante (a extra, que
+ * open_session devolveria). null quando o horário não é desta turma ou desta academia, ou não acontece nesse dia da
+ * semana (a aula extra não confere o dia, e o horário que saiu abre como extra).
+ */
+export async function getScheduledSlot(
+  academyId: string,
+  slot: { classId: string; scheduleId: string; sessionDate: string },
+): Promise<ScheduledSlot | null> {
+  const supabase = await createClient();
+  const [schedule, sessions, { timezone }] = await Promise.all([
+    supabase
+      .from("class_schedules")
+      .select("starts_at, duration_minutes, active, classes!inner(name)")
+      .eq("academy_id", academyId)
+      .eq("class_id", slot.classId)
+      .eq("id", slot.scheduleId)
+      .eq("weekday", weekdayOf(slot.sessionDate))
+      .maybeSingle(),
+    supabase
+      .from("class_sessions")
+      .select("id, schedule_id, starts_at, status")
+      .eq("academy_id", academyId)
+      .eq("class_id", slot.classId)
+      .eq("session_date", slot.sessionDate),
+    getAcademySettings(academyId),
+  ]);
+  if (schedule.error || sessions.error) throw new Error(MISSED_ROLLS_ERROR);
+  if (!schedule.data) return null;
+  const startsAt = zonedInstant(slot.sessionDate, schedule.data.starts_at, timezone).getTime();
+  const session = sessions.data.find(
+    (s) => s.schedule_id === slot.scheduleId || Date.parse(s.starts_at) === startsAt,
+  );
+  return {
+    className: schedule.data.classes.name,
+    startTime: formatTimeHHMM(schedule.data.starts_at),
+    durationMinutes: schedule.data.duration_minutes,
+    offGrid: !schedule.data.active,
+    session: session ? { id: session.id, status: session.status } : null,
+  };
 }
 
 // ---------------------------------------------------------------- chamada de uma aula

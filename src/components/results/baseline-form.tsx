@@ -4,7 +4,7 @@ import { Trash2 } from "lucide-react";
 import { type ComponentProps, type ReactNode, useActionState, useEffect, useRef } from "react";
 
 import { ConfirmStep } from "@/app/app/[academySlug]/students/[studentId]/confirm-step";
-import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
+import { Field, FormMessage, focusReply, SubmitButton } from "@/components/forms/form-parts";
 import { BASELINE_FIELDS } from "@/features/results/schemas";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 
@@ -153,7 +153,7 @@ function ClearBaseline({
 }) {
   const resultRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (state.status !== "idle") resultRef.current?.focus();
+    if (state.status !== "idle") focusReply(resultRef.current);
   }, [state]);
   // "Apagados" só enquanto continua verdade: salvar de novo traz os números de volta.
   const shown = state.status === "error" || !hasBaseline;

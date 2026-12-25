@@ -767,6 +767,23 @@ Substitui as decisões de "tema escuro para depois" e "o app segue o aparelho". 
 | M9 | Renovar um recado que já terminou é publicá-lo de novo: volta ao alto da lista, com a data e o autor de agora | Com a data antiga, ele voltava no fim da lista e não aparecia no Início do aluno |
 | M10 | O histórico de alterações, que só o dono vê, mostra o título do recado | Sem ele, três recados tirados viravam três linhas iguais. O texto continua aparecendo só como "alterado" |
 
+## Sprint 15 — Da primeira chamada à primeira cobrança (24/12/2026, aprovadas pelo fundador: "Aprovo com todas")
+| # | Decisão | Por quê |
+|---|---|---|
+| D-S15-1 | Esta sprint antes do convite do portal por turma | Protege os dois números que o piloto vai comparar: frequência e inadimplência. O convite só faz falta em 22/02 |
+| D-S15-2 | Quem tranca e ainda tem plano: o app avisa, e a pessoa encerra o plano | Plano não se encerra sozinho (Sprint 05), e o mestre pode cobrar uma parte |
+| D-S15-3 | "Ainda não vieram" é uma lista, só para dono e administrador, e não um aviso por aluno | Como aviso, seriam dezenas no mesmo dia |
+
+**Tomadas na construção, sem o fundador (a confirmar):**
+| # | Decisão | Por quê |
+|---|---|---|
+| F1 | Em Frequência, as aulas de hoje vêm antes das sem chamada | Na hora do treino, o professor procura a aula de agora. O cartão do dia e a Visão geral levam às outras |
+| F2 | Para parar de cobrar quem trancou ou saiu, a tela diz o caminho do plano daquele aluno: encerrar, corrigir o último dia ou anular a ligação. Quando a mensalidade deste mês ainda não saiu, dá as duas saídas: não pagar nem este mês, ou pagar só ele | O mês do último dia é cobrado inteiro (Sprint 05), e "encerre o plano" não resolvia quando ele já tinha fim marcado ou ainda ia começar |
+| F3 | Se a conta mudar com a pergunta de confirmação aberta, nada é gerado, e a tela mostra a conta nova | Quem confirmou R$ 15.600 não pode gerar R$ 15.750 |
+| F4 | Em "Ainda não vieram", falta antiga conta, mesmo de antes de o aluno voltar à ativa | Quem voltou e continua sem vir é justamente quem a lista procura. Sai no primeiro treino |
+| F5 | A aula esquecida continua na lista quando a turma muda de hora, uma vez por dia. Quando não dá para saber se é a mesma aula de uma chamada já feita, ela aparece com um aviso e o motivo de "Não houve aula" pronto. Turma ou horário que saiu da grade e voltou mostra, por até 7 dias, as aulas de quando esteve fora | Acertar horários é comum nas primeiras semanas, e a aula sumia sem ninguém resolver. A grade não guarda quando esteve fora, e guardar pede migration. Na dúvida, mostrar: aula escondida vira falta que ninguém vê |
+| F6 | Se alguém abre a chamada no mesmo instante em que outra pessoa diz "Não houve aula", ela fica cancelada | São milésimos de segundo, só sem nenhuma marcação, e **Reabrir aula** desfaz |
+
 ## Sprint 16 — Do cadastro ao portal (24/12/2026, aprovadas pelo fundador: "Aprovo com todas")
 | # | Decisão | Por quê |
 |---|---|---|

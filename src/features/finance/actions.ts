@@ -19,7 +19,7 @@ import {
 } from "@/lib/data/finance";
 import { getAcademySettings } from "@/lib/data/students";
 import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
-import { canGenerateCompetence } from "@/lib/finance/domain";
+import { canGenerateCompetence, generationTotal } from "@/lib/finance/domain";
 import {
   CANCEL_ERROR_FIELDS,
   CANCELLED_INVOICE_FIELD,
@@ -43,6 +43,8 @@ import {
   REASON_FIELDS,
   REVERSE_ERROR_FIELDS,
   SETTINGS_ERROR_FIELDS,
+  SHOWN_TOTAL_FIELD,
+  shownTotal,
   SUBSCRIPTION_FIELDS,
   subscriptionErrorFields,
   VOID_ERROR_FIELDS,
@@ -413,6 +415,9 @@ export async function voidSubscriptionAction(
  * até o mês seguinte ao de hoje (fuso da academia). Com CANCELLED_INVOICE_FIELD (as canceladas que a
  * tela mostrou), também para quem teve a do mês cancelada; se elas mudaram, nada é gerado e a tela se
  * atualiza. A que for cancelada entre esta conferência e a RPC fica de fora: quem garante é o banco.
+ * SHOWN_TOTAL_FIELD é a conta que a pessoa confirmou, com os vencimentos: se agora sairia outra, também
+ * nada é gerado. Sem nada a gerar (a resposta de antes se perdeu, ou outra pessoa já gerou), a RPC responde
+ * que não havia.
  * Sucesso: `data.created` (quantas criou) e `data.competence` ("AAAA-MM-01").
  */
 export async function generateInvoicesAction(
@@ -438,13 +443,21 @@ export async function generateInvoicesAction(
   const shown = formData.getAll(CANCELLED_INVOICE_FIELD);
   const cancelledIds = z.array(uuidSchema).safeParse(shown);
   if (!cancelledIds.success) return { status: "error", message: GENERIC_ERROR, values };
-  if (cancelledIds.data.length > 0) {
+  const again = cancelledIds.data.length > 0;
+  const confirmed = formData.get(SHOWN_TOTAL_FIELD);
+  if (again || confirmed !== null) {
     const check = await scoped(previewInvoiceGeneration(academy.id, parsed.data));
     if (!check.ok) return { status: "error", message: GENERIC_ERROR, values };
     const now = check.value.cancelled.flatMap((s) => s.invoiceIds);
-    if (now.toSorted().join() !== cancelledIds.data.toSorted().join()) {
+    const listChanged = again && now.toSorted().join() !== cancelledIds.data.toSorted().join();
+    const total = generationTotal(check.value, again);
+    const totalChanged = confirmed !== null && total.count > 0 && confirmed !== shownTotal(total);
+    if (listChanged || totalChanged) {
       revalidateFinanceViews(academy.slug);
-      return { status: "error", message: FINANCE_MESSAGES.cancelledChanged, values };
+      const message = listChanged
+        ? FINANCE_MESSAGES.cancelledChanged
+        : FINANCE_MESSAGES.totalChanged;
+      return { status: "error", message, values };
     }
   }
 
@@ -452,7 +465,7 @@ export async function generateInvoicesAction(
   const { data: created, error } = await supabase.rpc("generate_invoices", {
     p_academy_id: academy.id,
     p_competence: parsed.data,
-    p_cancelled_invoice_ids: cancelledIds.data.length > 0 ? cancelledIds.data : undefined,
+    p_cancelled_invoice_ids: again ? cancelledIds.data : undefined,
   });
   if (error || typeof created !== "number") {
     return (

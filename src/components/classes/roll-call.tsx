@@ -78,7 +78,7 @@ import {
 import { postMarks } from "@/components/classes/roll-send";
 import { rollStore } from "@/components/classes/roll-store";
 import { whenOnline } from "@/components/classes/when-online";
-import { FormMessage, SubmitButton, useFormError } from "@/components/forms/form-parts";
+import { FormMessage, focusReply, SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
 import { attendanceTabClockAction } from "@/features/attendance/actions";
@@ -866,7 +866,7 @@ function ResultMessage({ state }: { state: ActionState<unknown> }) {
   const ref = useRef<HTMLDivElement>(null);
   const { status } = state;
   useEffect(() => {
-    if (status !== "idle") ref.current?.focus();
+    if (status !== "idle") focusReply(ref.current);
   }, [status]);
   if (status === "idle") return null;
   return (

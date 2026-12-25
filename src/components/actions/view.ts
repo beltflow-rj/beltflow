@@ -284,6 +284,43 @@ export function countAlerts(n: number): string {
   return plural(n, "aviso", "avisos");
 }
 
+/**
+ * A frase sob o título. "Nada pedindo ação agora" só quando é verdade: sem aviso, mas com gente em
+ * "Ainda não vieram" (Sprint 15), ela diz os dois; se essa lista não carregou (null), fala só dos avisos. Quem não
+ * vê a lista entra com 0. `linked`: ver alertScopeText.
+ */
+export function actionsHeadline({
+  open,
+  neverCame,
+  linked,
+}: {
+  open: number;
+  neverCame: number | null;
+  linked: boolean;
+}): string | null {
+  if (open > 0) return `${countAlerts(open)} pedindo ação. Os mais antigos primeiro.`;
+  if (neverCame === null) return "Nenhum aviso agora.";
+  if (neverCame > 0)
+    return `Nenhum aviso agora. ${plural(neverCame, "aluno ainda não veio", "alunos ainda não vieram")}.`;
+  return linked ? "Nada pedindo ação agora." : null;
+}
+
+/** O que cada tipo de aviso olha, na ordem da frase. */
+const WATCHED: readonly [what: string, kinds: readonly AlertKind[]][] = [
+  ["a frequência", ["absence_short", "absence_long", "class_low_attendance"]],
+  ["as mensalidades", ["invoice_overdue"]],
+  ["os interessados", ["lead_unattended"]],
+  ["as graduações", ["graduation_ready"]],
+  ["os certificados", ["certificate_pending"]],
+];
+const LIST = new Intl.ListFormat("pt-BR", { style: "long", type: "conjunction" });
+
+/** A frase da tela sem nenhum aviso: só o que gera aviso para quem está vendo (`kinds`: os tipos do papel dele). */
+export function watchedText(kinds: readonly AlertKind[]): string {
+  const watched = WATCHED.filter(([, from]) => from.some((kind) => kinds.includes(kind)));
+  return `O app olha ${LIST.format(watched.map(([what]) => what))}. Quando algo pedir ação, aparece aqui.`;
+}
+
 /** Contador do menu: até 99, depois "99+"; zero não aparece. */
 export function navBadge(n: number): { text: string; label: string } | null {
   if (!Number.isFinite(n) || n <= 0) return null;

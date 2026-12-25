@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  actionsHeadline,
   alertLink,
   alertScopeText,
   alertSummary,
@@ -16,8 +17,9 @@ import {
   snoozeRange,
   subjectLabel,
   thresholdLabel,
-  thresholdValueText,
   THRESHOLDS,
+  thresholdValueText,
+  watchedText,
 } from "@/components/actions/view";
 import {
   baselineFor,
@@ -27,7 +29,12 @@ import {
   monthTitle,
   windowText,
 } from "@/components/results/view";
-import type { AlertDetails, AlertItem, AlertKind } from "@/lib/actions/domain";
+import {
+  ALERT_KINDS,
+  type AlertDetails,
+  type AlertItem,
+  type AlertKind,
+} from "@/lib/actions/domain";
 import { RESULT_METRICS, type ResultMetric } from "@/lib/actions/metrics";
 
 // Sprint 08a — a apresentação das Ações e dos Resultados (frente TELAS): a frase de cada aviso, a
@@ -163,6 +170,27 @@ describe("grupos e urgência", () => {
     expect(alertScopeText("admin", false)).toBe(
       "Você vê tudo, menos quem está pronto para avaliação (só o mestre e os aprovadores).",
     );
+  });
+
+  it("todo tipo de aviso está na frase da tela vazia", () => {
+    for (const kind of ALERT_KINDS) {
+      expect(watchedText([kind]), kind).toMatch(/^O app olha (a|as|os) \S+\. Quando /);
+    }
+  });
+
+  it("a frase sob o título: 'nada pedindo ação' só sem aviso e sem ninguém em 'Ainda não vieram'", () => {
+    const headline = (open: number, neverCame: number | null, linked = true) =>
+      actionsHeadline({ open, neverCame, linked });
+    expect(headline(0, 0)).toBe("Nada pedindo ação agora.");
+    // Com aviso, a conta é só dos avisos, haja ou não gente na lista.
+    for (const neverCame of [0, 4, null])
+      expect(headline(2, neverCame)).toBe("2 avisos pedindo ação. Os mais antigos primeiro.");
+    expect(headline(0, 1)).toBe("Nenhum aviso agora. 1 aluno ainda não veio.");
+    expect(headline(0, 4)).toBe("Nenhum aviso agora. 4 alunos ainda não vieram.");
+    // A lista não carregou: fala só do que sabe.
+    expect(headline(0, null)).toBe("Nenhum aviso agora.");
+    // Professor sem a ficha ligada: quem explica é alertScopeText.
+    expect(headline(0, 0, false)).toBeNull();
   });
 
   it("professor sem a ficha ligada: o que falta e a quem pedir, no lugar do que ele veria", () => {

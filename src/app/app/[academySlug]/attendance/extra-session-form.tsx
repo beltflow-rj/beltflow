@@ -1,9 +1,9 @@
 "use client";
 
 import { CalendarPlus } from "lucide-react";
-import { useActionState, useEffect, useRef } from "react";
+import { type ReactNode, useActionState, useEffect, useRef } from "react";
 
-import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
+import { Field, FormMessage, focusReply, SubmitButton } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
 import { openSessionAction } from "@/features/attendance/actions";
 import { type ActionState, formValues, initialActionState, settleFormAction } from "@/lib/forms";
@@ -23,6 +23,8 @@ type Props = {
   defaultDate: string;
   /** De hoje − 30 até hoje (attendanceDateBounds). */
   bounds: { min: string; max: string };
+  /** Até quando este papel abre uma aula que já passou. */
+  dateHint: ReactNode;
 };
 
 /**
@@ -31,7 +33,7 @@ type Props = {
  * erro, os campos voltam com o que foi enviado; sem conexão também (settleFormAction), com o
  * erro no formulário, e a tela "Chamada" continua. Monte com key = dia mostrado.
  */
-export function ExtraSessionForm({ slug, classes, defaultDate, bounds }: Props) {
+export function ExtraSessionForm({ slug, classes, defaultDate, bounds, dateHint }: Props) {
   const [state, formAction] = useActionState<ActionState, FormData>(
     (prev, formData) =>
       settleFormAction(
@@ -54,12 +56,13 @@ export function ExtraSessionForm({ slug, classes, defaultDate, bounds }: Props) 
 
   // Erro devolvido pelo servidor: o foco vai para o primeiro campo marcado (como na turma). Sem
   // campo marcado (sem conexão, turma arquivada), vai para a mensagem: o botão fica parado durante
-  // o envio, e o foco iria para o começo da página.
+  // o envio, e o foco iria para o começo da página. Quem já escreve o motivo de uma aula sem chamada,
+  // logo acima, fica nele (focusReply).
   useEffect(() => {
     if (state.status !== "error") return;
     const first = FIELD_ORDER.find((name) => state.fieldErrors?.[name]?.length);
     const field = first ? formRef.current?.elements.namedItem(first) : null;
-    (field instanceof HTMLElement ? field : messageRef.current)?.focus();
+    focusReply(messageRef.current, field instanceof HTMLElement ? field : null);
   }, [state]);
 
   return (
@@ -98,7 +101,7 @@ export function ExtraSessionForm({ slug, classes, defaultDate, bounds }: Props) 
           max={bounds.max}
           required
           defaultValue={sent?.sessionDate ?? defaultDate}
-          hint="Hoje ou até 30 dias atrás."
+          hint={dateHint}
           errors={errors?.sessionDate}
         />
         <Field
