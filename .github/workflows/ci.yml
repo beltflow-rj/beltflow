@@ -70,6 +70,10 @@ jobs:
       # Função que passou a ser aberta pela API sem ninguém notar aparece aqui, pelo nome.
       - name: Security Advisor expected list
         run: node scripts/security-advisor.mjs
+      # Prova que a cópia da nuvem se confere sem deixar dado para trás e que a cortada não passa. O teste
+      # unitário não alcança: pede o Docker e um banco. Só dados fictícios do seed.
+      - name: Cloud copy rehearsal
+        run: node scripts/rehearse-backup.mjs
       # Prova que o pgTAP pega regras do banco quebradas (cada sabotagem é desfeita no fim). Os grupos
       # rodam em paralelo, cada um numa cópia do banco: um atrás do outro, levavam 21 minutos.
       - name: pgTAP sabotage test
