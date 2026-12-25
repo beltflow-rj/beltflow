@@ -20,6 +20,7 @@ import {
   waitForHydration,
   weekdayOfIso,
 } from "./helpers";
+import { addMember } from "./missed-rolls-helpers";
 import { createPilotAcademy, reactivateIfSuspended, suspendAcademy } from "./pilot-helpers";
 
 // Sprint 17b — vários pagamentos de uma vez: o financeiro marca quem pagou num dia, confere a frase com o extrato e
@@ -938,7 +939,7 @@ test.describe("as regras", () => {
     await expect(page).toHaveURL(new RegExp(`${url(academy.slug)}$`));
     await expect(screen.boxes).toBeChecked();
     expect(await payments()).toEqual([]);
-    // Em outra aba entrou uma conta de outra academia: a mesma frase, no lugar de "Página não encontrada".
+    // Em outra aba entrou uma conta de outra academia: a tela diz isso, no lugar de "Página não encontrada".
     const other = await createPilotAcademy(uniqueSuffix());
     const tab = await page.context().newPage();
     await loginAs(tab, other.ownerEmail, PASSWORD);
@@ -958,4 +959,46 @@ test.describe("as regras", () => {
     await expect(screen.result).toContainText("1 pagamento registrado");
     expect(await payments()).toHaveLength(1);
   });
+});
+
+test("“Pagou outro valor” abre a ficha já em Mensalidades, para o dono e para o financeiro", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const id = uniqueSuffix();
+  const { add, generate, ...academy } = await financeAcademy(id);
+  await add(`Ana ${id}`);
+  await generate(THIS_MONTH);
+  const financial = await addMember(academy, "financial");
+  const screen = batchPage(page);
+  for (const [who, email] of [
+    ["dono", academy.ownerEmail],
+    ["financeiro", financial],
+  ] as const) {
+    await loginAs(page, email, PASSWORD);
+    await screen.open(academy.slug);
+    // Várias vezes: a ficha do dono chega em pedaços, e o defeito não aparecia sempre.
+    for (let turn = 1; turn <= 4; turn += 1) {
+      const [record] = await Promise.all([
+        page.waitForEvent("popup"),
+        screen.rows
+          .first()
+          .getByRole("link", { name: /^Pagou outro valor/ })
+          .click(),
+      ]);
+      const section = record.locator("#mensalidades");
+      await expect(section).toBeVisible();
+      await expect(section.getByRole("heading", { level: 2 }), `${who}, ${turn}`).toBeInViewport({
+        ratio: 1,
+      });
+      // Quem subiu na ficha fica onde está.
+      if (turn === 1) {
+        await waitForHydration(section.getByRole("button").first());
+        await record.evaluate(() => window.scrollTo(0, 0));
+        await record.waitForTimeout(500);
+        expect(await record.evaluate(() => window.scrollY)).toBe(0);
+      }
+      await record.close();
+    }
+  }
 });
