@@ -1124,7 +1124,18 @@ test.describe("chamada com o sinal ruim", () => {
     await confirm.click();
     await expect(confirm).toBeDisabled();
     await page.clock.fastForward(10_500);
-    await expect(page.getByText(`1 marcação está sem confirmação. ${STILL_OPEN}`)).toBeFocused();
+    const held = page.getByText(`1 marcação está sem confirmação. ${STILL_OPEN}`);
+    await expect(held).toBeFocused();
+    // Insistir também não fecha: o pedido chegaria com o sinal voltando, e daria falta à Ana.
+    let closes = 0;
+    page.on("request", (request) => {
+      if (request.url().endsWith("/close")) closes += 1;
+    });
+    await confirm.click();
+    await expect(confirm).toBeDisabled();
+    await page.clock.fastForward(10_500);
+    await expect(held).toBeVisible();
+    expect(closes).toBe(0);
     const { data } = await academy.owner
       .from("class_sessions")
       .select("status")
