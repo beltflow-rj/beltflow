@@ -3,9 +3,10 @@
 import { CircleAlert, ClipboardList, LoaderCircle } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { leaveQuestion, leavingTo } from "@/components/classes/leave-guard";
+import { rollTouches } from "@/components/classes/roll-refresh";
 import {
   type LeftRoll,
   leftRollsOf,
@@ -23,6 +24,40 @@ import {
 import { TimeRange } from "@/components/classes/time-range";
 import { Button } from "@/components/ui/button";
 
+const notOnScreen = () => false;
+
+/**
+ * Com uma chamada na tela, este aviso fica em cima da lista dela, e a empurra quando muda de tamanho: a de
+ * outra chamada caiu, ou foi salva. Aí ele só muda com a lista parada, como os avisos da própria chamada
+ * (RollCall). Fora dela, muda na hora.
+ */
+function useSettledRolls(rolls: readonly LeftRoll[]): readonly LeftRoll[] {
+  const onScreen = useSyncExternalStore(rollStore.subscribe, rollStore.onScreen, notOnScreen);
+  const [settled, setSettled] = useState({ rolls, onScreen });
+  // A chamada entrou ou saiu da tela agora: nada a segurar.
+  if (settled.onScreen !== onScreen || (!onScreen && settled.rolls !== rolls)) {
+    setSettled({ rolls, onScreen });
+  }
+  const waits = onScreen && settled.rolls !== rolls;
+  useEffect(() => {
+    if (!waits) return;
+    const arrived = performance.now();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const settle = () => {
+      const wait = rollTouches.settlesIn(arrived);
+      if (wait > 0) {
+        timer = setTimeout(settle, wait);
+        return;
+      }
+      rollTouches.jump();
+      setSettled({ rolls, onScreen: true });
+    };
+    settle();
+    return () => clearTimeout(timer);
+  }, [waits, rolls]);
+  return settled.rolls;
+}
+
 /**
  * Aviso do layout da academia, em todas as páginas dela: chamadas desta academia, feitas pelo
  * usuário da página, que saíram da tela (link, voltar do navegador, gesto de voltar) com gravação
@@ -37,7 +72,10 @@ import { Button } from "@/components/ui/button";
  */
 export function UnsavedRollsNotice({ slug, userId }: { slug: string; userId: string }) {
   const left = useSyncExternalStore(rollStore.subscribe, rollStore.getLeftRolls, noLeftRolls);
-  const rolls = leftRollsOf(left, { slug, userId, pathname: usePathname() });
+  const pathname = usePathname();
+  const rolls = useSettledRolls(
+    useMemo(() => leftRollsOf(left, { slug, userId, pathname }), [left, slug, userId, pathname]),
+  );
 
   useEffect(() => {
     // Captura na janela: roda antes do <Link> do Next, que navegaria sem perguntar. A pergunta lê

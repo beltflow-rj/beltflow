@@ -7,6 +7,7 @@ import {
   readWhenIdle,
   ROLL_CALM_MS,
   ROLL_FRESH_MS,
+  ROLL_JUMP_MS,
   ROLL_REFRESH_MS,
   ROLL_REFRESH_TIMEOUT_MS,
   rollIsQuiet,
@@ -331,6 +332,16 @@ describe("listTouches: a pausa conta do fim do toque", () => {
     expect(touches.settlesIn(arrived)).toBe(ROLL_CALM_MS);
     await vi.advanceTimersByTimeAsync(ROLL_CALM_MS);
     expect(touches.settlesIn(arrived)).toBeLessThanOrEqual(0);
+  });
+
+  it("as linhas andaram sozinhas: por um instante, o toque ainda é o que já vinha a caminho", async () => {
+    const touches = listTouches();
+    expect(touches.justJumped()).toBe(false);
+    touches.jump();
+    await vi.advanceTimersByTimeAsync(ROLL_JUMP_MS - 1);
+    expect(touches.justJumped()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(touches.justJumped()).toBe(false);
   });
 
   it("sabe se a pessoa voltou à lista depois de um instante; a rolagem que a própria tela provoca não conta", async () => {

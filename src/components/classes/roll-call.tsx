@@ -15,6 +15,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  type MouseEvent,
   type ReactNode,
   type Ref,
   type SyntheticEvent,
@@ -37,11 +38,11 @@ import { RollDropInSearch } from "@/components/classes/roll-drop-in-search";
 import { rollHighlight } from "@/components/classes/roll-highlight";
 import {
   fetchRollSnapshot,
-  listTouches,
   readWhenIdle,
   ROLL_FRESH_MS,
   ROLL_REFRESH_MS,
   rollIsQuiet,
+  rollTouches as touches,
   type RollWatch,
   watchRoll,
 } from "@/components/classes/roll-refresh";
@@ -83,6 +84,7 @@ import {
   type RollGroupsInput,
   type RollRow,
   rollSync,
+  rowsLayout,
   rowsToResend,
   someMainMarked,
   unmarkedMainIds,
@@ -110,6 +112,9 @@ const SAVED_VISIBLE_MS = 2500;
 const ANNOUNCE_DELAY_MS = 1000;
 /** Quanto a pergunta de uma linha precisa estar na tela para o toque seguinte ser a resposta dela. */
 const QUESTION_READ_MS = 1000;
+
+/** Os botões que gravam na hora: as marcações, "Remover avulso" e "Marcar todos presentes". */
+const MARK_BUTTONS = 'button[id^="roll-"], [data-mark-all]';
 
 /** A linha pergunta desde `since` (performance.now): o toque de agora já vinha a caminho, ou responde? */
 function answersQuestion(since: number | undefined): boolean {
@@ -259,6 +264,19 @@ export function RollCall({
     (event: RollEvent) => rollStore.dispatch(sessionId, event),
     [sessionId],
   );
+  /** Muda a chamada sem ninguém ter tocado nela. Se as linhas andam, o toque seguinte pode ser de antes disso. */
+  const move = useCallback(
+    (event: RollEvent) => {
+      const layout = () => {
+        const roll = rollStore.getState(sessionId);
+        return roll && rowsLayout(roll);
+      };
+      const before = layout();
+      dispatch(event);
+      if (layout() !== before) touches.jump();
+    },
+    [sessionId, dispatch],
+  );
   const changed = useRef(false);
   /** Quantos envios esta tela já pôs na fila: a leitura do banco cruzada com um deles não vale. */
   const sends = useRef(0);
@@ -311,8 +329,8 @@ export function RollCall({
     if (seenGroups.current === groups) return;
     seenGroups.current = groups;
     const snapshot = { groups, renderedAt, cancelled, closed, canSend, changedAt };
-    dispatch({ type: "rebase", ...snapshot, hold: true });
-  }, [groups, renderedAt, cancelled, closed, canSend, changedAt, dispatch]);
+    move({ type: "rebase", ...snapshot, hold: true });
+  }, [groups, renderedAt, cancelled, closed, canSend, changedAt, move]);
 
   // O controle usado saiu da tela ("Tentar de novo", "Tentar todas", "Marcar todos presentes"):
   // o foco vai para o lugar certo na mesma renderização, e não para o começo da página (quem usa
@@ -376,11 +394,10 @@ export function RollCall({
     return () => clearTimeout(timer);
   }, [hasSaved, savedVersion, dispatch]);
 
-  const [touches] = useState(listTouches);
   useEffect(() => {
     window.addEventListener("scroll", touches.scrolled, { passive: true });
     return () => window.removeEventListener("scroll", touches.scrolled);
-  }, [touches]);
+  }, []);
   // Quando a lista para, os avisos que chegaram abrem, os que terminaram devolvem o lugar, e os alunos novos
   // entram (e os que saíram, saem). Antes disso, as linhas andariam debaixo do dedo de quem segue marcando, e o
   // toque cairia noutro aluno.
@@ -392,11 +409,11 @@ export function RollCall({
     const release = () => {
       const wait = touches.settlesIn(arrived);
       if (wait > 0) timer = setTimeout(release, wait);
-      else dispatch({ type: "releasePlaces" });
+      else move({ type: "releasePlaces" });
     };
     release();
     return () => clearTimeout(timer);
-  }, [held, touches, dispatch]);
+  }, [held, move]);
 
   // Leitor de tela: um anúncio que junta os resultados, sem um aviso por toque.
   const toAnnounce = hasUnannounced(state);
@@ -451,7 +468,7 @@ export function RollCall({
         const tabId = needsTabClock(asking) ? rollStore.tabId(sessionId) : null;
         const snapshot = await fetchRollSnapshot(slug, sessionId, userId, signal, tabId);
         if (typeof snapshot === "string") {
-          dispatch({ type: "denied", reason: snapshot });
+          move({ type: "denied", reason: snapshot });
           return "denied";
         }
         const roll = quiet();
@@ -468,7 +485,7 @@ export function RollCall({
           return "crossed";
         }
         keepFocus();
-        dispatch({
+        move({
           type: "rebase",
           groups: snapshot.groups,
           renderedAt: snapshot.renderedAt,
@@ -510,7 +527,7 @@ export function RollCall({
       void rollStore.idle(sessionId).then(watch.check);
     }
     return watch.stop;
-  }, [router, slug, sessionId, userId, rollOpen, dispatch, keepFocus, touches]);
+  }, [router, slug, sessionId, userId, rollOpen, move, keepFocus]);
 
   // A marcação mandada de novo foi aceita, mas o banco pode tê-la ignorado: a primeira tinha chegado, e
   // outra pessoa mudou o aluno depois. Só uma leitura diz o que ficou, e a tela não espera a próxima.
@@ -774,6 +791,14 @@ export function RollCall({
     target instanceof Element && target.closest('[aria-busy="true"]') !== null;
   const noteTouch = (event: SyntheticEvent) => touches.note(isWaiting(event));
   const holdTouch = (event: TouchEvent) => touches.hold(event.touches.length, isWaiting(event));
+  /** O toque que já vinha a caminho quando as linhas andaram cairia noutro aluno: ele não conta. */
+  const dropStrayTap = (event: MouseEvent) => {
+    // detail 0: teclado e leitor de tela, que não erram de linha.
+    if (event.detail === 0 || !touches.justJumped() || !(event.target instanceof Element)) return;
+    if (!event.target.closest(MARK_BUTTONS)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
 
   // Celular: dados da aula, a chamada e, no fim, o destaque (o topo da tela fica para os alunos).
   // Computador largo: dados da aula e destaque à esquerda; a chamada à direita, nas duas linhas.
@@ -785,6 +810,7 @@ export function RollCall({
 
       <div
         className="grid min-w-0 gap-4 sm:gap-6 lg:col-start-2 lg:row-span-2 lg:row-start-1"
+        onClickCapture={dropStrayTap}
         onPointerDownCapture={noteTouch}
         onKeyDownCapture={noteTouch}
         onWheelCapture={noteTouch}
@@ -834,6 +860,7 @@ export function RollCall({
                 <Button
                   type="button"
                   className="h-12 w-full px-4 sm:w-auto"
+                  data-mark-all
                   disabled={locked}
                   onClick={markAllPresent}
                 >

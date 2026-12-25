@@ -1876,6 +1876,20 @@ export function failureSummary(
 }
 
 /**
+ * O que põe cada linha no lugar em que ela está na tela: a ordem, os avisos abertos e o quadro de cima, com o
+ * texto de cada um. Se isto muda sem um toque, as linhas andaram.
+ */
+export function rowsLayout(state: RollState): string {
+  const box = failureSummary(state, true);
+  const open = noticeRows(state).filter((row) => !noticeWaits(row));
+  return JSON.stringify([
+    state.order,
+    box && [box.text, box.sharedMessage, box.changed, box.signIn, box.retriable > 1],
+    open.map((row) => [row.studentId, failureReason(state, row)]),
+  ]);
+}
+
+/**
  * Pergunta antes de seguir um link do app com marcação que falhou ou ainda está a caminho
  * (leaveWarningCounts). Vazio quando não há o que perguntar.
  * - "academy": da chamada para outra página da academia, com falha na tela. Nada se perde: a

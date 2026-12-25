@@ -34,6 +34,8 @@ export const ROLL_CALM_MS = 3_000;
  * dedo subir, e aí o navegador não avisa: sem o limite, a lista nunca mais ficaria parada.
  */
 const FINGER_MAX_MS = 30_000;
+/** Quanto tempo (ms) depois de as linhas andarem um toque ainda é o que já vinha a caminho da linha de antes. */
+export const ROLL_JUMP_MS = 600;
 
 /**
  * Os toques na lista: o dedo, o mouse e o teclado. `waiting`: o toque é no botão que já está lendo o banco.
@@ -43,6 +45,7 @@ export function listTouches() {
   let touched = Number.NEGATIVE_INFINITY;
   /** O último toque, ou a página rolando: o embalo continua depois de o dedo subir. */
   let moved = Number.NEGATIVE_INFINITY;
+  let jumped = Number.NEGATIVE_INFINITY;
   let fingers = 0;
   function note(waiting = false) {
     moved = performance.now();
@@ -73,6 +76,12 @@ export function listTouches() {
      * desbloquear o celular.
      */
     settlesIn: (arrived: number) => Math.max(calmIn(), arrived + ROLL_CALM_MS - performance.now()),
+    /** As linhas andaram agora sem ninguém ter tocado: um aviso abriu ou saiu, um aluno entrou na lista. */
+    jump() {
+      jumped = performance.now();
+    },
+    /** O toque de agora pode ser o que já vinha a caminho quando elas andaram? */
+    justJumped: () => performance.now() - jumped < ROLL_JUMP_MS,
     /** Espera a lista parar. */
     async calm() {
       for (let wait = calmIn(); wait > 0; wait = calmIn()) {
@@ -81,6 +90,12 @@ export function listTouches() {
     },
   };
 }
+
+/**
+ * Os toques na chamada que está na tela. Um lugar só, fora dela: o aviso do layout, em cima da lista, também
+ * a empurra (unsaved-rolls-notice.tsx).
+ */
+export const rollTouches = listTouches();
 
 /** O que o banco tem da chamada, lido no instante `renderedAt` do servidor. */
 export type RollSnapshot = {

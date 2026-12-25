@@ -162,6 +162,8 @@ export type RollStore = {
   hasUnsaved(): boolean;
   /** Chamadas da aba com gravação a caminho, falha ou marcação guardada, na tela ou fora dela. */
   unsavedRolls(): UnsavedRoll[];
+  /** Há uma chamada na tela? */
+  onScreen(): boolean;
   /**
    * A chamada da aula montou. Na primeira visita, o estado começa em `initial` (o mesmo objeto que
    * a tela já mostra). Numa visita seguinte do mesmo usuário, o estado guardado se reconstrói sobre
@@ -537,6 +539,8 @@ export function createRollStore(
       });
       return [...inMemory, ...stored];
     },
+
+    onScreen: () => [...sessions.values()].some((session) => session.mounted),
 
     open(sessionId, { label, initial, groups, send, tabClock, fresh = true, ...snapshot }) {
       if (options.browserOnly && typeof window === "undefined") {

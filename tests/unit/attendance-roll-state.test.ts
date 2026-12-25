@@ -46,6 +46,7 @@ import {
   type RollState,
   removeDropInAction,
   rollSync,
+  rowsLayout,
   rowsToResend,
   someMainMarked,
   takeBatch,
@@ -2274,6 +2275,25 @@ describe("a lista não anda debaixo do dedo: a falha que chega depois do toque e
     expect([noticeWaits(row(mixed, ana)), noticeWaits(row(mixed, bia))]).toEqual([true, false]);
     // O quadro de cima fala só do aviso aberto: se contasse os outros, cresceria.
     expect(failureSummary(mixed, true)).toMatchObject({ count: 1 });
+  });
+
+  it("a tela sabe quando as linhas andam (rowsLayout): só quando um aviso abre, fecha ou muda de texto", () => {
+    const waiting = fell(6_000);
+    expect(rowsLayout(waiting)).toBe(rowsLayout(sending));
+    const open = run(waiting, { type: "releasePlaces" });
+    expect(rowsLayout(open)).not.toBe(rowsLayout(waiting));
+    // Indo de novo, com o aviso na tela: nada anda.
+    const again = run(open, { type: "request", request: 2, entries: present, keepPlace: true });
+    expect(rowsLayout(again)).toBe(rowsLayout(open));
+    expect(rowsLayout(run(open, { type: "denied", reason: "signed_out" }))).not.toBe(
+      rowsLayout(open),
+    );
+    const asks = { main: [{ ...ana, mark: { status: "absent" as const, dropIn: false } }, bia] };
+    const read = { type: "rebase" as const, renderedAt: T + 7_000 };
+    expect(rowsLayout(run(open, { ...read, groups }))).toBe(rowsLayout(open));
+    expect(rowsLayout(run(open, { ...read, groups: { ...groups, ...asks } }))).not.toBe(
+      rowsLayout(open),
+    );
   });
 
   it("cada falha que chega recomeça a pausa", () => {

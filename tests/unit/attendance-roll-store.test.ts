@@ -173,6 +173,18 @@ describe("roll-store: abrir e sair", () => {
     expect(store.getLeftRolls()).toEqual([]);
   });
 
+  it("diz se há uma chamada na tela: a que saiu dela, com marcação a caminho, não conta", () => {
+    const store = createRollStore();
+    expect(store.onScreen()).toBe(false);
+    openRoll(store, fakeServer().send);
+    tap(store, ana, "present");
+    expect(store.onScreen()).toBe(true);
+    store.close(SESSION);
+    expect(store.onScreen()).toBe(false);
+    openRoll(store, fakeServer().send, { sessionId: OTHER });
+    expect(store.onScreen()).toBe(true);
+  });
+
   it("uma aula que a aba não guarda: eventos, envios e espera não fazem nada", async () => {
     const store = createRollStore();
     store.dispatch(SESSION, { type: "settleSaved" });
