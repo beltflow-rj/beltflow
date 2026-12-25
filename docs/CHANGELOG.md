@@ -1,5 +1,20 @@
 # Changelog
 
+## Não lançado — Sprint 16: do cadastro ao portal
+> 25/12/2026. Relatório: `docs/sprints/SPRINT_16.md`. Sem migration.
+### Adicionado
+- **Alunos → Convidar para o portal:** por turma, quem está sem e-mail, quem falta conferir, quem falta convidar e quem já entrou. Cria o link e abre o WhatsApp com o texto pronto.
+- **Chamada sem sinal:** o que ficou parado sai sozinho quando a internet volta, sem passar por cima do que outra pessoa marcou.
+- **Prévia da importação:** avisa do e-mail repetido, do telefone com ramal ou com dígito a mais e do responsável de quem já é adulto.
+### Corrigido
+- **Marcação antiga por cima da nova:** ao recarregar a chamada, a marcação guardada na aba trocava o que outra pessoa tinha marcado depois.
+- **Dois responsáveis viravam um só, sem aviso,** quando a planilha repetia o e-mail.
+- **Requisição presa:** com Wi-Fi ligado e sem internet, a chamada esperava minutos. Agora corta aos 20 segundos.
+- **Planilha salva por cima** depois de escolhida: a tela culpava a conexão.
+### Mudou
+- **Alunos → "Sem acesso"** lista só adultos: criança entra pelo responsável.
+- **Nova turma** avisa que quem está na turma leva falta em toda aula dela.
+
 ## Não lançado — Sprint 15: da primeira chamada à primeira cobrança
 > 25/12/2026. Relatório: `docs/sprints/SPRINT_15.md`. Sem migration.
 ### Adicionado
