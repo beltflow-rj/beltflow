@@ -75,7 +75,6 @@ function render(
   const props: WorkspaceProps = {
     slug: "academia-a",
     sessionId: "22222222-0000-4000-8000-000000000001",
-    userId: "u",
     title: "Adulto, 22/12",
     startTime: "19:00",
     endsAt: "2026-12-22T23:00:00Z",

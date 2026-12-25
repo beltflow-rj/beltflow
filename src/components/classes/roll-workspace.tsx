@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { type ReactNode, useActionState } from "react";
 
+import { useOpenedBy } from "@/components/app/opened-by";
 import { RollCall } from "@/components/classes/roll-call";
 import { closeRoll } from "@/components/classes/roll-send";
 import { whenOnline } from "@/components/classes/when-online";
@@ -15,11 +16,6 @@ import { type ActionState, formValues, initialActionState, settleFormAction } fr
 type Props = {
   slug: string;
   sessionId: string;
-  /**
-   * Usuário da página: a memória da chamada na aba é dele (roll-store.ts), e o que ele manda leva o id
-   * (o servidor recusa se a sessão for de outra conta).
-   */
-  userId: string;
   /** Turma e dia ("Treino livre, 18/12"), para o aviso fora da chamada. */
   title: string;
   /** Início da aula no fuso da academia ("19:00"), para o aviso fora da chamada. */
@@ -55,8 +51,11 @@ type Props = {
  * key={sessionId}, para uma aula nunca herdar o resultado (nem a fila de envio) de outra. O erro
  * de cada ação (sem conexão: settleFormAction) aparece no próprio formulário, e a chamada continua
  * na tela com o que não foi salvo; fora dele só aparece o resultado que deu certo.
+ * A chamada é de quem abriu o app nesta aba (useOpenedBy), e não da sessão que trouxe a página: a memória dela na aba
+ * é dessa pessoa (roll-store.ts), e o que sai leva o id dela (o servidor recusa se a sessão for de outra conta).
  */
-export function RollWorkspace({ slug, sessionId, userId, ...roll }: Props) {
+export function RollWorkspace({ slug, sessionId, ...roll }: Props) {
+  const userId = useOpenedBy();
   const router = useRouter();
   const [closeState, closeAction, closePending] = useActionState<
     ActionState<{ absences: number }>,
