@@ -7,6 +7,7 @@ import {
   type AttendanceStatus,
   type ClassAudience,
   endTimeHHMM,
+  formatTimeHHMM,
   formatTimeInZone,
   isCalendarDate,
   lastNDaysRange,
@@ -133,6 +134,8 @@ export type MissedRoll = {
 /** Um horário da grade num dia, para "Não houve aula". */
 export type ScheduledSlot = {
   className: string;
+  /** "HH:MM", a hora da grade. */
+  startTime: string;
   /** A aula que já existe para ele nesse dia; null quando ninguém abriu a chamada. */
   session: { id: string; status: SessionStatus } | null;
 };
@@ -620,6 +623,7 @@ export async function getScheduledSlot(
   );
   return {
     className: schedule.data.classes.name,
+    startTime: formatTimeHHMM(schedule.data.starts_at),
     session: session ? { id: session.id, status: session.status } : null,
   };
 }

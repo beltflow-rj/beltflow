@@ -253,13 +253,13 @@ export async function skipMissedRollAction(
     return { status: "error", message: GENERIC_ERROR, values };
   }
   if (!scheduled) return { status: "error", message: NOT_FOUND, values };
-  const { className, session } = scheduled;
+  const { className, startTime, session } = scheduled;
   if (session && session.status !== "cancelled") {
     return { status: "error", message: ALREADY_OPENED, values };
   }
   const done: ActionState = {
     status: "success",
-    message: `Registrado: não houve aula de ${className} em ${formatDateBR(slot.sessionDate)}. Para desfazer, escolha esse dia em Frequência, toque em Ver chamada e em Reabrir aula.`,
+    message: `Registrado: não houve aula de ${className} em ${formatDateBR(slot.sessionDate)}, às ${startTime}. Para desfazer, escolha esse dia em Frequência, toque em Ver chamada e em Reabrir aula.`,
   };
   if (session) {
     revalidateSessionViews(academy.slug, session.id);

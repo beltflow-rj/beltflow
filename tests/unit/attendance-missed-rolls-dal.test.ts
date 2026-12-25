@@ -362,8 +362,12 @@ describe("a leitura", () => {
 describe("getScheduledSlot: o horário e a aula que já existe nele", () => {
   const slot = { classId: KIDS, scheduleId: "qua", sessionDate: "2026-12-23" };
 
-  it("sem aula no dia, só o nome da turma", async () => {
-    expect(await getScheduledSlot(ACADEMY, slot)).toEqual({ className: "Infantil", session: null });
+  it("sem aula no dia, só o nome da turma e a hora da grade", async () => {
+    expect(await getScheduledSlot(ACADEMY, slot)).toEqual({
+      className: "Infantil",
+      startTime: "19:00",
+      session: null,
+    });
   });
 
   it("acha a aula do horário e a extra da turma no mesmo instante, e nenhuma outra", async () => {

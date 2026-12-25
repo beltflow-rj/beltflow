@@ -36,6 +36,13 @@ vi.mock("@/lib/data/students", () => ({
 
 const { skipMissedRollAction } = await import("@/features/attendance/actions");
 
+/** O horário da grade, com a aula do dia nesta situação (null: ninguém abriu a chamada). */
+const slot = (status: string | null) => ({
+  className: "Infantil",
+  startTime: "07:00",
+  session: status ? { id: SESSION_ID, status } : null,
+});
+
 function skip(over: Record<string, string> = {}, slug = "academia-a") {
   const data = new FormData();
   const values = {
@@ -59,7 +66,7 @@ beforeEach(() => {
   mocks.role = "owner";
   mocks.revalidatePath.mockClear();
   mocks.slot.mockReset();
-  mocks.slot.mockResolvedValue({ className: "Infantil", session: null });
+  mocks.slot.mockResolvedValue(slot(null));
   mocks.rpc.mockReset();
   mocks.rpc.mockImplementation(async (name: string) =>
     name === "open_session" ? { data: SESSION_ID, error: null } : { data: null, error: null },
@@ -74,7 +81,7 @@ describe("registrar que não houve aula", () => {
     expect(await skip({ reason: "  Feriado municipal " })).toEqual({
       status: "success",
       message:
-        "Registrado: não houve aula de Infantil em 23/12/2026. Para desfazer, escolha esse dia em Frequência, toque em Ver chamada e em Reabrir aula.",
+        "Registrado: não houve aula de Infantil em 23/12/2026, às 07:00. Para desfazer, escolha esse dia em Frequência, toque em Ver chamada e em Reabrir aula.",
     });
     expect(mocks.slot).toHaveBeenCalledExactlyOnceWith(ACADEMY.id, {
       classId: CLASS_ID,
@@ -104,10 +111,7 @@ describe("registrar que não houve aula", () => {
   });
 
   it("já cancelada por outra pessoa: é sucesso, sem gravar nada, e a lista é atualizada", async () => {
-    mocks.slot.mockResolvedValue({
-      className: "Infantil",
-      session: { id: SESSION_ID, status: "cancelled" },
-    });
+    mocks.slot.mockResolvedValue(slot("cancelled"));
     expect(await skip()).toMatchObject({ status: "success" });
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(paths()).toContain("/app/academia-a/attendance");
@@ -177,7 +181,7 @@ describe("o que é recusado sem gravar nada", () => {
 
   it("alguém já abriu ou fechou a chamada: a aula dele não é cancelada", async () => {
     for (const status of ["open", "closed"]) {
-      mocks.slot.mockResolvedValue({ className: "Infantil", session: { id: SESSION_ID, status } });
+      mocks.slot.mockResolvedValue(slot(status));
       expect(await skip(), status).toMatchObject({
         status: "error",
         message: OPENED,
