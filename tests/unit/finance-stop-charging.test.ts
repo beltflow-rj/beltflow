@@ -777,7 +777,9 @@ describe("quem segue o texto ao pé da letra, relendo a tela a cada passo", () =
           canManage: true,
         }),
       );
-      const warning = /^<div class="grid gap-5"><div role="status".*?<p>(.*?)<\/p>/.exec(html)?.[1];
+      const warning = /^<div class="grid gap-5"><div role="status".*?<p[^>]*>(.*?)<\/p>/.exec(
+        html,
+      )?.[1];
       const name = describeWorld(world);
       expect(warning ? text(warning) : null, name).toBe(
         reading && `${reading.fact} ${reading.next}`,

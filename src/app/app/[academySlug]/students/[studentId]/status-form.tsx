@@ -72,7 +72,7 @@ function StatusSelect({
         {notice ? (
           <p className="bg-warning-soft mt-2 flex items-start gap-2 rounded-lg p-3 text-sm">
             <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
-            <span className="min-w-0">
+            <span className="min-w-0 wrap-anywhere">
               <PlanNotice slug={slug} text={notice} />
             </span>
           </p>

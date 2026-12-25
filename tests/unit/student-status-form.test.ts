@@ -93,6 +93,9 @@ describe("Mudar status para quem parou de treinar", () => {
     expect(shown()).toBe(false);
     await choose("on_leave");
     expect(shown()).toBe(true);
+    // O nome de plano sem espaço quebra a linha a 320 px.
+    const text = box.all().find((e) => e.localName === "span" && e.textContent === NOTICE);
+    expect(text?.getAttribute("class")).toBe("min-w-0 wrap-anywhere");
     // Numa região que o leitor de tela anuncia quando muda, e que já estava na tela.
     const region = box.all().find((e) => e.getAttribute("aria-live") === "polite");
     expect(region?.textContent).toBe(NOTICE);

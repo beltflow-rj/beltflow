@@ -325,7 +325,7 @@ export function FinanceSection({
       {warning ? (
         <div role="status" className="bg-muted flex items-start gap-2 rounded-lg p-3 text-sm">
           <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
-          <p>
+          <p className="min-w-0 wrap-anywhere">
             {warning.fact}
             <WritableOnly>
               {" "}

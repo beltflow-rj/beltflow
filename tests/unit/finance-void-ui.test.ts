@@ -360,6 +360,12 @@ describe("afastado com plano aberto", () => {
     expect(buttons(next, "Corrigir último dia")).toHaveLength(1);
   });
 
+  it("a 320 px, o nome de plano sem espaço quebra a linha, e não corta a seção", () => {
+    const planName = "ADULTO_3X_SEMANA_NOITE_PROMOCIONAL";
+    const html = render(away({ current: null, history: [past({ planName })] }));
+    expect(html).toMatch(new RegExp(`<p class="min-w-0 wrap-anywhere">Aluno.*?${planName}.*?</p>`));
+  });
+
   it("bolsista que saiu: o plano aberto, sem falar em mensalidade", () => {
     const current = plan({ discountKind: "scholarship", expectedAmountCents: 0 });
     const html = text(render({ studentStatus: "inactive", current }));
