@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
 
-import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
+import { Field, FormFields, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
 import { PLAN_FIELDS, PLAN_VERSION_FIELD } from "@/lib/finance/form-data";
@@ -40,7 +40,7 @@ type Props = {
  */
 export function PlanForm({ mode, action, defaults, updatedAt, listHref }: Props) {
   const router = useRouter();
-  const [state, formAction] = useActionState<ActionState<{ planId: string }>, FormData>(
+  const [state, formAction, pending] = useActionState<ActionState<{ planId: string }>, FormData>(
     settledAction(async (prev, formData) => {
       const result = await action(prev, formData);
       if (result.status === "success") router.push(listHref);
@@ -63,42 +63,44 @@ export function PlanForm({ mode, action, defaults, updatedAt, listHref }: Props)
         <input type="hidden" readOnly name={PLAN_VERSION_FIELD} value={shownVersion} />
       ) : null}
 
-      <Field
-        name="name"
-        label="Nome do plano"
-        autoComplete="off"
-        required
-        minLength={L.planNameMin}
-        maxLength={L.planNameMax}
-        hint={`De ${L.planNameMin} a ${L.planNameMax} caracteres. Exemplo: Mensal adulto.`}
-        defaultValue={value("name")}
-        errors={state.fieldErrors?.name}
-      />
+      <FormFields locked={pending} legend="Dados do plano" className="gap-5">
+        <Field
+          name="name"
+          label="Nome do plano"
+          autoComplete="off"
+          required
+          minLength={L.planNameMin}
+          maxLength={L.planNameMax}
+          hint={`De ${L.planNameMin} a ${L.planNameMax} caracteres. Exemplo: Mensal adulto.`}
+          defaultValue={value("name")}
+          errors={state.fieldErrors?.name}
+        />
 
-      <Field
-        name="amount"
-        label="Valor mensal (R$)"
-        inputMode="decimal"
-        autoComplete="off"
-        required
-        placeholder="180,00"
-        hint={mode === "edit" ? `${AMOUNT_HINT} ${AMOUNT_CHANGE_HINT}` : AMOUNT_HINT}
-        defaultValue={value("amount")}
-        errors={state.fieldErrors?.amount}
-        onBlur={(e) => {
-          e.currentTarget.value = normalizeAmountInput(e.currentTarget.value);
-        }}
-      />
+        <Field
+          name="amount"
+          label="Valor mensal (R$)"
+          inputMode="decimal"
+          autoComplete="off"
+          required
+          placeholder="180,00"
+          hint={mode === "edit" ? `${AMOUNT_HINT} ${AMOUNT_CHANGE_HINT}` : AMOUNT_HINT}
+          defaultValue={value("amount")}
+          errors={state.fieldErrors?.amount}
+          onBlur={(e) => {
+            e.currentTarget.value = normalizeAmountInput(e.currentTarget.value);
+          }}
+        />
 
-      <TextareaField
-        name="description"
-        label="Descrição (opcional)"
-        rows={3}
-        maxLength={L.descriptionMax}
-        hint={`Até ${L.descriptionMax} caracteres. Exemplo: 3 treinos por semana, kimono não incluso.`}
-        defaultValue={value("description")}
-        errors={state.fieldErrors?.description}
-      />
+        <TextareaField
+          name="description"
+          label="Descrição (opcional)"
+          rows={3}
+          maxLength={L.descriptionMax}
+          hint={`Até ${L.descriptionMax} caracteres. Exemplo: 3 treinos por semana, kimono não incluso.`}
+          defaultValue={value("description")}
+          errors={state.fieldErrors?.description}
+        />
+      </FormFields>
 
       <div className="flex flex-wrap gap-3">
         <SubmitButton variant="action" pendingLabel="Salvando…">

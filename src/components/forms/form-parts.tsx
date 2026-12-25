@@ -21,17 +21,25 @@ import { cn } from "@/lib/utils";
  * `allowWhenReadOnly`: as poucas gravações que o banco ainda aceita na suspensa (os pedidos de
  * titular da LGPD, BD-B7: tirar o acesso ao portal, desvincular o responsável, não receber
  * mensagens, apagar o interessado).
+ *
+ * `sending`: há um envio no ar que este formulário não viu sair, porque a pessoa o fechou e abriu de novo no meio dele.
  */
 export function SubmitButton({
   children,
   pendingLabel = "Aguarde…",
+  sending = false,
   className,
   variant,
   allowWhenReadOnly = false,
   ref,
   ...props
-}: ComponentProps<typeof Button> & { pendingLabel?: string; allowWhenReadOnly?: boolean }) {
-  const { pending } = useFormStatus();
+}: ComponentProps<typeof Button> & {
+  pendingLabel?: string;
+  sending?: boolean;
+  allowWhenReadOnly?: boolean;
+}) {
+  const status = useFormStatus();
+  const pending = status.pending || sending;
   const readOnly = useAcademyReadOnly();
   // Quem abre um passo de confirmação leva o foco para este botão: o aviso no lugar dele recebe.
   if (readOnly && !allowWhenReadOnly)
@@ -61,10 +69,52 @@ export function SubmitButton({
   );
 }
 
-/** Ninguém está com o foco: ele caiu no <body> ou, numa folha, na caixa dela, onde o Radix o segura. */
+/**
+ * Os campos param enquanto o envio está no ar. O que se corrigisse ali sumiria: a resposta traz de volta o que foi
+ * enviado, e no dinheiro um segundo toque registrava o valor velho. O envio já saiu (campo parado não entra no
+ * FormData), o que está escrito continua legível, e o foco que estava num campo volta com a resposta (focusReply).
+ *
+ * `locked` vem do useActionState, e não do useFormStatus: fechar o formulário e abrir de novo no meio do envio não o
+ * destrava. O botão de envio que fica de fora leva o mesmo valor em `sending`.
+ */
+export function FormFields({
+  locked,
+  legend,
+  className,
+  children,
+}: {
+  locked: boolean;
+  /** O nome do grupo, só para o leitor de tela. */
+  legend: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <fieldset
+      disabled={locked}
+      className={cn(
+        "grid min-w-0 gap-4 [&_:is(input,select,textarea):disabled]:opacity-100",
+        className,
+      )}
+    >
+      <legend className="sr-only">{legend}</legend>
+      {children}
+    </fieldset>
+  );
+}
+
+/**
+ * Ninguém está com o foco: ele caiu no <body> ou, numa folha, na caixa dela. O Radix o segura ali; no <dialog>, basta
+ * tocar num campo parado.
+ */
 function focusIsLost(): boolean {
   const active = document.activeElement;
-  return !active || active === document.body || active.getAttribute("role") === "dialog";
+  return (
+    !active ||
+    active === document.body ||
+    active.localName === "dialog" ||
+    active.getAttribute("role") === "dialog"
+  );
 }
 
 /** O primeiro campo com erro do formulário da mensagem ou, se ela mora fora dele (convite), do que está ao lado. */

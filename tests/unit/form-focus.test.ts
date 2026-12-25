@@ -342,6 +342,18 @@ describe("o foco que se perdeu no envio", () => {
     expect(doc.activeElement.name).toBe("photo");
   });
 
+  it("na folha nativa, quem só tocou num campo parado também recebe a resposta", async () => {
+    await mount(createElement("dialog", null, payment()));
+    await click("Registrar pagamento");
+    doc.emit("submit");
+    // O toque num campo parado leva o foco para o <dialog>, nos dois navegadores.
+    const box = find((el) => el.localName === "dialog");
+    box.focus();
+    doc.emit("focusin");
+    await refuse(FAILED, box);
+    expect(doc.activeElement.textContent).toBe(FAILED.message);
+  });
+
   it("quando o formulário remonta com a pessoa digitando, vai para a mensagem, e não para um campo", async () => {
     await mount(createElement(CreateAcademyForm));
     doc.emit("submit");
