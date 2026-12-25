@@ -304,7 +304,8 @@ export function portalPeopleIn(people: readonly PortalPerson[], tab: string): Po
 
 /**
  * As pílulas: cada turma com alguém e, no fim, "Sem turma". `asked` é o que veio no endereço: a turma pedida aparece
- * mesmo vazia. `selected` é ela ou, sem pedido que valha, a primeira com gente por fazer; null sem ninguém na academia.
+ * mesmo vazia, porque pode ter esvaziado com a tela aberta. `selected` é ela ou, sem pedido que valha, a primeira com
+ * gente por fazer; null sem ninguém na academia.
  */
 export function portalTabs(
   people: readonly PortalPerson[],
@@ -317,7 +318,7 @@ export function portalTabs(
       name,
       counts: countPortalPeople(portalPeopleIn(people, id)),
     }))
-    .filter((tab) => tab.counts.total > 0 || (tab.id === asked && tab.id !== NO_CLASS));
+    .filter((tab) => tab.counts.total > 0 || tab.id === asked);
   const selected =
     tabs.find((tab) => tab.id === asked) ??
     tabs.find((tab) => tab.counts.todo > 0) ??

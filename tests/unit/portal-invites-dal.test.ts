@@ -179,6 +179,28 @@ describe("quem entra no portal", () => {
     ]);
   });
 
+  it("diz quais convites ainda dá para aceitar: nem vencido, nem de aluno que saiu", async () => {
+    db.tables.students = { rows: [student({ id: "s-rita", student_guardians: [] })] };
+    const invite = (id: string, over: Row = {}): Row => ({
+      id,
+      student_id: null,
+      guardian_id: "g-mae",
+      created_at: "2027-02-22T15:00:00Z",
+      expires_at: "2027-03-01T15:00:00Z",
+      ...over,
+    });
+    db.tables.portal_invitations = {
+      rows: [
+        // O responsável de quem parou não tem cartão, mas o link dele vale.
+        invite("i-mae"),
+        invite("i-rita", { student_id: "s-rita", guardian_id: null }),
+        invite("i-vencido", { expires_at: NOW.toISOString() }),
+        invite("i-cancelado", { student_id: "s-cancelado", guardian_id: null }),
+      ],
+    };
+    expect((await load()).openInvitations).toEqual(["i-mae", "i-rita"]);
+  });
+
   it("a conta que ficou numa ficha cancelada ou arquivada não ganha cartão, mas impede o convite", async () => {
     const adult = { birth_date: "1990-01-01", student_guardians: [] };
     db.tables.students = {

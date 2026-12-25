@@ -503,7 +503,9 @@ describe("turmas e total", () => {
     ]);
     // Turma de outra academia ou texto qualquer no endereço: a escolha padrão.
     expect(selected("outra")).toBe(INFANTIL);
-    expect(selected(NO_CLASS)).toBe(INFANTIL);
+    // "Sem turma" pode esvaziar com a tela aberta (matricularam as pessoas), e trocar de turma levaria o link junto.
+    expect(selected(NO_CLASS)).toBe(NO_CLASS);
+    expect(portalTabs(people(done), CLASSES).tabs.map((t) => t.id)).not.toContain(NO_CLASS);
     expect(portalTabs([], CLASSES).selected).toBeNull();
   });
 

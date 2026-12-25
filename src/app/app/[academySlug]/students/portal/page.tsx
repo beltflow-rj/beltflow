@@ -8,6 +8,7 @@ import { ReadOnlyNotice } from "@/components/app/academy-read-only";
 import { LinkPending } from "@/components/app/link-pending";
 import { PageHeader } from "@/components/app/page-header";
 import { ImportNote } from "@/components/import/import-parts";
+import { PortalLinksProvider } from "@/components/portal-access/portal-links";
 import {
   PortalInvites,
   type PortalPeopleActions,
@@ -105,8 +106,11 @@ function TabHeading({
 }
 
 function nobodyText({ id, name, counts }: PortalTab): string {
-  if (counts.total === 0) return "Nenhum aluno treinando nesta turma.";
-  return id === NO_CLASS ? "Ninguém por fazer sem turma." : `Ninguém por fazer em ${name}.`;
+  if (id === NO_CLASS)
+    return counts.total === 0 ? "Ninguém sem turma." : "Ninguém por fazer sem turma.";
+  return counts.total === 0
+    ? "Nenhum aluno treinando nesta turma."
+    : `Ninguém por fazer em ${name}.`;
 }
 
 /**
@@ -230,13 +234,16 @@ export default async function PortalInvitesPage({
             }
           />
         ) : (
-          <PortalInvites
-            key={asked}
-            cards={cards}
-            nobodyText={selected ? nobodyText(selected) : ""}
-            back={backTo(asked)}
-            {...shared}
-          />
+          // Os links ficam fora do `key`: a turma recomeça do zero quando muda, e eles não aparecem de novo.
+          <PortalLinksProvider tab={asked} open={list.ok ? list.value.openInvitations : null}>
+            <PortalInvites
+              key={asked}
+              cards={cards}
+              nobodyText={selected ? nobodyText(selected) : ""}
+              back={backTo(asked)}
+              {...shared}
+            />
+          </PortalLinksProvider>
         )}
       </div>
     </div>

@@ -259,13 +259,14 @@ function stageOf(status: StudentStatus, changed: boolean): PortalStudentSource["
 
 /**
  * Quem entra no portal, com a situação de cada um, e as turmas de agora. O telefone não é lido aqui:
- * ele só entra no link do WhatsApp, depois de criar o convite (getInviteContact).
+ * ele só entra no link do WhatsApp, depois de criar o convite (getInviteContact). `openInvitations`: os
+ * convites que ainda dá para aceitar, por onde a tela sabe se um link que ela criou continua valendo.
  */
 export async function listPortalPeople(
   academyId: string,
   viewer: PortalViewer,
   now: Date = new Date(),
-): Promise<{ people: PortalPerson[]; classes: ClassOption[] }> {
+): Promise<{ people: PortalPerson[]; classes: ClassOption[]; openInvitations: string[] }> {
   const supabase = await createClient();
   const [students, former, invitations, classes, { timezone }] = await Promise.all([
     fetchAllRows(
@@ -361,7 +362,13 @@ export async function listPortalPeople(
     viewer,
     now,
   );
-  return { people, classes };
+  // O banco recusa o aceite do aluno cancelado ou arquivado (que não está em `students`), mesmo com o convite aberto.
+  const here = new Set(students.map((s) => s.id));
+  const openInvitations = invitations
+    .filter((i) => Date.parse(i.expires_at) > now.getTime())
+    .filter((i) => !i.student_id || here.has(i.student_id))
+    .map((i) => i.id);
+  return { people, classes, openInvitations };
 }
 
 /**

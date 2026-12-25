@@ -18,13 +18,22 @@ import {
   UserRoundX,
 } from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, useActionState, useEffect, useId, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type Ref,
+  useActionState,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 
 import { InitialsAvatar } from "@/components/app/app-shell";
 import { LinkPending } from "@/components/app/link-pending";
 import { RowResults, useReportRow } from "@/components/app/row-results";
 import { StatusPill, type StatusTone } from "@/components/app/status-pill";
 import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
+import { ImportNote } from "@/components/import/import-parts";
 import { Button } from "@/components/ui/button";
 import type { PortalNewLink } from "@/features/portal/actions";
 import { type ActionState, initialActionState, settleFormAction } from "@/lib/forms";
@@ -42,6 +51,7 @@ import { cn } from "@/lib/utils";
 
 import { ConfirmAction } from "./confirm-action";
 import { CopyMessageButton, InviteReady } from "./invite-ready";
+import { type CreatedLink, useLastLoaded, usePortalLinks } from "./portal-links";
 import { verifyGuardianQuestion } from "./view";
 
 // Sprint 16 — Alunos → Convidar para o portal: um cartão por pessoa e um passo de cada vez (conferir, criar o convite,
@@ -85,16 +95,6 @@ const PRIMARY = "bg-brand text-primary-foreground dark:hover:bg-brand/85 hover:b
 const TEXT_LINK =
   "text-action-ink focus-visible:ring-ring/50 inline-flex min-h-11 w-fit items-center rounded-full text-sm font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3";
 
-/**
- * A última lista que carregou; null se nenhuma carregou. Uma atualização que falha chega sem lista, e os cartões ficam:
- * um deles pode ter o link que não aparece de novo.
- */
-function useLastLoaded<T extends PortalCard>(cards: T[] | null): T[] | null {
-  const [last, setLast] = useState(cards);
-  if (cards !== null && cards !== last) setLast(cards);
-  return cards ?? last;
-}
-
 function Who({ card, children }: { card: PortalCard; children?: ReactNode }) {
   return (
     <div className="grid grid-cols-[2.75rem_minmax(0,1fr)] items-start gap-x-3">
@@ -115,6 +115,71 @@ function Who({ card, children }: { card: PortalCard; children?: ReactNode }) {
   );
 }
 
+/** O link criado, com os botões de quem manda. Com `ref`, recebe o foco que estava no botão de criar. */
+function LinkReady({
+  link,
+  title,
+  ref,
+}: {
+  link: CreatedLink;
+  title: string;
+  ref?: Ref<HTMLDivElement>;
+}) {
+  const { markUsed } = usePortalLinks();
+  return (
+    // Abriu o WhatsApp, tocou em copiar ou copiou o texto à mão: este link já não vai atrás de quem trocar de turma.
+    <div
+      className="contents"
+      onClick={(event) => {
+        if ((event.target as Element).closest("a, button")) markUsed(link.key);
+      }}
+      onCopy={() => markUsed(link.key)}
+    >
+      <InviteReady
+        ref={ref}
+        title={title}
+        message={link.message}
+        note={link.note}
+        footnote={`O link aparece só agora e funciona uma vez${link.validUntil ? `, até ${link.validUntil}` : ""}.`}
+      >
+        {link.whatsappHref ? (
+          <Button asChild className={cn("h-11 rounded-full px-5", PRIMARY)}>
+            <a href={link.whatsappHref} target="_blank" rel="noopener noreferrer">
+              <MessageCircle aria-hidden />
+              Abrir WhatsApp
+              <span className="sr-only"> para {link.name} (abre em outra aba)</span>
+            </a>
+          </Button>
+        ) : null}
+        <CopyMessageButton message={link.message} />
+      </InviteReady>
+    </div>
+  );
+}
+
+/** Os links de quem não tem cartão nesta tela. Se o foco se perdeu com o cartão que saiu, ele vem para o mais novo. */
+function LooseLinks({ links }: { links: readonly CreatedLink[] }) {
+  const newest = links.at(-1)?.invitationId;
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const active = document.activeElement;
+    if (newest && (!active || active === document.body)) box.current?.focus();
+  }, [newest]);
+  if (links.length === 0) return null;
+  return (
+    <div className="grid min-w-0 gap-3">
+      {links.map((link) => (
+        <LinkReady
+          key={link.invitationId}
+          ref={link.invitationId === newest ? box : undefined}
+          link={link}
+          title={`Convite de ${link.name} criado. Agora mande.`}
+        />
+      ))}
+    </div>
+  );
+}
+
 function PersonCard({
   card,
   slug,
@@ -123,10 +188,12 @@ function PersonCard({
   onAct,
 }: Shared & { card: PortalCard; onAct?: () => void }) {
   const report = useReportRow();
+  const { links, keep } = usePortalLinks();
   const [state, dispatch] = useActionState<CardState, FormData>(
     async (prev, formData) => {
       const action = actions[formData.get("op") as keyof PortalPeopleActions];
       const next = await settleFormAction(() => action(initialActionState, formData));
+      if (next.data) keep(card, next.data);
       report(card.key, next);
       return { ...next, round: prev.round + 1 };
     },
@@ -145,16 +212,8 @@ function PersonCard({
   }, [state]);
 
   const { situation } = card;
-  const created = state.data;
-  // O link só existe aqui, e vale enquanto o convite aberto é o dele. "ready" e "expired" são a lista de antes de ele
-  // existir.
-  const link =
-    created &&
-    (situation === "ready" ||
-      situation === "expired" ||
-      (situation === "open" && card.invitationId === created.invitationId))
-      ? created
-      : null;
+  const link = links.find((created) => created.key === card.key);
+  const entered = situation === "in" || situation === "waiting";
   const fix = portalFixLink(card, slug, back);
   const fixLink = fix && (
     <Link href={fix.href} className={situation === "self" ? cn(TEXT_LINK, "-my-2") : undefined}>
@@ -185,34 +244,38 @@ function PersonCard({
         ))}
       </Who>
 
-      {state.status !== "idle" && !created ? (
+      {state.status !== "idle" && !state.data ? (
         <div ref={result} tabIndex={-1} className="rounded-lg">
           <FormMessage state={state} />
         </div>
       ) : null}
 
-      {link ? (
-        <InviteReady
-          ref={result}
+      {link?.works ? (
+        <LinkReady
+          ref={state.data ? result : undefined}
+          link={link}
           title="Convite criado. Agora mande."
-          message={link.message}
-          note={link.note}
-          footnote={`O link aparece só agora e funciona uma vez${link.validUntil ? `, até ${link.validUntil}` : ""}.`}
-        >
-          {link.whatsappHref ? (
-            <Button asChild className={cn("h-11 rounded-full px-5", PRIMARY)}>
-              <a href={link.whatsappHref} target="_blank" rel="noopener noreferrer">
-                <MessageCircle aria-hidden />
-                Abrir WhatsApp
-                <span className="sr-only"> para {card.name} (abre em outra aba)</span>
-              </a>
-            </Button>
-          ) : null}
-          <CopyMessageButton message={link.message} />
-        </InviteReady>
-      ) : situation === "waiting" || situation === "unverified" ? (
+        />
+      ) : link && !entered ? (
+        <ImportNote tone="warning">
+          O link criado aqui já não funciona: o convite foi revogado ou trocado, ou o cadastro
+          mudou. Se você já o mandou, será preciso mandar outro.
+        </ImportNote>
+      ) : null}
+
+      {/* Com o link à vista, o cartão não oferece criar outro. O que falta no cadastro continua oferecido. */}
+      {situation === "waiting" || situation === "unverified" ? (
         <VerifyStep card={card} slug={slug} back={back} action={dispatch} round={state.round} />
-      ) : situation === "ready" || situation === "expired" ? (
+      ) : fixLink ? (
+        // "É você" não tem botão: é só a saída de quem não é.
+        situation === "self" ? (
+          fixLink
+        ) : (
+          <Button asChild variant="outline" className={cn(WIDE, "px-4")}>
+            {fixLink}
+          </Button>
+        )
+      ) : link?.works ? null : situation === "ready" || situation === "expired" ? (
         <form action={dispatch}>
           {Object.entries({ op: "create", ...person, email: card.email ?? "" }).map(
             ([name, value]) => (
@@ -239,14 +302,7 @@ function PersonCard({
           <RefreshCw aria-hidden />
           Criar outro link
         </ConfirmAction>
-      ) : fixLink && situation !== "self" ? (
-        <Button asChild variant="outline" className={cn(WIDE, "px-4")}>
-          {fixLink}
-        </Button>
-      ) : (
-        // "É você" não tem botão: é só a saída de quem não é.
-        fixLink
-      )}
+      ) : null}
     </li>
   );
 }
@@ -405,8 +461,12 @@ export function PortalInvites({
 }) {
   const people = useLastLoaded(cards);
   const [held, setHeld] = useState<Record<string, PortalGroup>>({});
+  const { links } = usePortalLinks();
+  const loose = links.filter(
+    (link) => link.works && !people?.some((card) => card.key === link.key),
+  );
   // Nada carregou: a página diz isso, e aqui não se diz "ninguém".
-  if (!people) return null;
+  if (!people) return <LooseLinks links={loose} />;
   const groupOf = (card: PortalCard): PortalGroup => {
     const now = portalGroup(card.situation);
     return now === "waiting" ? now : (held[card.key] ?? now);
@@ -430,9 +490,13 @@ export function PortalInvites({
   return (
     <div className="min-w-0">
       <RowResults
-        present={people.filter((card) => groupOf(card) !== "waiting").map((card) => card.key)}
+        // A resposta de quem ganhou um link é o próprio link, com cartão ou sem.
+        present={[...people.filter((card) => groupOf(card) !== "waiting"), ...links].map(
+          ({ key }) => key,
+        )}
       >
         <div className="grid min-w-0 gap-6">
+          <LooseLinks links={loose} />
           {todo.length > 0 ? (
             <Group title="Por fazer" count={count("todo")}>
               {todo}

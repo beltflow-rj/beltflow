@@ -98,6 +98,7 @@ vi.mock("@/lib/data/portal-access", () => ({
         },
         { id: "u", email: "dono@exemplo.test" },
       ),
+      openInvitations: [],
       classes: [
         { id: "77777777-0000-4000-8000-000000000002", name: "Adulto Noite" },
         { id: "77777777-0000-4000-8000-000000000001", name: "Infantil" },
@@ -239,6 +240,13 @@ describe("a turma", () => {
     const html = text(await page({ class: VAZIA }));
     expect(html).toContain("Turma Nova");
     expect(html).toContain("Nenhum aluno treinando nesta turma.");
+  });
+
+  it("'Sem turma' que esvaziou com a tela aberta não leva para outra turma: o link criado está nela", async () => {
+    const html = text(await page({ class: "none" }));
+    expect(html).toContain("Sem turma 0 por fazer");
+    expect(html).toContain("Ninguém sem turma.");
+    expect(html).not.toContain("treinando nesta turma");
   });
 
   it("academia sem ninguém para convidar: diz o que falta, sem redirecionar", async () => {
