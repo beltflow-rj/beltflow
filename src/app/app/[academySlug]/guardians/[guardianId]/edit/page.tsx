@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { SectionCard } from "@/components/app/section-card";
 import { GuardianLinks } from "@/components/portal-access/guardian-links";
 import { PortalAccessSection } from "@/components/portal-access/portal-access-section";
-import { portalInviteBlock } from "@/components/portal-access/view";
+import { emailChangeNote, portalInviteBlock } from "@/components/portal-access/view";
 import {
   createPortalInvitationAction,
   revokePortalAccessAction,
@@ -29,6 +29,7 @@ import {
   RELATIONSHIP_LABELS,
   studentReturnPath,
 } from "@/lib/students/domain";
+import { portalInvitesPath } from "@/lib/students/portal-people";
 import { uuidSchema } from "@/lib/validations/schemas";
 
 import { GuardianForm } from "./guardian-form";
@@ -63,10 +64,11 @@ export default async function EditGuardianPage({
   const managePortal = can.managePortalAccess(role);
   const canVerify = can.verifyGuardianLink(role);
 
-  // `?from=` só vale se for exatamente a ficha de um aluno DESTA academia (mesma regra que a
-  // ação confere antes de redirecionar); qualquer outro valor volta para a lista de alunos.
-  const studentPath = studentReturnPath(academy.slug, sp.from);
-  const returnTo = studentPath ?? `/app/${academy.slug}/students`;
+  // `?from=` só vale se for exatamente a ficha de um aluno ou Convidar para o portal, DESTA academia
+  // (mesma regra que a ação confere antes de redirecionar); qualquer outro valor volta para a lista.
+  const fromPath = studentReturnPath(academy.slug, sp.from);
+  const returnTo = fromPath ?? `/app/${academy.slug}/students`;
+  const fromPortal = fromPath?.startsWith(portalInvitesPath(academy.slug)) ?? false;
 
   return (
     <div className="grid gap-6 lg:gap-8">
@@ -75,7 +77,7 @@ export default async function EditGuardianPage({
         className="text-action-ink focus-visible:ring-ring/50 -my-2 inline-flex min-h-11 w-fit items-center gap-1.5 rounded-full text-sm font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3"
       >
         <ArrowLeft className="size-4" aria-hidden />
-        {studentPath ? "Ficha do aluno" : "Alunos"}
+        {fromPortal ? "Convidar para o portal" : fromPath ? "Ficha do aluno" : "Alunos"}
       </Link>
 
       <PageHeader title="Editar responsável" description={<>{guardian.fullName}</>} />
@@ -98,6 +100,14 @@ export default async function EditGuardianPage({
               phone: formatPhoneBR(guardian.phone),
               email: guardian.email ?? "",
             }}
+            emailHint={
+              portal
+                ? emailChangeNote({
+                    access: portal.ok ? portal.value.access : null,
+                    verified: portal.ok && portal.value.links.some((l) => l.verifiedAt !== null),
+                  })
+                : undefined
+            }
           />
         </SectionCard>
 

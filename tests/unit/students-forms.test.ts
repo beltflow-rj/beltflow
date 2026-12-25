@@ -102,6 +102,13 @@ describe("StudentForm", () => {
     expect(edit({ mode: "create", updatedAt: undefined })).not.toContain("updatedAt");
   });
 
+  it("o que a troca do e-mail desfaz fica embaixo do campo, ligado a ele", () => {
+    const html = edit({ emailHint: "Trocar o e-mail tira esta pessoa do portal." });
+    expect(element(html, "p", 'id="field-email-hint"')).toContain("tira esta pessoa do portal");
+    expect(html).toMatch(/<input(?=[^>]*name="email")[^>]*aria-describedby="field-email-hint"/);
+    expect(edit()).not.toContain("field-email-hint");
+  });
+
   it("erro na faixa travada, que não tem campo na tela, vai para o aviso do topo", () => {
     ui.response = {
       status: "error",
@@ -176,6 +183,19 @@ describe("GuardianForm", () => {
 
   it("leva junto a ficha que a tela mostra", () => {
     expect(sent(OPENED)).toEqual(AS_OPENED);
+  });
+
+  it("o que a troca do e-mail desfaz fica embaixo do campo", () => {
+    const html = renderToStaticMarkup(
+      createElement(GuardianForm, {
+        action: async () => ({ status: "idle" as const }),
+        version: guardianVersion(OPENED),
+        defaults: OPENED,
+        cancelHref: "/x",
+        emailHint: "Trocar o e-mail tira esta pessoa do portal.",
+      }),
+    );
+    expect(element(html, "p", 'id="field-email-hint"')).toContain("tira esta pessoa do portal");
   });
 
   it("a página se refaz com a ficha que outra pessoa mudou: campos e versão ficam os da abertura", () => {

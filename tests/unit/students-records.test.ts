@@ -478,6 +478,24 @@ describe("editar responsável", () => {
     expect(rpcs()).toEqual(["update_guardian"]);
   });
 
+  it("quem veio de Convidar para o portal volta para o cartão da pessoa, na mesma turma", async () => {
+    const back = `/app/${ACADEMY.slug}/students/portal?class=none`;
+    const save = (from: string) =>
+      actions.updateGuardianAction(
+        ACADEMY.slug,
+        GUARDIAN,
+        from,
+        initialActionState,
+        form({ ...FIELDS, seenVersion: OPENED }),
+      );
+    await expect(save(back)).rejects.toThrow(`NEXT_REDIRECT ${back}#guardian-${GUARDIAN}`);
+    expect(mocks.revalidated).toEqual([`/app/${ACADEMY.slug}/students/portal`]);
+    // Endereço montado à mão: a lista de alunos.
+    await expect(save(`${back}&next=//evil.example.com`)).rejects.toThrow(
+      new RegExp(`NEXT_REDIRECT /app/${ACADEMY.slug}/students$`),
+    );
+  });
+
   // "Não quer mensagens" e o acesso ao portal ficam na mesma tela e mudam só a data da ficha.
   it("só a data da ficha mudou: não é conflito, e grava", async () => {
     mocks.guardian = { ...record({ id: GUARDIAN }), updatedAt: CHANGED_AT };
