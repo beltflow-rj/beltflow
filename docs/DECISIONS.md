@@ -542,7 +542,7 @@ Detalhes em `docs/sprints/SPRINT_10B.md`.
 |---|---|
 | Link dos e-mails | ~~Continua o `{{ .ConfirmationURL }}` do Supabase~~. **Superada em 22/12/2026 pela R15** (revisão antes do piloto): os modelos levam o `token_hash` direto para o app, e a página abre em qualquer aparelho com um botão |
 | Senhas e dados reais no dia | Os comandos que alcançam o banco e a restauração dos dados reais rodam no terminal do fundador; Claude só lê o resumo. *Nota de 22/12/2026: o CLI usa o login, não a senha; cada sessão termina com `unlink` e `logout`* |
-| Restauração de teste | No banco local (que já tem o esquema pelas migrations); se o Auth da nuvem for mais novo, num projeto descartável, nunca no `beltflow-dev` |
+| Restauração de teste | ~~No banco local (que já tem o esquema pelas migrations); se o Auth da nuvem for mais novo, num projeto descartável~~. **Superada em 24/12/2026 pela K1 e pela K2:** num banco descartável, com o esquema da própria cópia. Continua valendo: nunca no `beltflow-dev` |
 | Arquivos do Storage | Fora do backup do banco; no piloto, baixar pelo painel uma vez por mês; rotina automática depois |
 | Logotipo dos e-mails | PNG de 400 px gerado do SVG oficial (a exportação PNG de `brand/exports/png/` estava quebrada; refeita em 22/12/2026 com `npm run brand:png`) |
 
@@ -785,3 +785,4 @@ O fundador quer recados e lembretes de mensalidade saindo pelo WhatsApp, e pediu
 | K1 | A cópia da nuvem é conferida num **banco descartável**, que some sozinho (`scripts/verify-backup.mjs`), e o `restore-local` a recusa | O banco local é o que os testes e as IAs usam. Antes, os dados reais ficavam nele até alguém lembrar do `db:reset`, também quando a conferência falhava |
 | K2 | O esquema da conferência vem da **própria cópia** (`schema.sql`), e não das migrations | Não depende da versão do repositório nem da versão do Auth deste computador, e leva junto o que alguém tiver mudado à mão na nuvem. **Custo:** não ensaia o caminho de um projeto novo, que é migrations e depois dados |
 | K3 | Cópia que não diz de onde veio vale como real: não entra no banco local | Só as locais de antes de 24/12/2026 não dizem. São de dados fictícios, e refazer leva segundos |
+| K4 | A cópia da nuvem fica em `beltflow-copias`, na pasta do usuário, e não mais em `backups/`. O script recusa a pasta do projeto e a do OneDrive | As IAs trabalham na pasta do projeto, e neste computador Documentos, Imagens e Área de Trabalho são do OneDrive: os dados reais iriam para a internet. O `backup-local`, só de dados fictícios, continua em `backups/` |

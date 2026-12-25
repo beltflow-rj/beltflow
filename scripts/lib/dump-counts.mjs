@@ -52,11 +52,13 @@ export function parseCounts(output) {
   return counts;
 }
 
+/** As tabelas de versão do Auth e do Storage, que o `db dump` nunca copia: só elas podem faltar na cópia. */
+const NEVER_COPIED = ["auth.schema_migrations", "storage.migrations"];
+
 /**
  * Compara a contagem da cópia com a do banco em que ela foi carregada. `tables` e `rows` são só do que
- * foi comparado. Uma tabela da BeltFlow que só existe de um lado é diferença, mesmo vazia. As do Auth e
- * do Storage que a cópia não traz ficam de fora: são as de versão desses serviços, que o `db dump` não
- * copia, ou as que uma versão mais nova deles criou.
+ * foi comparado. Uma tabela que só existe de um lado é diferença, mesmo vazia: na cópia cortada no meio,
+ * são as últimas que faltam.
  * @param {Record<string, number>} expected
  * @param {Record<string, number>} found
  */
@@ -65,7 +67,7 @@ export function compareCounts(expected, found) {
   let tables = 0;
   let rows = 0;
   for (const name of new Set([...Object.keys(expected), ...Object.keys(found)])) {
-    if (!(name in expected) && /^(auth|storage)\./.test(name)) continue;
+    if (!(name in expected) && NEVER_COPIED.includes(name)) continue;
     tables += 1;
     rows += found[name] ?? 0;
     if (expected[name] !== found[name]) {

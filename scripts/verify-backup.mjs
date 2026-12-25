@@ -23,7 +23,13 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { buildCheck, explainStop, readCheck } from "./lib/backup-check.mjs";
+import {
+  buildCheck,
+  decodeText,
+  explainStop,
+  fingerprint,
+  readCheck,
+} from "./lib/backup-check.mjs";
 import { compareCounts } from "./lib/dump-counts.mjs";
 import { CONTAINER, psql, say } from "./lib/local-db.mjs";
 
@@ -43,8 +49,18 @@ if (missing.length > 0) {
     "Só o `npm run cloud:backup`, desde 24/12/2026, grava os três arquivos. Faça outra cópia.",
   );
 }
-const read = (file) => readFileSync(join(dir, file), "utf8");
-const meta = JSON.parse(read("meta.json"));
+const meta = JSON.parse(readFileSync(join(dir, "meta.json"), "utf8"));
+
+/** Lê o arquivo só se ele for o que a cópia gravou: o cortado carregaria sem erro, com menos linhas. */
+function read(file) {
+  const bytes = readFileSync(join(dir, file));
+  if (fingerprint(bytes) === meta.sha256?.[file]) return decodeText(bytes);
+  return stop(
+    1,
+    `A cópia NÃO passou. O ${file} não é mais o que o cloud:backup gravou: foi cortado ou mexido.`,
+    "Faça outra cópia e apague esta.",
+  );
+}
 const check = buildCheck(read("schema.sql"), read("data.sql"));
 if (check.unknown.length > 0) {
   stop(
@@ -134,7 +150,7 @@ try {
   if (interrupted.signal.aborted) {
     exitCode = 130;
   } else if (code !== 0 || !result.finished) {
-    console.error(`A cópia NÃO passou. ${explainStop(result)}`);
+    console.error(explainStop(result));
     console.error("O que fazer: docs/OPERATIONS.md, seção 1.");
   } else {
     const { tables, rows, diffs } = compareCounts(meta.counts ?? {}, result.counts);
