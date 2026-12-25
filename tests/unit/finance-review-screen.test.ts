@@ -265,6 +265,32 @@ describe("quem gera confere antes", () => {
     );
   });
 
+  it("gerado o mês esquecido, o nome continua no cartão, com o link da ficha, até alguém cancelar", async () => {
+    const LEFT = "Falta cancelar a mensalidade";
+    db.subscriptions = [subscription(3, "João Trancou", {}, "on_leave")];
+    db.nearby = [other("2027-02-01")];
+    const january = (over: Row = {}) => ({
+      ...{ id: "i1", subscription_id: "sub3", student_id: "s3", status: "open" },
+      ...{ generated_at: "2027-02-26T12:00:00+00:00", ...over },
+    });
+    db.invoices = [january()];
+    const html = await open({ month: "2027-01" });
+    expect(text(html)).toContain("Nada a gerar em janeiro de 2027 agora.");
+    expect(names(group(html, LEFT)!)).toEqual(["João Trancou"]);
+    expect(text(group(html, LEFT)!)).toContain(
+      "O aluno já não treinava quando a mensalidade de janeiro de 2027 saiu. Se ele não vai pagar, cancele a mensalidade dele em “Mensalidades de janeiro de 2027”, abaixo.",
+    );
+    // Na academia suspensa, só o porquê.
+    const suspended = text(group(await open({ month: "2027-01", kind: "suspended" }), LEFT)!);
+    expect(suspended).toContain("quando a mensalidade de janeiro de 2027 saiu.");
+    expect(suspended).not.toContain("cancele");
+    // Cancelada, ou gerada quando ele ainda treinava: não falta nada.
+    for (const over of [{ status: "cancelled" }, { generated_at: "2027-02-09T12:00:00+00:00" }]) {
+      db.invoices = [january(over)];
+      expect(group(await open({ month: "2027-01" }), LEFT)).toBeNull();
+    }
+  });
+
   it("o administrador só consulta: nem os nomes nem a leitura", async () => {
     const seen = await open({ role: "admin" });
     expect(seen).toContain("Mensalidades de março de 2027");

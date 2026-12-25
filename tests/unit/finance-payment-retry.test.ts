@@ -517,6 +517,29 @@ describe("Gerar mensalidades", () => {
     expect(reads("1 aluno teve a mensalidade deste mês cancelada: Ana Fictícia")).toBe(true);
   });
 
+  it("quem o texto manda cancelar depois de gerar: o nome troca de grupo, e fica até alguém cancelar", async () => {
+    const ahead = { ...student, endsOn: null, exit: "ahead" as const };
+    await generate({ toCreate: 1, left: [ahead] }, true);
+    expect(reads("cancele a mensalidade dele depois de gerar.")).toBe(true);
+    await click("Gerar mensalidades de");
+    await send({ competence: "2026-12" });
+    const generated = { alreadyGenerated: 1, toCancel: [student] };
+    await act(async () => root.render(element(generated, true)));
+    // Na resposta e, depois, na forma curta de quem abre a tela.
+    for (const answered of [true, false]) {
+      expect(reads("1 mensalidade gerada.")).toBe(answered);
+      expect(reads("serão cobrados")).toBe(false);
+      expect(reads("Falta cancelar a mensalidade (1)")).toBe(true);
+      expect(links().map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+        ["Ana Fictícia", "/app/academia-demo/students/a1#mensalidades"],
+      ]);
+      await act(async () => root.unmount());
+      await generate(generated, true);
+    }
+    await act(async () => root.render(element({ alreadyGenerated: 1 }, true)));
+    expect(reads("Falta cancelar")).toBe(false);
+  });
+
   it("só canceladas: não diz que o aluno já tem a mensalidade, e oferece só gerar de novo", async () => {
     await generate({ cancelled: [cancelled] });
     expect(reads("Nada a gerar em dezembro de 2026 agora.")).toBe(true);

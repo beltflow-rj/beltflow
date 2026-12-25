@@ -261,7 +261,7 @@ function stopChargingText(
   return texts.join(" ");
 }
 
-/** Os grupos de alunos para conferir antes de gerar o mês. */
+/** Os grupos de alunos para conferir antes de gerar o mês e, em `toCancel`, depois. */
 export function reviewTexts(
   competence: string,
   {
@@ -269,7 +269,7 @@ export function reviewTexts(
     onLeave,
     past,
   }: { left: readonly ChargedStudent[]; onLeave: readonly ChargedStudent[]; past: boolean },
-): Record<"left" | "onLeave" | "withoutPlan", ReviewGroupText> {
+): Record<"left" | "onLeave" | "toCancel" | "withoutPlan", ReviewGroupText> {
   const plan = (students: readonly ChargedStudent[]) =>
     students.some((s) => s.endsOn !== null)
       ? `o plano ainda vale em ${formatCompetence(competence)}: o mês do último dia é cobrado inteiro.`
@@ -282,6 +282,10 @@ export function reviewTexts(
     onLeave: {
       reason: `O aluno se afastou, mas ${plan(onLeave)}`,
       next: `Se ele não vai pagar, ${stopChargingText(onLeave, competence, past)}`,
+    },
+    toCancel: {
+      reason: `O aluno já não treinava quando a mensalidade de ${formatCompetence(competence)} saiu.`,
+      next: `Se ele não vai pagar, cancele a mensalidade dele em “Mensalidades de ${formatCompetence(competence)}”, abaixo.`,
     },
     withoutPlan: {
       reason: `Sem plano, a mensalidade de ${formatCompetence(competence)} não sai.`,

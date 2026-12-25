@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleMinus, CirclePause, CircleSlash, FilePlus2 } from "lucide-react";
+import { CircleMinus, CirclePause, CircleSlash, CircleX, FilePlus2 } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -83,7 +83,8 @@ function StudentLinks({
  * duplica (generate_invoices é idempotente). Sem nada a gerar, não há botão: o texto explica.
  *
  * Quem passa em branco aparece com nome e link (Sprint 15): quem saiu ou se afastou e será cobrado, e os
- * ativos sem plano. Estes não entram na conta do mês, então ficam à vista também depois de gerar.
+ * ativos sem plano. Estes não entram na conta do mês, então ficam à vista também depois de gerar. Quem o texto
+ * mandou cancelar depois de gerar continua com o nome na tela até a mensalidade ser cancelada ou paga.
  *
  * Quem teve a do mês cancelada fica à parte, com os nomes e "Gerar de novo para eles", que confirma
  * sozinho: cancelar de propósito não volta a cobrar na geração de sempre. A confirmação leva as
@@ -122,7 +123,12 @@ export function GenerateInvoices({ slug, month, monthLabel, preview, withoutPlan
     if (state.status === "success") resultRef.current?.focus();
   }, [state]);
   const nothingToGenerate = preview !== null && preview.toCreate === 0;
-  const { left, onLeave, cancelled } = preview ?? { left: [], onLeave: [], cancelled: [] };
+  const { left, onLeave, toCancel, cancelled } = preview ?? {
+    left: [],
+    onLeave: [],
+    toCancel: [],
+    cancelled: [],
+  };
   // O que a pessoa ia confirmar já não existe (alguém gerou em outra tela): a pergunta sai.
   const gone = confirming === "cancelled" ? cancelled.length === 0 : nothingToGenerate;
   const step = succeeded || gone ? null : confirming;
@@ -233,6 +239,14 @@ export function GenerateInvoices({ slug, month, monthLabel, preview, withoutPlan
         tone="warning"
         text={texts.onLeave}
         students={onLeave}
+      />
+      <ReviewGroup
+        slug={slug}
+        title="Falta cancelar a mensalidade"
+        icon={CircleX}
+        tone="warning"
+        text={texts.toCancel}
+        students={toCancel}
       />
       {withoutPlan ? (
         <ReviewGroup

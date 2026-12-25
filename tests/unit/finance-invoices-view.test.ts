@@ -370,6 +370,14 @@ describe("textos", () => {
       );
       expect(past(charged("notice"))).toBe("Se ele não vai mais pagar, siga o aviso da ficha.");
     });
+
+    it("gerada, e por cancelar: onde ela está nesta tela", () => {
+      const none = { left: [], onLeave: [], past: true };
+      expect(reviewTexts("2027-03-01", none).toCancel).toEqual({
+        reason: "O aluno já não treinava quando a mensalidade de março de 2027 saiu.",
+        next: "Se ele não vai pagar, cancele a mensalidade dele em “Mensalidades de março de 2027”, abaixo.",
+      });
+    });
   });
 
   it("quem teve a mensalidade cancelada, no singular e no plural, e a situação de quem saiu", () => {
