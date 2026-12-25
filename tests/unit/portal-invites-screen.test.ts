@@ -562,6 +562,38 @@ describe("O e-mail está errado? Corrigir", () => {
   });
 });
 
+describe("sem resposta do servidor", () => {
+  const LATE = "O servidor ainda não respondeu.";
+  beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
+  afterEach(() => vi.useRealTimers());
+  const wait = (ms: number) => act(async () => vi.advanceTimersByTime(ms));
+
+  it.each([
+    ["conferir", unverified("Bia", [child("Theo")]), "Confirmar vínculo", "verify"],
+    ["criar", card("Bia"), null, "create"],
+  ] as const)("%s: aos 20 segundos, o cartão manda recarregar", async (_name, bia, open, op) => {
+    const reload = vi.fn();
+    Object.assign(window.location, { reload });
+    await show([bia, card("Caio")]);
+    if (open) await tap("Bia", open);
+    let answer!: (value: Answer) => void;
+    await send("Bia", new Promise((resolve) => (answer = resolve)), op);
+    await wait(19_000);
+    expect(person("Bia").textContent).not.toContain(LATE);
+    await wait(1_000);
+    expect(person("Bia").textContent).toContain(
+      "O servidor ainda não respondeu. Confira a conexão e recarregue a página para ver se foi salvo.",
+    );
+    expect(person("Caio").textContent).not.toContain(LATE);
+    await tap("Bia", "Recarregar a página");
+    expect(reload).toHaveBeenCalledOnce();
+    // A resposta chegou afinal: o aviso sai, e fica o resultado.
+    await act(async () => answer({ status: "success", message: "Pronto." }));
+    expect(person("Bia").textContent).not.toContain(LATE);
+    expect(person("Bia").textContent).toContain("Pronto.");
+  });
+});
+
 describe("a conferência", () => {
   it("irmãos: uma pergunta, com os nomes e o e-mail; sem conferir, não há como convidar", async () => {
     await show([unverified("Bia", [child("Nina Sá"), child("Theo Sá")])]);

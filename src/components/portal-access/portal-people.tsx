@@ -138,6 +138,23 @@ function Who({
   );
 }
 
+/** O prazo da chamada para uma requisição presa (Wi-Fi ligado, sem internet). */
+const NO_ANSWER_MS = 20_000;
+
+/** O envio passou do prazo sem resposta. Não dá para cortá-lo: as ações do servidor saem uma de cada vez. */
+function useNoAnswer(pending: boolean): boolean {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setTimeout(() => setLate(true), NO_ANSWER_MS);
+    return () => {
+      clearTimeout(timer);
+      setLate(false);
+    };
+  }, [pending]);
+  return pending && late;
+}
+
 /** O link criado, com os botões de quem manda. Com `ref`, recebe o foco que estava no botão de criar. */
 function LinkReady({
   link,
@@ -212,7 +229,7 @@ function PersonCard({
 }: Shared & { card: PortalCard; onAct?: () => void }) {
   const report = useReportRow();
   const { links, keep } = usePortalLinks();
-  const [state, dispatch] = useActionState<CardState, FormData>(
+  const [state, dispatch, pending] = useActionState<CardState, FormData>(
     async (prev, formData) => {
       const action = actions[formData.get("op") as keyof PortalPeopleActions];
       const next = await settleFormAction(() => action(initialActionState, formData));
@@ -222,6 +239,7 @@ function PersonCard({
     },
     { status: "idle", round: 0 },
   );
+  const noAnswer = useNoAnswer(pending);
   const item = useRef<HTMLLIElement>(null);
   const result = useRef<HTMLDivElement>(null);
 
@@ -282,6 +300,24 @@ function PersonCard({
           </p>
         ))}
       </Who>
+
+      {noAnswer ? (
+        <ImportNote as="div" tone="warning" role="status">
+          <p>
+            O servidor ainda não respondeu. Confira a conexão e recarregue a página para ver se foi
+            salvo.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            className="bg-card mt-2 h-11 rounded-full px-4"
+            onClick={() => window.location.reload()}
+          >
+            <RefreshCw aria-hidden />
+            Recarregar a página
+          </Button>
+        </ImportNote>
+      ) : null}
 
       {state.status !== "idle" && !state.data ? (
         <div ref={result} tabIndex={-1} className="rounded-lg">
