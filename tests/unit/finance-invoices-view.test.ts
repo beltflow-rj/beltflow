@@ -32,6 +32,7 @@ const preview = (over: Partial<GenerationPreview> = {}): GenerationPreview => ({
   movedDueOn: "2026-12-29",
   left: [],
   onLeave: [],
+  toCancel: [],
   cancelled: [],
   alreadyGenerated: 0,
   zeroAmount: 0,

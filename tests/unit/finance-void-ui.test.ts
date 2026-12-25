@@ -186,6 +186,8 @@ const partialInvoice: StudentInvoice = {
   overdue: false,
   cancelledAt: null,
   cancelReason: null,
+  generatedAt: "2026-12-01T12:00:00Z",
+  billedAway: false,
   payments: [
     {
       id: "88888888-0000-4000-8000-000000000001",
@@ -351,7 +353,7 @@ describe("afastado com plano aberto", () => {
     const history = [november({ endsOn: "2026-12-31" })];
     const html = render(away({ current: plan({ startsOn: "2027-01-01", ...free }), history }));
     expect(text(html)).toContain(
-      "A mensalidade de dezembro de 2026 ainda sai pelo plano anterior, Kids. Se ele não vai pagar, use “Anular ligação” abaixo, e depois use “Corrigir último dia” em Planos anteriores, com um dia até 30/11/2026.",
+      "A mensalidade de dezembro de 2026 ainda sai pelo plano anterior, Kids. Se ele não vai pagar nem dezembro de 2026, use “Anular ligação” abaixo, e depois use “Corrigir último dia” em Planos anteriores, com um dia até 30/11/2026.",
     );
     expect(voidButtons(html.slice(0, html.indexOf(HISTORY)))).toHaveLength(1);
     // O segundo botão aparece depois do primeiro passo.
@@ -498,7 +500,7 @@ describe("sem plano aberto, com o último ainda valendo", () => {
       // Afastado: o aviso do alto diz isso e como parar, e aqui fica só o dia.
       const away = text(render({ history: [over], studentStatus: "on_leave" }));
       expect(away).toContain(
-        `Aluno afastado. O plano acabou em ${day}. ${pending} Se ele não vai pagar, use “Corrigir último dia” em Planos anteriores, com um dia até ${until}.`,
+        `Aluno afastado. O plano acabou em ${day}. ${pending} Se ele não vai pagar nem ${month} de 2026, use “Corrigir último dia” em Planos anteriores, com um dia até ${until}.`,
       );
       expect(away).toContain(`Plano atual O plano Kids acabou em ${day}. Ligar a um plano`);
     }

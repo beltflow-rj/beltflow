@@ -353,6 +353,7 @@ describe("Gerar mensalidades", () => {
         movedDueOn: "2026-12-29",
         left: [],
         onLeave: [],
+        toCancel: [],
         cancelled: [],
         alreadyGenerated: 0,
         zeroAmount: 0,

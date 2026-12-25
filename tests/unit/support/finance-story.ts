@@ -22,6 +22,9 @@ export type Invoice = {
   linkId: string;
   month: string;
   status: "open" | "partial" | "paid" | "cancelled";
+  /** A ordem em que saiu (generated_at), e se o aluno já não treinava. */
+  seq: number;
+  away: boolean;
 };
 export type World = {
   today: string;
@@ -135,7 +138,14 @@ export function generate(world: World, month: string, again = false): Invoice | 
   const payer = payerOf(world, month, again);
   if (!payer) return null;
   world.seq += 1;
-  const invoice: Invoice = { id: `i${world.seq}`, linkId: payer.id, month, status: "open" };
+  const invoice: Invoice = {
+    id: `i${world.seq}`,
+    linkId: payer.id,
+    month,
+    status: "open",
+    seq: world.seq,
+    away: !["active", "experimental"].includes(world.status),
+  };
   world.invoices.push(invoice);
   return invoice;
 }
@@ -156,6 +166,17 @@ export function monthsOf(world: World): string[] {
   for (let m = starts[0] ?? monthOf(world.today); m <= last; m = plusMonths(m, 1)) months.push(m);
   return months;
 }
+
+/** A mensalidade como as leituras a trazem. */
+export const read = (i: Invoice) => ({
+  id: i.id,
+  subscriptionId: i.linkId,
+  studentId: "a1",
+  competence: i.month,
+  status: i.status,
+  generatedAt: String(i.seq).padStart(6, "0"),
+  billedAway: i.away,
+});
 
 /** Quantas mensalidades a ficha lista (STUDENT_INVOICES_LIMIT). */
 const LISTED = 12;
@@ -192,7 +213,7 @@ export function studentPlans(world: World): StudentPlans {
     invoices: world.invoices
       .toSorted((a, b) => b.month.localeCompare(a.month) || a.id.localeCompare(b.id))
       .slice(0, LISTED)
-      .map((i) => ({ subscriptionId: i.linkId, competence: i.month, status: i.status })),
+      .map(read),
   };
 }
 
