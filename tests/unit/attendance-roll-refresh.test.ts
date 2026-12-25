@@ -204,7 +204,7 @@ describe("watchRoll: o que ficou parado sai depois da leitura que dá certo", ()
     expect(send).not.toHaveBeenCalled();
   });
 
-  it("com toque na lista há menos de 3 segundos, espera a pausa e lê de novo antes de mandar", async () => {
+  it("com toque na lista há menos de 3 segundos, nem lê: a leitura também tira falhas da tela, e as linhas sobem", async () => {
     const { list, send, parked } = parkedMarks();
     const read = reading();
     const { check, stop } = watchRoll(read, { everyMs: null, parked });
@@ -214,18 +214,41 @@ describe("watchRoll: o que ficou parado sai depois da leitura que dá certo", ()
     await vi.advanceTimersByTimeAsync(1_000);
     list.touched = Date.now(); // outro toque, no meio da espera
     await vi.advanceTimersByTimeAsync(2_999);
-    expect(read).toHaveBeenCalledTimes(1);
-    expect(send).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
-    expect(read).toHaveBeenCalledTimes(2);
+    expect(read).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledTimes(1);
     // Sair da chamada no meio da espera: nada sai depois.
     list.touched = Date.now();
     check();
-    await settle();
     stop();
     await vi.advanceTimersByTimeAsync(60_000);
+    expect(read).toHaveBeenCalledTimes(1);
+    // Sem nada parado, o toque não segura a leitura: ela só mostra o que outra pessoa mudou.
+    const saved = parkedMarks(false);
+    saved.list.touched = Date.now();
+    const other = watchRoll(read, { everyMs: null, parked: saved.parked });
+    other.check();
+    expect(read).toHaveBeenCalledTimes(2);
+    other.stop();
+  });
+
+  it("com toque durante a leitura, nada sai: espera a pausa e lê de novo", async () => {
+    const { list, send, parked } = parkedMarks();
+    const read = vi.fn(
+      () => new Promise<ReadResult>((resolve) => setTimeout(() => resolve("shown"), 500)),
+    );
+    const { check, stop } = watchRoll(read, { everyMs: null, parked });
+    check();
+    await vi.advanceTimersByTimeAsync(200);
+    list.touched = Date.now();
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(send).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(501);
+    expect(read).toHaveBeenCalledTimes(2);
     expect(send).toHaveBeenCalledTimes(1);
+    stop();
   });
 });
 

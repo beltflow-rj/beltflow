@@ -430,11 +430,13 @@ export function RollCall({
         everyMs: rollOpen ? ROLL_REFRESH_MS : null,
         parked: {
           waiting: () => {
-            const roll = quiet();
-            return roll !== null && rowsToResend(roll).length > 0;
+            const roll = rollStore.getState(sessionId);
+            return roll !== null && rollSync(roll).failed > 0;
           },
           calmIn: () => lastTouch.current + ROLL_CALM_MS - performance.now(),
           send: () => {
+            const roll = quiet();
+            if (!roll || rowsToResend(roll).length === 0) return;
             keepFocus();
             if (rollStore.resend(sessionId) === 0) return;
             changed.current = true;

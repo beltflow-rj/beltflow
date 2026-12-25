@@ -164,16 +164,15 @@ test.describe("chamada com o sinal ruim", () => {
     network.set("up");
     const now = await page.evaluate(() => Date.now());
     await page.clock.pauseAt(now + 100);
-    // O sinal volta no meio dos toques: a tela lê, e a marcação parada espera.
+    // O sinal volta no meio dos toques: a tela nem lê, para as linhas não subirem debaixo do dedo.
     await page.evaluate(() => window.dispatchEvent(new Event("online")));
-    await expect.poll(() => network.reads).toBe(1);
-    await page.waitForTimeout(400);
     await page.clock.runFor(1_500);
     await markButton(page, "Bia", "Presente").click();
     await expect.poll(recorded).toEqual({ Bia: "present" });
     await page.clock.runFor(2_900);
     await page.waitForTimeout(400);
     await expect(rollRow(page, "Ana").getByText("Sem confirmação: Presente.")).toBeVisible();
+    expect(network.reads).toBe(0);
     expect(network.sent).toHaveLength(2);
 
     await page.clock.runFor(200);

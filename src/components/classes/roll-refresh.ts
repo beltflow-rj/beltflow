@@ -15,8 +15,8 @@ export const ROLL_REFRESH_MS = 45_000;
 /** Quanto tempo a leitura espera a resposta antes de desistir. */
 export const ROLL_REFRESH_TIMEOUT_MS = 10_000;
 /**
- * O envio sozinho espera este tempo sem toque na lista: quando as falhas somem, as linhas sobem, e o
- * toque seguinte cairia no aluno errado.
+ * Com marcação parada, a leitura e o envio sozinhos esperam este tempo sem toque na lista: quando uma
+ * falha some, as linhas sobem, e o toque seguinte cairia no aluno errado.
  */
 export const ROLL_CALM_MS = 3_000;
 
@@ -69,12 +69,13 @@ export async function fetchRollSnapshot(
   return body.userId === userId ? body : null;
 }
 
-/** O que ficou parado na tela e pode sair sem ninguém tocar. */
+/** As marcações paradas na tela. */
 export type ParkedMarks = {
-  /** Há o que mandar agora? */
+  /** Há alguma? */
   waiting: () => boolean;
   /** Quanto falta (ms) para a lista ficar ROLL_CALM_MS sem toque. Zero ou menos: já está parada. */
   calmIn: () => number;
+  /** Manda as que podem sair sem ninguém tocar. */
   send: () => void;
 };
 
@@ -118,9 +119,9 @@ export async function readWhenIdle(
 /**
  * Chama `read` quando a pessoa volta para a aba, quando a conexão volta e, com `everyMs`, de tempos
  * em tempos. Só com a aba à vista e conexão, uma leitura por vez. A que falha não avisa ninguém.
- * Depois da que vale, manda o que ficou parado (`parked`) uma vez, com a lista parada; com toque há
- * pouco, espera a pausa e lê de novo, porque a de antes já ficou velha para dizer que ninguém mudou
- * os alunos.
+ * Depois da que vale, manda o que ficou parado (`parked`), uma vez. Com marcação parada e toque há
+ * pouco na lista, espera a pausa antes de ler; com toque durante a leitura, espera e lê de novo,
+ * porque ela já ficou velha para dizer que ninguém mudou os alunos.
  */
 export function watchRoll(
   read: (signal: AbortSignal) => Promise<ReadResult>,
@@ -155,15 +156,18 @@ export function watchRoll(
   }
 
   async function check() {
-    if ((await run()) === "shown" && !stopped) sendParked();
+    if (stopped || waitForCalm()) return;
+    if ((await run()) !== "shown" || stopped || waitForCalm()) return;
+    if (parked?.waiting()) parked.send();
   }
 
-  function sendParked() {
+  /** Há marcação parada, e a pessoa ainda toca na lista: confere quando ela parar. */
+  function waitForCalm(): boolean {
     clearTimeout(calm);
-    if (!parked?.waiting()) return;
-    const wait = parked.calmIn();
-    if (wait <= 0) parked.send();
-    else calm = setTimeout(() => (parked.calmIn() > 0 ? sendParked() : void check()), wait);
+    const wait = parked?.waiting() ? parked.calmIn() : 0;
+    if (wait <= 0) return false;
+    calm = setTimeout(onEvent, wait);
+    return true;
   }
 
   const onEvent = () => void check();
