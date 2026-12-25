@@ -259,26 +259,51 @@ describe("afastado com plano aberto", () => {
     expect(text(owner)).not.toContain("escolha um dia até");
     expect(buttons(owner, "Encerrar plano")).toHaveLength(1);
     expect(text(render(away(), { canManage: false }))).toContain(
-      `${FACT} Se ele não vai pagar, peça ao dono ou ao financeiro para encerrar o plano.`,
+      `${FACT} Se ele não vai pagar, avise o dono ou o financeiro.`,
     );
   });
 
-  it("primeiro mês, já valendo ou não, sem mensalidade: a saída é anular, e o botão está na tela", () => {
-    for (const startsOn of ["2026-12-01", "2027-01-01"]) {
-      const html = render(away({ current: plan({ startsOn }) }));
-      expect(text(html)).toContain(`${FACT} Se ele não vai pagar, use “Anular ligação” abaixo.`);
-      expect(voidButtons(html), startsOn).toHaveLength(1);
-    }
+  it("entrou neste mês, sem mensalidade: as duas saídas, com os dois botões na tela", () => {
+    const html = render(away({ current: plan() }));
+    expect(text(html)).toContain(
+      `${FACT} Se ele não vai pagar nem dezembro de 2026, use “Anular ligação” abaixo. Se vai pagar só dezembro de 2026, encerre o plano abaixo, com o último dia até 31/12/2026.`,
+    );
+    expect(voidButtons(html)).toHaveLength(1);
+    expect(buttons(html, "Encerrar plano")).toHaveLength(1);
   });
 
-  it("mês que vem já gerado, antes de o plano começar: cancelar antes, com o atalho no lugar do botão", () => {
+  it("ainda não começou: diz quando começa, e só a saída que serve", () => {
+    const html = render(away({ current: plan({ startsOn: "2027-01-01" }) }));
+    expect(text(html)).toContain(
+      "Aluno afastado com plano aberto. O plano começa em 01/01/2027, e as mensalidades saem dali em diante. Se ele não vai pagar, use “Anular ligação” abaixo, e nenhuma mensalidade nova sai.",
+    );
+    expect(voidButtons(html)).toHaveLength(1);
+  });
+
+  it("a mensalidade a cancelar antes: o aviso leva ao mês dela, e não ao do outro atalho", () => {
+    const notice = (html: string) => /<div role="status".*?<\/div>/s.exec(html)![0];
+    const month = (n: string) => `/app/academia-demo/finance?month=${n}`;
+    const both = plan({ billedCompetences: ["2026-12-01", "2027-01-01"] });
+    const open = render(away({ current: both }));
+    expect(text(open)).toContain(
+      `${FACT} Se ele não vai pagar, cancele a mensalidade de janeiro de 2027 e depois encerre o plano abaixo.`,
+    );
+    expect(notice(open)).toMatch(
+      new RegExp(
+        `<a href="${month("2027-01").replace("?", "\\?")}"[^>]*min-h-11[^>]*>janeiro de 2027</a>`,
+      ),
+    );
+    expect(notice(open)).not.toContain(month("2026-12"));
+    // O atalho de "Plano ligado errado?" continua no mês mais antigo.
+    expect(open).toContain(month("2026-12"));
+    expect(notice(render(away({ current: both }), { canManage: false }))).not.toContain("<a ");
+
     const ahead = plan({ startsOn: "2027-01-01", billedCompetences: ["2027-01-01"] });
     const steps =
-      "cancele a mensalidade de janeiro de 2027, em Financeiro, e depois use “Anular ligação” abaixo.";
+      "cancele a mensalidade de janeiro de 2027 e depois use “Anular ligação” abaixo, e nenhuma mensalidade nova sai.";
     const html = render(away({ current: ahead }));
-    expect(text(html)).toContain(`${FACT} Se ele não vai pagar, ${steps}`);
+    expect(text(html)).toContain(`Se ele não vai pagar, ${steps}`);
     expect(voidButtons(html)).toEqual([]);
-    expect(html).toContain('href="/app/academia-demo/finance?month=2027-01"');
     expect(
       text(
         render({
@@ -298,14 +323,45 @@ describe("afastado com plano aberto", () => {
     ] as const) {
       const html = render({ studentStatus, history });
       expect(text(html)).toContain(
-        `Aluno ${who} com plano até 15/01/2027. As mensalidades continuam sendo geradas até janeiro de 2027. Se ele ${unpaid}, use “Corrigir último dia” em Planos anteriores. O mês do último dia é cobrado inteiro: para não cobrar janeiro de 2027, escolha um dia até 31/12/2026.`,
+        `Aluno ${who}. O plano vai até 15/01/2027, e a mensalidade de janeiro de 2027 ainda sai. Se ele ${unpaid}, use “Corrigir último dia” em Planos anteriores, com um dia até 31/12/2026.`,
       );
       expect(buttons(html.slice(html.indexOf(HISTORY)), "Corrigir último dia")).toHaveLength(1);
-      expect(text(render({ studentStatus, history }, { kind: "suspended" }))).not.toContain(
-        "Corrigir último dia” em",
-      );
+      // Embaixo, em Plano atual, só o plano e o dia: o aviso já disse o resto.
+      expect(text(html)).toMatch(/Plano atual O plano Kids vale até 15\/01\/2027\. (Ligar|Aluno)/);
+      const suspended = text(render({ studentStatus, history }, { kind: "suspended" }));
+      expect(suspended).toContain("e a mensalidade de janeiro de 2027 ainda sai.");
+      expect(suspended).not.toContain("Corrigir último dia” em");
     }
-    expect(text(render({ history }))).not.toContain("com plano até");
+    expect(text(render({ history }))).not.toContain("Aluno ativo.");
+  });
+
+  it("troca para bolsa com o mês ainda por sair pelo plano antigo: o aviso aparece, e diz os dois passos", () => {
+    const free = { discountKind: "scholarship" as const, expectedAmountCents: 0 };
+    const html = render(
+      away({
+        current: plan({ startsOn: "2027-01-01", ...free }),
+        history: [past({ endsOn: "2026-12-31" })],
+      }),
+    );
+    expect(text(html)).toContain(
+      "A mensalidade de dezembro de 2026 ainda sai pelo plano anterior, Kids. Se ele não vai pagar, use “Anular ligação” abaixo, e depois use “Corrigir último dia” em Planos anteriores, com um dia até 30/11/2026.",
+    );
+    expect(voidButtons(html.slice(0, html.indexOf(HISTORY)))).toHaveLength(1);
+    // O segundo botão aparece depois do primeiro passo.
+    expect(buttons(html, "Corrigir último dia")).toHaveLength(0);
+    const next = render(away({ current: null, history: [past({ endsOn: "2026-12-31" })] }));
+    expect(buttons(next, "Corrigir último dia")).toHaveLength(1);
+  });
+
+  it("bolsista que saiu: o plano aberto, sem falar em mensalidade", () => {
+    const current = plan({ discountKind: "scholarship", expectedAmountCents: 0 });
+    const html = text(
+      render({ studentStatus: "inactive", current, inactiveWithOpenSubscription: true }),
+    );
+    expect(html).toContain(
+      "Aluno inativo com plano aberto. O plano não se encerra sozinho. Se ele não vai voltar, encerre o plano abaixo.",
+    );
+    expect(html).not.toMatch(/continuam sendo geradas|não vai (mais )?pagar/);
   });
 
   it("sem o que cobrar não há aviso: sem plano, com bolsa ou com o último mês já cobrado", () => {
@@ -317,7 +373,7 @@ describe("afastado com plano aberto", () => {
       away({ current: null, history: [past()] }),
       { current: plan() },
     ]) {
-      expect(text(render(finance))).not.toMatch(/com plano (aberto|até)/);
+      expect(text(render(finance))).not.toMatch(/Aluno (afastado|ativo)\b/);
     }
   });
 
@@ -414,10 +470,26 @@ describe("sem plano aberto, com o último ainda valendo", () => {
     }
   });
 
-  it("sem plano de verdade: nunca teve, terminou ontem ou só há anulada", () => {
+  it("terminou ontem, e o mês ainda não saiu: a mensalidade vem, também para o aluno ativo", () => {
+    const over = past({ endsOn: "2026-12-09" });
+    const html = text(render({ history: [over] }));
+    expect(html).toContain(
+      "O plano Kids acabou em 09/12/2026. A mensalidade de dezembro de 2026 ainda sai, e é a última. Se o último dia está errado, corrija-o em Planos anteriores.",
+    );
+    expect(html).not.toContain(NO_PLAN);
+    // Afastado: o aviso do alto diz isso e como parar, e aqui fica só o dia.
+    const away = text(render({ history: [over], studentStatus: "on_leave" }));
+    expect(away).toContain(
+      "O plano acabou em 09/12/2026, e a mensalidade de dezembro de 2026 ainda",
+    );
+    expect(away).toContain("Plano atual O plano Kids acabou em 09/12/2026. Ligar a um plano");
+  });
+
+  it("sem plano de verdade: nunca teve, terminou com o mês já cobrado ou só há anulada", () => {
     for (const past_ of [
       [],
-      [past({ endsOn: "2026-12-09" })],
+      [past({ endsOn: "2026-12-09", billedCompetences: ["2026-12-01"] })],
+      [past()],
       [voided({ endsOn: "2027-03-31" })],
     ]) {
       expect(text(render({ history: past_ }))).toContain(NO_PLAN);
@@ -482,6 +554,17 @@ describe("formulário de encerrar", () => {
     expect(html).toMatch(/<input[^>]*name="endsOn"[^>]*value="2026-12-10"/);
     expect(noticeOf(html)).toMatch(/^O mês desse dia é cobrado inteiro; depois dele, o aluno não/);
   });
+
+  it("plano que ainda não começou: nasce com o primeiro dia aceito, e diz como não cobrar nada", () => {
+    opened.current = "end";
+    const html = formOf(render({ current: plan({ startsOn: "2027-01-01" }) }), "Encerrar plano");
+    const input = html.match(/<input[^>]*name="endsOn"[^>]*>/)?.[0];
+    expect(input).toContain('value="2027-01-01"');
+    expect(input).toContain('min="2027-01-01"');
+    expect(text(html)).toContain(
+      "O plano Adulto livre começa em 01/01/2027. O último dia conta. Para não cobrar nada, use “Anular ligação”.",
+    );
+  });
 });
 
 describe("formulário de anulação", () => {
@@ -498,6 +581,17 @@ describe("formulário de anulação", () => {
     expect(text(html)).toContain("Voltar");
     expect(noticeOf(html)).toBe(
       "Anular desfaz a ligação com o plano Adulto livre desde o início, em 01/12/2026. Ela fica em Planos anteriores como anulada, com o motivo. O plano anterior, Kids, terminou em 30/11/2026 e continua encerrado. Depois de anular, ligue o aluno de novo a partir de 01/12/2026. Para uma data anterior, corrija primeiro o último dia do plano Kids, em Planos anteriores.",
+    );
+  });
+
+  it("quem trancou: não manda ligar de novo, e diz que ele para de ser cobrado", () => {
+    opened.current = "void";
+    const current = plan({ startsOn: "2027-01-01" });
+    expect(noticeOf(render({ studentStatus: "on_leave", current }))).toMatch(
+      /com o motivo\. O aluno fica sem plano e não recebe mensalidade\. Quando ele voltar, é só ligar um plano\.$/,
+    );
+    expect(noticeOf(render({ studentStatus: "active", current }))).toMatch(
+      /Depois de anular, ligue o aluno de novo\.$/,
     );
   });
 

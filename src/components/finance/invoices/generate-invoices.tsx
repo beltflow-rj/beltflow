@@ -150,7 +150,7 @@ export function GenerateInvoices({ slug, month, monthLabel, preview, withoutPlan
   const nothing = nothingToGenerate && !succeeded;
   const compact = nothing && cancelled.length === 0;
   const [countLine, ...noteLines] = preview ? generationPreviewLines(preview) : [];
-  const texts = reviewTexts(`${month}-01`, { left, onLeave });
+  const texts = reviewTexts(`${month}-01`, { left, onLeave, past });
 
   return (
     <section

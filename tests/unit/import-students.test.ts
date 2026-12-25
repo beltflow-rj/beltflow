@@ -657,6 +657,8 @@ describe("importRowLinks: a turma, o plano e o vencimento que o aluno recebe", (
     expect(away).toMatchObject({ classes: ["Adulto noite", "Kids"], plan: null });
     // Não promete nada a quem se afastar depois: esse continua com o plano.
     expect(away.note).toContain("já vem afastado na planilha, então não é cobrado");
+    // O banco só liga o plano da planilha a quem está ativo.
+    expect(away.note).toContain("mude o status para Ativo na ficha e, depois, ligue o plano");
   });
 
   it("sem turma e sem plano na linha não há o que explicar", () => {

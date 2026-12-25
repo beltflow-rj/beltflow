@@ -586,6 +586,35 @@ describe("previewInvoiceGeneration", () => {
     expect(calls("invoices")[0]?.calls).toContainEqual(["eq", "academy_id", ACADEMY]);
     await expect(dal.previewInvoiceGeneration(ACADEMY, "2026-12")).rejects.toThrow();
   });
+
+  it("quem não está treinando e já tem mensalidade de um mês depois: a leitura, e a saída dele", async () => {
+    const row = (id: string) => ({
+      ...subscriptionRow({ id }),
+      student_id: `a-${id}`,
+      students: { full_name: id, status: "on_leave", archived_at: null },
+    });
+    mocks.results.student_subscriptions = { data: [row("Ana"), row("Bia")], error: null, count: 2 };
+    mocks.results.invoices = (c) => ({
+      data: c.some(([method]) => method === "gt") ? [{ student_id: "a-Bia" }] : [],
+      error: null,
+      count: null,
+    });
+    const { onLeave } = await dal.previewInvoiceGeneration(ACADEMY, "2026-12-01");
+    expect(onLeave.map((s) => [s.name, s.exit])).toEqual([
+      ["Ana", "end"],
+      ["Bia", "ahead"],
+    ]);
+    const ahead = calls("invoices").find((q) => q.calls.some(([method]) => method === "gt"));
+    expect(ahead?.calls).toEqual(
+      expect.arrayContaining([
+        ["eq", "academy_id", ACADEMY],
+        ["gt", "competence", "2026-12-01"],
+        ["neq", "status", "cancelled"],
+        // Só de quem o cartão cita: a academia inteira seria uma linha por aluno e por mês.
+        ["in", "students.status", ["on_leave", "inactive", "cancelled"]],
+      ]),
+    );
+  });
 });
 
 describe("listActiveWithoutPlan", () => {
