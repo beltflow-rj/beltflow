@@ -134,7 +134,7 @@ const pause = (sql) => sql.replace(/^SELECT pg_catalog\.setval/m, "SELECT pg_sle
  */
 const cases = [
   {
-    name: "a cópia inteira passa, e o banco postgres fica com as mesmas linhas",
+    name: "a cópia inteira passa",
     untouched: true,
     status: 0,
     says: [/\d+ tabelas e \d+ linhas iguais às da cópia/, /vínculos entre tabelas também fecham/],
@@ -196,7 +196,7 @@ const cases = [
     says: [/Contagem diferente em 1 tabela/, /public\.students: cópia 9\d+, banco \d+/],
   },
   {
-    name: "linha que não cabe na tabela, e o banco postgres fica com as mesmas linhas",
+    name: "linha que não cabe na tabela",
     untouched: true,
     edits: { "data.sql": setCell("students", "birth_date", MARK) },
     born: true,
@@ -245,7 +245,8 @@ try {
       [`o banco postgres mudou: ${result.changed?.join("; ")}`]:
         untouched && result.changed.length > 0 && !result.others,
     });
-    if (result.others) say("       Sem prova do postgres: outro teste grava nele. Repita sozinho.");
+    if (result.others) say("       sem prova do banco postgres: outro teste grava nele");
+    else if (result.changed?.length === 0) say("       e o banco postgres ficou como estava");
   }
 
   // Duas paradas no meio, com todas as linhas já carregadas. No programa morto, sem tempo de fazer nada,

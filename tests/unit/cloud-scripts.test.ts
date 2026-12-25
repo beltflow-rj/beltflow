@@ -78,15 +78,16 @@ afterEach(() => {
 
 function run(script: string, args: string[], env: Record<string, string> = {}) {
   // No Windows os nomes não diferenciam maiúsculas: sai o de verdade antes de entrar o de mentira.
-  const inherited = Object.entries(process.env).filter(
-    ([name]) => !/^(home|userprofile|onedrive.*)$/i.test(name),
-  );
+  const inherited = { ...process.env };
+  for (const name of Object.keys(inherited)) {
+    if (/^(home|userprofile|onedrive.*)$/i.test(name)) delete inherited[name];
+  }
   const user = { HOME: home, USERPROFILE: home, OneDrive: join(home, "OneDrive") };
   return new Promise<{ code: number | string | null | undefined; out: string }>((resolve) => {
     execFile(
       process.execPath,
       [join(SCRIPTS, script), ...args],
-      { cwd: dir, env: { ...Object.fromEntries(inherited), ...user, ...env } },
+      { cwd: dir, env: { ...inherited, ...user, ...env } },
       (error, stdout, stderr) => resolve({ code: error ? error.code : 0, out: stdout + stderr }),
     );
   });
