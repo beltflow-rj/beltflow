@@ -191,7 +191,7 @@ describe("homeHighlight", () => {
     const moved = slot("Adulto", "2026-12-19T12:30:00Z", "09:30", {
       key: "schedule:nova",
       action: "none",
-      sameAs: { startTime: "09:00", cancelled: false },
+      sameAs: { startTime: "09:00", cancelled: false, ahead: false },
     });
 
     it("a hora nova de uma aula com a chamada feita não é outra aula, nem pede chamada", () => {
@@ -225,6 +225,37 @@ describe("homeHighlight", () => {
         slots: [done, doubt],
       });
       expect(readOnly.description).toBe(which);
+    });
+
+    it("na dúvida, a aula de agora e a próxima também não têm botão: o destaque leva à frequência", () => {
+      const already = "mas a turma já tem a chamada das 09:00.";
+      const check = "Confira se não é a mesma aula antes de abrir.";
+      const now = slot("Adulto", "2026-12-19T14:30:00Z", "11:30", {
+        endTime: "12:30",
+        maybeDoneAt: "09:00",
+      });
+      const next = slot("Adulto", "2026-12-19T22:00:00Z", "19:00", { maybeDoneAt: "09:00" });
+      for (const [doubt, which] of [
+        [now, "Adulto está acontecendo agora, até as 12:30"],
+        [next, "Adulto começa às 19:00"],
+      ] as const) {
+        const slots = [done, doubt];
+        const view = run("instructor", slots);
+        expect(view.description).toBe(`${which}, ${already} ${check}`);
+        expect(view.action).toEqual({
+          kind: "link",
+          href: paths.attendance,
+          label: "Ver a frequência",
+        });
+        const readOnly = homeHighlight({
+          ...{ role: "owner", fullName: "", now: NOW, paths, readOnly: true },
+          slots,
+        });
+        expect(readOnly.description).toBe(`${which}, ${already}`);
+        // A dúvida é da aula de que o destaque fala: a de antes, sem nenhuma, abre daqui.
+        const kids = slot("Kids", "2026-12-19T14:15:00Z", "11:15");
+        expect(run("instructor", [done, kids, doubt]).action).toEqual({ kind: "open", slot: kids });
+      }
     });
   });
 

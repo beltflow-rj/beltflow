@@ -165,14 +165,19 @@ export async function takeRoll(client: Client, grid: GridClass, ago: number) {
 }
 
 /** Registra agora, e fecha, uma aula extra de `ago` dias atrás (0: hoje). Devolve o id. */
-export async function recordExtra({ owner }: RollAcademy, grid: GridClass, ago: number) {
+export async function recordExtra(
+  { owner }: RollAcademy,
+  grid: GridClass,
+  ago: number,
+  { at = "05:00", minutes = 30 } = {},
+) {
   const id = ok(
     await owner.rpc("open_session", {
       p_class_id: grid.id,
       p_schedule_id: none,
       p_session_date: daysAgo(ago),
-      p_start_time: "05:00",
-      p_duration_minutes: 30,
+      p_start_time: at,
+      p_duration_minutes: minutes,
     }),
   );
   await closeRoll(owner, id);

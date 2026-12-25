@@ -1,5 +1,6 @@
 import type { BeltinhoPose } from "@/components/app/beltinho";
 import {
+  doubtAhead,
   missedDoubt,
   WINDOW_EXPIRED_ASK,
   WINDOW_EXPIRED_ASK_CLOSE,
@@ -69,7 +70,8 @@ const endOf = (slot: Pick<DaySlot, "startsAt" | "durationMinutes">) =>
  * "Chamada em dia" só quando a lista de aulas sem chamada foi lida e está vazia, e nenhuma chamada de
  * outro dia continua aberta. O que falta no dia são as aulas que os cartões dele pedem (dayScreenSlots).
  * A aula de agora e a única de hoje que passou sem chamada abrem aqui mesmo: no celular, o cartão delas
- * fica fora da primeira tela. Dia sem aula não tem destaque: o estado vazio da lista já fala por ele.
+ * fica fora da primeira tela. A que pode ser a mesma de uma chamada já feita (maybeDoneAt) não: o destaque
+ * manda conferir. Dia sem aula não tem destaque: o estado vazio da lista já fala por ele.
  */
 export function dayHighlight({
   slots: shown,
@@ -192,20 +194,29 @@ export function dayHighlight({
   const [next] = ahead;
   if (next) {
     const current = ahead.filter((slot) => new Date(slot.startsAt).getTime() <= nowMs);
-    const [only] = current;
+    const several = current.length > 1;
+    const [running] = current;
+    const title = `${held.length} ${plural(held.length, "aula", "aulas")} hoje`;
+    const what = several
+      ? `${current.length} aulas estão acontecendo agora`
+      : running
+        ? `${running.className} está acontecendo agora, até as ${running.endTime}`
+        : `Próxima: ${next.className} às ${next.startTime}`;
+    const doubt = asks ? doubtAhead(what, running ? current : [next]) : null;
+    if (doubt) {
+      return {
+        title,
+        description: `${doubt.text} Confira${doubt.check} antes de abrir.`,
+        pose: "guarda",
+        action: null,
+      };
+    }
     return {
-      title: `${held.length} ${plural(held.length, "aula", "aulas")} hoje`,
-      description:
-        current.length > 1
-          ? `${current.length} aulas estão acontecendo agora.${asks ? " Abra as chamadas para marcar quem treinou." : ""}`
-          : only
-            ? `${only.className} está acontecendo agora, até as ${only.endTime}.`
-            : `Próxima: ${next.className} às ${next.startTime}.`,
+      title,
+      description: `${what}.${asks && several ? " Abra as chamadas para marcar quem treinou." : ""}`,
       pose: "guarda",
       action:
-        asks && only?.action === "open" && current.length === 1
-          ? { kind: "open", slot: only }
-          : null,
+        asks && running?.action === "open" && !several ? { kind: "open", slot: running } : null,
     };
   }
 

@@ -100,6 +100,10 @@ export const WINDOW_EXPIRED_ASK = "Peça ao dono ou a um administrador para abri
 /** O mesmo, para a chamada que ficou aberta. */
 export const WINDOW_EXPIRED_ASK_CLOSE = "Peça ao dono ou a um administrador para fechar.";
 
+/** O que os destaques mandam conferir na aula que pode ser a mesma de uma chamada já feita. */
+const SAME_CLASS_CHECK = " se não é a mesma aula";
+const doneInSome = (count: number) => `Em ${count} delas, a turma já tem chamada neste dia.`;
+
 /**
  * Das aulas sem chamada do dia, a dúvida que os destaques contam antes de pedir: a turma já tem chamada, e pode ser a
  * mesma aula (maybeDoneAt); ou o horário saiu da grade, e pode não ter havido aula (offGrid). `check` completa o
@@ -117,8 +121,7 @@ export function missedDoubt(
   const gone = missed.filter((slot) => slot.maybeDoneAt === null && slot.offGrid);
   const [first] = [...done, ...gone];
   if (!first) return null;
-  const check =
-    gone.length === 0 ? " se não é a mesma aula" : done.length === 0 ? " se houve aula" : "";
+  const check = gone.length === 0 ? SAME_CLASS_CHECK : done.length === 0 ? " se houve aula" : "";
   if (missed.length === 1) {
     const why = first.maybeDoneAt
       ? `a turma já tem a das ${first.maybeDoneAt}`
@@ -127,10 +130,27 @@ export function missedDoubt(
     return { text, check };
   }
   const text = [
-    done.length > 0 ? `Em ${done.length} delas, a turma já tem chamada neste dia.` : "",
+    done.length > 0 ? doneInSome(done.length) : "",
     gone.length > 0 ? `Em ${gone.length} delas, o horário saiu da grade.` : "",
   ];
   return { text: text.filter(Boolean).join(" "), check };
+}
+
+/**
+ * A mesma dúvida na aula de agora, ou na próxima, que ainda não ficou sem chamada. `what` diz qual é, sem o ponto:
+ * "Adulto está acontecendo agora, até as 20:30".
+ */
+export function doubtAhead(
+  what: string,
+  ahead: readonly { maybeDoneAt: string | null }[],
+): { text: string; check: string } | null {
+  const done = ahead.flatMap((slot) => slot.maybeDoneAt ?? []);
+  if (done.length === 0) return null;
+  const text =
+    ahead.length === 1
+      ? `${what}, mas a turma já tem a chamada das ${done[0]}.`
+      : `${what}. ${doneInSome(done.length)}`;
+  return { text, check: SAME_CLASS_CHECK };
 }
 
 const WEEKDAY_LIST = new Intl.ListFormat("pt-BR", { style: "long", type: "conjunction" });
