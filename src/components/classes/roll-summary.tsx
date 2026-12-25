@@ -2,7 +2,7 @@
 
 import { CheckCheck, CircleAlert, Clock, LoaderCircle, LogIn, RotateCcw } from "lucide-react";
 import Link from "next/link";
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 
 import {
   changedCountText,
@@ -16,8 +16,49 @@ import { cn } from "@/lib/utils";
 /** O que failureSummary diz das falhas da chamada (roll-state.ts). */
 export type RollFailures = NonNullable<ReturnType<typeof failureSummary>>;
 
-/** "Tentar todas": parado, lendo o banco antes de mandar, ou sem resposta da última vez. */
-export type RetryAllStatus = "idle" | "reading" | "unreachable";
+/** "Tentar de novo" e "Tentar todas": parado, lendo o banco antes de mandar, ou sem resposta da última vez. */
+export type RetryStatus = "idle" | "reading" | "unreachable";
+
+/** Ao lado do botão que leu o banco e não teve resposta. */
+export const STILL_UNREACHABLE = "Ainda sem resposta do servidor.";
+
+/**
+ * "Tentar de novo" e "Tentar todas". `target`: o aluno, ou "all" (a chamada acha por ele onde pôr o foco
+ * quando o botão sai da tela). Ocupado (`busy`), continua focável: desativado, o botão perderia o foco de
+ * quem o usou.
+ */
+export function RetryButton({
+  target,
+  busy,
+  disabled,
+  describedBy,
+  onRetry,
+  children,
+}: {
+  target: string;
+  /** Lendo o banco. */
+  busy: boolean;
+  disabled: boolean;
+  describedBy?: string;
+  onRetry: (target: string) => void;
+  children: ReactNode;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      className="h-11 px-4"
+      data-retry={target}
+      aria-busy={busy}
+      aria-describedby={describedBy}
+      disabled={disabled}
+      onClick={busy ? undefined : () => onRetry(target)}
+    >
+      {busy ? <LoaderCircle className="animate-spin" aria-hidden /> : <RotateCcw aria-hidden />}
+      {children}
+    </Button>
+  );
+}
 
 /**
  * Aviso acima da lista quando alguma marcação falhou: quantas não foram salvas e quantas estão sem
@@ -34,17 +75,16 @@ export function RollFailureSummary({
   disabled,
   signInHref,
   retryAll = "idle",
-  onRetryAll,
+  onRetry,
 }: {
   failures: RollFailures;
   canEdit: boolean;
   disabled: boolean;
   /** /login com o endereço da chamada no "next". */
   signInHref: string;
-  retryAll?: RetryAllStatus;
-  onRetryAll: () => void;
+  retryAll?: RetryStatus;
+  onRetry: (target: string) => void;
 }) {
-  const reading = retryAll === "reading";
   return (
     <div className="border-destructive/40 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border p-3">
       <p className="text-destructive flex min-w-0 flex-1 basis-60 items-start gap-1.5 text-sm">
@@ -65,25 +105,16 @@ export function RollFailureSummary({
       ) : null}
       {canEdit && failures.retriable > 1 ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <Button
-            type="button"
-            variant="outline"
-            className="h-11 px-4"
-            data-retry="all"
-            // Continua focável enquanto lê: desativado, o botão perderia o foco de quem o usou.
-            aria-busy={reading}
+          <RetryButton
+            target="all"
+            busy={retryAll === "reading"}
             disabled={disabled}
-            onClick={reading ? undefined : onRetryAll}
+            onRetry={onRetry}
           >
-            {reading ? (
-              <LoaderCircle className="animate-spin" aria-hidden />
-            ) : (
-              <RotateCcw aria-hidden />
-            )}
             Tentar todas
-          </Button>
+          </RetryButton>
           <p role="status" className="text-sm font-semibold">
-            {retryAll === "unreachable" ? "Ainda sem resposta do servidor." : null}
+            {retryAll === "unreachable" ? STILL_UNREACHABLE : null}
           </p>
         </div>
       ) : null}

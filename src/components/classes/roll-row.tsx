@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  Archive,
-  CircleAlert,
-  CircleCheck,
-  LoaderCircle,
-  RotateCcw,
-  UserMinus,
-} from "lucide-react";
+import { Archive, CircleAlert, CircleCheck, LoaderCircle, UserMinus } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
 
 import {
@@ -22,8 +15,12 @@ import {
   type RollGroupName,
   type RollRow,
 } from "@/components/classes/roll-state";
+import {
+  RetryButton,
+  type RetryStatus,
+  STILL_UNREACHABLE,
+} from "@/components/classes/roll-summary";
 import { StudentStatusBadge } from "@/components/students/status-badge";
-import { Button } from "@/components/ui/button";
 import {
   ATTENDANCE_STATUS_SHORT_LABELS,
   ATTENDANCE_STATUSES,
@@ -189,6 +186,7 @@ export function RollRowItem({
   disabled,
   showNoMark = true,
   reason = null,
+  retry = "idle",
   onMark,
   onRemoveDropIn,
   onRetry,
@@ -203,6 +201,8 @@ export function RollRowItem({
   showNoMark?: boolean;
   /** O motivo da falha (null quando o aviso acima da lista já o diz). */
   reason?: string | null;
+  /** Como está o "Tentar de novo" desta linha. */
+  retry?: RetryStatus;
   /** Toque num dos botões Presente, Falta e Justificada. */
   onMark: (studentId: string, status: AttendanceStatus) => void;
   /** "Remover avulso". */
@@ -314,21 +314,21 @@ export function RollRowItem({
               <span className="wrap-anywhere">
                 <span className="font-semibold">{failureTitle(failure, row.group)}</span>
                 {reason ? ` ${reason}` : null}
+                <span role="status">
+                  {retry === "unreachable" ? ` ${STILL_UNREACHABLE}` : null}
+                </span>
               </span>
             </p>
             {editable ? (
-              <Button
-                type="button"
-                variant="outline"
-                className="h-11 px-4"
-                data-retry={row.studentId}
-                aria-describedby={`${describedBy} ${failureId}`}
+              <RetryButton
+                target={row.studentId}
+                busy={retry === "reading"}
+                describedBy={`${describedBy} ${failureId}`}
                 disabled={disabled}
-                onClick={() => onRetry(row.studentId)}
+                onRetry={onRetry}
               >
-                <RotateCcw aria-hidden />
                 Tentar de novo
-              </Button>
+              </RetryButton>
             ) : null}
           </div>
         ) : null}

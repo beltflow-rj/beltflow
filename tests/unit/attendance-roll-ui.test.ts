@@ -16,7 +16,7 @@ import {
 } from "@/components/classes/roll-state";
 import {
   MarkAllDone,
-  type RetryAllStatus,
+  type RetryStatus,
   RollFailureSummary,
 } from "@/components/classes/roll-summary";
 import type { LeftRoll } from "@/components/classes/roll-store";
@@ -50,7 +50,10 @@ const tap = (status: AttendanceStatus, request: number): RollEvent => ({
 });
 const unanswered = { ok: false as const, error: NETWORK_ERROR };
 
-function renderRow(state: RollState): string {
+function renderRow(
+  state: RollState,
+  over: Partial<Parameters<typeof RollRowItem>[0]> = {},
+): string {
   return renderToStaticMarkup(
     createElement(RollRowItem, {
       row: state.rows[carla.studentId]!,
@@ -59,6 +62,7 @@ function renderRow(state: RollState): string {
       onMark: () => {},
       onRemoveDropIn: () => {},
       onRetry: () => {},
+      ...over,
     }),
   );
 }
@@ -261,18 +265,9 @@ describe("outra pessoa mudou o aluno com a marcação desta tela parada (D-S16-3
   );
 
   it("a linha mostra o que está no sistema, diz qual marcação ficou parada e pergunta, com Tentar de novo", () => {
-    const row = state.rows[carla.studentId]!;
-    const html = renderToStaticMarkup(
-      createElement(RollRowItem, {
-        row,
-        editable: true,
-        disabled: false,
-        reason: failureReason(state, row.failure!),
-        onMark: () => {},
-        onRemoveDropIn: () => {},
-        onRetry: () => {},
-      }),
-    );
+    const html = renderRow(state, {
+      reason: failureReason(state, state.rows[carla.studentId]!.failure!),
+    });
     expect(button(html, "present")).toContain('aria-pressed="true"');
     expect(button(html, "absent")).toContain("border-dashed");
     expect(html).toContain("Sem confirmação: Falta.");
@@ -287,7 +282,7 @@ describe("outra pessoa mudou o aluno com a marcação desta tela parada (D-S16-3
         canEdit: true,
         disabled: false,
         signInHref: "/login",
-        onRetryAll: () => {},
+        onRetry: () => {},
       }),
     );
     expect(html).toContain("1 marcação está sem confirmação.");
@@ -296,10 +291,28 @@ describe("outra pessoa mudou o aluno com a marcação desta tela parada (D-S16-3
   });
 });
 
+describe("Tentar de novo na linha", () => {
+  const groups = { main: [carla], onLeave: [], dropIns: [], others: [] };
+  const failed = run(initRollState(groups, { renderedAt: 1_000 }), tap("absent", 1), {
+    type: "resolve",
+    entries: [entry("absent", 1)],
+    result: unanswered,
+  });
+  /** O aviso da linha: a caixa dele, com o texto e o botão. */
+  const notice = (html: string) => /<div class="flex flex-wrap.*/s.exec(html)?.[0];
+
+  it("lê o banco antes de mandar: ocupado; sem resposta, diz na própria linha", () => {
+    expect(notice(renderRow(failed, { retry: "reading" }))).toContain('aria-busy="true"');
+    const unreachable = notice(renderRow(failed, { retry: "unreachable" }))!;
+    expect(unreachable).toMatch(/role="status"> Ainda sem resposta do servidor\./);
+    expect(unreachable).toContain('aria-busy="false"');
+  });
+});
+
 describe("sessão que acabou no meio da chamada: o caminho para entrar de novo (ux-UX3-05, ux-UX3-06)", () => {
   const summary = (
     over: Partial<Parameters<typeof RollFailureSummary>[0]["failures"]>,
-    retryAll?: RetryAllStatus,
+    retryAll?: RetryStatus,
   ) =>
     renderToStaticMarkup(
       createElement(RollFailureSummary, {
@@ -316,7 +329,7 @@ describe("sessão que acabou no meio da chamada: o caminho para entrar de novo (
         disabled: false,
         signInHref: "/login?next=%2Fapp%2Facademia-demo%2Fattendance%2Fx",
         retryAll,
-        onRetryAll: () => {},
+        onRetry: () => {},
       }),
     );
 

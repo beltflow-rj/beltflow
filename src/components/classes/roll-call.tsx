@@ -37,6 +37,7 @@ import {
   fetchRollSnapshot,
   readWhenIdle,
   ROLL_CALM_MS,
+  ROLL_FRESH_MS,
   ROLL_REFRESH_MS,
   rollIsQuiet,
   type RollWatch,
@@ -45,7 +46,7 @@ import {
 import { rollControlId, RollRowItem } from "@/components/classes/roll-row";
 import {
   MarkAllDone,
-  type RetryAllStatus,
+  type RetryStatus,
   RollFailureSummary,
 } from "@/components/classes/roll-summary";
 import {
@@ -62,6 +63,7 @@ import {
   hasAnyMark,
   hasUnannounced,
   initRollState,
+  isUnsure,
   mainSaveCounts,
   type MarkEntry,
   markTapAction,
@@ -69,7 +71,6 @@ import {
   refusedUnmarkedRows,
   removeDropInAction,
   retryAllRows,
-  retryEntries,
   retryEntry,
   type RollEvent,
   rollCounts,
@@ -102,6 +103,13 @@ import { CLASS_LIMITS } from "@/lib/validations/classes";
 const SAVED_VISIBLE_MS = 2500;
 /** Os resultados são anunciados juntos, no máximo um anúncio por segundo. */
 const ANNOUNCE_DELAY_MS = 1000;
+/** Quanto a pergunta de uma linha precisa estar na tela para o toque seguinte ser a resposta dela. */
+const QUESTION_READ_MS = 1000;
+
+/** A linha pergunta desde `since` (performance.now): o toque de agora já vinha a caminho, ou responde? */
+function answersQuestion(since: number | undefined): boolean {
+  return since !== undefined && performance.now() - since >= QUESTION_READ_MS;
+}
 
 /** Ação de formulário que mora fora da chamada (RollWorkspace), para o resultado sobreviver à troca de status. */
 export type SessionFormAction<T> = {
@@ -279,6 +287,9 @@ export function RollCall({
       initial,
       groups: atOpen.groups,
       ...atOpen.page,
+      // O retrato veio no documento, e é no máximo tão velho quanto ele. Por um link, o documento é o
+      // da primeira página, e a chamada lê o banco antes de mandar o que ficou guardado.
+      fresh: performance.now() <= ROLL_FRESH_MS,
       send: (entries, signal) => postMarks(slug, sessionId, userId, entries, signal),
       tabClock: async (tabId) => {
         const clock = await attendanceTabClockAction(slug, sessionId, tabId);
@@ -316,7 +327,9 @@ export function RollCall({
   // do fechamento de antes ("2 faltas registradas…") deixa de valer e não volta mais: ao voltar,
   // ele puxaria o foco no meio dos toques.
   const [undone, setUndone] = useState<{ groups: RollGroupsInput; close: unknown } | null>(null);
-  const [retryingAll, setRetryingAll] = useState<RetryAllStatus>("idle");
+  /** O "Tentar de novo" (o aluno) ou "Tentar todas" ("all") que lê o banco agora, ou que não conseguiu. */
+  const [retrying, setRetrying] = useState<{ target: string; status: RetryStatus } | null>(null);
+  const retryStatus = (target: string) => (retrying?.target === target ? retrying.status : "idle");
   /** "Fechar chamada" tocado: a tela ainda está mandando o que falta. */
   const [savingToClose, setSavingToClose] = useState(false);
   // A recusa de "Cancelar aula" que já ficou para trás: a pessoa mexeu na chamada depois dela.
@@ -426,7 +439,7 @@ export function RollCall({
           changedAt: snapshot.changedAt,
           clock: snapshot.clock,
         });
-        setRetryingAll((now) => (now === "unreachable" ? "idle" : now));
+        setRetrying((now) => (now?.status === "unreachable" ? null : now));
         return "shown";
       },
       {
@@ -460,6 +473,13 @@ export function RollCall({
     }
     return watch.stop;
   }, [router, slug, sessionId, userId, rollOpen, dispatch, keepFocus]);
+
+  // A marcação mandada de novo foi aceita, mas o banco pode tê-la ignorado: a primeira tinha chegado, e
+  // outra pessoa mudou o aluno depois. Só uma leitura diz o que ficou, e a tela não espera a próxima.
+  const doubtful = Object.values(state.rows).some((row) => row.sync === "saved" && isUnsure(row));
+  useEffect(() => {
+    if (doubtful) watching.current?.check();
+  }, [doubtful]);
 
   /**
    * Põe na fila de envio (uma requisição por vez; o que chegar no meio sai junto na próxima). Sem
@@ -527,35 +547,47 @@ export function RollCall({
     }
   }
 
-  function handleRetry(studentId: string) {
-    const row = editableRow(studentId);
-    const entry = row && retryEntry(row);
-    if (!entry) return;
-    focusNext.current = () => rowControl(row, entry.status);
-    // A mesma marcação, com o mesmo seq: se a primeira chegou ao banco, esta não muda nada.
-    submit([entry]);
-  }
-
   const readNow = () =>
     readWhenIdle(
       async () => watching.current?.read() ?? "unreachable",
       () => rollStore.idle(sessionId),
     );
 
+  // Desde quando cada linha pergunta à pessoa o que fazer com o aluno que outra mudou.
+  const askedAt = useRef(new Map<string, number>());
+  useEffect(() => {
+    for (const { studentId, failure } of Object.values(state.rows)) {
+      if (failure?.system !== "changed") askedAt.current.delete(studentId);
+      else if (!askedAt.current.has(studentId)) askedAt.current.set(studentId, performance.now());
+    }
+  }, [state.rows]);
+
   /**
-   * "Tentar todas" lê o banco antes, para deixar de fora o aluno que outra pessoa mudou. Sem a leitura
-   * (sem resposta, a sessão acabou, a chamada foi fechada agora), nada sai, e a tela diz por quê.
+   * "Tentar de novo" (o aluno) e "Tentar todas" ("all") leem o banco antes, para não passar por cima do
+   * que outra pessoa marcou: o aluno que ela mudou fica de fora, e a linha dele pergunta. O toque que
+   * responde à pergunta (QUESTION_READ_MS) manda na hora. Sem a leitura (sem resposta, a sessão acabou,
+   * a chamada foi fechada agora), nada sai, e a tela diz por quê.
    */
-  async function retryAll() {
+  async function retry(target: string) {
     if (!canEdit || locked) return;
-    setRetryingAll("reading");
+    const asking = state.rows[target];
+    if (asking && answersQuestion(askedAt.current.get(target))) {
+      resend([asking]);
+      return;
+    }
+    setRetrying({ target, status: "reading" });
     const result = await readNow();
-    setRetryingAll(result === "unreachable" ? "unreachable" : "idle");
+    setRetrying(result === "unreachable" ? { target, status: result } : null);
     const roll = rollStore.getState(sessionId);
-    const [first] = roll ? retryAllRows(roll) : [];
-    if (result !== "shown" || !roll || !first || live.current.locked) return;
-    focusNext.current = () => rowControl(first, first.failure?.status ?? null);
-    submit(retryEntries(roll));
+    if (result !== "shown" || !roll || live.current.locked) return;
+    resend(retryAllRows(roll).filter((row) => target === "all" || row.studentId === target));
+  }
+
+  /** Manda de novo as marcações destas linhas. */
+  function resend(rows: readonly RollRow[]) {
+    const [first] = rows;
+    if (first) focusNext.current = () => rowControl(first, first.failure?.status ?? null);
+    submit(rows.flatMap((row) => retryEntry(row) ?? []));
   }
 
   /**
@@ -673,9 +705,10 @@ export function RollCall({
             ? failureReason(state, row.failure)
             : null
         }
+        retry={retryStatus(row.studentId)}
         onMark={handleMark}
         onRemoveDropIn={handleRemoveDropIn}
-        onRetry={handleRetry}
+        onRetry={retry}
         onFocusLost={handleRowFocusLost}
       />
     ));
@@ -711,8 +744,8 @@ export function RollCall({
             canEdit={canEdit}
             disabled={locked}
             signInHref={`/login?next=${encodeURIComponent(rollPath(slug, sessionId))}`}
-            retryAll={retryingAll}
-            onRetryAll={retryAll}
+            retryAll={retryStatus("all")}
+            onRetry={retry}
           />
         ) : null}
 

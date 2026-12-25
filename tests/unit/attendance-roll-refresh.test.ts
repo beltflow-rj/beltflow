@@ -5,6 +5,7 @@ import {
   type ReadResult,
   readWhenIdle,
   ROLL_CALM_MS,
+  ROLL_FRESH_MS,
   ROLL_REFRESH_MS,
   ROLL_REFRESH_TIMEOUT_MS,
   rollIsQuiet,
@@ -249,6 +250,48 @@ describe("watchRoll: o que ficou parado sai depois da leitura que dá certo", ()
     expect(read).toHaveBeenCalledTimes(2);
     expect(send).toHaveBeenCalledTimes(1);
     stop();
+  });
+});
+
+describe("watchRoll: a leitura lenta não libera o envio sozinho", () => {
+  /** Leituras que demoram o que cada uma diz (ms), na ordem. */
+  function slowReads(...times: number[]) {
+    const send = vi.fn(() => {});
+    const read = vi.fn(
+      () => new Promise<ReadResult>((resolve) => setTimeout(() => resolve("shown"), times.shift())),
+    );
+    const parked = { waiting: () => true, calmIn: () => 0, send };
+    return { read, send, watch: watchRoll(read, { everyMs: ROLL_REFRESH_MS, parked }) };
+  }
+
+  it("a que passou de 2 segundos mostra o que veio e lê de novo; a de agora libera", async () => {
+    const { read, send, watch } = slowReads(9_000, 300);
+    watch.check();
+    await vi.advanceTimersByTimeAsync(9_000);
+    // Antes: a marcação saía aqui, por cima do que outra pessoa marcou nesses 9 segundos.
+    expect(send).not.toHaveBeenCalled();
+    expect(read).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(send).toHaveBeenCalledTimes(1);
+    watch.stop();
+  });
+
+  it("no limite, ainda vale; lenta outra vez, o envio fica para a próxima conferência", async () => {
+    const edge = slowReads(ROLL_FRESH_MS);
+    edge.watch.check();
+    await vi.advanceTimersByTimeAsync(ROLL_FRESH_MS);
+    expect(edge.send).toHaveBeenCalledTimes(1);
+    edge.watch.stop();
+
+    const { read, send, watch } = slowReads(2_001, 5_000, 200);
+    watch.check();
+    await vi.advanceTimersByTimeAsync(ROLL_REFRESH_MS - 1);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(send).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(201);
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(send).toHaveBeenCalledTimes(1);
+    watch.stop();
   });
 });
 

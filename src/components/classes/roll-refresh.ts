@@ -15,6 +15,11 @@ export const ROLL_REFRESH_MS = 45_000;
 /** Quanto tempo a leitura espera a resposta antes de desistir. */
 export const ROLL_REFRESH_TIMEOUT_MS = 10_000;
 /**
+ * Quanto a leitura pode demorar para ainda liberar o envio sozinho. Enquanto ela não volta, outra pessoa
+ * pode marcar o aluno, e a marcação parada passaria por cima.
+ */
+export const ROLL_FRESH_MS = 2_000;
+/**
  * Com marcação parada, a leitura e o envio sozinhos esperam este tempo sem toque na lista: quando uma
  * falha some, as linhas sobem, e o toque seguinte cairia no aluno errado.
  */
@@ -123,18 +128,22 @@ export async function readWhenIdle(
  * em tempos. Só com a aba à vista e conexão, uma leitura por vez. A que falha não avisa ninguém.
  * Depois da que vale, manda o que ficou parado (`parked`), uma vez. Com marcação parada e toque há
  * pouco na lista, espera a pausa antes de ler; com toque durante a leitura, espera e lê de novo,
- * porque ela já ficou velha para dizer que ninguém mudou os alunos.
+ * porque ela já ficou velha para dizer que ninguém mudou os alunos. A que passou de ROLL_FRESH_MS
+ * também: mostra o que veio e lê mais uma vez, e, se demorar de novo, o envio fica para a próxima.
  */
 export function watchRoll(
   read: (signal: AbortSignal) => Promise<ReadResult>,
   { everyMs, parked }: { everyMs: number | null; parked?: ParkedMarks },
 ): RollWatch {
   let current: { controller: AbortController; done: Promise<ReadResult> } | null = null;
+  /** Quanto demorou a última leitura (ms). */
+  let took = 0;
   let calm: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
 
   async function attempt(controller: AbortController): Promise<ReadResult> {
     const timeout = setTimeout(() => controller.abort(), ROLL_REFRESH_TIMEOUT_MS);
+    const started = performance.now();
     try {
       return await read(controller.signal);
     } catch {
@@ -142,6 +151,7 @@ export function watchRoll(
       return "unreachable";
     } finally {
       clearTimeout(timeout);
+      took = performance.now() - started;
       current = null;
     }
   }
@@ -158,9 +168,15 @@ export function watchRoll(
   }
 
   async function check() {
-    if (stopped || waitForCalm()) return;
-    if ((await run()) !== "shown" || stopped || waitForCalm()) return;
-    if (parked?.waiting()) parked.send();
+    for (let i = 0; i < 2; i += 1) {
+      if (stopped || waitForCalm()) return;
+      if ((await run()) !== "shown" || stopped || waitForCalm()) return;
+      if (!parked?.waiting()) return;
+      if (took <= ROLL_FRESH_MS) {
+        parked.send();
+        return;
+      }
+    }
   }
 
   /** Há marcação parada, e a pessoa ainda toca na lista: confere quando ela parar. */

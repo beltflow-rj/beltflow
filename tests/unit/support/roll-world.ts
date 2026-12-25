@@ -33,7 +33,9 @@
 //   (revalidação), como RollCall faz (open, close, rebase, refresh ao sair depois de marcar);
 // - a leitura que a tela aberta faz sozinha (GET no caminho das marcações, roll-refresh.ts), feita e
 //   entregue em dois passos: a que cruza com um envio é jogada fora, e a que vale manda de novo o que
-//   ficou parado (a lista está sempre calma: a pausa de 3 s é provada em roll-refresh);
+//   ficou parado (a lista está sempre calma, e a leitura é sempre rápida: a pausa de 3 s e o limite de
+//   2 s são provados em roll-refresh). "Tentar de novo", "Tentar todas" e "Fechar chamada" leem antes de
+//   mandar;
 // - a pessoa toca exatamente como os manipuladores de src/components/classes/roll-call.tsx;
 // - relógio falso (vi.useFakeTimers) para o corte de 20 s de cada requisição. O corte não alcança o
 //   servidor: a que já tinha saído inteira do navegador chega (antes de qualquer pedido mais novo) e
@@ -64,7 +66,6 @@ import {
   refusedUnmarkedRows,
   removeDropInAction,
   retryAllRows,
-  retryEntries,
   retryEntry,
   ROLL_RESEND_MAX,
   ROLL_SEND_TIMEOUT_MS,
@@ -640,6 +641,7 @@ export class World {
     const entries = rowsToResend(this.state()!, true).flatMap((row) => retryEntry(row) ?? []);
     if (entries.length === 0) return;
     this.count("antes-de-fechar:saiu");
+    this.checkButton("Fechar chamada", entries);
     for (const { studentId } of entries) this.alone.delete(studentId);
     const request = this.store.nextRequest();
     this.store.dispatch(SESSION, { type: "request", request, entries });
@@ -649,6 +651,27 @@ export class World {
       SESSION,
       entries.map((e) => ({ ...e, request })),
     );
+  }
+
+  /** "Tentar de novo" (o aluno) e "Tentar todas" ("all"), como RollCall: retry. */
+  retry(target: string) {
+    const asking = this.state()!.rows[target];
+    if (asking?.failure?.system === "changed") {
+      // A pessoa leu a pergunta da linha e respondeu: vai na hora.
+      this.count("tentar:respondeu");
+      this.submit([retryEntry(asking)!]);
+      return;
+    }
+    if (!this.readForButton()) return;
+    if (failedRows(this.state()!).some((row) => row.failure?.system === "changed"))
+      this.count("tentar:deixou-para-a-pessoa");
+    const left = retryAllRows(this.state()!);
+    const rows = left.filter((row) => target === "all" || row.studentId === target);
+    const entries = rows.flatMap((row) => retryEntry(row) ?? []);
+    if (entries.length === 0) return;
+    this.count(target === "all" ? "tentar:todas" : "tentar:uma");
+    this.checkButton(target === "all" ? "Tentar todas" : "Tentar de novo", entries);
+    this.submit(entries);
   }
 
   /** A tela lê o banco (o servidor lê o relógio da aba antes das listas: a rota). */
@@ -961,29 +984,53 @@ export class World {
   }
 
   /**
-   * L (a trava): a marcação que sai sozinha nunca troca o que outro aparelho gravou e a leitura já
-   * mostrava. Fica de fora o que a tela não tem como ver: o outro aparelho gravou depois da leitura,
-   * ou deixou o aluno como a última marcação desta aba que chegou, ou como estava no toque sem que
-   * nenhuma desta aba tivesse chegado no meio. A falta do fechamento não é marcação de ninguém, e a que
-   * saiu com o id desta aba é dela, mesmo que outra conta tenha entrado e saído no meio.
+   * Mandar esta marcação trocaria o que outro aparelho marcou e a tela, com o que leu até `readAt`, já
+   * mostrava? Fica de fora o que ela não tem como ver: o outro aparelho gravou depois da leitura, ou
+   * deixou o aluno como a última marcação desta aba que chegou, ou como estava no toque sem que nenhuma
+   * desta aba tivesse chegado no meio. A falta do fechamento não é marcação de ninguém, e a que saiu com
+   * o id desta aba é dela, mesmo que outra conta tenha entrado e saído no meio.
    */
-  checkLock(call: Call, m: SentMark) {
+  overOther(id: string, status: AttendanceStatus | null, readAt: number): Write | null {
     const tabId = this.store.tabId(SESSION);
-    const readAt = call.alone.get(m.studentId);
-    const last = this.lastWrite.get(m.studentId);
-    const db = this.dbStatus(m.studentId);
-    if (readAt === undefined || last?.by !== "other" || last.closing || last.clock > readAt) return;
-    if (last.tabId === tabId) return;
+    const last = this.lastWrite.get(id);
+    const db = this.dbStatus(id);
+    if (last?.by !== "other" || last.tabId === tabId || last.closing || last.clock > readAt) {
+      return null;
+    }
     const own = this.commits
-      .filter((c) => c.studentId === m.studentId && (!c.foreign || c.tabId === tabId))
+      .filter((c) => c.studentId === id && (!c.foreign || c.tabId === tabId))
       .at(-1);
-    if (db === m.status || db === own?.status) return;
-    const arrived = own !== undefined && own.clock > (this.tapAsOf.get(m.studentId) ?? 0);
-    if (db === this.tapSaw.get(m.studentId) && !arrived) return;
-    this.fail(
-      "L-trava",
-      `${this.key(m.studentId)}=${short(m.status)} saiu sozinha e trocou ${short(db)}, que outro aparelho gravou @${last.clock} e a leitura @${readAt} já mostrava`,
-    );
+    if (db === status || db === own?.status) return null;
+    const arrived = own !== undefined && own.clock > (this.tapAsOf.get(id) ?? 0);
+    return db === this.tapSaw.get(id) && !arrived ? null : last;
+  }
+
+  /**
+   * L-botao: "Tentar de novo", "Tentar todas" e "Fechar chamada" não passam por cima do que outro
+   * aparelho marcou e a leitura deles mostrou, também antes de fechar a chamada. Quem troca é o toque que
+   * responde à pergunta da linha.
+   */
+  checkButton(button: string, entries: RollEntry[]) {
+    const readAt = this.state()!.snapshotAt;
+    for (const { studentId, status } of entries) {
+      const other = this.overOther(studentId, status, readAt);
+      if (other)
+        this.fail(
+          "L-botao",
+          `${button} mandou ${this.key(studentId)}=${short(status)} por cima de ${short(this.dbStatus(studentId))}, que outro aparelho gravou @${other.clock} e a leitura @${readAt} já mostrava`,
+        );
+    }
+  }
+
+  /** L (a trava): a marcação que sai sozinha nunca troca o que a leitura já mostrava (overOther). */
+  checkLock(call: Call, m: SentMark) {
+    const readAt = call.alone.get(m.studentId);
+    const last = readAt === undefined ? null : this.overOther(m.studentId, m.status, readAt);
+    if (last)
+      this.fail(
+        "L-trava",
+        `${this.key(m.studentId)}=${short(m.status)} saiu sozinha e trocou ${short(this.dbStatus(m.studentId))}, que outro aparelho gravou @${last.clock} e a leitura @${readAt} já mostrava`,
+      );
   }
 
   closeSession(by: "close" | "other", callId: number) {
@@ -1222,6 +1269,8 @@ export class World {
       closed: snap.closed,
       canSend: snap.props.canEdit,
       changedAt: snap.changedAt,
+      // Só o documento que acabou de abrir manda com o retrato da página: por um link, ela lê antes.
+      fresh: how === "recarregar",
       send: this.makeSend(),
     });
     this.aloneAt = null;
@@ -1509,12 +1558,11 @@ export class World {
         if (!this.canUi() || !st) break;
         const rows = failedRows(st);
         if (rows.length === 0) break;
-        const row = rows[a.k % rows.length]!;
-        this.submit([retryEntry(row)!]);
+        this.retry(rows[a.k % rows.length]!.studentId);
         break;
       }
       case "retryAll":
-        if (this.canUi() && st && retryAllRows(st).length > 1) this.submit(retryEntries(st));
+        if (this.canUi() && st && retryAllRows(st).length > 1) this.retry("all");
         break;
       case "addDropIn": {
         if (!this.canUi() || !st) break;

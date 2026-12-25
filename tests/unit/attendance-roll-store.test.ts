@@ -110,10 +110,11 @@ function openRoll(
     renderedAt?: number;
     closed?: boolean;
     changedAt?: string;
+    fresh?: boolean;
   } = {},
 ) {
   const { sessionId = SESSION, slug, userId, snapshot = groups, renderedAt = T0, ...info } = opts;
-  const { closed, changedAt } = info;
+  const { closed, changedAt, fresh } = info;
   const initial = initRollState(snapshot, { renderedAt, closed, changedAt });
   store.open(sessionId, {
     label: label(sessionId, slug, userId),
@@ -122,6 +123,7 @@ function openRoll(
     renderedAt,
     closed,
     changedAt,
+    fresh,
     send,
   });
   return initial;
@@ -1294,6 +1296,22 @@ describe("roll-store: recarregar não passa por cima de outra pessoa (a trava, D
       expect(rollSync(after.getState(SESSION)!)).toEqual({ pending: 0, failed: 1, unsure: 1 });
       expect(stored(storage)).toHaveLength(1);
     }
+  });
+
+  it("a página que demorou a abrir traz um retrato velho: as marcações voltam às linhas e só saem depois da primeira leitura", async () => {
+    const storage = new MemoryStorage();
+    tap(parked(storage), ana, "absent");
+    const after = page(storage);
+    const server = fakeServer();
+    openRoll(after, server.send, { renderedAt: T0 + 60_000, fresh: false });
+    await tick();
+    // Antes: a Falta saía com o retrato da página, também quando ela levava 10 segundos para abrir.
+    expect(server.calls).toEqual([]);
+    expect(rowOf(after, ana)).toMatchObject({ sync: "failed", failure: { system: "same" } });
+    after.dispatch(SESSION, { type: "rebase", groups, renderedAt: T0 + 70_000 });
+    expect(after.resend(SESSION)).toBe(1);
+    await tick();
+    expect(server.calls[0]!.entries).toEqual([{ studentId: ana.studentId, status: "absent" }]);
   });
 
   it("a aula foi cancelada e reaberta: a marcação guardada antes não sai com a página nova", async () => {
