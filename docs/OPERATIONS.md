@@ -98,7 +98,16 @@ Contados no banco (`private.consume_rate_limit`), em janelas fixas. Quem passa d
 Num arquivo só, `supabase/production/01_schedules.sql` (Sprint 10b), rodado uma vez pelo SQL Editor depois das migrations: anonimização dos interessados antigos e limpeza da quarentena (02:00 de Brasília), rodada noturna dos avisos (03:00) e limpeza dos avisos antigos (03:30). `npm run db:verify-production` confere o arquivo no banco local. Na primeira semana, conferir no painel (Integrations → Cron) que as três rodaram e olhar `alert_settings.last_refresh_error_at`.
 
 ## 6. Se uma chave vazar
-Vale para a chave secreta do Supabase (`sb_secret_...`), a senha do banco, o segredo do IP (`LEAD_IP_HMAC_SECRET`), a chave interna do Next (`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`) e a chave do Resend. Trocar é sempre mais barato que investigar se alguém usou.
+Vale para a chave secreta do Supabase (`sb_secret_...`), a senha do banco, o segredo do IP (`LEAD_IP_HMAC_SECRET`), a chave interna do Next (`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`) e a chave do Resend. Trocar é sempre mais barato que investigar se alguém usou. **Conta como vazada** também a chave de produção que ficou num arquivo da pasta do projeto ou do OneDrive: as IAs podem ter lido, e o OneDrive guarda cópia na internet.
+
+**O app ainda não está no ar** (dia da subida, antes da seção 5 do `docs/CLOUD_RUNBOOK.md`): nada usa as chaves do arquivo da subida, e a troca delas é curta.
+- No painel do `beltflow-prod`, em Project Settings → API Keys, criar uma chave secreta nova e **apagar a antiga na hora**.
+- Gerar de novo o segredo do IP e a chave interna do Next, com os dois comandos da seção 1 do roteiro.
+- Pôr os três valores novos no arquivo certo, `beltflow-copias\.env.cloud.local`, e salvar. Apagar o do lugar errado, com o comando que o `cloud:preflight` mostrou.
+- Se as variáveis já estavam na Vercel (4.2), trocar as três lá também, antes de publicar.
+- Anotar (item 7).
+
+**O app já está no ar:**
 
 1. **Chave secreta do Supabase:** painel do projeto → API Keys → criar uma chave secreta nova. Pôr a nova em `SUPABASE_SECRET_KEY` na Vercel (Production) e publicar de novo. Conferir que o formulário do site recebe um pedido de teste. **Só então** apagar a antiga no painel.
 2. **Senha do banco:** painel → Database → trocar a senha. O app não usa essa senha, e o CLI entra pelo login; ela só serve para conexão direta. **Se o computador foi comprometido**, o que importa é o login do CLI: painel do Supabase → conta → Access Tokens → revogar, e `npx supabase logout --yes`.
@@ -113,11 +122,49 @@ Vale para a chave secreta do Supabase (`sb_secret_...`), a senha do banco, o seg
 - Chegam em **Plataforma → Mensagens**. Situação: "Nova", "Vista" ou "Resolvida".
 - A tela pede para não escrever dados de alunos. Se alguém escrever mesmo assim, responda pelo canal combinado com a academia e não copie o texto para fora da BeltFlow.
 
-## 8. Pedido de exclusão de dados (LGPD)
-Quem pede é o titular (o aluno adulto ou o responsável legal), à academia; a academia repassa à BeltFlow. No app, o dono só consegue **arquivar** o aluno. Apagar é com a equipe BeltFlow, e só a pedido.
+## 8. Pedido de ver ou de apagar os dados (LGPD)
+Quem pede é o titular (o aluno adulto ou o responsável legal), à academia; a academia repassa à BeltFlow. No app, o dono só consegue **arquivar** o aluno. Tirar a lista completa e apagar são com quem opera o banco, e só a pedido.
 
+**Corrigir um dado** é com a academia, na ficha, menos dois: a observação da equipe e o motivo de uma mudança de situação. Esses, no app, ninguém corrige nem apaga (`docs/legal/DATA_INVENTORY.md`, seção 7, item 5).
+
+### Quem pede para ver os próprios dados
+**Prazo: 15 dias**, desde o dia em que a pessoa pediu à academia (LGPD, art. 19, II). O advogado ainda confirma. Faça a sua parte no mesmo dia:
+
+1. **O pedido chega por escrito,** só com o número da matrícula, o dia e quem pediu: o aluno, a mãe, o pai. Sem nome e sem documento. Quem confere a pessoa é o dono ou o administrador, pessoalmente. O adulto pede os dados dele; o responsável legal, os do filho menor e os próprios; quem fez 18 anos pede por si.
+2. **Anote fora do banco** a data, a academia e a matrícula. É uma lista separada da lista das exclusões: aquela se refaz quando uma cópia volta.
+3. **Tire a lista.** No painel do Supabase, no `beltflow-prod`, em SQL Editor, cole o arquivo `supabase/production/06_subject_access.sql` inteiro, troque as duas marcas (o endereço da academia, que vem depois de `/app/`, e a matrícula) e clique em **Run**. Ele só lê.
+4. **Leia as primeiras linhas,** as "Leia antes". É a pessoa certa? Se aparecer **"Há outra ficha"**, rode de novo com o número que a linha mostra. Se o responsável também pediu os dados **dele**, rode mais uma vez com o código dele: a última coluna da linha que tem `guardians` em `onde_fica`.
+5. **Baixe** cada lista em Export → Download CSV e, se houver foto, em Storage → `student-photos`, pelo caminho que a lista mostra. Passe tudo de Downloads para `beltflow-copias`. São dados reais, muitas vezes de menor: não mostre a nenhuma IA, nem à do painel.
+6. **Mande ao dono.** Crie uma pasta **nova** no Google Drive da BeltFlow, com acesso geral **Restrito** e só o e-mail dele, ponha os arquivos e mande a mensagem abaixo com o link. O arquivo nunca vai por WhatsApp nem por e-mail (a confirmar, L5 em `docs/DECISIONS.md`).
+7. **O dono avisou que entregou?** Apague os arquivos do computador, a pasta do Drive e as lixeiras, e anote o dia da entrega.
+
+**A mensagem para o dono,** pronta para copiar:
+
+> Mestre, os arquivos do pedido de dados da matrícula [número] estão nesta pasta, que só nós dois abrimos: [link]. A pessoa precisa receber até [15 dias depois do pedido].
+>
+> **Para abrir a lista:** baixe o arquivo. No Excel, Dados → De Texto/CSV, escolha o arquivo, origem **65001: Unicode (UTF-8)**, delimitador **Vírgula**, Carregar. Abrir com dois cliques estraga os acentos e as colunas.
+>
+> **Antes de entregar, tire da lista, nesta ordem** (se vier mais de uma, de cada uma):
+> 1. As linhas de cada responsável que não foi quem pediu. A coluna `de_quem` diz de quem é cada linha.
+> 2. O que for de outra pessoa nas linhas com a coluna `confira_antes_de_entregar` preenchida. Leia uma por uma.
+> 3. As observações da equipe (parte 05). O advogado ainda vai dizer se elas entram. Elas continuam guardadas no sistema: entregue o resto no prazo e diga à pessoa que essas observações existem e que a resposta sobre elas vem depois.
+> 4. As linhas "Leia antes" e as quatro últimas colunas, de `confira_antes_de_entregar` até o fim. É onde estão os nomes da equipe.
+>
+> **Entregue em mãos,** impresso ou em arquivo. Se a pessoa não puder ir, só por um contato que já estava na ficha, nunca por um novo que veio com o pedido. Anote o dia e quem recebeu.
+>
+> **Depois,** apague a sua cópia, também da lixeira, e me avise.
+
+**O que a lista não acha:** apelido, só o primeiro nome ou só um sobrenome escrito num texto, e o nome escrito na ficha de outro aluno. Pergunte à academia se ela lembra de algum.
+
+**O que depende do advogado** (`docs/legal/lawyer/MESSAGE.md`, item 11): o prazo; se as observações e os nomes da equipe entram; o texto que diz para que serve cada dado, que a lei pede e a lista não traz; e quem responde pelas entradas, pelo aparelho e pelo endereço de internet (IP) de quem tem conta, que por isso só saem na lista da própria pessoa.
+
+**Antes do primeiro dado real,** ensaie com um aluno de teste, antes de ensaiar a exclusão dele (`docs/CLOUD_RUNBOOK.md`, seção 9).
+
+**Quem ainda não virou aluno:** o dono vê os dados em Interessados. Só o dia e a versão do aceite não aparecem lá: estão em Configurações → Exportar dados, no arquivo `interessados.csv`.
+
+### Quem pede para apagar
 1. **Conferir quem pede.** O pedido vem do dono ou do administrador da academia, por escrito, com o número da matrícula. Nunca apague a partir de uma mensagem de outra pessoa.
-2. **Anotar fora do banco** a data do pedido, a academia e o identificador do cadastro (`id`), sem nome. É essa lista que se refaz depois de restaurar uma cópia (seção 1), junto com as academias apagadas (seção 10).
+2. **Anotar fora do banco** a data do pedido, a academia e o `id` do cadastro, que é o fim do endereço da ficha, sem nome. É essa lista que se refaz depois de restaurar uma cópia (seção 1), junto com as academias apagadas (seção 10).
 3. **Procurar em Interessados** pelo telefone e pelo e-mail: quem ainda aparece lá sai por "Excluir dados deste interessado" (é o dono que faz).
 4. **Olhar antes:** no SQL Editor, abrir `supabase/production/03_erase_student.sql` e rodar o **passo 1**, a prévia. Ela lista o que vai mudar, sem mudar nada. Confira o nome, a matrícula e a academia. **Anote à parte o nome do aluno e o do responsável:** depois do passo 2 ele não está mais em lugar nenhum, e a procura nos textos livres (item 6) precisa dele. No fim de tudo, jogue essa anotação fora.
 5. **Apagar:** rodar o **passo 2** do mesmo arquivo e **guardar o resultado** até terminar: ele diz a foto e a conta de login que faltam, e rodar de novo não mostra a conta outra vez. As linhas "Responsável" avisam também de quem já estava desvinculado e continua cadastrado: a decisão de apagar é conforme o pedido. O nome, os contatos, a foto, as observações e os textos livres somem; ficam os fatos da academia sem nome (quantas aulas, faixas dadas, valores pagos), para os números dela não mudarem. Os certificados desse aluno são cancelados.

@@ -27,6 +27,11 @@ const REQUIRED = [
 ];
 /** Variáveis só de desenvolvimento e teste: na nuvem, nem podem existir. */
 const FORBIDDEN = ["CSP_MODE", "LEAD_ALLOW_FIXED_IP"];
+/** O texto do modelo (docs/CLOUD_RUNBOOK.md, seção 1) no lugar do valor: `<...>`, espaço ou reticências. */
+const MODEL = /[<>\s…]|\.{3}/;
+/** As chaves do Supabase têm 31 caracteres depois do começo fixo. Com menos de 20, é uma cortada. */
+const isKey = (value, prefix) =>
+  value.startsWith(prefix) && /^[\w-]{20,}$/.test(value.slice(prefix.length));
 
 function isHttpsUrl(value) {
   try {
@@ -80,11 +85,12 @@ export function checkCloudEnv(env, expected = {}) {
   const results = [];
   const add = (name, ok, why) => results.push({ name, ok, why });
 
+  const present = (name) => typeof env[name] === "string" && env[name].trim() !== "";
+  const has = (name) => present(name) && !MODEL.test(env[name].trim());
   for (const name of REQUIRED) {
-    const present = typeof env[name] === "string" && env[name].trim() !== "";
-    if (!present) add(name, false, "não está definida");
+    if (!present(name)) add(name, false, "não está definida");
+    else if (!has(name)) add(name, false, "ainda está com o texto do modelo");
   }
-  const has = (name) => typeof env[name] === "string" && env[name].trim() !== "";
 
   if (has("NEXT_PUBLIC_SITE_URL")) {
     const value = env.NEXT_PUBLIC_SITE_URL.trim();
@@ -136,16 +142,16 @@ export function checkCloudEnv(env, expected = {}) {
     const value = env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY.trim();
     add(
       "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
-      value.startsWith("sb_publishable_") && value !== LOCAL_PUBLISHABLE_KEY,
-      "precisa ser a chave publicável (sb_publishable_) do projeto na nuvem, não a do local",
+      isKey(value, "sb_publishable_") && value !== LOCAL_PUBLISHABLE_KEY,
+      "precisa ser a chave publicável (sb_publishable_) inteira, do projeto na nuvem, não a do local",
     );
   }
   if (has("SUPABASE_SECRET_KEY")) {
     const value = env.SUPABASE_SECRET_KEY.trim();
     add(
       "SUPABASE_SECRET_KEY",
-      value.startsWith("sb_secret_") && sha256(value) !== localSecretKeySha256,
-      "precisa ser a chave secreta (sb_secret_) do projeto na nuvem, não a do local",
+      isKey(value, "sb_secret_") && sha256(value) !== localSecretKeySha256,
+      "precisa ser a chave secreta (sb_secret_) inteira, do projeto na nuvem, não a do local",
     );
   }
   if (has("LEAD_IP_HMAC_SECRET")) {

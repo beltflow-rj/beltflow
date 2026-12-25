@@ -1,5 +1,12 @@
 name: CI
+# O destino do PR vai no começo do nome da rodada: depois do merge, scripts/ci-plan.mjs só aceita como prova a que foi
+# feita contra o develop. Fora de um PR, o nome é o de sempre.
+run-name: ${{ github.base_ref && format('[{0}] {1}', github.base_ref, github.event.pull_request.title) || '' }}
 
+# Os dois trabalhos daqui são os checks que o merge exige. Por isso não há filtro de arquivos em cima nem
+# `if` no trabalho: eles sempre começam e terminam. O primeiro passo, "What this run has to test", decide se o
+# resto roda. Público, roda tudo. Privado, os minutos contam: as regras estão em scripts/lib/ci-plan.mjs, e a
+# conta, em docs/GITHUB_TRANSFER.md. Passo novo leva o mesmo `if` dos outros: tests/unit/ci-plan.test.ts cobra.
 on:
   pull_request:
   push:
@@ -7,6 +14,8 @@ on:
 
 permissions:
   contents: read
+  # Depois do merge, para ver se as rodadas anteriores passaram. Só leitura.
+  actions: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -16,6 +25,8 @@ jobs:
   app:
     name: Lint, typecheck, unit tests, build
     runs-on: ubuntu-latest
+    # Sem limite, um trabalho travado gastaria até 6 horas da cota. O normal é menos de 15 minutos nos dois.
+    timeout-minutes: 30
     env:
       # Valores públicos do Supabase LOCAL, apenas para compilar. Nenhum segredo no CI.
       NEXT_PUBLIC_SITE_URL: http://localhost:3000
@@ -26,20 +37,33 @@ jobs:
         with:
           # O histórico inteiro: a conferência de segredos lê todos os commits, não só o último.
           fetch-depth: 0
+      - name: What this run has to test
+        id: plan
+        # Só a resposta "false" pula. Se o script nem abrir, não há resposta, e roda tudo.
+        run: node scripts/ci-plan.mjs app || true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-          cache: npm
+          # Sem o npm ci não há pacote para guardar, e o setup-node terminaria em erro.
+          cache: ${{ steps.plan.outputs.run != 'false' && 'npm' || '' }}
+      # Roda sempre, também quando só muda documento: chave colada num texto vaza do mesmo jeito.
       # Chave que entrou num commit conta como vazada, mesmo apagada depois: docs/OPERATIONS.md, "Se uma
       # chave vazar". O verificador é do próprio repositório: nada é baixado e o código não sai daqui.
       - name: Secret scan (all commits)
         run: node scripts/scan-secrets.mjs
       - run: npm ci
+        if: steps.plan.outputs.run != 'false'
       - run: npm run lint
+        if: steps.plan.outputs.run != 'false'
       - run: npm run typecheck
+        if: steps.plan.outputs.run != 'false'
       - run: npm run test
+        if: steps.plan.outputs.run != 'false'
       # Prova que o db-mirror pega divergências SQL ↔ TypeScript (numa cópia temporária, sem banco).
       - name: db-mirror mutation test
+        if: steps.plan.outputs.run != 'false'
         # Quatro partes ao mesmo tempo, cada uma na sua cópia. Todas precisam passar.
         run: |
           pids=()
@@ -50,36 +74,64 @@ jobs:
           for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
           exit $failed
       - run: npm run build
+        if: steps.plan.outputs.run != 'false'
+      # Quem está com o app aberto usa a versão no ar (o main) com o banco novo. No PR para o main, barra; nos
+      # outros, avisa no resumo e só barra a exceção que sobrou: docs/CLOUD_RUNBOOK.md, seção 11.
+      - name: Live app against the new database
+        if: steps.plan.outputs.run != 'false' && github.event_name == 'pull_request'
+        run: npm run db:api-compat -- ${{ github.base_ref == 'main' && 'origin/main' || '--warn' }}
 
   database:
     name: Database (migrations + pgTAP RLS tests)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          # O histórico diz se o que entrou no develop é o que o PR testou.
+          fetch-depth: 0
+      - name: What this run has to test
+        id: plan
+        run: node scripts/ci-plan.mjs database || true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/setup-node@v4
+        if: steps.plan.outputs.run != 'false'
         with:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+        if: steps.plan.outputs.run != 'false'
       - name: Start local Supabase (database only)
+        if: steps.plan.outputs.run != 'false'
         run: npx supabase db start
       - name: Apply migrations and synthetic seed
+        if: steps.plan.outputs.run != 'false'
         run: npx supabase db reset
       # Prova que a cópia da nuvem se confere sem deixar dado para trás e que a cortada não passa. O teste
       # unitário não alcança: pede o Docker e um banco. Só com os dados fictícios do seed, e antes do
       # pgTAP, que deixa os auxiliares dele no banco.
       - name: Cloud copy rehearsal
+        if: steps.plan.outputs.run != 'false'
         run: node scripts/rehearse-backup.mjs
       - name: Run pgTAP tests
+        if: steps.plan.outputs.run != 'false'
         run: npx supabase test db
       # Função que passou a ser aberta pela API sem ninguém notar aparece aqui, pelo nome.
       - name: Security Advisor expected list
+        if: steps.plan.outputs.run != 'false'
         run: node scripts/security-advisor.mjs
       # Prova que o pgTAP pega regras do banco quebradas (cada sabotagem é desfeita no fim). Os grupos
       # rodam em paralelo, cada um numa cópia do banco: um atrás do outro, levavam 21 minutos.
       - name: pgTAP sabotage test
+        if: steps.plan.outputs.run != 'false'
         run: |
           node scripts/db-clones.mjs template
           node scripts/db-clones.mjs sabotage
       - name: Schema lint
+        if: steps.plan.outputs.run != 'false'
         run: npx supabase db lint --schema public,private --level warning --fail-on error
+      # O teste do app no ar só enxerga a migration por este arquivo.
+      - name: Generated types match the migrations
+        if: steps.plan.outputs.run != 'false'
+        run: npx supabase gen types typescript --schema public | diff src/types/database.ts -

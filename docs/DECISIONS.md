@@ -808,6 +808,16 @@ Substitui as decisões de "tema escuro para depois" e "o app segue o aparelho". 
 | G10 | A mensagem do convite diz o que a pessoa vai acompanhar (frequência, graduação e mensalidades), ainda sem nome de aluno. **Troca** o texto da Sprint 07 | A mãe que nunca ouviu falar do BeltFlow não sabia do que se tratava, e podia tomar por golpe |
 | G11 | "Conferiu por engano? Desfazer", para quem ainda não entrou. O convite aberto deixa de valer junto | Um toque no cartão errado ligava uma criança a quem não devia, e só dava para consertar pela ficha |
 
+## Quem pede para ver os próprios dados (25/12/2026, tomadas sem o fundador; **a confirmar**)
+| # | Decisão | Por quê |
+|---|---|---|
+| L1 | Quem opera o banco tira a lista, a pedido da academia (`supabase/production/06_subject_access.sql`). Sem botão no app | É raro, e os termos do portal já prometem. O botão para o dono fica para depois |
+| L2 | A lista traz **tudo**, inclusive as observações da equipe e o histórico, e marca o que é de outra pessoa e o texto livre. Quem tira, antes de entregar, é a academia. **Uma exceção:** as entradas, o aparelho e o endereço de internet (IP) do responsável não saem na lista do aluno, só na dele | Esconder seria decidir no lugar do advogado: é ele quem diz se as observações entram. As entradas são da pessoa, e não da academia. **Custo:** quem pede os do filho e os próprios recebe duas listas, e a dele ainda passa pela academia. O advogado diz quem responde por esse dado: ela ou a BeltFlow |
+| L3 | De quem já foi responsável sai só o nome. Os dados dele são de outro pedido | É outra pessoa |
+| L4 | Entra também o interessado que deixou o mesmo telefone ou e-mail, marcado para conferir. Se a pessoa pode ter outra ficha (a de uma importação desfeita, ou a de responsável), a lista não junta: diz com que número rodar de novo | O banco não liga uma coisa à outra. **Custo:** pode ser outra pessoa da família |
+| L5 | A lista vai para a academia por uma pasta **nova** do Google Drive, Restrita e só com o e-mail do dono. A pasta é apagada depois da entrega, e a lista sai também do computador | A pasta do cadastro inicial é apagada antes de o portal abrir. **Custo:** o Drive ganha mais um uso, que o termo do piloto e o inventário já dizem |
+| L6 | O roteiro usa 15 dias, contados do pedido da pessoa à academia | É o prazo do art. 19, II, da LGPD. O advogado confirma |
+
 ## WhatsApp automático: em stand-by (24/12/2026)
 O fundador quer recados e lembretes de mensalidade saindo pelo WhatsApp, e pediu para deixar parado enquanto resolve por conta própria. Nada foi construído. Pesquisa, comparação e desenho em `docs/WHATSAPP_STANDBY.md`. Até ele retomar, continua valendo a D-S8-4: nenhuma mensagem sai sem a pessoa apertar enviar.
 
@@ -818,3 +828,25 @@ O fundador quer recados e lembretes de mensalidade saindo pelo WhatsApp, e pediu
 | K2 | O esquema da conferência vem da **própria cópia** (`schema.sql`), e não das migrations | Não depende da versão do repositório nem da versão do Auth deste computador, e leva junto o que alguém tiver mudado à mão na nuvem. **Custo:** não ensaia o caminho de um projeto novo, que é migrations e depois dados |
 | K3 | Cópia que não diz de onde veio vale como real: não entra no banco local | Só as locais de antes de 24/12/2026 não dizem. São de dados fictícios, e refazer leva segundos |
 | K4 | A cópia da nuvem fica em `beltflow-copias`, na pasta do usuário, e não mais em `backups/`. O script recusa a pasta do projeto e a do OneDrive | As IAs trabalham na pasta do projeto, e neste computador Documentos, Imagens e Área de Trabalho são do OneDrive: os dados reais iriam para a internet. O `backup-local`, só de dados fictícios, continua em `backups/` |
+| K5 | (25/12/2026) **A chave de produção segue a regra da K4.** O arquivo dela nasce em `beltflow-copias`, e o `cloud:preflight` não aceita outro lugar; se ele esteve na pasta do projeto ou no OneDrive, as chaves são trocadas; só o fundador roda os passos que o leem; e o último passo do dia da subida o apaga. A planilha e as fotos que o mestre mandar também ficam ali, em `cadastro`, e saem no prazo de 7 dias | O roteiro criava o arquivo na pasta do projeto, onde as IAs trabalham, e nenhum passo o apagava. Com essa chave, alguém entra como qualquer pessoa e abre todas as fotos. **Custo:** se o arquivo fizer falta depois, é refazer pela seção 1 do roteiro |
+
+## Testes do GitHub dentro da cota (25/12/2026, técnicas, tomadas sem o fundador)
+O teto de gasto é dele: `docs/FOUNDER_CHECKLIST.md`, item 8c.
+
+| # | Decisão | Por quê |
+|---|---|---|
+| Q1 | Quem decide o que roda é um script testado (`scripts/ci-plan.mjs`), pela visibilidade que vem no evento do GitHub. Público, roda tudo, como antes | Muda sozinho no dia em que o repositório ficar privado, e volta sozinho se ele voltar a ser público |
+| Q2 | Os dois checks obrigatórios sempre começam e terminam: o que se pula são os passos de dentro | O GitHub deixa o check do workflow pulado esperando para sempre, e conta o trabalho pulado como aprovado |
+| Q3 | Documento que um teste lê conta como código, e a lista do Security Advisor conta como banco. Um teste cobra a regra de cada um que o código cita pelo caminho inteiro, em `docs/` ou `brand/` | Sem isso, um PR "só de documento" passaria verde e quebraria o seguinte. **O que esse teste não vê:** `.md` fora dessas pastas (o `CLAUDE.md`, por exemplo), caminho montado com variável e a pasta `docs` ou `brand` lida inteira. Nesses casos, a regra é posta à mão |
+| Q4 | A versão do Supabase (`package-lock.json`) também faz o banco ser testado, além de `supabase/`, `scripts/` e do próprio workflow | Trocar a versão muda o banco que os testes sobem |
+| Q5 | Depois do merge no `develop`, só não repete se o que entrou é, arquivo por arquivo, o que o PR testou contra o `develop`, e se as duas rodadas de antes passaram. O destino do PR fica no nome da rodada | É o que prova que nada novo entrou. Trocar o destino de um PR não roda os testes de novo. **Custo:** dois merges em cima da hora um do outro podem rodar tudo de novo |
+| Q6 | No `main`, a rodada depois do merge continua completa | É o que está no ar. Custa de 18 a 32 minutos por publicação |
+| Q7 | O Tailwind lê só `src/`, e não mais o repositório inteiro (`src/app/globals.css`) | Um texto como `bg-[url(...)]` num documento derrubava a montagem do app, e o PR só de documento não a roda. Saíram do CSS nove classes que nenhuma tela usa; o resto ficou igual |
+
+## Publicar com a academia usando (25/12/2026, tomadas sem o fundador; **a confirmar**)
+| # | Decisão | Por quê |
+|---|---|---|
+| V1 | O banco novo tem de servir à versão que está no ar. O CI confere: **barra** no PR para o `main` e só avisa nos outros. Exceção, só escrita, com o motivo, e apagada no primeiro PR depois da publicação: o teste cobra | O banco vai antes do app, e nesses minutos todos usam a versão antiga com ele. Quem está com a tela aberta ainda pode ficar nela até ela completar 7 dias de criada, e voltar atrás também volta para ela |
+| V2 | Mudança que quebra a versão antiga sai em duas publicações, com 7 dias entre elas: primeiro acrescenta, depois tira o velho | Sete dias é a idade máxima da Skew Protection (passo 4.2b do roteiro), contada da criação da versão, e não da troca. **Custo:** na primeira correção do piloto (subida em 05/02, aula em 15/02) ela já terá vencido, e a tela aberta pode falhar até recarregar. **Alternativa:** aumentar a idade na Vercel, e esta espera junto |
+| V3 | Valor novo numa lista e segundo vínculo entre duas tabelas não barram: o teste manda conferir. Vínculo que some, troca de nome ou vira um para um **barra** | Os dois primeiros só quebram se a versão antiga ler aquilo, e o arquivo de tipos não diz se lê. O vínculo perdido é como a coluna perdida: quebra quem o usa |
+| V4 | A migration da correção urgente leva um número entre o da última da produção e o da primeira pendente do `develop`, e sai com um teste pgTAP. No mesmo dia, a correção vai também para dentro da pendente que refaz a mesma função. Na produção, `--include-all` nunca | Ensaiado em 25/12/2026: com o número depois, o CLI recusa a do `develop`, e o `--include-all` roda a antiga por cima da correção, sem o CI perceber. E a pendente que refaz a função apaga a correção na publicação seguinte: só o teste pgTAP acusa |

@@ -35,7 +35,9 @@ A ordem importa: cada passo usa o anterior.
 9. **Configurações → Exportar dados:** os dados são da academia, e ele baixa quando quiser. A tela diz o que vai no arquivo e o que não vai.
 10. **Fale com a BeltFlow:** onde mandar sugestão e problema, e o aviso para não escrever dados de alunos.
 11. **Interessados:** ao matricular um interessado, passe antes para a ficha do aluno o que importa das observações. Elas saem na matrícula, e ninguém recupera depois.
-12. **Pedido para apagar dados:** no app, o dono só consegue arquivar o aluno. Se um aluno adulto ou um responsável pedir para apagar, o dono manda o pedido por escrito à BeltFlow, com o número da matrícula (`docs/OPERATIONS.md`, seção 8).
+12. **Pedido para ver ou apagar dados:** os termos do portal mandam o aluno e o responsável falarem com a academia. O dono confere pessoalmente quem é e manda o pedido por escrito à BeltFlow, só com o número da matrícula, o dia e quem pediu (`docs/OPERATIONS.md`, seção 8).
+    - **Ver:** a BeltFlow devolve uma lista, com uma mensagem que diz como abrir e o que tirar. É a academia que confere antes de entregar, porque a lista pode trazer dado de outra pessoa. O prazo é de 15 dias desde o pedido (o advogado ainda confirma): mande no mesmo dia.
+    - **Apagar:** no app, o dono só consegue arquivar.
 
 O cartão **Primeiros passos**, na Visão geral, acompanha essa lista. O passo da equipe só fica feito quando alguém aceita o convite. O link do convite aparece uma vez, e o BeltFlow não manda e-mail: copie e envie. Perdeu o link? Equipe → Convites pendentes → Revogar, e crie outro.
 

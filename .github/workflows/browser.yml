@@ -2,24 +2,47 @@ name: Browser
 
 # A suíte do Playwright, em partes ao mesmo tempo, cada uma com o próprio Supabase local e o app compilado. Só os dados
 # fictícios do seed, e chaves que só valem dentro da máquina do GitHub. Não é check obrigatório do merge.
+#
+# Público, roda em todo PR que muda mais que documentos. Privado, é o que mais gasta minutos: roda no PR para o main e nos
+# que têm a etiqueta "browser-tests". Quem decide é o trabalho "plan" (as regras estão em scripts/lib/ci-plan.mjs).
 on:
   pull_request:
-    branches: [develop]
-    paths-ignore: ["docs/**", "brand/**", "**/*.md"]
+    types: [opened, synchronize, reopened, labeled]
+    branches: [main, develop]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# Um envio novo interrompe a rodada do anterior, mesmo que já não peça a suíte. Uma etiqueta qualquer também abre uma
+# rodada, que não testa nada: num grupo só dela, não interrompe quem está testando.
 concurrency:
-  group: browser-${{ github.ref }}
+  group: browser-${{ github.ref }}-${{ github.event.action == 'labeled' && github.event.label.name != 'browser-tests' && github.run_id || 'suite' }}
   cancel-in-progress: true
 
 jobs:
+  plan:
+    name: Browser tests needed?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # A mistura do PR com o destino e os dois lados dela.
+          fetch-depth: 2
+      - name: What this run has to test
+        id: plan
+        run: node scripts/ci-plan.mjs browser
+
   browser:
     name: Browser tests (${{ matrix.name }})
+    needs: plan
+    # Só o "false" pula. Se a decisão falhar, roda.
+    if: ${{ !cancelled() && needs.plan.outputs.run != 'false' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
