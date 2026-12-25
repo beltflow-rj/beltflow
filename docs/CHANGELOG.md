@@ -43,7 +43,9 @@
 ## Não lançado — Quem pede para ver os próprios dados
 > 25/12/2026. Roteiro: `docs/OPERATIONS.md`, seção 8. Sem mudança no app e sem migration.
 ### Adicionado
-- **`supabase/production/06_subject_access.sql`:** com a matrícula do aluno, lista por assunto tudo o que o banco guarda dele e dos responsáveis, pronto para baixar no SQL Editor. Com o código do responsável, só o dele. Só lê, e marca o que é de outra pessoa. Os termos do portal prometiam, e só existia o roteiro para apagar.
+- **`supabase/production/06_subject_access.sql`:** com a matrícula do aluno, lista por assunto tudo o que o banco guarda dele e dos responsáveis, pronto para baixar no SQL Editor. Com o código do responsável, só o dele. Só lê, marca o que é de outra pessoa e o texto livre, e diz quantas linhas é preciso ler. Avisa quando a pessoa tem outra ficha, como a de uma importação desfeita. Os termos do portal prometiam, e só existia o roteiro para apagar.
+- **Mensagem pronta para o dono da academia:** como abrir a lista, o que tirar e como entregar.
+- **Uma pergunta a mais para o advogado** (`docs/legal/lawyer/MESSAGE.md`, item 11), e a entrega da lista no rascunho do termo do piloto.
 - **Tabela nova com dado do aluno que fique fora da lista para o CI** (`tests/unit/subject-access.test.ts`).
 ### Mudou
 - **`npm run db:verify-production`** confere tudo numa cópia descartável do banco. Só os agendamentos continuam no banco local. Antes, a conferência travava por instantes o banco que os outros testes usam.
