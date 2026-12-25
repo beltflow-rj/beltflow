@@ -535,7 +535,8 @@ export function missedRollSlots(input: {
  * As aulas de um dia como a tela o mostra: as de mergeDaySlots e, nas que já acabaram sem ninguém abrir, a conta de
  * missedRollSlots. Cada aula que falta é pedida uma vez só, na hora que está na grade ou, se o horário já saiu dela, na
  * hora em que foi (offGrid). A hora nova de uma aula já respondida não pede nada (sameAs). A aula que em `now` ainda não
- * acabou fica como está na grade.
+ * acabou fica como está na grade, a não ser que já tenha chamada em outra hora: quem corrige a hora logo depois do treino
+ * não pode ver a tela pedir outra.
  */
 export function dayScreenSlots(input: DayInput & { now: Date }): ScreenSlot[] {
   const ended = (slot: MergedSlot) =>
@@ -543,11 +544,14 @@ export function dayScreenSlots(input: DayInput & { now: Date }): ScreenSlot[] {
   const lessons = dayLessons(input);
   const grid = mergeDaySlots(input);
   const inGrid = grid.map((slot): ScreenSlot => {
-    const lesson =
-      slot.session === null && ended(slot)
-        ? lessons.find(({ hours }) => hours.some((row) => row.id === slot.scheduleId))
-        : undefined;
-    const { missed, maybeDoneAt = null, sameAs = null } = lesson ?? {};
+    const lesson = slot.session
+      ? undefined
+      : lessons.find(({ hours }) => hours.some((row) => row.id === slot.scheduleId));
+    const {
+      missed,
+      maybeDoneAt = null,
+      sameAs = null,
+    } = lesson && (lesson.sameAs || ended(slot)) ? lesson : {};
     const movedFrom =
       missed && missed.id !== slot.scheduleId ? formatTimeHHMM(missed.startsAt) : null;
     return { ...slot, maybeDoneAt, sameAs, movedFrom, offGrid: false };

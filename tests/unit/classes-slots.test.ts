@@ -877,16 +877,44 @@ describe("dayScreenSlots (as aulas do dia na tela, com a conta da lista)", () =>
     ]);
   });
 
-  it("a aula de agora e a que ainda vem ficam como na grade; a conta só começa quando ela acaba", () => {
+  it("a hora corrigida logo depois do treino: a nova ainda não acabou, e já não pede outra chamada", () => {
+    const moved: Saves = [
+      [OLD, { "17:30": 60 }],
+      [on("18:40"), { "18:00": 60 }],
+    ];
+    // Antes: até as 19:00, a tela mandava abrir a chamada de quem já tinha feito.
+    for (const now of [on("18:40"), on("18:59"), on("19:00")]) {
+      expect(cards(moved, [roll("17:30")], now), now).toEqual([
+        "17:30 closed",
+        "18:00 a mesma das 17:30",
+      ]);
+    }
+    // A que ainda vem, também: com a chamada já feita ou começada, a aula de hoje é uma só.
+    const later: Saves = [
+      [OLD, { "17:30": 60 }],
+      [on("18:00"), { "20:00": 60 }],
+    ];
+    const open = [roll("17:30", { status: "open" })];
+    expect(cards(later, open, on("18:05"))).toEqual(["17:30 open", "20:00 a mesma das 17:30"]);
+  });
+
+  it("no mais, a aula de agora e a que ainda vem ficam como na grade; a conta só começa quando elas acabam", () => {
     const moved: Saves = [
       [OLD, { "17:30": 60 }],
       [on("18:00"), { "20:00": 60 }],
     ];
-    const done = [roll("17:30")];
-    for (const now of [on("18:05"), on("20:30"), on("20:59")]) {
-      expect(cards(moved, done, now), now).toEqual(["17:30 closed", "20:00 por abrir"]);
+    // Cancelada na hora antiga: na nova, o treino ainda pode acontecer.
+    const denied = [roll("17:30", noClass)];
+    for (const now of [on("18:05"), on("20:30"), on("21:00")]) {
+      expect(cards(moved, denied, now), now).toEqual(["17:30 cancelled", "20:00 por abrir"]);
+      expect(cards(moved, [], now), now).toEqual(["20:00 por abrir"]);
     }
-    expect(cards(moved, done, on("21:00"))).toEqual(["17:30 closed", "20:00 a mesma das 17:30"]);
+    // Uma esquecida que passou para mais tarde: ela é pedida na hora nova, que ainda vem.
+    const forgotten: Saves = [
+      [OLD, { "17:30": 60 }],
+      [on("18:45"), { "20:00": 60 }],
+    ];
+    expect(cards(forgotten, [], on("19:00"))).toEqual(["20:00 por abrir"]);
   });
 
   it("mudou só naquele dia e voltou: na dúvida, continua por abrir, com o aviso", () => {
