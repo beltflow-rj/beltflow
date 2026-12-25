@@ -254,8 +254,9 @@ describe("openPlanWarning", () => {
       fact: `Aluno afastado ${OPEN}`,
       next: "Se ele não vai pagar, encerre o plano abaixo.",
     });
-    // Paid or not, this month's invoice stays, and the way out is the same.
-    expect(next({ paid: [DEC] })).toBe(next({}));
+    // Paid or not, this month's invoice stays, and the way out is the same, also with the next one billed.
+    for (const billed of [[DEC], [DEC, JAN]])
+      expect(next({ billed, paid: [DEC] }), billed.join()).toBe(next({ billed }));
   });
 
   it("nothing to say: he trains, has no plan, or the ended one charges nothing more", () => {
