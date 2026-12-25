@@ -513,6 +513,22 @@ export function inviteLimitReachedText(timeZone: string, now: Date = new Date())
   return `A academia já criou ${INVITES_PER_HOUR} convites nesta hora, o limite. Dá para criar mais a partir d${endOfHour(timeZone, now)}.`;
 }
 
+/**
+ * Por que não dá para trocar um link agora; null quando dá. O de antes cai primeiro, então a troca deixa uma vaga de
+ * folga: com a última, duas pessoas no mesmo instante derrubariam dois links para criar um. A solução inteira é uma função
+ * do banco que troque os dois na mesma transação.
+ */
+export function inviteReplaceBlock(
+  used: number,
+  timeZone: string,
+  now: Date = new Date(),
+): string | null {
+  const left = INVITES_PER_HOUR - used;
+  if (left > 1) return null;
+  if (left <= 0) return inviteLimitReachedText(timeZone, now);
+  return `Nesta hora só cabe mais 1 convite. Se outra pessoa o usar no mesmo instante, este link cai sem outro no lugar. Dá para trocar a partir d${endOfHour(timeZone, now)}.`;
+}
+
 /** Quantos ainda cabem na hora; no limite, a hora em que volta. */
 export function inviteLimitText(used: number, timeZone: string, now: Date = new Date()): string {
   const left = INVITES_PER_HOUR - used;

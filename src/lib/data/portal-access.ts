@@ -369,6 +369,22 @@ export async function countInvitesThisHour(
 }
 
 /**
+ * A academia está suspensa (a regra de private.require_writable_academy)? Trocar um link precisa saber
+ * antes: nela o banco deixa revogar, que é pedido de titular da LGPD, e recusa criar. Por isso a falha
+ * ao ler sobe, ao contrário de isAcademyReadOnly, que na dúvida deixa o banco decidir.
+ */
+export async function isAcademySuspended(academyId: string): Promise<boolean> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("academies")
+    .select("status")
+    .eq("id", academyId)
+    .maybeSingle();
+  if (error || !data) throw new Error("Falha ao conferir a situação da academia.");
+  return data.status === "suspended";
+}
+
+/**
  * Quantos responsáveis já entraram e esperam a conferência do vínculo: os mesmos do grupo "Entraram e
  * esperam você" (situação "waiting"), sem ler a academia inteira. Quem está usando não conta: ninguém
  * confere o próprio vínculo.

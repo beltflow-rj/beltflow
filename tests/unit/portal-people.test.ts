@@ -9,6 +9,7 @@ import {
   inviteHour,
   inviteLimitReachedText,
   inviteLimitText,
+  inviteReplaceBlock,
   INVITES_PER_HOUR,
   listNames,
   NO_CLASS,
@@ -498,6 +499,14 @@ describe("30 convites por hora", () => {
     expect(inviteLimitReachedText(TZ, new Date("2027-02-23T03:30:00Z"))).toContain(
       "a partir da 01:00.",
     );
+  });
+
+  it("trocar um link deixa uma vaga de folga: com a última, o de antes poderia cair sem outro no lugar", () => {
+    expect(inviteReplaceBlock(28, TZ, NOW)).toBeNull();
+    expect(inviteReplaceBlock(29, TZ, NOW)).toBe(
+      "Nesta hora só cabe mais 1 convite. Se outra pessoa o usar no mesmo instante, este link cai sem outro no lugar. Dá para trocar a partir das 20:00.",
+    );
+    expect(inviteReplaceBlock(30, TZ, NOW)).toBe(inviteLimitReachedText(TZ, NOW));
   });
 
   it("é o limite do banco: o mesmo balde e a mesma janela nos convites do portal e da equipe", () => {

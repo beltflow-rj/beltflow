@@ -45,8 +45,13 @@ vi.mock("@/lib/data/students", () => ({
   getAcademySettings: async () => ({ timezone: db.timezone }),
 }));
 
-const { countGuardiansWaiting, countInvitesThisHour, getInviteContact, listPortalPeople } =
-  await import("@/lib/data/portal-access");
+const {
+  countGuardiansWaiting,
+  countInvitesThisHour,
+  getInviteContact,
+  isAcademySuspended,
+  listPortalPeople,
+} = await import("@/lib/data/portal-access");
 
 const ACADEMY = "11111111-0000-4000-8000-000000000001";
 const DONO = { id: "aaaaaaaa-0000-4000-8000-000000000001", email: "dono@exemplo.test" };
@@ -212,6 +217,20 @@ describe("convites da hora", () => {
       await expect(countInvitesThisHour(ACADEMY, NOW)).rejects.toThrow(/^Falha ao contar/);
     },
   );
+});
+
+describe("a academia suspensa", () => {
+  it("lê a situação da academia da URL; sem conseguir, não diz que ela grava", async () => {
+    db.tables.academies = { rows: [{ status: "suspended" }] };
+    expect(await isAcademySuspended(ACADEMY)).toBe(true);
+    expect(param("academies", "id")).toBe(`eq.${ACADEMY}`);
+    db.tables.academies = { rows: [{ status: "active" }] };
+    expect(await isAcademySuspended(ACADEMY)).toBe(false);
+    for (const failed of [{ status: 500 }, { rows: [] }]) {
+      db.tables.academies = failed;
+      await expect(isAcademySuspended(ACADEMY)).rejects.toThrow(/^Falha ao conferir/);
+    }
+  });
 });
 
 describe("quem espera a conferência", () => {
