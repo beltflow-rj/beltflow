@@ -149,6 +149,7 @@ test("sem internet nenhuma: a página pedida não chega, e o envio seguinte sai 
   page,
 }) => {
   await page.clock.install();
+  const arrive = await holdClasses(page);
   const { save, city, field, slug } = await openSettings(page);
   let dead = true;
   // Nada responde e nada falha.
@@ -163,8 +164,10 @@ test("sem internet nenhuma: a página pedida não chega, e o envio seguinte sai 
   await expect(page).toHaveURL(new RegExp(`/app/${slug}/settings$`));
   if (await page.getByRole("dialog").isVisible()) await page.keyboard.press("Escape");
 
+  // A internet volta: a página pedida antes ainda chega, junto do envio novo, e não leva a pessoa embora.
   dead = false;
   await save.click();
+  await arrive();
   await expect(page.getByRole("status").filter({ hasText: "Configurações salvas." })).toBeVisible();
   expect(await city()).toBe("Santos");
   await expect(page).toHaveURL(new RegExp(`/app/${slug}/settings$`));
