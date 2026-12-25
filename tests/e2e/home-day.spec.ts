@@ -1,6 +1,6 @@
 import { alertCard, chooseFromMore, clickOpenWhatsApp } from "./actions-helpers";
 import { reactivateIfSuspended } from "./billing-helpers";
-import { expect, test } from "./fixtures";
+import { expect, type Locator, test } from "./fixtures";
 import {
   addDaysIso,
   expectNoHorizontalScroll,
@@ -388,4 +388,36 @@ test("academia suspensa: a chamada não toma a frente, e ninguém é mandado com
   } finally {
     await reactivateIfSuspended(a.academyId);
   }
+});
+
+test("com aula hoje, o destaque e a agenda vêm antes de Primeiros passos; sem aula, depois", async ({
+  page,
+}) => {
+  const id = uniqueSuffix();
+  const [a, b] = [await createRollAcademy(id), await createRollAcademy(`${id}b`)];
+  // Fora da hora da aula (na hora, a chamada já vinha primeiro).
+  await gridClass(a, `Adulto ${id}`, { 0: timeIn(180) ?? "00:10" });
+  const steps = page.getByRole("region", { name: "Primeiros passos" });
+  const agenda = page.getByRole("heading", { name: "Agenda de hoje" });
+  const top = async (target: Locator) => (await target.boundingBox())!.y;
+
+  await signIn(page, a.ownerEmail, PASSWORD, { next: `/app/${a.slug}` });
+  await expect(steps).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  expect(await top(highlight(page))).toBeLessThan(page.viewportSize()!.height / 2);
+  expect(await top(agenda)).toBeLessThan(await top(steps));
+  // A ordem do teclado e do leitor de tela é a do documento, a mesma da tela.
+  const agendaFirst = (el: Element) =>
+    Boolean(
+      el.compareDocumentPosition(document.querySelector("[data-onboarding]")!) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  expect(await agenda.evaluate(agendaFirst)).toBe(true);
+  await expectNoHorizontalScroll(page);
+
+  await page.context().clearCookies();
+  await signIn(page, b.ownerEmail, PASSWORD, { next: `/app/${b.slug}` });
+  await expect(steps).toBeVisible();
+  expect(await top(steps)).toBeLessThan(await top(highlight(page)));
+  expect(await agenda.evaluate(agendaFirst)).toBe(false);
 });

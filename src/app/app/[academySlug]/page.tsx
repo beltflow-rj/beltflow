@@ -124,7 +124,8 @@ async function todaySlots(
  * Visão geral (design v2): cabeçalho com a ação principal, o cartão de destaque com a saudação e a
  * ação do momento, a agenda de hoje, o painel da academia (dono, admin e financeiro) e os cards de
  * graduação e equipe. Mesmos dados e permissões de antes: só a apresentação mudou. Para dono e
- * admin, os "Primeiros passos" (Sprint 10a) logo abaixo do cabeçalho, enquanto houver passo por fazer.
+ * admin, os "Primeiros passos" (Sprint 10a) enquanto houver passo por fazer: abaixo do cabeçalho ou, com aula hoje,
+ * abaixo do destaque e da agenda.
  */
 export default async function AcademyHomePage({ params }: PageProps<"/app/[academySlug]">) {
   const { academySlug } = await params;
@@ -268,17 +269,18 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
       <PortalWaitingNotice slug={slug} result={await waiting} />
 
       <ToCompleteNotice slug={slug} result={await toComplete} plan={can.manageFinance(role)} />
-
-      {showOnboarding ? (
-        <OnboardingCard
-          slug={slug}
-          onboarding={onboarding}
-          canSaveRules={can.manageGraduationRules(role)}
-          dismiss={<DismissOnboardingForm action={dismissOnboardingAction.bind(null, slug)} />}
-        />
-      ) : null}
     </Fragment>
   );
+
+  const firstSteps = showOnboarding ? (
+    <OnboardingCard
+      key="first-steps"
+      slug={slug}
+      onboarding={onboarding}
+      canSaveRules={can.manageGraduationRules(role)}
+      dismiss={<DismissOnboardingForm action={dismissOnboardingAction.bind(null, slug)} />}
+    />
+  ) : null;
 
   // Destaque e agenda lado a lado no computador largo; um embaixo do outro antes disso.
   const momentCards = (
@@ -379,9 +381,14 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
         }
       />
 
-      {/* Na hora da aula, a chamada vem antes dos avisos: no celular pequeno, o botão cabe na primeira tela. A chave
-          guarda o que está na tela quando a ordem muda. */}
-      {highlight.classTime ? [momentCards, notices] : [notices, momentCards]}
+      {/* Na hora da aula, a chamada vem antes dos avisos: no celular pequeno, o botão cabe na primeira tela. Com aula
+          hoje, o dia vem antes dos "Primeiros passos"; sem aula, a lista é o mais útil. A ordem é a do documento, a
+          mesma do teclado e do leitor de tela, e a chave guarda o que está na tela quando ela muda. */}
+      {highlight.classTime
+        ? [momentCards, notices, firstSteps]
+        : lessons > 0
+          ? [notices, momentCards, firstSteps]
+          : [notices, firstSteps, momentCards]}
 
       {dashboard ? <AcademyDashboard academyId={academy.id} slug={slug} role={role} /> : null}
 

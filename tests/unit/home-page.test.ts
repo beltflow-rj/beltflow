@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   yesterday: [] as object[],
   days: [] as string[],
   toComplete: vi.fn(),
+  onboarding: false,
   profile: vi.fn(),
 }));
 
@@ -48,8 +49,11 @@ vi.mock("@/lib/data/leads", () => ({
   },
 }));
 vi.mock("@/lib/data/onboarding", () => ({
-  academyOnboarding: async () => null,
-  onboardingVisible: () => false,
+  academyOnboarding: async () => ({}),
+  onboardingVisible: () => mocks.onboarding,
+}));
+vi.mock("@/components/onboarding/onboarding-card", () => ({
+  OnboardingCard: () => createElement("section", { id: "first-steps" }),
 }));
 vi.mock("@/lib/data/portal-access", () => ({ countGuardiansWaiting: async () => 0 }));
 vi.mock("@/lib/data/students", () => ({
@@ -102,6 +106,7 @@ beforeEach(() => {
   mocks.missed.mockResolvedValue([]);
   mocks.slots = [];
   mocks.yesterday = [];
+  mocks.onboarding = false;
   mocks.toComplete.mockReset();
   mocks.toComplete.mockResolvedValue(0);
   mocks.profile.mockReset();
@@ -262,6 +267,28 @@ describe("na hora da aula (Sprint 18)", () => {
     expect(await cardFirst()).toBe(true);
     at("2027-02-15T18:00:00Z");
     expect(await cardFirst()).toBe(false);
+  });
+
+  it("com aula hoje, o dia vem antes de Primeiros passos; sem aula, depois", async () => {
+    mocks.onboarding = true;
+    mocks.toComplete.mockResolvedValue(2);
+    const order = async () => {
+      const html = await render();
+      return ["2 alunos Ativos", 'data-slot="highlight-card"', "Agenda de hoje", "first-steps"]
+        .map((text) => [html.indexOf(text), text] as const)
+        .sort(([a], [b]) => a - b)
+        .map(([, text]) => text);
+    };
+    const [notice, card, agenda, steps] = [
+      ...["2 alunos Ativos", 'data-slot="highlight-card"', "Agenda de hoje", "first-steps"],
+    ];
+    at("2027-02-15T18:00:00Z");
+    expect(await order()).toEqual([notice, steps, card, agenda]);
+    mocks.slots = [seven];
+    expect(await order()).toEqual([notice, card, agenda, steps]);
+    // Na hora da aula, a chamada antes de tudo.
+    at("2027-02-15T21:45:00Z");
+    expect(await order()).toEqual([card, agenda, notice, steps]);
   });
 
   it("o professor: a ficha é a do vínculo dele, e a aula de outro não toma a frente", async () => {
