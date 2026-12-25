@@ -439,10 +439,11 @@ test.describe("chamada com o sinal ruim", () => {
         return { id: button.id, top, bottom };
       }),
     );
-  /** Um ponto à vista que era da Falta de um aluno e agora é da de outro. */
+  /** Um ponto à vista que era da Falta de um aluno e agora é da de outro, que ainda não tem falta. */
   const strayed = (page: Page, before: Awaited<ReturnType<typeof spots>>) =>
     page.evaluate((all) => {
-      for (const button of document.querySelectorAll('button[id^="roll-absent-"]')) {
+      const free = 'button[id^="roll-absent-"][aria-pressed="false"]';
+      for (const button of document.querySelectorAll(free)) {
         const now = button.getBoundingClientRect();
         for (const old of all) {
           const top = Math.max(now.top, old.top);
@@ -571,7 +572,7 @@ test.describe("chamada com o sinal ruim", () => {
     return { arrive: () => arrive() };
   }
 
-  test("recarregar com o JavaScript demorando: o aviso das marcações de outra chamada espera a lista à vista parar", async ({
+  test("recarregar com o JavaScript demorando: o aviso das marcações de outra chamada espera a lista à vista parar, e o toque que já vinha não conta", async ({
     page,
   }) => {
     await page.clock.install();
@@ -584,18 +585,22 @@ test.describe("chamada com o sinal ruim", () => {
     const scripts = await holdScripts(page);
     await page.goto(second.path, { waitUntil: "commit" });
     await expect(markButton(page, "Ana", "Falta")).toBeVisible();
-    const before = await aim(page, "Ana", "Falta");
+    const before = await spots(page);
+    await freeze(page);
     scripts.arrive();
     await waitForHydration(markButton(page, "Ana", "Falta"));
-    await freeze(page);
     // Antes: o aviso entrava aqui, em cima da lista que a pessoa já via, e ela descia 170 px.
-    await page.clock.runFor(2_000);
-    expect(await aim(page, "Ana", "Falta")).toEqual(before);
-    await page.clock.runFor(1_100);
+    await page.clock.runFor(2_900);
+    expect(await spots(page)).toEqual(before);
+    await page.clock.runFor(200);
     await expect(
       page.getByRole("alert").filter({ hasText: "Voltar para a chamada" }),
     ).toBeVisible();
-    expect((await aim(page, "Ana", "Falta")).y).toBeGreaterThan(before.y);
+    const stray = await strayed(page, before);
+    expect(stray, "nenhuma Falta foi parar no lugar da de outro aluno").not.toBeNull();
+    await page.mouse.click(stray!.x, stray!.y);
+    await page.waitForTimeout(300);
+    expect(await recordedMarks(academy, second.sessionId)).toEqual({});
   });
 
   test("recarregar com a marcação de uma aluna que inativaram: o aviso dela empurra a lista, e o toque que já vinha não conta", async ({
@@ -622,9 +627,15 @@ test.describe("chamada com o sinal ruim", () => {
       const stray = await strayed(page, points);
       expect(stray, "nenhuma Falta foi parar no lugar da de outro aluno").not.toBeNull();
       await page.mouse.click(stray!.x, stray!.y);
+      // Nem dispensa o aviso antes de alguém o ler.
+      const read = page.getByRole("button", { name: "Entendi" });
+      await read.click();
       await page.waitForTimeout(300);
       expect(await recorded()).toEqual({});
+      await expect(read).toBeVisible();
       await page.clock.runFor(700);
+      await read.click();
+      await expect(read).toHaveCount(0);
       await markButton(page, "Bia", "Falta").click();
       await expect.poll(recorded).toEqual({ Bia: "absent" });
     } finally {
@@ -660,6 +671,28 @@ test.describe("chamada com o sinal ruim", () => {
     }
   });
 
+  test("Fechar chamada com uma aluna nova ainda esperando a lista parar: ela entra na hora, e a confirmação conta com ela", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const { network } = await openRoll(page);
+    const id = await enrollStudent(academy, "Aline");
+    try {
+      await freeze(page);
+      await page.clock.runFor(NEXT_READ_MS);
+      await expect.poll(() => network.reads).toBe(1);
+      await page.waitForTimeout(400);
+      const aline = page.getByText("Aline Sinal (fictício)");
+      await expect(aline).toHaveCount(0);
+      await page.getByRole("button", { name: "Fechar chamada" }).click();
+      // Senão, ela levaria falta sem ninguém ter visto o nome dela na lista.
+      await expect(page.getByText("Sem marcação agora: 9 alunos.")).toBeVisible();
+      await expect(aline).toBeVisible();
+    } finally {
+      await archiveStudent(academy, id);
+    }
+  });
+
   test("inativam uma aluna com a marcação dela parada: a tela diz que ela não entrou, até a pessoa dispensar", async ({
     page,
   }) => {
@@ -681,7 +714,7 @@ test.describe("chamada com o sinal ruim", () => {
       expect(await recorded()).toEqual({ Ana: "present" });
       const read = page.getByRole("button", { name: "Entendi" });
       await expectTapTarget(read);
-      // Um toque que já vinha a caminho não dispensa o aviso que acabou de entrar.
+      // O aviso acabou de entrar: antes de um instante, o toque ainda seria o que vinha a caminho.
       await page.waitForTimeout(700);
       await read.click();
       await expect(lost).toHaveCount(0);
@@ -867,6 +900,8 @@ test.describe("chamada com o sinal ruim", () => {
     await page.getByRole("button", { name: "Confirmar e fechar" }).click();
     const result = page.getByRole("status").filter({ hasText: "Chamada fechada. 8 faltas" });
     await expect(result).toBeVisible();
+    // A página ainda é a de antes, mas não oferece fechar de novo.
+    await expect(page.getByRole("button", { name: /fechar/i })).toHaveCount(0);
     expect(await recorded()).toEqual(everyone("absent"));
     // Sem internet, buscar a página nova levaria à tela de erro do navegador.
     await page.waitForTimeout(1_000);
@@ -876,6 +911,39 @@ test.describe("chamada com o sinal ruim", () => {
     await expect(page.getByText("Fechada", { exact: true })).toBeVisible();
     await isPressed(page, "Ana", "Falta");
     await expect(result).toBeVisible();
+  });
+
+  test("um link tocado com a chamada ainda fechando: a página seguinte, que é de antes de ela fechar, se atualiza", async ({
+    page,
+  }) => {
+    const { path, sessionId, recorded } = await openRoll(page);
+    let arrive = () => {};
+    const arrived = new Promise<void>((resolve) => (arrive = resolve));
+    await page.route(
+      (url) => url.pathname === `${path}/close`,
+      async (route) => {
+        await arrived;
+        await route.continue();
+      },
+    );
+    await page.getByRole("button", { name: "Fechar chamada" }).click();
+    await page.getByRole("button", { name: "Confirmar e fechar" }).click();
+    await expect(page.getByText("Fechando…")).toBeVisible();
+    // A página seguinte vem do servidor já, e só entra na tela quando o fechamento termina.
+    const next = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === path.replace(`/${sessionId}`, ""),
+    );
+    await page.getByRole("main").getByRole("link", { name: "Frequência", exact: true }).click();
+    await (await next).finished();
+    expect(await recorded()).toEqual({});
+    arrive();
+    await expect(page).toHaveURL(/\/attendance$/);
+    const session = page
+      .getByRole("listitem")
+      .filter({ has: page.locator(`a[href$="${sessionId}"]`) })
+      .first();
+    await expect(session).toContainText("Fechada: Nenhum presente");
+    expect(await recorded()).toEqual(everyone("absent"));
   });
 
   test("a chamada volta à tela com o Wi-Fi sem internet: o que ela pede sozinha ao abrir não segura Fechar chamada", async ({

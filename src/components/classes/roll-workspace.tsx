@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { type ReactNode, useActionState, useEffect } from "react";
+import { type ReactNode, useActionState } from "react";
 
 import { RollCall } from "@/components/classes/roll-call";
 import { closeRoll } from "@/components/classes/roll-send";
@@ -62,19 +62,19 @@ export function RollWorkspace({ slug, sessionId, ...roll }: Props) {
     (prev) =>
       settleFormAction(async () => {
         const result = await closeRoll(slug, sessionId);
-        if (result !== "signed_out") return result;
-        // Como na Server Action: o login diz que nada foi salvo, e a pessoa volta para a chamada.
-        router.push(`/login?next=${encodeURIComponent(rollPath(slug, sessionId))}&error=session`);
-        return prev;
+        if (result === "signed_out") {
+          // Como na Server Action: o login diz que nada foi salvo, e a pessoa volta para a chamada.
+          router.push(`/login?next=${encodeURIComponent(rollPath(slug, sessionId))}&error=session`);
+          return prev;
+        }
+        // O caminho próprio não traz a página nova. Ela é pedida depois da ação, e não dentro dela: com a
+        // internet caindo logo depois da resposta, a chamada não fica presa em "Fechando…". Vale também para
+        // quem saiu no meio: a página em que a pessoa está é de antes de a chamada fechar.
+        if (result.status === "success") setTimeout(() => whenOnline(() => router.refresh()));
+        return result;
       }),
     initialActionState,
   );
-  // O caminho próprio não traz a página nova. Fora da ação: com a internet caindo logo depois da resposta, a
-  // chamada não fica presa em "Fechando…", e o resultado continua na tela até ela voltar.
-  const closed = closeState.status === "success";
-  useEffect(() => {
-    if (closed) whenOnline(() => router.refresh());
-  }, [closed, router]);
   const [cancelState, cancelAction, cancelPending] = useActionState<ActionState, FormData>(
     (prev, formData) =>
       settleFormAction(
