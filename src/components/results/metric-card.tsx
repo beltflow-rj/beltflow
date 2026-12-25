@@ -14,6 +14,7 @@ import {
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { LinkPending } from "@/components/app/link-pending";
 import { StatIcon, type StatTone } from "@/components/app/stat-card";
 import { Card } from "@/components/ui/card";
 import {
@@ -184,6 +185,7 @@ export function MetricCard({
       >
         Ver os registros<span className="sr-only"> de {info.label}</span>
         <ArrowUpRight className="size-4" aria-hidden />
+        <LinkPending />
       </Link>
     </Card>
   );
