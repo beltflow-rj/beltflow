@@ -1058,7 +1058,7 @@ function RowList({
                 Linha {n(lineOf(r.rowNumber))}
               </span>
               <span className="grid min-w-0">
-                <span className="truncate text-sm font-bold">{name || "Sem nome"}</span>
+                <span className="text-sm font-bold wrap-anywhere">{name || "Sem nome"}</span>
                 <span className="text-muted-foreground text-xs">
                   {/^\d{4}-\d{2}-\d{2}$/.test(birth) ? formatDateBR(birth) : birth || "Sem data"}
                 </span>
