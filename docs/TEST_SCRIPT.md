@@ -18,7 +18,7 @@
 - [ ] 2.5 Abra duas fichas e confira turma, plano, faixa e responsável.
 - [ ] 2.6 **Professores:** cadastre o mestre, com faixa preta, e escolha o nome dele em "Acesso ao painel".
 - [ ] 2.7 **Graduações → Conferir faixas:** marque alguns e toque em **Confirmar marcados**.
-- [ ] 2.8 **Financeiro:** escolha o mês que vem e toque em **Gerar mensalidades**. Antes de confirmar, leia o total, os vencimentos e quem está **sem plano**. Bate com o que você esperava? Confirme, registre um pagamento e confira se o total mudou.
+- [ ] 2.8 **Financeiro:** escolha o mês que vem e toque em **Gerar mensalidades**. Antes de confirmar, leia o total e os vencimentos. Se algum ativo estiver **sem plano**, ele aparece ali. Bate com o que você esperava? Confirme, registre um pagamento e confira se o total mudou.
 - [ ] 2.9 Na ficha de um aluno, **Mudar status → Afastado**. A tela avisa que a cobrança continua e diz como parar. Volte para Ativo.
 - [ ] 2.10 **Equipe → Convidar pessoa:** `professor@academia.test`, como professor. Copie o link.
 
