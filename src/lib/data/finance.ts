@@ -6,6 +6,7 @@ import { statusOn } from "@/lib/classes/roll";
 import { studentSearchTerm } from "@/lib/classes/search";
 import { byPtName, isUuid } from "@/lib/data/classes";
 import { getAcademySettings } from "@/lib/data/students";
+import type { PendingInvoice } from "@/lib/finance/batch-payments";
 import {
   addMonths,
   AWAY_STATUSES,
@@ -316,6 +317,105 @@ export async function listInvoices(
         a.registrationNumber - b.registrationNumber,
     );
   return { competence, today, items };
+}
+
+// ---------------------------------------------------------------- vários pagamentos de uma vez
+
+/**
+ * As mensalidades que faltam receber, em aberto e parciais, de todos os meses, também de quem se afastou,
+ * saiu ou foi arquivado: a dívida continua. Por nome e, no mesmo aluno, da mais antiga para a mais nova.
+ * Lê todas as páginas (fetchAllRows). Só para quem registra (dono e financeiro).
+ */
+export async function listPendingInvoices(academyId: string): Promise<PendingInvoice[]> {
+  const supabase = await createClient();
+  const rows = await fetchAllRows(
+    (from, to) =>
+      supabase
+        .from("invoices")
+        .select(
+          "id, student_id, competence, due_on, status, amount_cents, paid_cents, students!inner(full_name, registration_number, student_guardians(is_legal_guardian, guardians(full_name)))",
+          { count: "exact" },
+        )
+        .eq("academy_id", academyId)
+        .in("status", ["open", "partial"])
+        .order("id")
+        .range(from, to),
+    INVOICES_ERROR,
+  );
+  return rows
+    .map((r) => ({
+      id: r.id,
+      studentId: r.student_id,
+      studentName: r.students.full_name,
+      registrationNumber: r.students.registration_number,
+      guardians: r.students.student_guardians
+        .map((g) => ({ legal: g.is_legal_guardian, name: g.guardians.full_name }))
+        .sort((a, b) => Number(b.legal) - Number(a.legal) || byPtName(a.name, b.name))
+        .map((g) => g.name),
+      competence: r.competence,
+      dueOn: r.due_on,
+      balanceCents: balanceCents(r.status, r.amount_cents, r.paid_cents),
+    }))
+    .sort(
+      (a, b) =>
+        byPtName(a.studentName, b.studentName) ||
+        a.registrationNumber - b.registrationNumber ||
+        a.competence.localeCompare(b.competence) ||
+        a.dueOn.localeCompare(b.dueOn) ||
+        a.id.localeCompare(b.id),
+    );
+}
+
+export type BatchInvoice = {
+  id: string;
+  status: InvoiceStatus;
+  balanceCents: number;
+  /** O pagamento que já entrou com o número deste envio, se há um. */
+  sent: {
+    amountCents: number;
+    paidOn: string;
+    method: PaymentMethod;
+    reversed: boolean;
+  } | null;
+};
+
+/** As mensalidades de um envio que são desta academia, com o que ele já tinha gravado em cada uma. */
+export async function invoicesForBatch(
+  academyId: string,
+  invoiceIds: readonly string[],
+  requestId: string,
+): Promise<Map<string, BatchInvoice>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("invoices")
+    .select(
+      "id, status, amount_cents, paid_cents, payments(amount_cents, paid_on, method, reversed_at)",
+    )
+    .eq("academy_id", academyId)
+    .in("id", [...invoiceIds])
+    .eq("payments.request_id", requestId);
+  if (error) throw new Error("Falha ao conferir o registro.");
+  return new Map(
+    data.map((i) => {
+      const sent = i.payments[0];
+      return [
+        i.id,
+        {
+          id: i.id,
+          status: i.status,
+          balanceCents: balanceCents(i.status, i.amount_cents, i.paid_cents),
+          sent: sent
+            ? {
+                amountCents: sent.amount_cents,
+                paidOn: sent.paid_on,
+                method: sent.method,
+                reversed: sent.reversed_at !== null,
+              }
+            : null,
+        },
+      ];
+    }),
+  );
 }
 
 // ---------------------------------------------------------------- planos

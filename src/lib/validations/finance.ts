@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { isCalendarDate } from "@/lib/classes/domain";
 import { translateDbError } from "@/lib/errors";
+import { BATCH_MAX, BATCH_MESSAGES } from "@/lib/finance/batch-payments";
 import { FINANCE_MESSAGES } from "@/lib/finance/form-data";
 import { formatBRL, parseBRLToCents } from "@/lib/finance/money";
 
@@ -167,6 +168,29 @@ export const paymentSchema = z.object({
   reference: optionalText(L.referenceMax, dbMessage("invalid_payment_reference")),
 });
 export type PaymentInput = z.output<typeof paymentSchema>;
+
+/**
+ * Vários pagamentos de uma vez (record_payment, uma por uma): um dia e uma forma para todas. O valor já vem em
+ * centavos, porque é o que a tela mostrou, e não o que alguém digitou.
+ */
+export const batchPaymentSchema = z.object({
+  paidOn: calendarDate(BATCH_MESSAGES.dateRequired),
+  method: z.enum(PAYMENT_METHODS, { error: dbMessage("invalid_payment_method") }),
+  requestId: z.uuid(),
+  items: z
+    .array(
+      z.object({
+        // Em minúsculas, como o banco devolve: senão a mesma mensalidade passaria por duas.
+        invoiceId: z.uuid().transform((id) => id.toLowerCase()),
+        amountCents: z.int().min(L.amountMinCents).max(L.amountMaxCents),
+      }),
+    )
+    .min(1, { error: BATCH_MESSAGES.noneMarked })
+    .max(BATCH_MAX, { error: BATCH_MESSAGES.tooMany })
+    .refine((items) => new Set(items.map((i) => i.invoiceId)).size === items.length, {
+      error: BATCH_MESSAGES.repeated,
+    }),
+});
 
 /** Cancelar mensalidade (cancel_invoice). */
 export const cancelInvoiceSchema = z.object({

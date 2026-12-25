@@ -3,9 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { actionsPath } from "@/lib/actions/domain";
 import { isCalendarDate, todayIn } from "@/lib/classes/domain";
-import { homePath, ROUTE_FILES, studentPath } from "@/lib/classes/paths";
+import { ROUTE_FILES } from "@/lib/classes/paths";
 import { requireAcademy } from "@/lib/data/academies";
 import { studentExists } from "@/lib/data/classes";
 import {
@@ -50,7 +49,7 @@ import {
   VOID_ERROR_FIELDS,
   withDefaultDate,
 } from "@/lib/finance/form-data";
-import { financePath, financePlansPath, settingsPath } from "@/lib/finance/paths";
+import { settingsPath } from "@/lib/finance/paths";
 import { type ActionState, formValues, sqlNullable, validationError } from "@/lib/forms";
 import { can } from "@/lib/permissions/roles";
 import { formatDateBR } from "@/lib/students/domain";
@@ -67,6 +66,8 @@ import {
 } from "@/lib/validations/finance";
 import { uuidSchema } from "@/lib/validations/schemas";
 
+import { revalidateFinanceViews } from "./revalidate";
+
 // Financeiro (Sprint 05). Regra de todas as ações, como nas de turmas e graduação: o slug vem da
 // URL e a academia é resolvida no servidor (requireAcademy); o can.manageFinance (dono e
 // financeiro, D-S5-5; o admin só consulta) só evita trabalho e dá a mensagem certa, a autorização
@@ -80,15 +81,6 @@ const FORBIDDEN = translateDbError({ message: "forbidden" });
 const NOT_FOUND = translateDbError({ message: "not_found" });
 const STALE = translateDbError({ message: "stale_record" });
 const ALREADY_ENDED = translateDbError({ message: "subscription_ended" });
-
-/** O que mostra dinheiro: Financeiro, planos, início (painel), Ações e, se houver, a ficha do aluno. */
-function revalidateFinanceViews(slug: string, studentId?: string | null) {
-  revalidatePath(financePath(slug));
-  revalidatePath(financePlansPath(slug));
-  revalidatePath(homePath(slug));
-  revalidatePath(actionsPath(slug));
-  if (studentId) revalidatePath(studentPath(slug, studentId));
-}
 
 /** Hoje no fuso da academia. */
 async function academyToday(academyId: string): Promise<string> {

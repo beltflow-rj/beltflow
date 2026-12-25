@@ -824,6 +824,73 @@ describe("listWithoutPlan", () => {
   });
 });
 
+describe("listPendingInvoices", () => {
+  const guardian = (full_name: string, is_legal_guardian: boolean) => ({
+    is_legal_guardian,
+    guardians: { full_name },
+  });
+  const row = (id: string, name: string, over: Record<string, unknown> = {}) => ({
+    ...{ id, student_id: `s-${name}`, competence: "2027-03-01", due_on: "2027-03-10" },
+    ...{ status: "open", amount_cents: 15000, paid_cents: 0 },
+    students: { full_name: name, registration_number: 7, student_guardians: [] },
+    ...over,
+  });
+
+  it("todas as que faltam receber, de todos os meses: por nome e da mais antiga para a mais nova", async () => {
+    mocks.results.invoices = {
+      data: [
+        row("i1", "Theo", {
+          students: {
+            ...{ full_name: "Theo", registration_number: 7 },
+            student_guardians: [
+              guardian("Ana Avó", false),
+              guardian("Beto Lima", true),
+              guardian("Ágata Lima", true),
+            ],
+          },
+        }),
+        row("i2", "Theo", { competence: "2027-02-01", due_on: "2027-02-10" }),
+        row("i3", "Ágata", { status: "partial", paid_cents: 5000 }),
+      ],
+      error: null,
+      count: 3,
+    };
+    const list = await dal.listPendingInvoices(ACADEMY);
+    expect(list.map((i) => [i.id, i.balanceCents])).toEqual([
+      ["i3", 10000],
+      ["i2", 15000],
+      ["i1", 15000],
+    ]);
+    // Os legais primeiro.
+    expect(list[2]).toEqual({
+      ...{ id: "i1", studentId: "s-Theo", studentName: "Theo", registrationNumber: 7 },
+      ...{ competence: "2027-03-01", dueOn: "2027-03-10", balanceCents: 15000 },
+      guardians: ["Ágata Lima", "Beto Lima", "Ana Avó"],
+    });
+    const [query] = calls("invoices");
+    expect(query?.calls.slice(1)).toEqual([
+      ["eq", "academy_id", ACADEMY],
+      // Sem mês e sem situação do aluno: quem saiu ou foi arquivado continua devendo.
+      ["in", "status", ["open", "partial"]],
+      ["order", "id"],
+      ["range", 0, 999],
+    ]);
+  });
+
+  it("lê todas as páginas, e a falha é erro, nunca lista vazia", async () => {
+    const all = Array.from({ length: 1200 }, (_, i) => row(`i${i}`, `Aluno ${i}`));
+    mocks.results.invoices = (c) => {
+      const [, from, to] = c.find(([method]) => method === "range") as [string, number, number];
+      return { data: all.slice(from, to + 1), error: null, count: all.length };
+    };
+    expect(await dal.listPendingInvoices(ACADEMY)).toHaveLength(1200);
+    mocks.results.invoices = { data: null, error: { message: "tempo esgotado" } };
+    await expect(dal.listPendingInvoices(ACADEMY)).rejects.toThrow(
+      "Falha ao carregar as mensalidades.",
+    );
+  });
+});
+
 describe("escopo para as Server Actions", () => {
   it("id inválido não consulta; fora da academia devolve null/false", async () => {
     expect(await dal.planInAcademy(ACADEMY, "x")).toBe(false);
