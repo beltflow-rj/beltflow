@@ -314,3 +314,23 @@ describe("cadastro repetido", () => {
     ]);
   });
 });
+
+describe("listGuardians: todos os responsáveis, sem corte", () => {
+  it("pede a página seguinte até acabar: a mãe do irmão não some da lista", async () => {
+    const rows = Array.from({ length: 1000 }, (_, i) => ({
+      id: `g${i}`,
+      full_name: `Responsável ${i} (fictício)`,
+      phone: null,
+      email: null,
+    }));
+    // A mesma página, cheia, duas vezes: a leitura só para no total.
+    db.results.set("guardians", { data: rows, error: null, count: 2000 } as Result);
+    expect(await dal.listGuardians(ACADEMY)).toHaveLength(2000);
+    const pages = db.calls.filter((c) => c.table === "guardians");
+    expect(pages.map((c) => c.ops.find(([op]) => op === "range"))).toEqual([
+      ["range", 0, 999],
+      ["range", 1000, 1999],
+    ]);
+    expect(filters("guardians")).toEqual([["academy_id", ACADEMY]]);
+  });
+});

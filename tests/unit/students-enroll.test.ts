@@ -577,7 +577,7 @@ describe("tentar de novo sem criar outro", () => {
       ["telefone", { phone: "(20) 95555-4444" }],
       ["e-mail", { email: "theo@exemplo.test" }],
       ["data de matrícula", { enrolledOn: "2027-02-15" }],
-      ["faixa", { declaredBelt: "grey", declaredDegree: "" }],
+      ["faixa", { declaredBelt: "grey" }],
       ["grau", { declaredDegree: "2" }],
       ["maiúsculas do nome", { fullName: "THEO MARTINS" }],
     ])("mudou: %s", async (_what, change) => {

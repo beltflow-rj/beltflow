@@ -357,7 +357,11 @@ test("toque duplo e resposta perdida: um aluno só, e nada se corrige no meio", 
     await route.fetch({ maxRedirects: 0 });
     await route.abort();
   });
-  await submitButton(page).dblclick();
+  // Dois toques antes de a tela se redesenhar, como num celular lento: o dblclick espera, e não provava nada.
+  await submitButton(page).evaluate((button: HTMLButtonElement) => {
+    button.click();
+    button.click();
+  });
   await expect(formAlert(page)).toHaveText(
     "Não recebemos a resposta do servidor. Confira a conexão e toque em Cadastrar aluno de novo: se ele já entrou, abrimos a ficha, sem criar outra. O que precisar mudar, mude na ficha.",
   );
