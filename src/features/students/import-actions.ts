@@ -59,12 +59,13 @@ import { graduationPath, startingBeltsPath } from "@/lib/graduation/paths";
 import { CSV_MAX_BYTES, CsvError, decodeCsvBytes, parseCsv } from "@/lib/import/csv";
 import {
   emailKey,
+  emailsToReread,
   type KnownGuardian,
   type KnownStudent,
+  moveChildEmails,
   sheetEmails,
   studentsOutsideSheet,
   type TeamEmail,
-  withEmailOnGuardian,
 } from "@/lib/import/guardians";
 import {
   applyLinks,
@@ -97,7 +98,7 @@ import {
 import { UNDO_CONFIRMED_FIELD } from "@/lib/import/undo";
 import { uuidSchema } from "@/lib/validations/schemas";
 import { can } from "@/lib/permissions/roles";
-import { loadSection } from "@/lib/sections";
+import { emptySection, loadSection } from "@/lib/sections";
 import { DATA_NOTICE_VERSION, todayIn } from "@/lib/students/domain";
 
 // Sprint 10a — Server Actions da importação de alunos (plano, seção 3; contrato 10a, seção 2).
@@ -114,6 +115,8 @@ import { DATA_NOTICE_VERSION, todayIn } from "@/lib/students/domain";
 // Sprint 16: a prévia também lê quem na academia já usa um e-mail da planilha (responsável, aluno adulto
 // e equipe). Sem essa leitura não há prévia: ela mostraria um responsável que não vai para a ficha. E, quando
 // a pessoa diz que o e-mail na linha da criança é do responsável, as linhas são refeitas aqui, antes do banco.
+// Depois de gravar, os responsáveis que o banco pode ter reaproveitado são lidos de novo: com a prévia aberta, alguém
+// pode ter cadastrado um deles ou corrigido a ficha de outro, e o resultado mostraria quem não ficou na ficha.
 //
 // API para a frente TELAS (useActionState, depois do bind do slug):
 //   previewStudentImportAction(slug)  1ª vez: IMPORT_FILE_FIELD + IMPORT_NOTICE_FIELD. Colunas
@@ -175,6 +178,8 @@ export type ImportCommitData = {
   rows: ImportRow[];
   preview: ImportPreviewRow[];
   counts: ImportCounts;
+  /** Quem tem os e-mails que o banco pode ter reaproveitado (emailsToReread), depois de gravar. Null: não deu para ler. */
+  knownGuardians: KnownGuardian[] | null;
 };
 export type ImportCommitState = ActionState<ImportCommitData>;
 
@@ -378,9 +383,7 @@ export async function previewStudentImportAction(
     academyMaxDegrees(academy.id),
     academyToday(academy.id),
   ]);
-  const rows = base.childEmailsMoved
-    ? linkedRows.map((row) => withEmailOnGuardian(row, today))
-    : linkedRows;
+  const rows = base.childEmailsMoved ? moveChildEmails(linkedRows, today).rows : linkedRows;
   if (rows.length === 0) {
     // Só a linha de exemplo do modelo: nada para o banco conferir (UX-A2).
     return {
@@ -520,10 +523,15 @@ export async function commitStudentImportAction(
   revalidateImported(slug);
   const preview = annotateDuplicates(rows, result.rows);
   const counts = importCounts(preview);
+  const emails = emailsToReread(rows, preview);
+  // Já está gravado: a falha desta leitura não é um erro da importação.
+  const known = await (emails.size > 0
+    ? loadSection(listKnownGuardians(academy.id, emails))
+    : emptySection<KnownGuardian[]>([]));
   return {
     status: "success",
     message: `${importedText(counts)}.`,
-    data: { rows, preview, counts },
+    data: { rows, preview, counts, knownGuardians: known.ok ? known.value : null },
   };
 }
 

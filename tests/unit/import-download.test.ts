@@ -7,6 +7,7 @@ import type { Button } from "@/components/ui/button";
 import type { ImportPreviewData } from "@/features/students/import-actions";
 import { translateDbError } from "@/lib/errors";
 import { parseCsv } from "@/lib/import/csv";
+import { moveChildEmails } from "@/lib/import/guardians";
 import { sheetNames } from "@/lib/import/links";
 import {
   autoMapColumns,
@@ -107,7 +108,7 @@ const result = (today: string | null, from: Sheet = sheet()) => {
   return createElement(Result, {
     slug: "academia-a",
     data: previewData(today, from),
-    imported: { rows, preview, counts },
+    imported: { rows, preview, counts, knownGuardians: [] },
     linksPlans: true,
     approvesBelts: true,
     studentsHref: "/app/academia-a/students",
@@ -192,6 +193,39 @@ describe.each([
     expect(lines.join("\n")).not.toMatch(/Carla|Jorge|Rosa|exemplo\.test|\d{5}-\d{4}/);
     // Na tela, quem importa vê de quem se trata.
     expect(html.replace(/<[^>]+>/g, "")).toContain("Jorge Rocha, (21) 98888-0002,");
+  });
+
+  // Conferência: marcada a caixa, o arquivo também diz de onde o e-mail saiu e onde ele ficou, sem o responsável.
+  it("o e-mail da criança que foi para o responsável", async () => {
+    const family = sheet(
+      [
+        "Aluno;Nasc.;E-mail;Responsável;Telefone do responsável",
+        "Lia Reis;10/05/2018;mae@exemplo.test;Rosa Reis;(21) 99999-0001",
+        "Davi Lima;11/05/2010;davi@exemplo.test;Sandra Lima;(21) 98888-0002",
+        "Ana Rocha;12/05/2018;ana@exemplo.test;Vera Rocha;(21) 97777-0003",
+        "Beto Rocha;13/05/2018;beto@exemplo.test;Vera Rocha;(21) 97777-0003",
+      ].join("\n"),
+      {},
+    );
+    const { rows } = moveChildEmails(family.rows, TODAY);
+    const { lines } = await download(
+      screen(TODAY, { ...family, rows, childEmailsMoved: true }),
+      button,
+    );
+    const two =
+      "A coluna do aluno tem dois e-mails para o mesmo responsável: confira de quem é cada um.";
+    const after =
+      button === "Baixar o resultado"
+        ? " O e-mail ficou na ficha da criança. Para convidar o responsável para o portal, preencha o e-mail na ficha dele."
+        : "";
+    expect(lines.map((line) => line.split(";")[4]!.replace(/^"|"$/g, ""))).toEqual([
+      "Motivo",
+      "O e-mail saiu da ficha do aluno e foi para a do responsável.",
+      "O e-mail saiu da ficha do aluno e foi para a do responsável. Confira se não é do aluno.",
+      `${two}${after}`,
+      `${two}${after}`,
+    ]);
+    expect(lines.join("\n")).not.toMatch(/Rosa|Sandra|Vera|exemplo\.test|\d{5}-\d{4}/);
   });
 
   // Uso do app: o que a tela marca com o ícone de aviso está na coluna Motivo, sem o nome de quem não é o aluno.

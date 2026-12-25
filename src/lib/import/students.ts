@@ -635,23 +635,32 @@ const NORMALIZERS: Record<ImportFieldKey, (value: string) => string | number | n
   due_day: normalizeImportDueDay,
 };
 
-/** Onde se escreve "não tem" no lugar do dado: o contato e tudo do responsável. */
+/** Onde se escreve "não tem" no lugar do dado: o contato e o responsável. O parentesco tem regra própria. */
 const ABSENT_COLUMNS: ReadonlySet<ImportFieldKey> = new Set([
   "email",
   "phone",
   "guardian_full_name",
   "guardian_email",
   "guardian_phone",
-  "guardian_relationship",
 ] satisfies ImportFieldKey[]);
 /** "x", "n/a", "nenhum", "sem", "não tem", "sem e-mail", "não possui responsável". */
 const ABSENT = new RegExp(
   `^(x+|n ?a|(nenhum|sem|nao (tem|ha|possui|se aplica))( (responsavel|${[...EMAIL_WORDS, ...PHONE_WORDS].join("|")}))?)$`,
 );
 
-/** A célula não diz nada deste campo? Um traço ou um "não tem" preenche a célula, e não é um dado errado. */
-const saysNothing = (key: ImportFieldKey, cell: string) =>
-  isEmptyCell(cell) || (ABSENT_COLUMNS.has(key) && ABSENT.test(normalizeLabel(cell)));
+/**
+ * A célula não diz nada deste campo? Um traço ou um "não tem" preenche a célula, e não é um dado errado. Ao lado de um
+ * responsável de verdade, "Nenhum" no parentesco diz alguma coisa: vazio, ele viraria responsável legal da criança.
+ * `row`: o que a linha já trouxe; o parentesco é lido depois do nome e do contato (IMPORT_FIELD_KEYS).
+ */
+const saysNothing = (key: ImportFieldKey, cell: string, row: SheetRow) => {
+  if (isEmptyCell(cell)) return true;
+  const absent =
+    key === "guardian_relationship"
+      ? !row.guardian_full_name && !row.guardian_phone && !row.guardian_email
+      : ABSENT_COLUMNS.has(key);
+  return absent && ABSENT.test(normalizeLabel(cell));
+};
 
 /** As linhas da planilha normalizadas, na ordem do arquivo. */
 export function buildImportRows(table: Pick<CsvTable, "rows">, mapping: ColumnMapping): SheetRow[] {
@@ -661,7 +670,7 @@ export function buildImportRows(table: Pick<CsvTable, "rows">, mapping: ColumnMa
       const index = mapping[key];
       if (index === null) continue;
       const raw = cells[index] ?? "";
-      if (saysNothing(key, raw)) continue;
+      if (saysNothing(key, raw, row)) continue;
       const value = NORMALIZERS[key](raw);
       if (value !== null && value !== "") row[key] = value;
     }
@@ -1030,7 +1039,7 @@ export const isOddPhone = (phone: string): boolean =>
   /^\d{10,13}$/.test(phone) && !BRAZIL_PHONE.test(phone);
 
 /** O e-mail que o banco aceita (private.import_email_ok). */
-const isEmail = (value: string) =>
+export const isEmail = (value: string) =>
   value.length <= 254 && /^[a-z0-9_'+.-]+@([a-z0-9][a-z0-9-]*\.)+[a-z]{2,}$/.test(squish(value));
 const RELATIONSHIP_CODES = new Set(Object.keys(RELATIONSHIP_LABELS));
 const BELT_CODES = new Set<string>(BELTS.map((belt) => belt.value));

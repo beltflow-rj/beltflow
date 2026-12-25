@@ -37,6 +37,8 @@ const mocks = vi.hoisted(() => ({
   listsFor: [] as string[],
   calls: [] as unknown[],
   commitError: null as string | null,
+  /** O que o banco diz do responsável com cada e-mail. */
+  guardianKeys: {} as Record<string, string>,
   known: [] as { email: string; fullName: string; phone: string | null }[],
   knownFail: false,
   knownFor: [] as { academyId: string; emails: string[] }[],
@@ -95,7 +97,7 @@ vi.mock("@/lib/data/student-import", () => {
         rows: rows.map((row, index) => ({
           rowNumber: index + 1,
           outcome: "create",
-          errorKey: null,
+          errorKey: mocks.guardianKeys[String(row.guardian_email)] ?? null,
           errorMessage: null,
           studentId: null,
           classesAdded: Array.isArray(row.class_ids) ? row.class_ids.length : 0,
@@ -167,6 +169,7 @@ beforeEach(() => {
   mocks.listsFor = [];
   mocks.calls = [];
   mocks.commitError = null;
+  mocks.guardianKeys = {};
   mocks.known = [];
   mocks.knownFail = false;
   mocks.knownFor = [];
@@ -403,6 +406,35 @@ describe("o e-mail na linha da criança é do responsável", () => {
     // Nem com o campo mandado junto do arquivo.
     const file = await preview(KIDS_SHEET, { childEmails: "on" });
     expect(file.data?.childEmailsMoved).toBe(false);
+  });
+
+  it("só a caixa marcada vale: outro valor no campo não muda de quem é o e-mail", async () => {
+    const first = await sendLinks(await preview(KIDS_SHEET));
+    const forged = linksForm(first.data!, first.data!.links, true);
+    forged.set("childEmails", "1");
+    const state = await previewStudentImportAction(ACADEMY.slug, first, forged);
+    expect(state.data).toMatchObject({ step: "preview", childEmailsMoved: false });
+    expect(state.data?.rows).toEqual(first.data?.rows);
+  });
+
+  // Conferência (caixa-divide-a-mae-em-duas-fichas): o banco tem de receber o e-mail também na linha do irmão.
+  it("o irmão sem e-mail vai ao banco com o da mãe; com dois e-mails para ela, nada muda", async () => {
+    const send = async (second: string) => {
+      const sheet = KIDS_SHEET.replace("2019;mae@exemplo.test", `2019;${second}`);
+      const moved = await toggle(await sendLinks(await preview(sheet)), true);
+      expect(moved.data?.rows).toEqual(lastCall().rows);
+      return lastCall().rows.map(({ email, guardian_email }) => [email, guardian_email]);
+    };
+    expect(await send("")).toEqual([
+      [undefined, "mae@exemplo.test"],
+      [undefined, "mae@exemplo.test"],
+      ["rui@exemplo.test", undefined],
+    ]);
+    expect(await send("teo@exemplo.test")).toEqual([
+      ["mae@exemplo.test", undefined],
+      ["teo@exemplo.test", undefined],
+      ["rui@exemplo.test", undefined],
+    ]);
   });
 
   it("menor ou adulto é pelo dia da academia", async () => {
@@ -809,6 +841,60 @@ describe("o administrador não liga planos", () => {
     const people = Array.from({ length: 61 }, (_, i) => `Aluno ${i};10/05/1990;${100 + i}`);
     const state = await preview(["Aluno;Nasc.;Mensalidade", ...people].join("\n"));
     expect(state.data?.links).toEqual({ classes: null, plans: null, plansForOwner: true });
+  });
+});
+
+// Conferência (duas-pessoas-resultado-mostra-outro-responsavel): o resultado usava os responsáveis lidos na prévia.
+describe("commitStudentImportAction: o responsável que já estava cadastrado", () => {
+  const commit = () => {
+    const data = new FormData();
+    const row = (full_name: string, email: string) => ({
+      full_name,
+      birth_date: "2018-05-10",
+      guardian_full_name: "Rosa",
+      guardian_email: email,
+    });
+    data.set(
+      "rows",
+      JSON.stringify([
+        row("Ana", "CASA@exemplo.test"),
+        row("Lia", "nova@exemplo.test"),
+        row("Téo", "CASA@exemplo.test"),
+        row("Neto", "avo@exemplo.test"),
+      ]),
+    );
+    data.set("dataNotice", "on");
+    return commitStudentImportAction(ACADEMY.slug, initialActionState, data);
+  };
+
+  it("lido depois de gravar, na academia da URL, só com os e-mails em que o banco pode ter usado a ficha que tinha", async () => {
+    mocks.guardianKeys = {
+      "CASA@exemplo.test": "import_guardian_existing",
+      "avo@exemplo.test": "import_guardian_not_legal",
+    };
+    mocks.known = [{ email: "casa@exemplo.test", fullName: "Jorge Rocha", phone: null }];
+    const state = await commit();
+    expect(state).toMatchObject({ status: "success", data: { knownGuardians: mocks.known } });
+    expect(mocks.knownFor).toEqual([
+      { academyId: ACADEMY.id, emails: ["casa@exemplo.test", "avo@exemplo.test"] },
+    ]);
+  });
+
+  it("todos nasceram da planilha: nada a ler", async () => {
+    mocks.knownFail = true;
+    expect((await commit()).data?.knownGuardians).toEqual([]);
+    expect(mocks.knownFor).toEqual([]);
+  });
+
+  it("a leitura falhou: a gravação continua dita, e a tela sabe que ficou sem ela", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.guardianKeys = { "CASA@exemplo.test": "import_guardian_existing" };
+    mocks.knownFail = true;
+    const state = await commit();
+    expect(state).toMatchObject({ status: "success", message: "4 alunos importados." });
+    expect(state.data?.knownGuardians).toBeNull();
+    expect(state.data?.preview[0]?.errorKey).toBe("import_guardian_existing");
+    log.mockRestore();
   });
 });
 

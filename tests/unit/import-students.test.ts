@@ -261,7 +261,7 @@ describe("célula que diz que não tem", () => {
   const childWith = (value: string) =>
     `Kim Lagunar;24/06/2018;${Array.from({ length: 15 }, () => value).join(";")}`;
 
-  it.each(["-", "--", "–", "—", "- -", " - ", "\u2212", "‑", "\u200b", "—\u00a0—"])(
+  it.each(["-", "--", "–", "—", "- -", " - ", "\u2212", "‑", "\u00ad", "\u200b", "—\u00a0—"])(
     "só traços (%j) é célula vazia em qualquer coluna",
     (dash) => {
       const { rows, names } = read(childWith(dash));
@@ -312,6 +312,41 @@ describe("célula que diz que não tem", () => {
     // Nas outras colunas, quem diz que não entendeu é o banco.
     expect(row).toMatchObject({ status: nothing, belt: nothing, degree: nothing });
     expect(names).toEqual([{ className: nothing, planName: nothing }]);
+  });
+
+  // Conferência (parentesco-nenhum-vira-responsavel-legal): a vizinha virava responsável legal da criança.
+  describe("no parentesco, ao lado de um responsável de verdade", () => {
+    /** Uma criança com este nome, e-mail, telefone e parentesco do responsável. */
+    const relationship = (...cells: [string, string, string, string]) =>
+      read(`Kim Lagunar;24/06/2018;;;;;;;;;${cells.join(";")};;;`).rows[0]!.guardian_relationship;
+
+    it.each(["Nenhum", "não tem", "sem", "x", "n/a"])("%j não é uma célula vazia", (word) => {
+      for (const [name, email, phone] of [
+        ["Zilda", "", "(20) 99999-5700"],
+        ["Zilda", "", ""],
+        ["-", "zilda@exemplo.test", "não tem"],
+        ["", "", "(20) 99999-5700"],
+      ] as const)
+        expect(relationship(name, email, phone, word), `${name}|${email}|${phone}`).toBe(word);
+      // Sem ninguém na linha, continua sendo.
+      for (const nobody of ["", "-", "não tem"])
+        expect(relationship(nobody, nobody, nobody, word)).toBeUndefined();
+    });
+
+    it("e a linha pede um parentesco que existe; o traço continua vazio", () => {
+      const row = read("Kim;24/06/2018;;;;;;;;;Zilda;;(20) 99999-5700;Nenhum;;;").rows[0]!;
+      expect(
+        importRowMessages(row, {
+          outcome: "error",
+          errorKey: "import_guardian_invalid",
+          errorMessage: "Frase geral.",
+        }),
+      ).toEqual([
+        "Parentesco desconhecido. Use Mãe, Pai, Responsável legal, Avó ou avô, ou Outro.",
+      ]);
+      for (const dash of ["-", "—", ""])
+        expect(relationship("Zilda", "", "(20) 99999-5700", dash)).toBeUndefined();
+    });
   });
 
   it("o que parece com um desses continua sendo um dado", () => {
@@ -805,6 +840,26 @@ describe("unusedColumns", () => {
   });
 });
 
+// O banco aceita, ou recusa, do mesmo jeito (private.import_email_ok): a linha com outro erro não acusa um e-mail certo.
+describe("e-mail numa linha com outro erro", () => {
+  const messages = (email: string) =>
+    importRowMessages(
+      { full_name: "Ana Souza", birth_date: "27/3/01", email },
+      { outcome: "error", errorKey: "import_birth_date_invalid", errorMessage: "Data inválida." },
+    );
+
+  it("o caractere que ninguém vê não é um erro", () => {
+    for (const hidden of ["\u200b", "\u200d", "\ufeff"])
+      expect(messages(`ana${hidden}@exemplo.test${hidden}`)).toEqual(["Data inválida."]);
+  });
+
+  it("até 254 caracteres; com mais um, o banco recusa", () => {
+    const email = (length: number) => `${"a".repeat(length - "@exemplo.test".length)}@exemplo.test`;
+    expect(messages(email(254))).toEqual(["Data inválida."]);
+    expect(messages(email(255))).toEqual(["Data inválida.", "E-mail do aluno inválido."]);
+  });
+});
+
 describe("telefone com +55 numa linha com outro erro (ensaio, abuso-3)", () => {
   const messages = (extra: ImportRow) =>
     importRowMessages(
@@ -938,7 +993,12 @@ describe("telefone com ramal ou texto junto (Sprint 16)", () => {
     expect(normalizeImportPhone("(20) 3333-4444/45")).toBe("203333444445");
     expect(normalizeImportPhone("20999990001,00")).toBe("2099999000100");
     // O que não chega a ser um número, ou passa de um, também aparece como veio.
-    for (const cell of ["99999-1008", "0055 (21) 99999-0001", "(20) 3333-4444 / 4445"]) {
+    for (const cell of [
+      "99999-1008",
+      "0055 (21) 99999-0001",
+      "(20) 3333-4444 / 4445",
+      "(20) 3333-4444 / 333-4445",
+    ]) {
       expect(normalizeImportPhone(cell)).toBe(cell);
       expect(messages({ phone: cell }, "import_phone_invalid", "Telefone inválido."), cell).toEqual(
         ["Telefone inválido."],
