@@ -10,7 +10,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import type { Metadata } from "next";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -28,12 +28,14 @@ import {
 import { BeltChip } from "@/components/students/belt-chip";
 import { StudentsEmptyState } from "@/components/students/empty-state";
 import { StudentStatusBadge } from "@/components/students/status-badge";
+import { missingText, toCompleteText } from "@/components/students/to-complete";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { requireAcademy } from "@/lib/data/academies";
 import { getStudentBelts } from "@/lib/data/graduation";
 import { getAcademySettings, listStudents } from "@/lib/data/students";
 import { displayBelt } from "@/lib/graduation/display-belt";
+import { competenceOf } from "@/lib/finance/domain";
 import { can } from "@/lib/permissions/roles";
 import { loadSection } from "@/lib/sections";
 import {
@@ -101,11 +103,15 @@ export default async function StudentsPage({
   const settings = await getAcademySettings(academy.id);
 
   const q = one(sp.q)?.slice(0, 80) ?? "";
-  const statusParam = one(sp.status);
-  const status = STUDENT_STATUSES.includes(statusParam as StudentStatus)
-    ? (statusParam as StudentStatus)
-    : undefined;
   const archived = one(sp.archived) === "1";
+  // "Para completar" (Sprint 18): só dono e administrador; para os outros, o endereço escrito à mão mostra todos.
+  const toComplete = can.seeToComplete(membership.role) && !archived && one(sp.missing) === "1";
+  const seePlan = can.manageFinance(membership.role);
+  const statusParam = one(sp.status);
+  const status =
+    !toComplete && STUDENT_STATUSES.includes(statusParam as StudentStatus)
+      ? (statusParam as StudentStatus)
+      : undefined;
   // Filtro "Acesso ao portal" (Sprint 07a): só para quem vê a situação (dono, admin, professor).
   const seePortal = can.seePortalAccess(membership.role);
   const portal = seePortal ? parsePortalFilter(sp.portal) : undefined;
@@ -117,6 +123,7 @@ export default async function StudentsPage({
     const merged = {
       q: q || undefined,
       status,
+      missing: toComplete ? "1" : undefined,
       portal,
       archived: archived ? "1" : undefined,
       ...next,
@@ -135,6 +142,7 @@ export default async function StudentsPage({
       status,
       page,
       archived,
+      toComplete: toComplete ? { planMonth: seePlan ? competenceOf(today) : null } : undefined,
       portal: portal
         ? { state: portal, now: new Date().toISOString(), adultBornUntil: adultBornUntil(today) }
         : undefined,
@@ -164,6 +172,7 @@ export default async function StudentsPage({
         description={
           <>
             {result.total === 1 ? "1 aluno" : `${result.total} alunos`}
+            {toComplete ? ` para completar: ${toCompleteText(seePlan)}` : ""}
             {status ? ` com status ${STUDENT_STATUS_LABELS[status].toLowerCase()}` : ""}
             {portal ? `, acesso ao portal: ${PORTAL_FILTER_LABELS[portal].toLowerCase()}` : ""}
             {q ? ` para "${q}"` : ""}
@@ -203,6 +212,7 @@ export default async function StudentsPage({
       <div className="grid min-w-0 gap-4">
         <form role="search" action={base} className="flex min-w-0 gap-2 sm:max-w-xl">
           {status ? <input type="hidden" name="status" value={status} /> : null}
+          {toComplete ? <input type="hidden" name="missing" value="1" /> : null}
           {portal ? <input type="hidden" name="portal" value={portal} /> : null}
           {archived ? <input type="hidden" name="archived" value="1" /> : null}
           <label htmlFor="busca" className="sr-only">
@@ -233,13 +243,23 @@ export default async function StudentsPage({
           className="relative -mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
         >
           {filters.map((f) => (
-            <FilterPill
-              key={f.label}
-              href={href({ status: f.value, page: undefined })}
-              active={f.value === status}
-            >
-              {f.label}
-            </FilterPill>
+            <Fragment key={f.label}>
+              <FilterPill
+                href={href({ status: f.value, missing: undefined, page: undefined })}
+                active={!toComplete && f.value === status}
+              >
+                {f.label}
+              </FilterPill>
+              {/* Logo depois de "Todos": no celular, a escolhida fica à vista. */}
+              {f.value === undefined && can.seeToComplete(membership.role) && !archived ? (
+                <FilterPill
+                  href={href({ status: undefined, missing: "1", page: undefined })}
+                  active={toComplete}
+                >
+                  Para completar
+                </FilterPill>
+              ) : null}
+            </Fragment>
           ))}
         </nav>
 
@@ -295,14 +315,22 @@ export default async function StudentsPage({
       {result.items.length === 0 ? (
         <StudentsEmptyState
           title={
-            q || status || portal
-              ? "Nenhum aluno encontrado com esses filtros."
-              : archived
-                ? "Nenhum aluno arquivado."
-                : "Nenhum aluno cadastrado ainda."
+            toComplete && !q && !portal
+              ? "Nenhum aluno para completar."
+              : q || status || portal
+                ? "Nenhum aluno encontrado com esses filtros."
+                : archived
+                  ? "Nenhum aluno arquivado."
+                  : "Nenhum aluno cadastrado ainda."
           }
           description={
-            q || status || portal ? (
+            toComplete && !q && !portal ? (
+              seePlan ? (
+                "Todos os alunos Ativos têm turma e plano."
+              ) : (
+                "Todos os alunos Ativos têm turma."
+              )
+            ) : q || status || portal ? (
               "Confira a busca ou mostre todos os alunos."
             ) : archived ? (
               "Quando um aluno for arquivado, ele aparece aqui."
@@ -313,7 +341,7 @@ export default async function StudentsPage({
             )
           }
           action={
-            q || status || portal ? (
+            q || status || portal || toComplete ? (
               <Button asChild variant="outline" className="h-11 rounded-full px-5">
                 <Link href={archived ? `${base}?archived=1` : base}>Mostrar todos</Link>
               </Button>
@@ -371,6 +399,11 @@ export default async function StudentsPage({
                         Matrícula {formatRegistration(s.registrationNumber)}
                         <span className="md:hidden">, {ageLabel}</span>
                       </span>
+                      {s.missing ? (
+                        <span className="text-action-ink block text-sm font-semibold">
+                          {missingText(s.missing)}
+                        </span>
+                      ) : null}
                     </span>
                     <span className="hidden text-sm tabular-nums md:block">{ageLabel}</span>
                     {/* Celular: faixa e status juntos, na segunda linha. Computador: cada um na sua coluna. */}

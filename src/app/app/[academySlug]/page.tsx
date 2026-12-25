@@ -17,6 +17,7 @@ import { DismissOnboardingForm } from "@/components/onboarding/dismiss-form";
 import { OnboardingCard } from "@/components/onboarding/onboarding-card";
 import { PortalWaitingNotice } from "@/components/portal-access/waiting-notice";
 import { hasDashboard } from "@/components/finance/dashboard/model";
+import { ToCompleteNotice } from "@/components/students/to-complete-notice";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -43,7 +44,7 @@ import {
 import { getLeadsSummary } from "@/lib/data/leads";
 import { academyOnboarding, onboardingVisible } from "@/lib/data/onboarding";
 import { countGuardiansWaiting } from "@/lib/data/portal-access";
-import { countStudents, getAcademySettings } from "@/lib/data/students";
+import { countStudents, countToComplete, getAcademySettings } from "@/lib/data/students";
 import { isAcademyReadOnly } from "@/lib/data/subscription";
 import { financePath } from "@/lib/finance/paths";
 import { type AcademyRole, can, canManageTeam } from "@/lib/permissions/roles";
@@ -156,6 +157,10 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
   const waiting = can.verifyGuardianLink(role)
     ? loadSection(countGuardiansWaiting(academy.id, user))
     : null;
+  // Alunos para completar (Sprint 18): dono e administrador; do plano, só o dono fica sabendo. Falha sozinho.
+  const toComplete = can.seeToComplete(role)
+    ? loadSection(countToComplete(academy.id, { plan: can.manageFinance(role) }))
+    : null;
   // Primeiros passos (Sprint 10a): dono e admin. academyOnboarding nunca lança (null: some).
   const [team, activeStudents, experimentalStudents, today, leads, openAlerts, onboarding] =
     await Promise.all([
@@ -255,6 +260,8 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
       ) : null}
 
       <PortalWaitingNotice slug={slug} result={await waiting} />
+
+      <ToCompleteNotice slug={slug} result={await toComplete} plan={can.manageFinance(role)} />
 
       {showOnboarding ? (
         <OnboardingCard

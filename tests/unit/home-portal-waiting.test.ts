@@ -50,6 +50,7 @@ vi.mock("@/lib/data/onboarding", () => ({
 }));
 vi.mock("@/lib/data/students", () => ({
   countStudents: async () => 0,
+  countToComplete: async () => 0,
   getAcademySettings: async () => ({ timezone: "America/Sao_Paulo" }),
 }));
 vi.mock("@/lib/data/subscription", () => ({ isAcademyReadOnly: async () => false }));
