@@ -74,7 +74,9 @@ vi.mock("@/lib/supabase/server", () => ({
                   : []
                 : table === "students"
                   ? db.withoutPlan
-                  : [];
+                  : table === "membership_plans"
+                    ? [{ id: "p1", name: "Adulto", amount_cents: 15000, archived_at: null }]
+                    : [];
         return { data, error: null, count: Array.isArray(data) ? data.length : null };
       };
       const query: Record<string, unknown> = {
@@ -152,8 +154,8 @@ const names = (html: string) =>
   ].map((m) => m[2]);
 const ON_LEAVE = "Afastados que serão cobrados";
 const WITHOUT_PLAN = "Ativos sem plano";
-/** Frases que mandam mexer no plano. */
-const COMMANDS = /encerre o plano|Anular ligação|Ligue um plano|escolha o desconto/;
+/** Frases que mandam mexer no plano ou gerar. */
+const COMMANDS = /encerre o plano|Anular ligação|Ligue um plano|escolha o desconto|Use “Gerar/;
 
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date("2027-02-26T15:00:00Z") });
@@ -289,6 +291,7 @@ describe("academia suspensa ou encerrada: lê, e nada manda mexer no plano", () 
     const writable = text(await open());
     expect(writable).toMatch(COMMANDS);
     expect(writable).toContain("use “Anular ligação”");
+    expect(writable).toContain("Use “Gerar mensalidades” acima");
     const html = await open({ kind });
     const seen = text(html);
     expect(seen).toContain("Total R$ 585,00");
@@ -296,6 +299,7 @@ describe("academia suspensa ou encerrada: lê, e nada manda mexer no plano", () 
     expect(names(group(html, ON_LEAVE)!)).toEqual(["João Trancou"]);
     expect(names(group(html, WITHOUT_PLAN)!)).toEqual(["Eva Nova"]);
     expect(seen).not.toMatch(COMMANDS);
+    expect(seen).toContain("Nenhuma mensalidade em março de 2027.");
     expect(html).not.toMatch(/<button type="button"[^>]*>Gerar mensalidades de/);
     expect(html).toContain("data-read-only-notice");
   });

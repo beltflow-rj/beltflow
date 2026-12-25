@@ -562,7 +562,8 @@ test.describe("as regras", () => {
     const joao = await add(`João Suspenso ${id}`, { cents: 15000, startsOn: MONTH }, "on_leave");
     const ana = await add(`Ana Suspensa ${id}`, { cents: 15000 });
     await add(`Eva Suspensa ${id}`);
-    const commands = /encerre o plano|Anular ligação”|Ligue um plano|escolha o desconto/;
+    const commands =
+      /encerre o plano|Anular ligação”|Ligue um plano|escolha o desconto|Use “Gerar mensalidades”/;
     await loginAs(page, academy.ownerEmail, PASSWORD);
     try {
       await suspendAcademy(academy.academyId);
@@ -571,7 +572,7 @@ test.describe("as regras", () => {
       await expect(total).toHaveText(formatBRL(30000));
       await expect(onLeave.getByRole("link")).toHaveText([`João Suspenso ${id}`]);
       await expect(withoutPlan.getByRole("link")).toHaveText([`Eva Suspensa ${id}`]);
-      await expect(region).not.toContainText(commands);
+      await expect(page.getByRole("main")).not.toContainText(commands);
       await expect(trigger).toHaveCount(0);
       await expect(region.locator("[data-read-only-notice]")).toBeVisible();
 

@@ -12,6 +12,7 @@ import Form from "next/form";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { WritableOnly } from "@/components/app/academy-read-only";
 import { Beltinho } from "@/components/app/beltinho";
 import { FormPending, LinkPending } from "@/components/app/link-pending";
 import { PageHeader } from "@/components/app/page-header";
@@ -118,6 +119,9 @@ export default async function FinancePage({ params, searchParams }: Props) {
           preview: previewValue,
         })
       : null;
+  const emptyText = empty ? (
+    <p className="text-muted-foreground max-w-[50ch] text-sm text-pretty">{empty.text}</p>
+  ) : null;
 
   // Quantas mensalidades cada filtro mostra no mês (do resumo; sem a busca). Sem resumo, os
   // filtros ficam sem número.
@@ -369,7 +373,8 @@ export default async function FinancePage({ params, searchParams }: Props) {
           <div className="grid justify-items-center gap-1 border-t px-6 py-10 text-center">
             <Beltinho pose="duvida" decorative small className="[--beltinho-size:7rem]" />
             <p className="mt-2 font-bold">{empty.title}</p>
-            <p className="text-muted-foreground max-w-[50ch] text-sm text-pretty">{empty.text}</p>
+            {/* Para quem gera, o texto manda gerar ou ligar plano: na academia suspensa, não dá. */}
+            {canManage && !filtered ? <WritableOnly>{emptyText}</WritableOnly> : emptyText}
             {empty.link === "plans" ? (
               <Button asChild variant="outline" className="mt-3 h-11 rounded-full px-5">
                 <Link href={financePlansPath(slug)}>
