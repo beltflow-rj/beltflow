@@ -1,4 +1,63 @@
-# Decisões para o fundador confirmar (lista única)
+# Decisões para o fundador confirmar
+
+> **Lista de 25/12/2026: o que decidi sem você desde 24/12.** Você pediu para seguir sem perguntar, então cada item já está funcionando assim.
+>
+> **Como responder:** diga só os números que quer mudar, por exemplo "muda o 7 e o 15". O que você não citar fica confirmado. O código entre parênteses é o nome da decisão em `docs/DECISIONS.md`, onde está o motivo por extenso.
+
+## O que a academia e os alunos veem
+
+| # | Como ficou | Por quê |
+|---|---|---|
+| 1 | **Quem aceita um convite precisa pôr o nome** (N1) | Sem nome, ninguém sabe quem é quem na equipe, na chamada e nos pagamentos |
+| 2 | **Login que vence no meio de um formulário:** a tela avisa, e a pessoa digita de novo (N2) | Guardar dado de aluno no navegador é pior que digitar outra vez |
+| 3 | **Aula experimental num dia em que a turma não treina:** avisa e deixa marcar (N3) | Existe aula extra |
+| 4 | **Aluno que faz 16 anos:** a lista mostra só o nome e o ano, sem sugerir faixa (N5) | Quem decide graduação é o mestre |
+| 5 | **O 55 do Brasil entra sozinho no WhatsApp do site da academia** (N6) | Sem ele, o link abria a conversa com outro número |
+| 6 | **Mural:** só dono e administrador escrevem recado; professor e financeiro leem (M1, M2) | O recado fala em nome da academia |
+| 7 | **Todo recado tem fim:** 7 dias se ninguém mudar, no máximo 90 (M3) | Mural velho ninguém lê |
+| 8 | **O recado só aparece no app:** não manda mensagem e não mostra quem leu (M4, M6) | Mensagem em massa pede autorização das pessoas |
+| 9 | **A tela do Mural pede para não escrever nome, dinheiro nem saúde de ninguém** (M5) | Todos os alunos leem |
+| 10 | **No portal, o recado vem antes da mensalidade** (M7) | "Sábado não tem treino" não serve se ninguém vir. Custo: a mensalidade pode sair da primeira tela no celular |
+| 11 | **Termos do portal em versão provisória nova,** que cita os recados (M8) | A de antes dizia que o portal só mostrava treinos. O advogado revisa |
+| 12 | **Recado que acabou e é renovado volta ao alto,** e o histórico do dono mostra o título dele (M9, M10) | Senão ele voltava no fim da lista, onde ninguém vê |
+| 13 | **Em Frequência, as aulas de hoje vêm antes das esquecidas** (F1) | Na hora do treino, o professor procura a aula de agora |
+| 14 | **Para parar de cobrar quem trancou,** a tela dá o caminho certo para o plano daquele aluno. Se a mensalidade do mês ainda não saiu, ele escolhe pagar o mês ou não (F2) | O mês do último dia é cobrado inteiro |
+| 15 | **Se a conta mudar na hora de confirmar as mensalidades,** nada é gerado, e a tela mostra a conta nova (F3) | Quem confirmou R$ 15.600 não pode gerar R$ 15.750 |
+| 16 | **"Ainda não vieram" conta também falta antiga** (F4) | Quem voltou e continua sem vir é quem a lista procura |
+| 17 | **A aula esquecida continua na lista quando a turma muda de hora** (F5, F6) | Acertar horário é comum nas primeiras semanas, e a aula sumia |
+| 18 | **Chamada sem internet:** o que ficou parado sai sozinho quando o sinal volta, também depois de entrar de novo. "Fechar chamada" salva antes o que falta e nunca troca o que outra pessoa marcou (G1, G2) | Quem fecha quer a chamada certa |
+| 19 | **Telefone com ramal na planilha é recusado;** com um dígito a mais, entra e pede para conferir (G3) | A regra mais dura deixava criança de fora por causa de "Cel." antes do número |
+| 20 | **Antes de convidar, a tela pergunta criança por criança** quando nada prova que são irmãos (G4) | O mesmo e-mail pode ser de duas famílias |
+| 21 | **Na tela de convites só aparece quem treina** e o responsável de quem treina (G5) | A tela é para quem está vindo |
+| 22 | **Pela ficha do aluno dá para convidar sem conferir antes;** a pessoa entra e não vê nada até a conferência (G6) | Era assim. Só a tela por turma exige conferir primeiro |
+| 23 | **O 30º convite da hora fica para quem ainda não tem nenhum** (G7) | Trocar um link derruba o de antes, e a pessoa ficaria sem nenhum |
+| 24 | **Planilha com uma coluna só de e-mail:** a tela pergunta se o e-mail das crianças é do responsável (G8) | Criança não tem conta, e quem sabe é o mestre |
+| 25 | **E-mail de alguém da equipe na ficha de um aluno:** avisa e deixa (G9) | O mestre que é pai pode estar certo |
+| 26 | **A mensagem do convite diz o que a pessoa vai ver** no portal: frequência, graduação e mensalidades (G10) | Quem nunca ouviu falar do BeltFlow podia achar que era golpe |
+| 27 | **"Conferiu por engano? Desfazer"**, enquanto a pessoa não entrou (G11) | Um toque errado ligava a criança a quem não devia |
+
+## Como os dados reais são cuidados
+
+| # | Como ficou | Por quê |
+|---|---|---|
+| 28 | **A cópia do banco e a chave de produção ficam numa pasta à parte** no seu computador, fora do projeto e do OneDrive. Só você abre a chave, e ela é apagada no fim do dia da subida (K4, K5) | As IAs trabalham na pasta do projeto, e o OneDrive manda tudo para a internet |
+| 29 | **A cópia do banco é conferida num banco descartável,** que some sozinho (K1 a K3) | Os dados dos alunos ficavam no banco dos testes até alguém lembrar de apagar |
+| 30 | **Quem pede para ver os próprios dados** recebe uma lista tirada por você, a pedido da academia. Não há botão no app (L1) | É raro. O botão pode vir depois |
+| 31 | **A lista traz tudo,** com o que é de outra pessoa marcado, e a academia tira antes de entregar. Prazo: 15 dias (L2 a L6) | Falta o advogado dizer se as observações da equipe entram |
+
+## Técnicas (confirme em bloco)
+
+São escolhas de bastidor, pelo caminho mais seguro. Nenhuma muda o que a academia vê.
+
+| # | Como ficou | Por quê |
+|---|---|---|
+| 32 | **A chamada aberta confere o banco a cada 45 segundos** por um caminho próprio (N4) | Recarregar a página com sinal fraco podia perder marcação |
+| 33 | **Publicar com a academia usando:** um teste barra a mudança no banco que quebraria a tela de quem está com o app aberto, e essa mudança sai em duas publicações (V1 a V4) | Quem está com a tela aberta fica um tempo na versão antiga |
+| 34 | **Testes do GitHub:** com o repositório privado, passam a rodar só o que a mudança pode ter quebrado. Os dois obrigatórios rodam sempre (Q1 a Q6) | Os minutos passam a contar na sua assinatura |
+
+---
+
+# Primeira lista (21/12/2026), já respondida
 
 > **Respondida em 21/12/2026: "Confirmo todas".** As seções B e C estão confirmadas como estão, e as recomendações da seção A foram aceitas. A1, A5, A6 e A7 mudam o app e entram numa rodada pequena antes do piloto, com plano próprio. A seção D continua com o fundador. Registro em `docs/DECISIONS.md`, "Confirmação geral do fundador (21/12/2026)".
 

@@ -30,6 +30,6 @@
 
 ## O que decidir comigo
 
-- **16 decisões de 24/12/2026 esperam o seu "confirmo"**, com o motivo de cada uma em `docs/DECISIONS.md`. **N1 a N6** são as correções do ensaio do app, como o nome obrigatório no convite e o 55 que entra sozinho no WhatsApp do site. **M1 a M10** são o Mural de recados: quem escreve, até quando vale, o que o aluno vê e o que fica no histórico. Eu decidi porque você pediu para seguir sem perguntar; discordou de alguma, diga o número.
+- **As decisões de 24 e 25/12/2026 esperam o seu "confirmo"**, numa lista só e em linguagem simples: `docs/PENDING_DECISIONS.md`. Eu decidi porque você pediu para seguir sem perguntar. Diga só os números que quer mudar; o resto fica confirmado.
 - **Nada em aberto da revisão:** você respondeu as cinco perguntas e o prazo das cópias (30 dias) em 23/12/2026 (`docs/DECISIONS.md`, "Decisões do fundador de 23/12/2026"). Duas seguem com outras pessoas: os graus infantis mensais, com o mestre, e o novo aceite dos termos, com o advogado.
 - **Apagar uma academia inteira**, quando um contrato terminar: a ferramenta existe desde 23/12/2026 (`docs/OPERATIONS.md`, seção 10). Falta o advogado dizer em quanto tempo e o que você guarda. Ficam o nome da academia e as faturas dela com a BeltFlow.
