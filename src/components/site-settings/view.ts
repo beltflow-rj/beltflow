@@ -91,11 +91,11 @@ export function whatsappField(value: string | null | undefined): string {
 
 /** Instagram: só o usuário, sem @ nem endereço (aceita colar o link do perfil). */
 export function normalizeInstagram(value: string): string {
-  let v = value.trim();
-  v = v.replace(/^https?:\/\/(www\.)?instagram\.com\//i, "");
-  v = v.replace(/^@/, "");
-  v = v.replace(/[/?#].*$/, "");
-  return v;
+  const user = value
+    .trim()
+    .replace(/^https?:\/\/(www\.)?instagram\.com\//i, "")
+    .replace(/^@/, "");
+  return user.split(/[/?#]/, 1)[0]!;
 }
 
 /** "+55 21 99999-0000" a partir dos dígitos com DDI, para mostrar; o resto aparece como veio. */

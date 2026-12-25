@@ -474,7 +474,7 @@ for (const [alias, value] of [
 export function normalizeImportBelt(value: string): string {
   const text = value.trim();
   if (text === "") return "";
-  const label = normalizeLabel(text.replace(/\s*[/-]\s*/g, " e "));
+  const label = normalizeLabel(text.replace(/[/-]/g, " e "));
   return BELT_BY_LABEL.get(label) ?? text;
 }
 
@@ -547,7 +547,7 @@ export function normalizeImportRelationship(value: string): string {
 export function normalizeImportDegree(value: string): number | string | null {
   const text = value.trim();
   if (text === "") return null;
-  const match = /^(\d{1,2})\s*(?:[ºo°]|grau|graus)?\s*(?:grau|graus)?$/i.exec(text);
+  const match = /^(\d{1,2})\s*(?:[ºo°]\s*)?(?:graus?)?$/i.exec(text);
   return match ? Number(match[1]) : text;
 }
 
