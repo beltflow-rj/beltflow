@@ -778,7 +778,8 @@ export type ImportPreviewRow = {
   duplicateOf?: number | null;
 };
 
-const studentKey = (row: ImportRow) =>
+/** O mesmo aluno: o nome, sem acento, maiúsculas nem espaços extras, e a data de nascimento. */
+export const studentKey = (row: ImportRow) =>
   `${normalizeLabel(typeof row.full_name === "string" ? row.full_name : "")}|${typeof row.birth_date === "string" ? row.birth_date : ""}`;
 
 /**

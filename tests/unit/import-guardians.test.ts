@@ -8,7 +8,13 @@ import {
   rowIsMinor,
   rowNotes,
 } from "@/lib/import/guardians";
-import { type ImportOutcome, type ImportRow, normalizeImportPhone } from "@/lib/import/students";
+import {
+  DUPLICATE_EXISTING,
+  DUPLICATE_IN_FILE,
+  type ImportOutcome,
+  type ImportRow,
+  normalizeImportPhone,
+} from "@/lib/import/students";
 
 // Sprint 16, parte B: de quem é a ficha do responsável quando a planilha repete um e-mail. A mesma regra está em
 // public.import_students (parte L do teste supabase/tests/database/61_import_classes_plans.sql).
@@ -46,11 +52,17 @@ function check(
   {
     known = [],
     outcomes = {},
-  }: { known?: KnownGuardian[]; outcomes?: Record<number, ImportOutcome> } = {},
+    errorKeys = {},
+  }: {
+    known?: KnownGuardian[];
+    outcomes?: Record<number, ImportOutcome>;
+    errorKeys?: Record<number, string>;
+  } = {},
 ) {
   const results = rows.map((_, index) => ({
     rowNumber: index + 1,
     outcome: outcomes[index + 1] ?? ("create" as const),
+    errorKey: errorKeys[index + 1] ?? null,
   }));
   const emails = importEmails(rows, results, known, TODAY);
   const notes = (rowNumber: number, options: { done?: boolean; personal?: boolean } = {}) =>
@@ -269,7 +281,7 @@ describe("muita gente com o mesmo e-mail", () => {
 });
 
 describe("alunos adultos com o mesmo e-mail", () => {
-  it("contam só os adultos que entram agora", () => {
+  it("contam os adultos que entram; a linha com erro e a repetida na planilha, não", () => {
     const rows = [
       adult("Ana"),
       adult("Bia", " FAMILIA@exemplo.test"),
@@ -277,9 +289,30 @@ describe("alunos adultos com o mesmo e-mail", () => {
       adult("Duda", "duda@exemplo.test"),
     ];
     expect(check(rows).shared).toEqual([{ email: EMAIL, rowNumbers: [1, 2, 3] }]);
-    expect(check(rows, { outcomes: { 1: "error", 3: "duplicate" } }).shared).toEqual([]);
+    expect(
+      check(rows, {
+        outcomes: { 1: "error", 3: "duplicate" },
+        errorKeys: { 3: DUPLICATE_IN_FILE },
+      }).shared,
+    ).toEqual([]);
     // O e-mail do próprio menor não é o do portal dele: quem entra é o responsável.
     expect(check([adult("Ana"), { ...LIA, email: EMAIL }]).shared).toEqual([]);
+  });
+
+  it("três alunos primeiro e a planilha inteira depois: quem já entrou também conta", () => {
+    const rows = [adult("Ana"), adult("Bia"), adult("ANA "), adult("Caio"), adult("Duda")];
+    // A Ana, já cadastrada, está em duas linhas; a Bia só ganha o que falta na ficha.
+    const answers = {
+      outcomes: { 1: "duplicate", 2: "completed", 3: "duplicate" },
+      errorKeys: { 1: DUPLICATE_EXISTING, 3: DUPLICATE_EXISTING },
+    } as const;
+    const { shared, notes } = check(rows, answers);
+    expect(shared).toEqual([{ email: EMAIL, rowNumbers: [1, 2, 4, 5] }]);
+    expect(notes(4)).toEqual(["Este e-mail também está nas linhas 2, 3 e 6."]);
+    // A ficha de quem já está cadastrado não muda: o aviso fica em quem entra.
+    for (const line of [1, 2, 3]) expect(notes(line)).toEqual([]);
+    // E ninguém entrando, não há o que corrigir.
+    expect(check(rows.slice(0, 3), answers).shared).toEqual([]);
   });
 
   it("a linha diz onde mais o e-mail está", () => {

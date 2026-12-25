@@ -1,4 +1,11 @@
-import { type ImportPreviewRow, type ImportRow, isOddPhone, listText } from "@/lib/import/students";
+import {
+  DUPLICATE_IN_FILE,
+  type ImportPreviewRow,
+  type ImportRow,
+  isOddPhone,
+  listText,
+  studentKey,
+} from "@/lib/import/students";
 import {
   formatPhoneBR,
   isMinor,
@@ -38,7 +45,7 @@ export type EmailConflict = {
   lost: { name: string; rowNumbers: number[] }[];
 };
 
-/** Um e-mail que a planilha dá a mais de um aluno adulto. */
+/** Um e-mail que a planilha dá a mais de um aluno adulto, com uma linha de cada um. */
 export type SharedEmail = { email: string; rowNumbers: number[] };
 
 export type ImportEmails = {
@@ -50,7 +57,8 @@ export type ImportEmails = {
 };
 
 type Rows = readonly ImportRow[];
-type Results = readonly Pick<ImportPreviewRow, "rowNumber" | "outcome">[];
+type Results = readonly (Pick<ImportPreviewRow, "rowNumber" | "outcome"> &
+  Partial<Pick<ImportPreviewRow, "errorKey">>)[];
 /** A linha da planilha, como o Excel numera, de cada rowNumber. */
 type LineOf = (rowNumber: number) => number;
 
@@ -110,6 +118,28 @@ function emailConflicts(guardians: ReadonlyMap<number, RowGuardian>): EmailConfl
 }
 
 /**
+ * Os e-mails de mais de um aluno adulto, quando algum deles entra agora. Quem já está cadastrado conta: a tela manda
+ * importar três alunos e só depois a planilha inteira. Ele pode estar em mais de uma linha, e é uma pessoa só.
+ */
+function sharedEmails(rows: Rows, results: Results, today: string | null): SharedEmail[] {
+  const byEmail = new Map<string, Map<string, Results[number]>>();
+  for (const result of results) {
+    const row = rows[result.rowNumber - 1] ?? {};
+    const email = emailKey(row.email);
+    if (email === "" || rowIsMinor(row, today) !== false) continue;
+    if (result.outcome === "error" || result.errorKey === DUPLICATE_IN_FILE) continue;
+    const students = byEmail.get(email) ?? new Map<string, Results[number]>();
+    byEmail.set(email, students);
+    const student = studentKey(row);
+    if (!students.has(student)) students.set(student, result);
+  }
+  return [...byEmail]
+    .map(([email, students]) => ({ email, lines: [...students.values()] }))
+    .filter(({ lines }) => lines.length > 1 && lines.some(({ outcome }) => outcome === "create"))
+    .map(({ email, lines }) => ({ email, rowNumbers: lines.map(({ rowNumber }) => rowNumber) }));
+}
+
+/**
  * De quem é cada e-mail da planilha. `known`: as fichas da academia, uma por e-mail (listKnownGuardians). `today`: o
  * dia da academia (AAAA-MM-DD).
  */
@@ -124,14 +154,9 @@ export function importEmails(
     known.map((guardian) => [guardian.email, { ...guardian, from: null }]),
   );
   const guardians = new Map<number, RowGuardian>();
-  const adults = new Map<string, number[]>();
   for (const { rowNumber, row } of entering(rows, results)) {
     // O banco ignora o responsável do adulto. Nascimento que daqui não se lê não faz de ninguém um adulto.
-    if (rowIsMinor(row, today) === false) {
-      const email = emailKey(row.email);
-      if (email !== "") adults.set(email, [...(adults.get(email) ?? []), rowNumber]);
-      continue;
-    }
+    if (rowIsMinor(row, today) === false) continue;
     const fullName = cell(row.guardian_full_name);
     if (fullName === "") continue;
     const phone = cell(row.guardian_phone) || null;
@@ -149,9 +174,7 @@ export function importEmails(
   return {
     guardians,
     conflicts: emailConflicts(guardians),
-    shared: [...adults]
-      .filter(([, rowNumbers]) => rowNumbers.length > 1)
-      .map(([email, rowNumbers]) => ({ email, rowNumbers })),
+    shared: sharedEmails(rows, results, today),
   };
 }
 

@@ -754,6 +754,20 @@ describe("e-mail repetido na planilha", () => {
     expect(text(html)).toContain("Importar 12 alunos");
   });
 
+  it("três alunos primeiro e a planilha inteira depois: o aviso conta e cita quem já entrou", () => {
+    const html = render(
+      previewOf([COLUMNS, adult("Ana"), adult("Bia")].join("\n"), [
+        ["duplicate", "import_duplicate_existing"],
+        ["create"],
+      ]),
+    );
+    expect(repeated(html)!.text).toBe(
+      "familia@exemplo.test aparece em 2 alunos. No BeltFlow, cada e-mail é de uma pessoa só: deixe em branco quem não tem. Está nas linhas 2 e 3.",
+    );
+    expect(marks(html, 2)).toEqual([]);
+    expect(marks(html, 3)).toEqual(["Este e-mail também está na linha 2."]);
+  });
+
   it("dois e-mails de adultos, e os responsáveis junto: um aviso só, a regra uma vez em cada parte", () => {
     const html = render(
       sheet([
