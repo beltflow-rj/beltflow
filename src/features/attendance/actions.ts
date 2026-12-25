@@ -52,6 +52,8 @@ import { uuidSchema } from "@/lib/validations/schemas";
 const SEARCH_FAILED = "Não foi possível buscar alunos. Tente de novo.";
 const INVALID_SESSION = "Aula inválida.";
 const INSTRUCTOR_GONE = "Este professor não está mais ativo. Escolha outro ou deixe sem professor.";
+const GRID_CHANGED =
+  "A grade da turma mudou, e a tela já foi atualizada. Toque de novo em Abrir chamada.";
 
 /** Telas que mostram a aula: a chamada dela, a tela "Chamada", o início e as páginas de turma. */
 function revalidateSessionViews(
@@ -80,7 +82,8 @@ const OPEN_SESSION_FIELDS = [
  * FormData: classId e sessionDate sempre; horário da grade → scheduleId; aula extra → startTime
  * e durationMinutes. A data vale de hoje − 30 até hoje (fuso da academia). Sucesso: redireciona
  * para a chamada da aula. No erro, `message` já traz o motivo (o card "Abrir chamada" só tem
- * campos ocultos) e `fieldErrors` marca o campo no formulário "Aula extra".
+ * campos ocultos) e `fieldErrors` marca o campo no formulário "Aula extra". Se o horário saiu da
+ * grade com a tela aberta, ela se atualiza: na lista de aulas sem chamada, a aula volta como extra.
  */
 export async function openSessionAction(
   slug: string,
@@ -115,6 +118,10 @@ export async function openSessionAction(
     "open_session",
     openSessionArgs(parsed.data),
   );
+  if (dbErrorKey(error) === "schedule_inactive") {
+    revalidatePath(attendancePath(academy.slug));
+    return { status: "error", message: GRID_CHANGED, values };
+  }
   if (error || !sessionId) return { status: "error", message: translateDbError(error), values };
 
   revalidatePath(attendancePath(academy.slug));
