@@ -9,10 +9,11 @@ import {
   endedBySwitch,
   endingPlanText,
   firstStartDate,
-  inactiveSubscriptionWarning,
   lastDayHint,
   lastDayLimits,
   lastEndedPlan,
+  onLeaveNotice,
+  openPlanWarning,
   periodText,
   type PlanOption,
   previewAmountCents,
@@ -149,24 +150,91 @@ describe("canSubscribeStudent", () => {
   });
 });
 
-describe("inactiveSubscriptionWarning", () => {
+describe("openPlanWarning", () => {
+  const started = { started: true, canManage: true };
+
   it("names the status and never says the plan ends by itself", () => {
-    const text = inactiveSubscriptionWarning("inactive", false, true);
-    expect(text).toContain("Aluno inativo com plano aberto");
-    expect(text).toContain("não se encerra sozinho");
-    expect(text).toContain("continuam sendo geradas");
-    expect(text).toContain("encerre o plano abaixo");
+    const { fact, next } = openPlanWarning("inactive", false, started);
+    expect(fact).toContain("Aluno inativo com plano aberto");
+    expect(fact).toContain("não se encerra sozinho");
+    expect(fact).toContain("continuam sendo geradas");
+    expect(next).toBe("Se ele não vai mais pagar, encerre o plano abaixo.");
   });
 
   it("does not say invoices keep coming for an archived student", () => {
-    const text = inactiveSubscriptionWarning("active", true, true);
-    expect(text).toContain("Aluno arquivado com plano aberto");
-    expect(text).not.toContain("continuam sendo geradas");
+    for (const status of ["active", "on_leave"] as const) {
+      const { fact, next } = openPlanWarning(status, true, started);
+      expect(fact).toContain("Aluno arquivado com plano aberto");
+      expect(fact).not.toContain("continuam sendo geradas");
+      expect(next).toContain("não vai mais pagar");
+    }
   });
 
   it("points read-only roles to who can end the plan", () => {
-    expect(inactiveSubscriptionWarning("cancelled", false, false)).toContain(
-      "peça ao dono ou ao financeiro",
+    expect(openPlanWarning("cancelled", false, { ...started, canManage: false }).next).toContain(
+      "peça ao dono ou ao financeiro para encerrar o plano.",
+    );
+  });
+
+  it("on leave: the same warning, but he comes back, so it is not for good", () => {
+    expect(openPlanWarning("on_leave", false, started)).toEqual({
+      fact: "Aluno afastado com plano aberto. O plano não se encerra sozinho e as mensalidades continuam sendo geradas.",
+      next: "Se ele não vai pagar, encerre o plano abaixo.",
+    });
+  });
+
+  it("a plan that has not started cannot end before its first day: undo the link instead", () => {
+    const next = (canManage: boolean) =>
+      openPlanWarning("on_leave", false, { started: false, canManage }).next;
+    expect(next(true)).toBe("Se ele não vai pagar, use “Anular ligação” abaixo.");
+    expect(next(false)).toBe(
+      "Se ele não vai pagar, peça ao dono ou ao financeiro para anular a ligação com o plano.",
+    );
+  });
+});
+
+describe("onLeaveNotice (Mudar status para Afastado)", () => {
+  const owner = { seesFinance: true, canManage: true };
+  const admin = { seesFinance: true, canManage: false };
+  const instructor = { seesFinance: false, canManage: false };
+  const today = "2027-02-20";
+  const paying = (startsOn: string, expectedAmountCents = 18000) => ({
+    today,
+    current: { startsOn, expectedAmountCents },
+  });
+
+  it("owner and admin: the plan goes on, and who can end it", () => {
+    for (const startsOn of ["2027-01-01", today]) {
+      expect(onLeaveNotice(paying(startsOn), owner)).toBe(
+        "O plano continua: as mensalidades seguem saindo. Se ele não vai pagar, encerre o plano em Mensalidades, na ficha.",
+      );
+    }
+    expect(onLeaveNotice(paying(today), admin)).toBe(
+      "O plano continua: as mensalidades seguem saindo. Se ele não vai pagar, peça ao dono ou ao financeiro para encerrar o plano.",
+    );
+  });
+
+  it("before the first charged month, right after the import: undo the link", () => {
+    expect(onLeaveNotice(paying("2027-03-01"), owner)).toBe(
+      "O plano continua: as mensalidades seguem saindo. Se ele não vai pagar, use “Anular ligação” em Mensalidades, na ficha.",
+    );
+  });
+
+  it("instructor: does not say whether there is a plan", () => {
+    expect(onLeaveNotice(null, instructor)).toBe(
+      "Se ele tem plano, as mensalidades seguem saindo. Avise o dono ou o financeiro.",
+    );
+  });
+
+  it("nothing to say without a plan that charges: none, scholarship or a discount that zeroes", () => {
+    expect(onLeaveNotice({ today, current: null }, owner)).toBeNull();
+    expect(onLeaveNotice(paying(today, 0), owner)).toBeNull();
+    expect(onLeaveNotice(paying(today, 1), owner)).not.toBeNull();
+  });
+
+  it("invoices that did not load never become 'no plan'", () => {
+    expect(onLeaveNotice(null, owner)).toBe(
+      "Se ele tem plano, as mensalidades seguem saindo. Se ele não vai pagar, encerre o plano em Mensalidades, na ficha.",
     );
   });
 });
