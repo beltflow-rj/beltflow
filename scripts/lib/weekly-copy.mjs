@@ -10,6 +10,8 @@ import { isProjectRef } from "./cloud-checks.mjs";
 
 /** O prazo de cada cópia, confirmado pelo fundador em 23/12/2026 (docs/OPERATIONS.md, seção 1). */
 export const LIMIT_DAYS = 30;
+/** De uma cópia à outra: o que venceria nesse meio sai agora, e não depois do prazo. */
+const WEEK_DAYS = 7;
 const DAY = 24 * 60 * 60 * 1000;
 
 /** O registro das cópias, dentro de beltflow-copias. */
@@ -115,7 +117,7 @@ const passedNames = (record) =>
   new Set([...record.matchAll(/ \| passou \| [^|\n]* \| (\S+)\r?$/gm)].map(([, name]) => name));
 
 /**
- * Separa as cópias de uma pasta. Só pode sair (`expired`) a que tem mais de 30 dias E tem outra mais nova, do
+ * Separa as cópias de uma pasta. Só pode sair (`due`) a que passou ou passaria de 30 dias antes da próxima semana E tem outra mais nova, do
  * mesmo projeto, que passou na conferência e continua inteira. Por isso a mais nova que passou nunca sai, e, se
  * nenhuma passou, não sai nenhuma: seria apagar a única que talvez sirva.
  * @param {string} root a pasta beltflow-copias
@@ -133,14 +135,12 @@ export function sortCopies(root, record, now) {
   }
   const passed = passedNames(record);
   const good = copies.filter((copy) => passed.has(copy.name) && isIntact(copy));
-  const isOld = (copy, at = now) => at - copy.createdAt > LIMIT_DAYS * DAY;
+  const isDue = (copy) => now - copy.createdAt > (LIMIT_DAYS - WEEK_DAYS) * DAY;
   const hasNewer = (copy) =>
     good.some((other) => other.project === copy.project && other.createdAt > copy.createdAt);
   return {
-    expired: copies.filter((copy) => isOld(copy) && hasNewer(copy)),
-    kept: copies.filter((copy) => isOld(copy) && !hasNewer(copy)),
-    // Vence antes da próxima sexta, quando ninguém estaria olhando.
-    soon: copies.filter((copy) => !isOld(copy) && isOld(copy, now + 7 * DAY)),
+    due: copies.filter((copy) => isDue(copy) && hasNewer(copy)),
+    kept: copies.filter((copy) => isDue(copy) && !hasNewer(copy)),
     strange,
   };
 }

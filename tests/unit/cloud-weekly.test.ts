@@ -396,6 +396,19 @@ describe("cloud-weekly: as cópias vencidas", () => {
     TIMEOUT,
   );
 
+  it(
+    "a que vence antes da próxima cópia já entra na pergunta, com a data e o porquê",
+    async () => {
+      oldCopy("cloud-1", 28);
+      const { code, out } = await run({ answer: "sim\n" });
+      expect(out).toMatch(/cloud-1, de [\d/]+: vence em [\d/]+, antes da próxima cópia\./);
+      expect(code).toBe(0);
+      expectClosed(out);
+      expect(folders()).not.toContain("cloud-1");
+    },
+    TIMEOUT,
+  );
+
   it.each([["s\n"], ["\n"], [""], ["não\n"]])(
     "1 vencida e a resposta %j: não apaga",
     async (answer) => {
@@ -414,7 +427,7 @@ describe("cloud-weekly: as cópias vencidas", () => {
     async () => {
       oldCopy("cloud-1", 31);
       const { out } = await run({ answer: "sim\n", env: { FAKE: "restore-differs" } });
-      expect(out).toContain("venceu, mas fica");
+      expect(out).toMatch(/venceu em [\d/]+, mas fica/);
       expect(out).not.toContain("Digite sim");
       expect(folders()).toContain("cloud-1");
     },

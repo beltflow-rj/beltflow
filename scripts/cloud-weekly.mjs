@@ -328,33 +328,37 @@ function ask(question) {
 
 /** Mostra o que venceu e apaga só com o "sim". Devolve o que não deu certo. */
 async function offerCleanup() {
-  say(`6 de 6. Procurando cópias com mais de ${LIMIT_DAYS} dias ...`);
+  say(`6 de 6. Procurando cópias no fim dos ${LIMIT_DAYS} dias ...`);
   const recordPath = join(root, RECORD_FILE);
   const record = existsSync(recordPath) ? readFileSync(recordPath, "utf8") : "";
-  const { expired, kept, soon, strange } = sortCopies(root, record, Date.now());
-  const show = (copy) => `  ${copy.name}, de ${day(new Date(copy.createdAt))}`;
-  for (const copy of soon) {
-    say(`${show(copy)}: vence em ${day(dueDate(copy))}. Nesse dia, rode: ${remove(copy.dir)}`);
-  }
+  const { due, kept, strange } = sortCopies(root, record, Date.now());
+  const show = (copy) => {
+    const end = dueDate(copy);
+    const verb = end.getTime() < Date.now() ? "venceu" : "vence";
+    return `  ${copy.name}, de ${day(new Date(copy.createdAt))}: ${verb} em ${day(end)}`;
+  };
   for (const copy of kept) {
-    say(`${show(copy)}: venceu, mas fica, porque nenhuma mais nova passou na conferência.`);
+    say(`${show(copy)}, mas fica, porque nenhuma mais nova passou na conferência.`);
   }
   for (const { name, dir, why } of strange) {
     say(`  ${name}: não mexo, porque ${why}. Se for sobra de uma cópia, apague você: ${dir}`);
   }
-  if (expired.length === 0) {
+  if (due.length === 0) {
     say("  Nada para apagar.");
     return [];
   }
-  say("Já venceram e podem ser apagadas para sempre:");
-  for (const copy of expired) say(show(copy));
+  say("Podem ser apagadas para sempre, porque uma mais nova passou na conferência:");
+  for (const copy of due) {
+    const isAhead = dueDate(copy).getTime() >= Date.now();
+    say(`${show(copy)}${isAhead ? ", antes da próxima cópia" : ""}.`);
+  }
   const answer = await ask("Digite sim para apagar. Qualquer outra resposta deixa como está: ");
   if (interrupted || !isYes(answer)) {
     say("\n  Nada foi apagado. Elas aparecem de novo na próxima vez.");
     return [];
   }
   const failed = [];
-  for (const copy of expired) {
+  for (const copy of due) {
     const started = Date.now();
     try {
       removeCopy(copy);

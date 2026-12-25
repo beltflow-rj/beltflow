@@ -115,15 +115,37 @@ describe("inspectCopy: a pasta se reconhece pelo conteúdo, e não pelo nome", (
 });
 
 describe("sortCopies: o que pode ser apagado", () => {
-  it("só a de mais de 30 dias, e só se uma mais nova passou", () => {
+  it("a vencida e a que venceria antes da próxima semana, e só se uma mais nova passou", () => {
     copy("velha", 31);
-    copy("no-prazo", 30);
+    copy("vence-domingo", 28);
+    copy("vence-na-semana", 23.01);
+    copy("no-prazo", 23);
     copy("nova", 0);
-    const { expired, kept, soon } = sort(passed("nova"));
-    expect(names(expired)).toEqual(["velha"]);
+    const { due, kept } = sort(passed("nova"));
+    expect(names(due)).toEqual(["velha", "vence-domingo", "vence-na-semana"]);
     expect(kept).toEqual([]);
-    // Vence antes da próxima sexta.
-    expect(names(soon)).toEqual(["no-prazo"]);
+  });
+
+  it("as sextas do piloto: a de 05/02 sai em 05/03, a de 12/02 em 12/03, nenhuma passa do prazo", () => {
+    const friday = (month: number, date: number) => new Date(2027, month - 1, date, 18).getTime();
+    const fridays = [
+      friday(2, 5),
+      friday(2, 12),
+      friday(2, 19),
+      friday(2, 26),
+      friday(3, 5),
+      friday(3, 12),
+    ];
+    const at = (today: number) => {
+      rmSync(root, { recursive: true });
+      mkdirSync(root);
+      const made = fridays.filter((date) => date <= today);
+      for (const date of made) copy(String(date), (NOW - date) / DAY);
+      return names(sortCopies(root, passed(...made.map(String)), today).due).map(Number);
+    };
+    expect(at(friday(2, 26))).toEqual([]);
+    expect(at(friday(3, 5))).toEqual([friday(2, 5)]);
+    expect(at(friday(3, 12))).toEqual([friday(2, 5), friday(2, 12)]);
   });
 
   it("nunca a mais nova que passou, mesmo vencida e com outras mais novas que não passaram", () => {
@@ -131,8 +153,8 @@ describe("sortCopies: o que pode ser apagado", () => {
     copy("b", 40);
     copy("c", 35);
     copy("d", 0);
-    const { expired, kept } = sort(passed("a", "b"));
-    expect(names(expired)).toEqual(["a"]);
+    const { due, kept } = sort(passed("a", "b"));
+    expect(names(due)).toEqual(["a"]);
     expect(names(kept)).toEqual(["b", "c"]);
   });
 
@@ -146,7 +168,7 @@ describe("sortCopies: o que pode ser apagado", () => {
       folder: "b",
     });
     for (const record of ["", failed, "b passou"]) {
-      expect(sort(record).expired, record).toEqual([]);
+      expect(sort(record).due, record).toEqual([]);
       expect(names(sort(record).kept)).toEqual(["a"]);
     }
   });
@@ -154,17 +176,17 @@ describe("sortCopies: o que pode ser apagado", () => {
   it("a que passou e depois foi cortada ou perdeu um arquivo não garante nada", () => {
     copy("a", 60);
     const good = copy("b", 0);
-    expect(names(sort(passed("b")).expired)).toEqual(["a"]);
+    expect(names(sort(passed("b")).due)).toEqual(["a"]);
     writeFileSync(join(good, "data.sql"), "dados");
-    expect(sort(passed("b")).expired).toEqual([]);
+    expect(sort(passed("b")).due).toEqual([]);
     rmSync(join(good, "data.sql"));
-    expect(sort(passed("b")).expired).toEqual([]);
+    expect(sort(passed("b")).due).toEqual([]);
   });
 
   it("o ensaio do beltflow-dev não libera a cópia da produção", () => {
     copy("producao", 60);
     copy("ensaio", 0, { project_ref: DEV });
-    expect(sort(passed("ensaio")).expired).toEqual([]);
+    expect(sort(passed("ensaio")).due).toEqual([]);
   });
 
   it("avisa do que parece cópia e não é, e nem cita o resto da pasta", () => {
@@ -173,8 +195,8 @@ describe("sortCopies: o que pode ser apagado", () => {
     mkdirSync(join(root, "cadastro"));
     writeFileSync(join(root, ".env.cloud.local"), "x");
     symlinkSync(join(root, "cadastro"), join(root, "cloud-atalho"), "junction");
-    const { expired, kept, strange } = sort(passed("nova"));
-    expect([...expired, ...kept]).toEqual([]);
+    const { due, kept, strange } = sort(passed("nova"));
+    expect([...due, ...kept]).toEqual([]);
     expect(names(strange)).toEqual(["cloud-atalho", "cloud-interrompida"]);
   });
 });

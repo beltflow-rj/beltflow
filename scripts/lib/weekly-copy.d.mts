@@ -18,9 +18,8 @@ export function sortCopies(
   record: string,
   now: number,
 ): {
-  expired: NamedCopy[];
+  due: NamedCopy[];
   kept: NamedCopy[];
-  soon: NamedCopy[];
   strange: { name: string; dir: string; why?: string }[];
 };
 export function dueDate(copy: { createdAt: number }): Date;
