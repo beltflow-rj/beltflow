@@ -595,6 +595,15 @@ describe("formulário de encerrar", () => {
   });
 });
 
+describe("formulário de trocar de plano", () => {
+  it("para bolsa: fala do plano, e não do aluno, que ainda pode dever um mês do plano de antes", () => {
+    opened.current = "subscribe";
+    const current = plan({ discountKind: "scholarship", expectedAmountCents: 0 });
+    const form = text(formOf(render({ current }), "Trocar de plano"));
+    expect(form).toContain("Bolsa integral: este plano não gera mensalidade.");
+  });
+});
+
 describe("formulário de anulação", () => {
   it("plano atual depois de uma troca: o anterior continua encerrado e é preciso ligar de novo", () => {
     opened.current = "void";

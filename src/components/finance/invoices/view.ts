@@ -284,7 +284,7 @@ export function reviewTexts(
       next: `Se ele não vai pagar, ${stopChargingText(onLeave, competence, past)}`,
     },
     withoutPlan: {
-      reason: "Sem plano, não sai mensalidade.",
+      reason: `Sem plano, a mensalidade de ${formatCompetence(competence)} não sai.`,
       next: "Ligue um plano na ficha do aluno. Para quem treina de graça, escolha o desconto “Bolsa”.",
     },
   };
@@ -342,8 +342,8 @@ export function generationPreviewLines(preview: GenerationPreview): string[] {
   if (preview.zeroAmount > 0) {
     lines.push(
       preview.zeroAmount === 1
-        ? "1 aluno com bolsa ou desconto total não recebe mensalidade."
-        : `${preview.zeroAmount} alunos com bolsa ou desconto total não recebem mensalidade.`,
+        ? "1 aluno com bolsa ou desconto total não paga este mês."
+        : `${preview.zeroAmount} alunos com bolsa ou desconto total não pagam este mês.`,
     );
   }
   return lines;

@@ -83,7 +83,7 @@ function StudentLinks({
  * duplica (generate_invoices é idempotente). Sem nada a gerar, não há botão: o texto explica.
  *
  * Quem passa em branco aparece com nome e link (Sprint 15): quem saiu ou se afastou e será cobrado, e os
- * ativos sem plano. Estes não entram na conta de mês nenhum, então ficam à vista também depois de gerar.
+ * ativos sem plano. Estes não entram na conta do mês, então ficam à vista também depois de gerar.
  *
  * Quem teve a do mês cancelada fica à parte, com os nomes e "Gerar de novo para eles", que confirma
  * sozinho: cancelar de propósito não volta a cobrar na geração de sempre. A confirmação leva as

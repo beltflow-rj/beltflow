@@ -172,8 +172,11 @@ describe("textos", () => {
     ).toEqual([
       "3 mensalidades serão geradas.",
       "2 alunos já têm a mensalidade deste mês.",
-      "1 aluno com bolsa ou desconto total não recebe mensalidade.",
+      "1 aluno com bolsa ou desconto total não paga este mês.",
     ]);
+    expect(generationPreviewLines(preview({ toCreate: 1, zeroAmount: 2 }))[1]).toBe(
+      "2 alunos com bolsa ou desconto total não pagam este mês.",
+    );
   });
 
   it("prévia da geração: quantas mudam de vencimento, e para quando", () => {
@@ -250,6 +253,14 @@ describe("textos", () => {
     expect(generateConfirmText(null, "março de 2027")).toBe(
       "Confirma a geração das mensalidades de março de 2027? O número aparece em seguida.",
     );
+  });
+
+  it("ativos sem plano: fala só do mês da tela, porque o plano que acabou antes ainda pode cobrar", () => {
+    const none = { left: [], onLeave: [], past: false };
+    expect(reviewTexts("2027-01-01", none).withoutPlan).toEqual({
+      reason: "Sem plano, a mensalidade de janeiro de 2027 não sai.",
+      next: "Ligue um plano na ficha do aluno. Para quem treina de graça, escolha o desconto “Bolsa”.",
+    });
   });
 
   describe("quem é cobrado sem treinar: o porquê e a saída que a ficha tem", () => {
