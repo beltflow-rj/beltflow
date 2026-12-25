@@ -91,6 +91,54 @@ export async function addPlan(
   );
 }
 
+/** Interessado cadastrado na recepção: para si ou, com `child`, para o filho. Devolve o id. */
+export async function addLead(
+  { academyId, owner }: EnrollAcademy,
+  { name, child }: { name: string; child?: string },
+): Promise<string> {
+  return ok(
+    await owner.rpc("create_lead", {
+      p_academy_id: academyId,
+      p_source: "walk_in",
+      p_full_name: name,
+      p_phone: "20977776666",
+      p_email: "",
+      p_for_minor: child !== undefined,
+      p_participant_first_name: child ?? "",
+      p_participant_age: child ? 8 : 30,
+      p_class_id: none,
+      p_preferred_period: none,
+      p_message: none,
+    }),
+  );
+}
+
+/** O que ficou gravado do aluno: situação, responsáveis, turmas abertas e planos. */
+export async function enrolled({ owner }: EnrollAcademy, studentId: string) {
+  const [student, guardians, classes, plans] = await Promise.all([
+    owner.from("students").select("status").eq("id", studentId).single(),
+    owner
+      .from("student_guardians")
+      .select("relationship, is_legal_guardian")
+      .eq("student_id", studentId),
+    owner
+      .from("class_enrollments")
+      .select("class_id, starts_on")
+      .eq("student_id", studentId)
+      .is("ends_on", null),
+    owner
+      .from("student_subscriptions")
+      .select("discount_kind, discount_value, starts_on")
+      .eq("student_id", studentId),
+  ]);
+  return {
+    status: ok(student).status,
+    guardians: ok(guardians),
+    classes: ok(classes),
+    plans: ok(plans),
+  };
+}
+
 /** O dia (AAAA-MM-DD) de `days` dias atrás, no fuso da academia. */
 export const daysAgo = (days: number) => addDaysIso(todayInAcademy(), -days);
 

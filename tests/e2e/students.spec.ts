@@ -60,15 +60,15 @@ test.describe.serial("Sprint 02 — alunos, responsáveis e permissões", () => 
     await page.getByLabel("Data de nascimento").fill(birthDateYearsAgo(10));
     await expect(page.getByText("Menor de 18 anos.")).toBeVisible();
 
-    // Menor não entra como ativo: o próprio formulário explica.
-    await page.getByLabel("Status inicial").selectOption("active");
+    // Do professor, criança não entra como matriculada: o próprio formulário explica.
+    await page.getByRole("radio", { name: "Já se matriculou" }).check();
     await page.getByLabel(/Confirmo que o aluno/).check();
     await page.getByRole("button", { name: "Cadastrar aluno" }).click();
-    await expect(page.getByText(/Menor de idade entra como Experimental/)).toBeVisible();
+    await expect(page.getByText(/^Criança só fica Ativa com o responsável legal/)).toBeVisible();
 
-    await page.getByLabel("Status inicial").selectOption("experimental");
+    await page.getByRole("radio", { name: "Veio experimentar" }).check();
     await page.getByRole("button", { name: "Cadastrar aluno" }).click();
-    await page.waitForURL(/\/students\/[0-9a-f-]{36}$/);
+    await page.waitForURL(/\/students\/[0-9a-f-]{36}\?cadastro=experimental$/);
     studentPath = new URL(page.url()).pathname;
 
     await expect(page.getByRole("heading", { level: 1, name: studentName })).toBeVisible();
@@ -307,6 +307,7 @@ test.describe("Sprint 02 — busca, professores e configurações", () => {
     await page.goto(`${BASE}/students/new`);
     await page.getByLabel("Nome completo").fill(`Aluno Sem Sessão ${uniqueSuffix()}`);
     await page.getByLabel("Data de nascimento").fill(birthDateYearsAgo(30));
+    await page.getByRole("radio", { name: "Já se matriculou" }).check();
     await page.getByLabel(/Confirmo que o aluno/).check();
     await context.clearCookies();
     await page.getByRole("button", { name: "Cadastrar aluno" }).click();

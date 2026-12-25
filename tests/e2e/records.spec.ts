@@ -55,6 +55,7 @@ test.describe("Cadastros sem repetição e sem perda", () => {
     // Acento, maiúscula e espaço a mais não escondem que é a mesma pessoa.
     await page.getByLabel("Nome completo").fill(`JOÃO  repetido ${id}`);
     await page.getByLabel("Data de nascimento").fill(COMMON_BIRTH);
+    await page.getByRole("radio", { name: "Já se matriculou" }).check();
     await page.getByLabel(/Confirmo que o aluno/).check();
     await submit.click();
     await expect(formAlert(page)).toContainText("Este aluno parece já ter cadastro.");
@@ -66,7 +67,7 @@ test.describe("Cadastros sem repetição e sem perda", () => {
     // Irmão gêmeo com o nome igual existe: a pessoa confere e confirma.
     await page.getByLabel("Já conferi, pode cadastrar").check();
     await submit.click();
-    await page.waitForURL(/\/students\/[0-9a-f-]{36}$/);
+    await page.waitForURL(/\/students\/[0-9a-f-]{36}\?cadastro=matricula$/);
     expect(new URL(page.url()).pathname).not.toBe(studentFichaUrl(first));
     expect(await count()).toBe(2);
     const second = new URL(page.url()).pathname.split("/").pop()!;
