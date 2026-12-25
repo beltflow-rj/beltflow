@@ -1,10 +1,12 @@
-// Sprint 10b (P5): contagem de linhas de cada tabela a partir de um dump com COPY (pg_dump
-// --data-only --use-copy), nos mesmos schemas que o scripts/lib/local-db.mjs conta. Usada pelo
-// backup da nuvem, onde não há acesso direto ao banco para contar. Testada em
+// Contagem de linhas das cópias do banco: a partir de um dump com COPY (Sprint 10b, P5: na nuvem não há
+// acesso direto para contar) e a partir do próprio banco, com a comparação entre as duas. Testada em
 // tests/unit/dump-counts.test.ts.
 
-/** Os mesmos schemas da conferência do backup local (countRows). */
+/** Os schemas que entram na conferência: dados da BeltFlow, contas e arquivos. */
 export const COUNTED_SCHEMAS = ["public", "private", "auth", "storage"];
+
+/** O começo do COPY de uma tabela no dump: o schema e a tabela, com ou sem aspas. */
+export const COPY_LINE = /^COPY "?([^".\s]+)"?\."?([^".\s(]+)"?\s.*FROM stdin;$/;
 
 /**
  * Devolve { "schema.tabela": linhas } de cada COPY do dump, só dos schemas contados.
@@ -14,7 +16,7 @@ export function countCopyRows(sql) {
   const counts = {};
   const lines = sql.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
-    const match = /^COPY "?([^".\s]+)"?\."?([^".\s(]+)"?\s.*FROM stdin;$/.exec(lines[i]);
+    const match = COPY_LINE.exec(lines[i]);
     if (!match) continue;
     const [, schema, table] = match;
     let rows = 0;
@@ -25,4 +27,52 @@ export function countCopyRows(sql) {
     }
   }
   return counts;
+}
+
+/** Conta as linhas de cada tabela no banco: sai "schema.tabela|linhas", uma por linha. */
+export const COUNT_ROWS_SQL = `
+    select t.table_schema || '.' || t.table_name || '|' ||
+      (xpath('/row/c/text()', query_to_xml(
+        format('select count(*) as c from %I.%I', t.table_schema, t.table_name), false, true, '')))[1]::text
+    from information_schema.tables t
+    where t.table_type = 'BASE TABLE'
+      and t.table_schema in (${COUNTED_SCHEMAS.map((s) => `'${s}'`).join(", ")})
+    order by 1;`;
+
+/**
+ * Lê a saída do COUNT_ROWS_SQL.
+ * @param {string} output
+ */
+export function parseCounts(output) {
+  const counts = {};
+  for (const line of output.split(/\r?\n/)) {
+    const [name, rows] = line.split("|");
+    if (name && rows) counts[name] = Number(rows);
+  }
+  return counts;
+}
+
+/**
+ * Compara a contagem da cópia com a do banco em que ela foi carregada. `tables` e `rows` são só do que
+ * foi comparado. Uma tabela da BeltFlow que só existe de um lado é diferença, mesmo vazia. As do Auth e
+ * do Storage que a cópia não traz ficam de fora: são as de versão desses serviços, que o `db dump` não
+ * copia, ou as que uma versão mais nova deles criou.
+ * @param {Record<string, number>} expected
+ * @param {Record<string, number>} found
+ */
+export function compareCounts(expected, found) {
+  const diffs = [];
+  let tables = 0;
+  let rows = 0;
+  for (const name of new Set([...Object.keys(expected), ...Object.keys(found)])) {
+    if (!(name in expected) && /^(auth|storage)\./.test(name)) continue;
+    tables += 1;
+    rows += found[name] ?? 0;
+    if (expected[name] !== found[name]) {
+      diffs.push(
+        `${name}: cópia ${expected[name] ?? "ausente"}, banco ${found[name] ?? "ausente"}`,
+      );
+    }
+  }
+  return { tables, rows, diffs };
 }
