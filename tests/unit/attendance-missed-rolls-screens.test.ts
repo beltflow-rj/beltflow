@@ -182,7 +182,7 @@ describe("a página da Frequência", () => {
     mocks.missed.mockResolvedValue([item()]);
   });
 
-  it("mostra a seção na tela de hoje para quem faz a chamada, logo depois de Chamadas em aberto", async () => {
+  it("mostra a seção na tela de hoje para quem faz a chamada, depois das aulas de hoje", async () => {
     mocks.open = [
       {
         sessionId: "s1",
@@ -198,7 +198,7 @@ describe("a página da Frequência", () => {
       mocks.missed.mockClear();
       const text = textOf(await page());
       expect(text, role).toMatch(
-        /Chamadas em aberto .* Continuar chamada : Adulto.*Aulas sem chamada .* Infantil .*Hoje, /,
+        /Chamadas em aberto .* Continuar chamada : Adulto.*Hoje, .*Aulas sem chamada .* Infantil /,
       );
       expect(mocks.missed).toHaveBeenCalledExactlyOnceWith("academia", today, { role });
     }
