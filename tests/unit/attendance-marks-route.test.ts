@@ -112,18 +112,24 @@ describe("GET .../attendance/[sessionId]/marks (a tela aberta confere o banco)",
       params,
     });
 
-  it("devolve só as listas, o status e o instante, com a academia da URL e o papel, sem cache", async () => {
+  it("devolve só as listas, o status, o instante e a última mudança da aula, com a academia da URL e o papel, sem cache", async () => {
     const groups = { main: [{ studentId: "s" }], onLeave: [], dropIns: [], others: [] };
     mocks.getSessionRoll.mockResolvedValue({
       ...groups,
       renderedAt: 7,
-      session: { status: "open" },
+      session: { status: "open", changedAt: "2026-12-22T21:55:00+00:00" },
       instructorOptions: [{ id: "i" }],
     });
     const response = await read({ "sec-fetch-site": "same-origin" });
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(await response.json()).toEqual({ userId: "u", renderedAt: 7, status: "open", groups });
+    expect(await response.json()).toEqual({
+      userId: "u",
+      renderedAt: 7,
+      status: "open",
+      changedAt: "2026-12-22T21:55:00+00:00",
+      groups,
+    });
     expect(mocks.requireAcademy).toHaveBeenCalledWith("academia-demo");
     expect(mocks.getSessionRoll).toHaveBeenCalledWith("academy-1", SESSION, {
       role: "instructor",

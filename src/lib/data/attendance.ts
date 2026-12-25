@@ -132,6 +132,11 @@ export type SessionRoll = {
     startsLater: boolean;
     cancelReason: string | null;
     closedAt: string | null;
+    /**
+     * Última mudança da aula (instante ISO): fechar, cancelar, reabrir ou trocar o professor. As
+     * marcações não mexem nele, e é por ele que a tela sabe que a aula mudou sem ela ver.
+     */
+    changedAt: string;
     /** Professor da aula (pode estar inativo: aparece pelo nome, mas não entra no select). */
     instructor: SlotInstructor | null;
   };
@@ -496,7 +501,7 @@ export async function getSessionRoll(
   const { data: s, error } = await supabase
     .from("class_sessions")
     .select(
-      "id, class_id, schedule_id, session_date, starts_at, duration_minutes, status, cancel_reason, closed_at, instructors(id, full_name, active), classes!inner(id, name, archived_at, audience, min_age, max_age)",
+      "id, class_id, schedule_id, session_date, starts_at, duration_minutes, status, cancel_reason, closed_at, updated_at, instructors(id, full_name, active), classes!inner(id, name, archived_at, audience, min_age, max_age)",
     )
     .eq("academy_id", academyId)
     .eq("id", sessionId)
@@ -522,9 +527,10 @@ export async function getSessionRoll(
       (from, to) =>
         supabase
           .from("attendance")
-          .select(`student_id, status, drop_in, students!inner(${ROLL_STUDENT_COLUMNS})`, {
-            count: "exact",
-          })
+          .select(
+            `student_id, status, drop_in, recorded_at, students!inner(${ROLL_STUDENT_COLUMNS})`,
+            { count: "exact" },
+          )
           .eq("academy_id", academyId)
           .eq("session_id", s.id)
           .order("student_id")
@@ -546,6 +552,8 @@ export async function getSessionRoll(
       student: toRollStudentInput(m.students),
       status: m.status,
       dropIn: m.drop_in,
+      // close_session grava as faltas e o fechamento na mesma transação: os dois instantes são iguais.
+      fromClosing: m.status === "absent" && m.recorded_at === s.closed_at,
     })),
   });
   const session = {
@@ -572,6 +580,7 @@ export async function getSessionRoll(
       startsLater: s.status === "open" && msUntil(s.starts_at, now) > 0,
       cancelReason: s.cancel_reason,
       closedAt: s.closed_at,
+      changedAt: s.updated_at,
       instructor: toInstructor(s.instructors),
     },
     class: {
