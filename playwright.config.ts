@@ -48,7 +48,7 @@ export default defineConfig({
       name: "mobile",
       use: { ...devices["Pixel 7"] },
       testMatch:
-        /(responsive|tap-targets|mural|missed-rolls|photo-batch|import-undo|reported-baseline|attendance-mobile|finance-mobile|certificates-mobile|graduation|audit|portal|portal-mobile|site-mobile|actions-mobile|championships-mobile|billing-mobile|never-came|invoice-review|portal-invites|roll-offline)\.spec\.ts/,
+        /(responsive|tap-targets|mural|missed-rolls|photo-batch|import-undo|reported-baseline|attendance-mobile|finance-mobile|certificates-mobile|graduation|audit|portal|portal-mobile|site-mobile|actions-mobile|championships-mobile|billing-mobile|never-came|invoice-review|portal-invites|roll-offline|new-student|batch-payments)\.spec\.ts/,
     },
   ],
   webServer: running

@@ -1,6 +1,6 @@
 # Contrato da Sprint 17 (da matrícula ao pagamento)
 
-> **Rascunho de 25/12/2026.** Plano: `docs/sprints/SPRINT_17_PLAN.md`, que ainda espera a aprovação do fundador: não construir antes. As recomendações estão aqui como decididas. Conferido no código da `feature/sprint-16-integration` (`f56cfe0`); a construção parte do `develop`, com a Sprint 16 dentro. **Sem migration e sem dependência nova.** Dois donos ao mesmo tempo (D-S17-1): **A**, a 17a e a ficha; **B**, a lista de experimentais e, depois, a 17b.
+> Contrato de 25/12/2026. Plano: `docs/sprints/SPRINT_17_PLAN.md`, aprovado no mesmo dia com as cinco recomendações. Conferido no código da `feature/sprint-16-integration` (`f56cfe0`); a construção parte da Sprint 16. **Sem migration e sem dependência nova.** Dois donos ao mesmo tempo (D-S17-1): **A**, a 17a e a ficha; **B**, a lista de experimentais e, depois, a 17b.
 
 ## O que o banco não deixa
 - **São gravações em sequência,** e não uma só: o que entrou fica, e a ficha diz o que falta.
@@ -116,7 +116,7 @@ Turma ou plano arquivado com a tela aberta não barra o cadastro: só aquela par
 - As telas novas nas três versões visuais (Claro, Escuro e Azul).
 
 ## Fica com quem coordena
-- **Levar ao fundador, escolhas deste contrato:** reenvio reconhecido por 30 minutos e, sem resposta, campos parados; parte que falha não segura as outras; `A partir de` já no cadastro; "há N dias" conta da data de matrícula; em Virou aluno, a marca de responsável legal continua vindo marcada; em vários de uma vez, não há campo de referência.
+- **Escolhas deste contrato, a confirmar pelo fundador** (P1 a P6, em `docs/DECISIONS.md`): reenvio reconhecido por 30 minutos e, sem resposta, campos parados; parte que falha não segura as outras; `A partir de` já no cadastro; "há N dias" conta da data de matrícula; em Virou aluno, a marca de responsável legal continua vindo marcada; em vários de uma vez, não há campo de referência.
 - **Antes de começar:** os dois specs novos no projeto "mobile" do `playwright.config.ts`.
 - **Os dois testes que cruzam as partes:** `form-focus.test.ts`, que com `focusReply` e prop opcional não precisa mudar, e `tap-targets.spec.ts`, que ganha `finance/payments` só depois de juntar (sem a página, ele falha).
 - **No fim:** a lista `OWN` de `scripts/e2e-groups.mjs`; os guias do mestre ("Matricular aluno novo") e do financeiro, com os PDFs e a imagem do cartão; "como os alunos pagam" na folha da conversa com o mestre; `PILOT_TRAINING.md`, `TEST_SCRIPT.md`, `ASSISTED_SETUP.md`, `DECISIONS.md`, `CHANGELOG.md` e `PROJECT_MEMORY.md`.

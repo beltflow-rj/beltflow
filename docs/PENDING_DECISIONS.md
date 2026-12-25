@@ -37,6 +37,9 @@
 | 27 | **"Conferiu por engano? Desfazer"**, enquanto a pessoa não entrou (G11) | Um toque errado ligava a criança a quem não devia |
 | 36 | **Enquanto a tela salva, os campos e o Cancelar param:** nos formulários de dinheiro, na observação do aluno, nas configurações e no convite da equipe. O modelo do certificado pergunta antes de sair com mudança não salva (G12) | Com internet lenta, o valor corrigido na espera voltava ao antigo sem avisar, e Cancelar parecia desfazer o que já tinha saído |
 | 37 | **Sem sinal e com marcação por salvar, a chamada não fecha:** a tela diz que ela continua aberta e pede para confirmar de novo quando o sinal voltar (G13) | Fechar com o sinal indo e voltando dava falta a quem já estava marcado presente |
+| 38 | **Cadastro repetido por internet ruim não cria outro aluno:** até 30 minutos depois, o mesmo envio abre a ficha que já existe (P1) | Tentar de novo criava dois |
+| 39 | **No cadastro num formulário só, a parte que falha não segura as outras,** e a ficha diz o que faltou (P2) | "Tudo ou nada" pede mudar o banco |
+| 40 | **Quatro detalhes da Sprint 17:** a data de entrada na turma já no cadastro; os dias de experimental contam da matrícula; em Virou aluno, o responsável legal continua vindo marcado; vários pagamentos sem campo de referência (P3 a P6) | São os jeitos que o banco e o app já têm |
 
 ## Como os dados reais são cuidados
 

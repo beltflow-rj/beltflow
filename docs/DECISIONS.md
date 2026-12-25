@@ -810,6 +810,19 @@ Substitui as decisões de "tema escuro para depois" e "o app segue o aparelho". 
 | G12 | Enquanto o envio está no ar, os campos e o **Cancelar** (ou **Voltar**) param: nos formulários de dinheiro, também os da plataforma, nos números de antes, na observação do aluno, nas configurações e no convite da equipe. Fechar depois de um erro atualiza a ficha. O modelo do certificado pergunta antes de sair com mudança não salva | Com internet lenta, o valor corrigido durante a espera voltava ao antigo, e o segundo toque registrava o errado. Cancelar parecia desfazer o que já tinha saído. No certificado, a tela dizia "Modelo salvo" do que não foi |
 | G13 | Com marcação parada e sem resposta do servidor, "Confirmar e fechar" não fecha: a chamada continua aberta, e a tela diz para confirmar de novo quando o sinal voltar | Fechar com o sinal indo e voltando dava falta a quem o professor já tinha marcado presente |
 
+## Sprint 17 — Da matrícula ao pagamento
+Plano aprovado pelo fundador em 25/12/2026 com as cinco recomendações ("Aprovo com todas"): as duas partes, a 17a primeiro; a situação do aluno novo não vem marcada; a lista mostra todos os experimentais sem plano, com há quantos dias entraram; sem "Marcar todos" nos pagamentos; e os consertos da subida não esperaram a sprint.
+
+Escolhas de detalhe do contrato, tomadas sem ele; **a confirmar**:
+| # | Decisão | Por quê |
+|---|---|---|
+| P1 | Cadastro reenviado em até 30 minutos, igual e pela mesma pessoa, abre a ficha que já existe. Sem resposta do servidor, os campos ficam parados e só o botão volta | Com internet ruim, tentar de novo criava outro aluno |
+| P2 | Se uma parte falhar (responsável, turma ou plano), as outras entram, e a ficha diz o que faltou | O banco grava em sequência. "Tudo ou nada" pede migration |
+| P3 | O dono e o administrador escolhem no cadastro a partir de quando o aluno está na turma | Depois de matriculado, o banco recusa data anterior |
+| P4 | "Há 14 dias", na lista de experimentais, conta da data de matrícula | É a data que a academia conhece |
+| P5 | Em Virou aluno, a marca de responsável legal continua vindo marcada | Já é assim, e o banco a exige para criança |
+| P6 | Em vários pagamentos de uma vez, não há campo de referência | Uma referência só não serve para vários Pix |
+
 ## Quem pede para ver os próprios dados (25/12/2026, tomadas sem o fundador; **a confirmar**)
 | # | Decisão | Por quê |
 |---|---|---|

@@ -1,6 +1,6 @@
 # Sprint 17 — Da matrícula ao pagamento (plano)
 
-> 25/12/2026. **Espera a aprovação do fundador.** Estudado por três agentes, escolhido por um quarto e conferido no código por um quinto (`docs/sprints/sprint-17/STUDY.md`). Duas partes: aluno novo num formulário só (17a) e vários pagamentos de uma vez (17b). **Não muda o banco nem a nuvem.** Começa quando a Sprint 16 entrar e fica pronta antes de 05/02, para subir junto.
+> 25/12/2026. **Aprovada pelo fundador em 25/12/2026 com as cinco recomendações** ("Aprovo com todas"). Estudado por três agentes, escolhido por um quarto e conferido no código por um quinto (`docs/sprints/sprint-17/STUDY.md`). Duas partes: aluno novo num formulário só (17a) e vários pagamentos de uma vez (17b). **Não muda o banco nem a nuvem.** Começa quando a Sprint 16 entrar e fica pronta antes de 05/02, para subir junto.
 
 ## Por que agora
 Em 12/02 a BeltFlow termina o cadastro e sai. Dali em diante, aluno novo é com a academia, e em março ela registra os primeiros pagamentos. Duas cenas, com nomes inventados:

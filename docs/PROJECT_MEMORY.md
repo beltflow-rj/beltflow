@@ -2,7 +2,7 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 25/12/2026 — **Sprints 15 (da primeira chamada à primeira cobrança) e 16 (do cadastro ao portal) concluídas**; plano da Sprint 17 pronto, à espera do fundador; app no ar no ambiente de teste (só dados fictícios); contas de GitHub, Vercel e Supabase da BeltFlow criadas, no plano gratuito. A última revisão completa deste arquivo foi em 22/12/2026. Todo o código planejado para antes do piloto está em `develop`. **O que falta é a 10b-2 (o dia da subida para a nuvem)**, que depende da lista do fundador.
+> **Última atualização:** 25/12/2026 — **Sprints 15 (da primeira chamada à primeira cobrança) e 16 (do cadastro ao portal) concluídas**; Sprint 17 aprovada e em construção; app no ar no ambiente de teste (só dados fictícios); contas de GitHub, Vercel e Supabase da BeltFlow criadas, no plano gratuito. A última revisão completa deste arquivo foi em 22/12/2026. Todo o código planejado para antes do piloto está em `develop`. **O que falta é a 10b-2 (o dia da subida para a nuvem)**, que depende da lista do fundador.
 
 ---
 
@@ -17,7 +17,7 @@
 | O que trava | A lista do fundador: `docs/FOUNDER_CHECKLIST.md` (domínio, Resend, advogado, mestre, data, Supabase Pro, Vercel Pro, repositório privado). Domínio e advogado são os que mais demoram |
 | Decisões para confirmar | As de 24 e 25/12/2026, numa lista só e em linguagem simples: `docs/PENDING_DECISIONS.md` (N, M, F, G, K, L, V e Q de `docs/DECISIONS.md`). As anteriores, até E6, ele já confirmou |
 | Sprint em andamento | Nenhuma. A última foi a **Sprint 16** (chamada sem sinal, e-mail repetido na planilha, convite do portal por turma), PR #63: `docs/sprints/SPRINT_16.md` |
-| Próxima sprint | **Sprint 17 (da matrícula ao pagamento).** O plano espera o "sim" do fundador (`docs/sprints/SPRINT_17_PLAN.md`). O **contrato já está rascunhado e conferido no código** por outro agente: `docs/sprints/sprint-17/CONTRACT.md`. Aprovado o plano, trocar o cabeçalho de rascunho, levar a ele as escolhas do fim do contrato e pôr dois construtores a trabalhar |
+| Próxima sprint | **Sprint 17 (da matrícula ao pagamento).** **Aprovada em 25/12/2026 com as cinco recomendações,** em construção: branches `feature/sprint-17a-enroll` (A) e `feature/sprint-17b-payments` (B), a partir da Sprint 16. Plano `docs/sprints/SPRINT_17_PLAN.md`, contrato `docs/sprints/sprint-17/CONTRACT.md`, escolhas P1 a P6 a confirmar |
 | Lacunas que sobraram | Em `docs/research/PILOT_GAPS_24_12_2026.md`; dias de treino na ficha de cada aluno, só se o mestre disser que há muitas combinações |
 | Em stand-by | **WhatsApp automático:** ele está resolvendo. Não propor de novo; a pesquisa está em `docs/WHATSAPP_STANDBY.md` |
 | Depois do piloto | 09b (pagamento online) |
