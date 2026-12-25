@@ -27,6 +27,7 @@ import {
   createInviteAcademy,
   createOn,
   expireInvitation,
+  importStudents,
   invitationsOf,
   inviteByApi,
   invitesUrl,
@@ -139,16 +140,27 @@ test("mãe de um e pai de outro: uma pergunta por criança, e o filho da outra f
   const id = uniqueSuffix();
   const academy = await createInviteAcademy(id);
   const { kids } = academy.classes;
-  // Duas famílias com o mesmo e-mail na planilha viram um responsável só.
+  // Duas famílias com o mesmo e-mail na planilha: as crianças entram ativas, com um responsável só.
   const email = `familia-${id}@beltflow.test`;
-  const theo = await addStudent(academy, "Theo Almeida", { birthDate: KID, classes: [kids] });
-  const davi = await addStudent(academy, "Davi Lima", { birthDate: KID, classes: [kids] });
-  const carla = await addGuardian(
-    academy,
-    "Carla Almeida",
-    { email },
-    { [theo]: "mother", [davi]: "father" },
+  const row = (child: string, guardian: string, relationship: string) => ({
+    full_name: child,
+    birth_date: KID,
+    class_ids: [kids],
+    guardian_full_name: guardian,
+    guardian_email: email,
+    guardian_relationship: relationship,
+  });
+  const [, davi] = await importStudents(academy, [
+    row("Theo Almeida", "Carla Almeida", "mother"),
+    row("Davi Lima", "Jorge Lima", "father"),
+  ]);
+  const guardians = ok(
+    await academy.owner
+      .from("guardians")
+      .select("id, full_name")
+      .eq("academy_id", academy.academyId),
   );
+  expect(guardians.map((g) => g.full_name)).toEqual(["Carla Almeida"]);
 
   await loginAs(page, academy.ownerEmail, PASSWORD);
   await page.goto(invitesUrl(academy.slug, kids));
@@ -161,11 +173,12 @@ test("mãe de um e pai de outro: uma pergunta por criança, e o filho da outra f
   await expect(
     card.getByText("Vínculo com Theo Almeida confirmado. Falta conferir Davi Lima."),
   ).toBeVisible();
-  expect(await verifiedChildren(academy.owner, carla)).toEqual(["Theo Almeida"]);
+  expect(await verifiedChildren(academy.owner, guardians[0]!.id)).toEqual(["Theo Almeida"]);
   // Com um por conferir, esta tela não convida.
   await expect(card.getByRole("button", { name: /^Criar convite/ })).toHaveCount(0);
 
-  // Não é da família: o caminho é a ficha da criança, e aí o convite aparece.
+  // Não é da família: na ficha da criança entra o responsável certo, este sai, e aí o convite aparece.
+  await addGuardian(academy, "Jorge Lima", { phone: "21944443333" }, { [davi!]: "father" });
   await card.getByRole("link", { name: "Ficha de Davi Lima" }).click();
   await page.waitForURL(new RegExp(`/students/${davi}$`));
   const unlink = page.getByRole("button", { name: "Desvincular Carla Almeida" });
@@ -174,7 +187,8 @@ test("mãe de um e pai de outro: uma pergunta por criança, e o filho da outra f
   await page.getByRole("button", { name: "Confirmar desvinculação" }).click();
   await expect(unlink).toHaveCount(0);
   await page.goto(invitesUrl(academy.slug, kids));
-  await expect(personCard(page, "Davi Lima")).toContainText("Falta o responsável legal");
+  await expect(personCard(page, "Jorge Lima")).toContainText("Pai de Davi Lima");
+  await expect(card).not.toContainText("Davi Lima");
   const { token } = await createOn(card);
   // Sem telefone no cadastro: só copiar, e a tela diz por quê.
   await expect(card.getByRole("link", { name: /WhatsApp/ })).toHaveCount(0);
@@ -381,7 +395,24 @@ test.describe("regras da tela", () => {
     const same = { email: `casal-${id}@beltflow.test`, classes: [adults] };
     await addStudent(academy, "Rita Lima", same);
     await addStudent(academy, "Paulo Lima", same);
+    const [, sergio] = await importStudents(academy, [
+      { full_name: "Otto Reis", birth_date: KID, class_ids: [kids] },
+      { full_name: "Sérgio Prado", birth_date: "1990-05-10", email: `sergio-${id}@beltflow.test` },
+    ]);
+    const stopped = await academy.owner.rpc("change_student_status", {
+      p_student_id: sergio!,
+      p_to: "inactive",
+      p_reason: "Parou de treinar",
+    });
+    expect(stopped.error, stopped.error?.message).toBeNull();
     await loginAs(page, academy.ownerEmail, PASSWORD);
+
+    // A planilha traz inativa a criança sem responsável: ela aparece, com o que falta. Quem parou de treinar, não.
+    await page.goto(invitesUrl(academy.slug, "none"));
+    await expect(personCard(page, "Otto Reis")).toContainText(
+      "Quem entra no portal é o responsável legal. A criança está inativa até ter um.",
+    );
+    await expect(page.getByText("Sérgio Prado")).toHaveCount(0);
 
     await page.goto(invitesUrl(academy.slug, adults));
     await expect(personCard(page, "Rita Lima")).toContainText("Mesmo e-mail de Paulo Lima");

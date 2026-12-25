@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
-import type { Database } from "@/types/database";
+import type { Database, Json } from "@/types/database";
 
 import type { BillingAcademy } from "./billing-helpers";
 import type { Client } from "./certificates-helpers";
@@ -91,6 +91,25 @@ export async function addStudent(
   for (const classId of classes)
     ok(await owner.rpc("enroll_student", { p_class_id: classId, p_student_id: id }));
   return id;
+}
+
+/** Uma linha da planilha de alunos por item, pela função que a importação chama. Os ids, na mesma ordem. */
+export async function importStudents(
+  { owner, academyId }: InviteAcademy,
+  rows: Json[],
+): Promise<string[]> {
+  const imported = ok(
+    await owner.rpc("import_students", {
+      p_academy_id: academyId,
+      p_rows: rows,
+      p_notice_version: "e2e-v1",
+      p_commit: true,
+    }),
+  );
+  return imported.map((row) => {
+    expect(row.student_id, JSON.stringify(row)).toBeTruthy();
+    return row.student_id;
+  });
 }
 
 type Relationship = Database["public"]["Enums"]["guardian_relationship"];

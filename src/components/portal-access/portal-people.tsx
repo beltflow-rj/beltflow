@@ -271,7 +271,8 @@ function VerifyStep({
           <div className="grid min-w-0 gap-1">
             <p className="text-pretty">
               O parentesco não é o mesmo com todas as crianças: pode ser outra família com o mesmo
-              e-mail. Confira uma por uma. A que não for desta pessoa, desvincule na ficha.
+              e-mail. Confira uma por uma. Se alguma não for desta pessoa, acerte o responsável na
+              ficha dela.
             </p>
             <div className="-mb-2 flex flex-wrap gap-x-5">
               {card.children.map((child) => (

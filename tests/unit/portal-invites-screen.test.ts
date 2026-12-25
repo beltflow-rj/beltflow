@@ -264,7 +264,7 @@ describe("a conferência", () => {
   it("mãe de um e pai de outro: o aviso, a ficha de cada um e uma pergunta por criança", async () => {
     await show([unverified("Bia", [child("Davi", "father"), child("Theo")])]);
     expect(person("Bia").textContent).toContain(
-      "pode ser outra família com o mesmo e-mail. Confira uma por uma.",
+      "pode ser outra família com o mesmo e-mail. Confira uma por uma. Se alguma não for desta pessoa, acerte o responsável na ficha dela.",
     );
     expect(controls("Bia")).toEqual([
       "Ficha de Davi",
