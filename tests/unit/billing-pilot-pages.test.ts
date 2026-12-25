@@ -49,7 +49,13 @@ vi.mock("@/components/app/authed-shell", () => ({
 }));
 vi.mock("@/components/billing/billing-sheet", () => ({
   BillingFeedbackProvider: ({ children }: { children: ReactNode }) => children,
-  useSheet: () => ({ settled: () => {}, requestId: "id-da-folha" }),
+  useSheet: () => ({
+    send: () => {},
+    state: { status: "idle" },
+    pending: false,
+    sent: null,
+    requestId: "id-da-folha",
+  }),
   BillingSheet: (props: { triggerLabel: string; description?: ReactNode; children: ReactNode }) =>
     createElement(
       "section",

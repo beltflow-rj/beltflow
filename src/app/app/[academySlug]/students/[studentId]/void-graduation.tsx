@@ -37,7 +37,7 @@ export function VoidGraduation({
   startingPoint = false,
   hasCertificate = false,
 }: Props) {
-  const [state, formAction] = useActionState<ActionState, FormData>(
+  const [state, formAction, pending] = useActionState<ActionState, FormData>(
     settledAction(voidGraduationAction.bind(null, slug, studentId, graduationId), ["reason"]),
     initialActionState,
   );
@@ -45,7 +45,7 @@ export function VoidGraduation({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const descriptionId = useId();
   const reasonId = `field-void-reason-${graduationId}`;
-  const { message, dismiss } = useFormError(state, () => document.getElementById(reasonId));
+  const { message, dismiss } = useFormError(state);
   const actionLabel = startingPoint ? "Anular confirmação" : "Anular graduação";
 
   function show() {
@@ -107,7 +107,7 @@ export function VoidGraduation({
         >
           Confirmar anulação
         </SubmitButton>
-        <Button type="button" variant="ghost" className="h-11" onClick={cancel}>
+        <Button type="button" variant="ghost" className="h-11" disabled={pending} onClick={cancel}>
           Cancelar
         </Button>
       </div>

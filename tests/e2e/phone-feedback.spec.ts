@@ -1,12 +1,15 @@
 import type { Page } from "@playwright/test";
 
+import { billingFeedback, openSheet, platformSubscriptionUrl } from "./billing-helpers";
 import { createStudent, currentCompetence, formatCompetence, subscribe } from "./finance-helpers";
 import { expect, test } from "./fixtures";
 import {
+  addDaysIso,
   DEMO,
   DEMO_BASE,
   DEMO_PASSWORD,
   PASSWORD,
+  SUPER_ADMIN,
   todayInAcademy,
   uniqueSuffix,
   waitForHydration,
@@ -53,6 +56,17 @@ async function holdActions(page: Page): Promise<{ sent: () => number; release: (
     await route.continue().catch(() => {});
   });
   return { sent: () => sent, release: () => release() };
+}
+
+/** O servidor grava o próximo envio, e a resposta não chega. */
+async function loseNextAnswer(page: Page) {
+  let lost = false;
+  await page.route("**/*", async (route) => {
+    if (lost || !route.request().headers()["next-action"]) return route.fallback();
+    lost = true;
+    await route.fetch();
+    await route.abort();
+  });
 }
 
 const loadingLine = (page: Page) => page.getByRole("status").filter({ hasText: "Carregando…" });
@@ -233,10 +247,8 @@ test.describe("com o envio no ar, o que foi enviado não se mistura com o que ve
     await amount.press("Enter");
     await expect(amount).toBeDisabled();
     await expect(amount).toHaveCSS("opacity", "1");
-    // Fechar e abrir de novo não destrava: a resposta que vem ainda é a do 120,00.
-    await form.getByRole("button", { name: "Voltar" }).click();
-    await open.click();
-    await expect(amount).toBeDisabled();
+    // Fechar não desfaz o que já saiu: "Voltar" para junto.
+    await expect(form.getByRole("button", { name: "Voltar" })).toBeDisabled();
     await expect(form.getByRole("button", { name: "Registrando…" })).toBeDisabled();
     await answer(false);
     await expect(page.locator(":focus")).toContainText(lost);
@@ -278,6 +290,140 @@ test.describe("com o envio no ar, o que foi enviado não se mistura com o que ve
     await expect(page.getByLabel("Nome do plano")).toBeFocused();
     await expect(monthly).toBeEnabled();
     await expect(monthly).toHaveValue("150,00");
+  });
+
+  test("o plano do aluno: fechar depois da resposta perdida mostra o que ficou salvo", async ({
+    page,
+  }) => {
+    const { owner, academyId, slug, ownerEmail } = await createRollAcademy(uniqueSuffix());
+    const plan = await owner.rpc("save_membership_plan", {
+      p_academy_id: academyId,
+      p_plan_id: null as unknown as string,
+      p_name: "Mensal",
+      p_amount_cents: 15000,
+      p_description: null as unknown as string,
+    });
+    expect(plan.error, plan.error?.message).toBeNull();
+    const student = await createStudent(owner, "Aluno (fictício)", { academyId, track: false });
+    const lost = "Não recebemos a resposta do servidor.";
+    await loginAs(page, ownerEmail, PASSWORD);
+    await page.goto(`/app/${slug}/students/${student.id}`);
+
+    // O plano foi ligado, e a tela não soube: fechar mostra, em vez de continuar em "Sem plano".
+    const link = page.getByRole("button", { name: "Ligar a um plano" });
+    await waitForHydration(link);
+    await link.click();
+    const linkForm = page.getByRole("form", { name: "Ligar a um plano" });
+    await linkForm.getByLabel("Plano", { exact: true }).selectOption(plan.data!);
+    await loseNextAnswer(page);
+    await linkForm.getByRole("button", { name: "Ligar ao plano" }).click();
+    await expect(page.locator(":focus")).toContainText(lost);
+    await linkForm.getByRole("button", { name: "Cancelar" }).click();
+    await expect(page.getByRole("button", { name: "Trocar de plano" })).toBeVisible();
+
+    // Encerrar: a data e "Cancelar" param, e a queda devolve a data enviada, com o foco na mensagem.
+    const end = page.getByRole("button", { name: "Encerrar plano" });
+    const lastDay = addDaysIso(todayInAcademy(), 40);
+    await end.click();
+    const endForm = page.getByRole("form", { name: "Encerrar plano" });
+    const date = endForm.getByLabel("Último dia do plano");
+    const cancel = endForm.getByRole("button", { name: "Cancelar" });
+    await date.fill(lastDay);
+    const answer = await holdAnswers(page);
+    await endForm.getByRole("button", { name: "Confirmar encerramento" }).click();
+    await expect(date).toBeDisabled();
+    await expect(cancel).toBeDisabled();
+    await answer(false);
+    await expect(page.locator(":focus")).toContainText(lost);
+    await expect(date).toBeEnabled();
+    await expect(date).toHaveValue(lastDay);
+    await expect(cancel).toBeEnabled();
+    await endForm.getByRole("button", { name: "Confirmar encerramento" }).click();
+    await answer();
+    await expect(page.locator(":focus")).toHaveText("Plano do aluno encerrado.");
+    const saved = await owner
+      .from("student_subscriptions")
+      .select("ends_on")
+      .eq("student_id", student.id);
+    expect(saved.data).toEqual([{ ends_on: lastDay }]);
+  });
+
+  test("a observação do aluno para até a resposta: ela não se corrige depois", async ({ page }) => {
+    const { owner, academyId, slug, ownerEmail } = await createRollAcademy(uniqueSuffix());
+    const student = await createStudent(owner, "Aluno (fictício)", { academyId, track: false });
+    await loginAs(page, ownerEmail, PASSWORD);
+    await page.goto(`/app/${slug}/students/${student.id}`);
+    const note = page.getByLabel("Nova observação");
+    const save = page.getByRole("button", { name: "Registrar observação" });
+    await waitForHydration(save);
+    await note.fill("Treina de tarde");
+    const answer = await holdAnswers(page);
+    await save.click();
+    await expect(note).toBeDisabled();
+    await expect(note).toHaveValue("Treina de tarde");
+    await answer(false);
+    await expect(note).toBeEnabled();
+    await expect(note).toHaveValue("Treina de tarde");
+    await note.fill("Treina de noite");
+    await save.click();
+    await answer();
+    await expect(page.getByText("Observação registrada.")).toBeVisible();
+    await expect(note).toHaveValue("");
+    await expect(page.getByText("Treina de noite", { exact: true })).toBeVisible();
+    await expect(page.getByText("Treina de tarde", { exact: true })).toHaveCount(0);
+  });
+
+  test("a folha da plataforma aberta de novo no meio do envio: mostra o que está no ar, e a resposta não a fecha", async ({
+    page,
+  }) => {
+    const { slug } = await createRollAcademy(uniqueSuffix());
+    const until = addDaysIso(todayInAcademy(), 60);
+    await loginAs(page, SUPER_ADMIN.email, SUPER_ADMIN.password);
+    await page.goto(platformSubscriptionUrl(slug));
+    const open = page.getByRole("button", { name: "Desconto", exact: true });
+    const sheet = openSheet(page);
+    const kind = sheet.getByLabel("Tipo de desconto");
+    const value = sheet.getByLabel("Valor do desconto");
+    const reason = sheet.getByLabel("Motivo");
+    await waitForHydration(open);
+    await open.click();
+    await kind.selectOption({ label: "Valor fixo" });
+    await value.fill("20,00");
+    await sheet.getByLabel("Vale até").fill(until);
+    await reason.fill("Combinado com o mestre");
+    const answer = await holdAnswers(page);
+    await sheet.getByRole("button", { name: "Salvar desconto" }).click();
+    await expect(sheet.getByRole("button", { name: "Salvando…" })).toBeDisabled();
+    for (const answered of [false, true]) {
+      await page.keyboard.press("Escape");
+      await expect(sheet).toBeHidden();
+      await open.click();
+      await expect(value).toBeDisabled();
+      await expect(value).toHaveValue("20,00");
+      await expect(kind).toHaveValue("fixed");
+      await expect(sheet.getByRole("button", { name: "Salvando…" })).toBeDisabled();
+      await answer(answered);
+      await expect(value).toBeEnabled();
+      await expect(value).toHaveValue("20,00");
+      if (answered) break;
+      await expect(sheet.getByRole("alert")).toContainText("Não recebemos a resposta do servidor.");
+      await expect(reason).toHaveValue("Combinado com o mestre");
+      await sheet.getByRole("button", { name: "Salvar desconto" }).click();
+      await expect(value).toBeDisabled();
+    }
+
+    // Gravou: ela confirma ali mesmo, com o que ficou salvo, e o envio seguinte já é dela.
+    await expect(sheet.getByRole("status")).toHaveText("Desconto salvo.");
+    await expect(kind).toHaveValue("fixed");
+    await expect(sheet.getByLabel("Vale até")).toHaveValue(until);
+    await expect(reason).toHaveValue("");
+    await value.fill("30,00");
+    await reason.fill("Corrigido");
+    await sheet.getByRole("button", { name: "Salvar desconto" }).click();
+    await answer();
+    await expect(sheet).toBeHidden();
+    await expect(billingFeedback(page)).toHaveText("Desconto salvo.");
+    await expect(page.locator("#plano")).toContainText("R$ 30,00");
   });
 
   test("turma com nome repetido: quem já digita a capacidade fica nela, com o campo à vista", async ({

@@ -44,12 +44,15 @@ export function IssueCertificate({
   // Na lista de certificados, a linha muda de seção e este componente desmonta: a confirmação vai
   // para a região da página (CertificatesFlash). Na ficha, fica aqui mesmo.
   const flash = useCertificatesFlash();
-  const [state, formAction] = useAttemptAction<IssuedCertificate>(async (prev, formData) => {
-    const result = await issueCertificateAction(slug, graduationId, prev, formData);
-    if (result.status === "success" && flash)
-      flash(singleIssuedFlash(result.data?.number ?? null, studentName ?? label));
-    return result;
-  }, []);
+  const [state, formAction, pending] = useAttemptAction<IssuedCertificate>(
+    async (prev, formData) => {
+      const result = await issueCertificateAction(slug, graduationId, prev, formData);
+      if (result.status === "success" && flash)
+        flash(singleIssuedFlash(result.data?.number ?? null, studentName ?? label));
+      return result;
+    },
+    [],
+  );
   const confirmRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
@@ -88,6 +91,7 @@ export function IssueCertificate({
               type="button"
               variant="ghost"
               className="h-11"
+              disabled={pending}
               onClick={() => {
                 dismiss();
                 form.close();

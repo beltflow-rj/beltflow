@@ -1,7 +1,7 @@
 "use client";
 
 import { HandCoins, Undo2 } from "lucide-react";
-import { type ReactNode, type Ref, useId, useRef } from "react";
+import { type ReactNode, useId, useRef } from "react";
 
 import {
   PAYMENT_AMOUNT_HINT,
@@ -18,8 +18,8 @@ import { PAYMENT_FIELDS, REASON_FIELDS } from "@/lib/finance/form-data";
 import type { ActionState } from "@/lib/forms";
 import { FINANCE_LIMITS as L, PAYMENT_METHODS } from "@/lib/validations/finance";
 
-import { useRefresh, useRefreshWhenClosed, useRequestId } from "../use-request-id";
-import { InlineResult, useInlineForm } from "./inline-form";
+import { useRequestId } from "../use-request-id";
+import { CloseButton, InlineResult, useInlineForm } from "./inline-form";
 import { useAttemptAction } from "./use-attempt-action";
 import { centsToInput } from "./view";
 
@@ -55,14 +55,8 @@ export function RecordPayment({
   const form = useInlineForm(state, amountId, triggerRef, resultRef);
   // Aqui, e não dentro do formulário: ele remonta a cada resposta (key), e o erro novo já nasceria
   // visto, sem levar o foco.
-  const formRef = useRef<HTMLFormElement>(null);
-  const { error, message, dismiss } = useFormError(
-    state,
-    () => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? null,
-  );
+  const { error, message, dismiss } = useFormError(state);
   const { requestId, renew } = useRequestId(state);
-  const refresh = useRefresh();
-  useRefreshWhenClosed(state, form.isOpen);
   const open = () => {
     renew();
     form.open();
@@ -76,7 +70,6 @@ export function RecordPayment({
       {form.isOpen && payable ? (
         <PaymentForm
           key={state.attempt}
-          ref={formRef}
           action={formAction}
           pending={pending}
           sent={sent}
@@ -91,8 +84,6 @@ export function RecordPayment({
           onCancel={() => {
             dismiss();
             form.close();
-            // Depois de um erro, o envio pode ter sido gravado ou a mensalidade pode ter mudado.
-            if (error) refresh();
           }}
         />
       ) : payable ? (
@@ -112,7 +103,6 @@ export function RecordPayment({
 }
 
 function PaymentForm({
-  ref,
   action,
   pending,
   sent,
@@ -126,9 +116,8 @@ function PaymentForm({
   message,
   onCancel,
 }: {
-  ref: Ref<HTMLFormElement>;
   action: (formData: FormData) => void;
-  /** Há um pagamento desta mensalidade no ar, enviado daqui ou antes de fechar e abrir de novo. */
+  /** Há um pagamento desta mensalidade no ar. */
   pending: boolean;
   /** O que está no ar. */
   sent: Record<string, string> | null;
@@ -148,7 +137,6 @@ function PaymentForm({
 
   return (
     <form
-      ref={ref}
       action={action}
       noValidate
       className="grid gap-4 rounded-lg border p-3"
@@ -207,9 +195,9 @@ function PaymentForm({
           <HandCoins aria-hidden />
           Registrar pagamento
         </SubmitButton>
-        <Button type="button" variant="ghost" className="h-11" onClick={onCancel}>
+        <CloseButton pending={pending} onClick={onCancel}>
           Voltar
-        </Button>
+        </CloseButton>
       </div>
     </form>
   );
@@ -239,10 +227,8 @@ export function ReversePayment({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   const form = useInlineForm(state, reasonId, triggerRef, resultRef);
-  const { error, message, dismiss } = useFormError(state, () => document.getElementById(reasonId));
+  const { error, message, dismiss } = useFormError(state);
   const descriptionId = useId();
-  const refresh = useRefresh();
-  useRefreshWhenClosed(state, form.isOpen);
 
   if (reversed && !form.result) return null;
 
@@ -284,18 +270,15 @@ export function ReversePayment({
             >
               Confirmar estorno
             </SubmitButton>
-            <Button
-              type="button"
-              variant="ghost"
-              className="h-11"
+            <CloseButton
+              pending={pending}
               onClick={() => {
                 dismiss();
                 form.close();
-                if (error) refresh();
               }}
             >
               Voltar
-            </Button>
+            </CloseButton>
           </div>
         </form>
       ) : (

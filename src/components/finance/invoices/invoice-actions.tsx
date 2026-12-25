@@ -21,7 +21,7 @@ import type { ActionState } from "@/lib/forms";
 import { FINANCE_LIMITS, PAYMENT_METHODS } from "@/lib/validations/finance";
 
 import { useAttemptAction } from "../student/use-attempt-action";
-import { useRefresh, useRequestId } from "../use-request-id";
+import { useRefresh, useRefreshWhenClosed, useRequestId } from "../use-request-id";
 import { FinanceSheet } from "./finance-sheet";
 import {
   billAgainText,
@@ -91,6 +91,9 @@ export function InvoiceActions({ slug, invoice, actions, today }: Props) {
 
   const { requestId, renew } = useRequestId(payState);
   const refresh = useRefresh();
+  // A folha trava no envio, mas o navegador a fecha com o Esc repetido.
+  useRefreshWhenClosed(payState, sheet === "pay");
+  useRefreshWhenClosed(cancelState, sheet === "cancel");
   const payError = useFormError(
     payState,
     useCallback(() => firstErrorField(payFormRef.current, payState, PAYMENT_FIELDS), [payState]),

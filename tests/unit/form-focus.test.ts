@@ -36,6 +36,7 @@ vi.mock("@/features/auth/actions", () => ({
   signInAction: reply,
 }));
 vi.mock("@/features/finance/actions", () => ({
+  correctSubscriptionEndAction: reply,
   endSubscriptionAction: reply,
   generateInvoicesAction: reply,
   recordPaymentAction: reply,
@@ -43,6 +44,7 @@ vi.mock("@/features/finance/actions", () => ({
   subscribeStudentAction: reply,
   voidSubscriptionAction: reply,
 }));
+vi.mock("@/features/graduation/actions", () => ({ voidGraduationAction: reply }));
 vi.mock("@/features/platform/actions", () => ({ createAcademyAction: reply }));
 vi.mock("@/features/students/actions", () => ({
   removePhotoAction: reply,
@@ -87,8 +89,11 @@ const { EnrollList } = await import("@/components/classes/enroll-list");
 const { RollInstructorForm } = await import("@/components/classes/roll-instructor-form");
 const { GenerateInvoices } = await import("@/components/finance/invoices/generate-invoices");
 const { PlanForm } = await import("@/components/finance/plans/plan-form");
-const { RecordPayment } = await import("@/components/finance/student/payment-controls");
+const { CorrectLastDay } = await import("@/components/finance/student/correct-last-day");
+const { RecordPayment, ReversePayment } =
+  await import("@/components/finance/student/payment-controls");
 const { SubscriptionControls } = await import("@/components/finance/student/subscription-controls");
+const { VoidPastSubscription } = await import("@/components/finance/student/void-subscription");
 const { ConfirmTwice } = await import("@/components/leads/confirm-twice");
 const { BaselineEditor } = await import("@/components/results/baseline-form");
 const { LeadForm } = await import("@/components/site/lead-form");
@@ -105,6 +110,8 @@ const { RelationshipStep } =
   await import("../../src/app/app/[academySlug]/students/[studentId]/relationship-step");
 const { StudentPhotoForm } =
   await import("../../src/app/app/[academySlug]/students/[studentId]/student-photo");
+const { VoidGraduation } =
+  await import("../../src/app/app/[academySlug]/students/[studentId]/void-graduation");
 const { CreateAcademyForm } = await import("../../src/app/platform/create-academy-form");
 
 type El = {
@@ -227,17 +234,53 @@ const payment = () =>
     payable: true,
     today: "2026-12-25",
   });
-const subscription = () =>
+const subscription = (current = false) =>
   createElement(SubscriptionControls, {
     slug: "academia-demo",
     studentId: "s1",
-    current: null,
+    current: current
+      ? {
+          id: "l1",
+          planName: "Adulto",
+          startsOn: "2026-10-01",
+          charges: true,
+          discountKind: "none",
+          discountValue: null,
+          dueDay: null,
+          billedCompetences: [],
+          voidNotice: { effect: "Sai da conta.", next: "Ligue de novo." },
+        }
+      : null,
     lastEnded: null,
     plans: [{ id: "p1", name: "Adulto", amountCents: 15000 }],
     today: "2026-12-25",
     defaultDueDay: 10,
     canSubscribe: true,
     plansHref: "/planos",
+  });
+const reversal = () =>
+  createElement(ReversePayment, {
+    slug: "academia-demo",
+    paymentId: "p1",
+    label: "R$ 90,00 em 05/12/2026",
+    reversed: false,
+  });
+const pastSubscription = () =>
+  createElement(VoidPastSubscription, {
+    slug: "academia-demo",
+    subscriptionId: "l0",
+    label: "Adulto",
+    notice: { effect: "Sai da conta.", next: "Ligue de novo." },
+    billedCompetences: [],
+    voided: false,
+  });
+const lastDay = () =>
+  createElement(CorrectLastDay, {
+    slug: "academia-demo",
+    subscriptionId: "l0",
+    label: "Adulto",
+    endsOn: "2027-02-28",
+    limits: { earliest: "2026-12-01", latest: "2027-02-27", billed: null },
   });
 const invoices = () =>
   createElement(GenerateInvoices, {
@@ -254,6 +297,13 @@ const certificate = () =>
     certificateId: "c1",
     label: "nº 2026-0001",
     revoked: false,
+  });
+const graduation = () =>
+  createElement(VoidGraduation, {
+    slug: "academia-demo",
+    studentId: "s1",
+    graduationId: "g1",
+    label: "faixa azul",
   });
 const rollInstructor = () =>
   createElement(RollInstructorForm, {
@@ -347,6 +397,24 @@ describe("o foco que se perdeu no envio", () => {
     await refuse({ message: REVIEW, fieldErrors: { placement: ["Escolha o resultado."] } });
     expect(doc.activeElement.name).toBe("placement");
     expect(doc.activeElement.isConnected).toBe(true);
+  });
+
+  // O foco num campo certo encobria a mensagem de quem ouve a tela: a leitura do campo vinha por cima.
+  it.each([
+    ["Estornar", "reason", () => reversal()],
+    ["Encerrar plano", "endsOn", () => subscription(true)],
+    ["Anular ligação", "reason", () => subscription(true)],
+    ["Anular ligação", "reason", () => pastSubscription()],
+    ["Corrigir último dia", "endsOn", () => lastDay()],
+    ["Cancelar certificado", "reason", () => certificate()],
+    ["Anular graduação", "reason", () => graduation()],
+  ])("%s: o campo só o recebe quando tem erro", async (opens, name, node) => {
+    await mount(node());
+    await click(opens);
+    await refuse({ message: REVIEW, fieldErrors: { [name]: ["Confira."] } });
+    expect(doc.activeElement.name).toBe(name);
+    await refuse(FAILED);
+    expect(doc.activeElement.textContent).toBe(FAILED.message);
   });
 
   it("dentro de uma folha, onde o Radix segura o foco na caixa dela", async () => {
@@ -607,7 +675,7 @@ describe("a resposta de uma linha chega com a pessoa em outra", () => {
     },
     {
       name: "aluno ligado a um plano",
-      before: subscription,
+      before: () => subscription(),
       opens: "Ligar a um plano",
       answer: { status: "success", message: "Aluno ligado ao plano." },
       after: null,
@@ -834,9 +902,16 @@ describe("a resposta que não vem de uma ação de formulário: o foco sai de um
 
   it("a folha da plataforma: fechada pela resposta, o foco fica na confirmação; à mão, volta ao botão", async () => {
     const answer = { status: "success" as const, message: "1 fatura gerada." };
+    let arrive = () => {};
     const Inside = () => {
-      const { settled } = useSheet();
-      return createElement("button", { onClick: () => settled(answer, "") }, "a resposta chega");
+      const { send } = useSheet();
+      const run = () => new Promise<typeof answer>((done) => (arrive = () => done(answer)));
+      const sending = { run, values: {}, successMessage: "" };
+      return createElement(
+        "button",
+        { onClick: () => startTransition(() => send(sending)) },
+        "enviar",
+      );
     };
     const billing = createElement(
       BillingSheet,
@@ -854,7 +929,8 @@ describe("a resposta que não vem de uma ação de formulário: o foco sai de um
       return preventDefault.mock.calls.length === 0;
     };
     await change(true);
-    await click("a resposta chega");
+    await click("enviar");
+    await act(async () => arrive());
     expect(doc.activeElement.textContent).toBe(answer.message);
     expect(await backToTrigger()).toBe(false);
     expect(doc.activeElement.textContent).toBe(answer.message);
@@ -862,6 +938,18 @@ describe("a resposta que não vem de uma ação de formulário: o foco sai de um
     await change(true);
     await change(false);
     expect(await backToTrigger()).toBe(true);
+
+    // Aberta de novo no meio do envio, a resposta não a fecha. A página nova pode levá-la (a fatura foi paga): aí o foco
+    // também é da confirmação.
+    for (const byHand of [false, true]) {
+      await change(true);
+      await click("enviar");
+      await change(false);
+      await change(true);
+      await act(async () => arrive());
+      if (byHand) await change(false);
+      expect(await backToTrigger()).toBe(byHand);
+    }
   });
 });
 

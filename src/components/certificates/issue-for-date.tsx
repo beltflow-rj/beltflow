@@ -32,12 +32,15 @@ export function IssueCertificatesForDate({
   // Na lista, a data sai de "Sem certificado" e este componente desmonta: a confirmação vai para
   // a região da página (CertificatesFlash), mostrada antes de a lista recarregar.
   const flash = useCertificatesFlash();
-  const [state, formAction] = useAttemptAction<{ issued: number }>(async (prev, formData) => {
-    const result = await issueCertificatesForDateAction(slug, date, prev, formData);
-    if (result.status === "success" && flash)
-      flash(batchIssuedFlash(result.data?.issued ?? 0, dateLabel));
-    return result;
-  }, []);
+  const [state, formAction, pending] = useAttemptAction<{ issued: number }>(
+    async (prev, formData) => {
+      const result = await issueCertificatesForDateAction(slug, date, prev, formData);
+      if (result.status === "success" && flash)
+        flash(batchIssuedFlash(result.data?.issued ?? 0, dateLabel));
+      return result;
+    },
+    [],
+  );
   const confirmRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
@@ -75,6 +78,7 @@ export function IssueCertificatesForDate({
               type="button"
               variant="ghost"
               className="h-11"
+              disabled={pending}
               onClick={() => {
                 dismiss();
                 form.close();
