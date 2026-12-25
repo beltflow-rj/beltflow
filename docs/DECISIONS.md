@@ -786,3 +786,11 @@ O fundador quer recados e lembretes de mensalidade saindo pelo WhatsApp, e pediu
 | K2 | O esquema da conferência vem da **própria cópia** (`schema.sql`), e não das migrations | Não depende da versão do repositório nem da versão do Auth deste computador, e leva junto o que alguém tiver mudado à mão na nuvem. **Custo:** não ensaia o caminho de um projeto novo, que é migrations e depois dados |
 | K3 | Cópia que não diz de onde veio vale como real: não entra no banco local | Só as locais de antes de 24/12/2026 não dizem. São de dados fictícios, e refazer leva segundos |
 | K4 | A cópia da nuvem fica em `beltflow-copias`, na pasta do usuário, e não mais em `backups/`. O script recusa a pasta do projeto e a do OneDrive | As IAs trabalham na pasta do projeto, e neste computador Documentos, Imagens e Área de Trabalho são do OneDrive: os dados reais iriam para a internet. O `backup-local`, só de dados fictícios, continua em `backups/` |
+
+## Publicar com a academia usando (25/12/2026, tomadas sem o fundador; **a confirmar**)
+| # | Decisão | Por quê |
+|---|---|---|
+| V1 | O banco novo tem de servir à versão que está no ar. O CI confere: **barra** no PR para o `main` e só avisa nos outros. Exceção, só escrita, com o motivo | O banco vai antes do app, quem está com a tela aberta fica na versão antiga por até 7 dias, e voltar atrás também volta para ela |
+| V2 | Mudança que quebra a versão antiga sai em duas publicações, com 7 dias entre elas: primeiro acrescenta, depois tira o velho | Sete dias é a idade máxima da Skew Protection (passo 4.2b do roteiro) |
+| V3 | Valor novo numa lista e segundo vínculo entre duas tabelas não barram: o teste manda conferir | Só quebram se a versão antiga ler aquilo, e o arquivo de tipos não diz se lê |
+| V4 | A migration da correção urgente leva um número entre o da última da produção e o da primeira pendente do `develop`. Na produção, `--include-all` nunca | Ensaiado em 25/12/2026: com o número depois, o CLI recusa a do `develop`, e o `--include-all` roda a antiga por cima da correção, sem o CI perceber |

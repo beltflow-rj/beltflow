@@ -7,6 +7,8 @@
 > - Chave nunca passa pelo chat: só vai para o arquivo `.env.cloud.local` da sua máquina (fora do Git) e para as variáveis da Vercel.
 > - Cada publicação só acontece com o seu "pode".
 > - Os nomes de menus dos painéis mudam com o tempo. Se um caminho daqui não bater, procure pelo nome da opção e anote a correção neste arquivo.
+>
+> **O app já está no ar e precisa de uma correção?** Vá direto à seção 11.
 
 **Quem faz:** **Você** = o fundador. **Claude** = conduz, roda os scripts que não pedem senha e confere.
 
@@ -67,7 +69,7 @@ A última é do próprio Next: sem ela, a chave interna dos formulários muda no
 | 2.5 | Você | Painel → Database → Extensions: confirmar que dá para ligar `pg_cron`. Depois, no SQL Editor, colar e rodar `supabase/production/01_schedules.sql` | A última consulta lista os 3 agendamentos ativos, do `postgres` |
 | 2.6 | Você, no seu terminal; Claude compara | `npx supabase db advisors --remote --type security --level info -o json > advisor.json`. Depois, Claude roda `node scripts/security-advisor.mjs --compare advisor.json`, e o arquivo pode ser apagado (só tem nomes de tabelas e funções) | "O painel mostra só o que se espera." A lista está em `docs/SECURITY_ADVISOR.md`: uma função aberta a quem não entrou (`public_site`), as abertas a quem entrou (são as portas do app: cada uma confere o papel por dentro) e as tabelas com RLS e sem policy (fechadas de propósito). Saiu "FORA DA LISTA": parar. O painel (Advisors) mostra o mesmo, com mais de cem linhas. Os avisos de autenticação são conferidos depois da seção 3 |
 
-**Voltar atrás:** antes de entrar dado real, o projeto pode ser apagado e recriado. O projeto novo tem outro endereço e outras chaves, então refaça, nesta ordem: 2.1 a 2.6, a seção 3 inteira, as variáveis da Vercel (4.2) e uma publicação nova, porque o endereço do Supabase entra no app na hora do build. As migrations só criam, não apagam.
+**Voltar atrás:** antes de entrar dado real, o projeto pode ser apagado e recriado. O projeto novo tem outro endereço e outras chaves, então refaça, nesta ordem: 2.1 a 2.6, a seção 3 inteira, as variáveis da Vercel (4.2) e uma publicação nova, porque o endereço do Supabase entra no app na hora do build. Com dado real dentro, o caminho é outro: seção 11, caso 3.
 
 ## 3. Autenticação (você, no painel; Claude confere)
 
@@ -88,7 +90,7 @@ A última é do próprio Next: sem ela, a chave interna dos formulários muda no
 |---|---|
 | 4.1 | Project Settings → Build and Deployment: Framework Preset **Next.js** e Node.js **24** (o `package.json` já pede 24; o log do build mostra "Node.js 24", sem aviso de `engines`). Project Settings → Functions: região **São Paulo (gru1)** |
 | 4.2 | Project Settings → Environment Variables, ambiente **Production**: as seis variáveis do `.env.cloud.local` (as do Supabase do `beltflow-prod`). Na mesma página, deixar ligada a opção de expor as variáveis de sistema da Vercel ao app: o formulário do site depende dela para saber de onde veio o pedido |
-| 4.2b | Project Settings → Advanced → **Skew Protection** ligada (só existe no Pro), com a idade máxima em 7 dias: quem estava com a página aberta durante uma publicação continua sendo atendido pela versão antiga |
+| 4.2b | Project Settings → Advanced → **Skew Protection** ligada (só existe no Pro), com a idade máxima em 7 dias: quem estava com a página aberta durante uma publicação continua sendo atendido pela versão antiga, até recarregar a página ou até essa versão completar 7 dias (contados da criação dela, e não da troca) |
 | 4.3 | **Ambiente Preview, montado em 24/12/2026; no dia, só conferir:** as mesmas seis, mas com as chaves do `beltflow-dev`, outros segredos e, em `NEXT_PUBLIC_SITE_URL`, o endereço fixo da prévia da branch `develop` (copie do painel; tem a forma `https://<projeto>-git-develop-<conta>.vercel.app`). Cada prévia tem o seu próprio endereço, então os links dos e-mails de todas abrem esse. **Preview nunca aponta para o banco de produção** |
 | 4.3b | **Banco das prévias, montado em 24/12/2026; no dia, só conferir:** no seu terminal, `npx supabase db push --remote=<ref-do-beltflow-dev>`, **sem** religar a pasta com `link` (a pasta fica sempre ligada à produção, porque o backup copia o projeto ligado) e sem o `seed.sql`. Parou em "IPv6 is not supported": o jeito está em `docs/TEST_ENVIRONMENT.md`, passo 2. No painel do `beltflow-dev`: Site URL e Redirect URL da prévia (o endereço fixo do 4.3), e uma conta fictícia criada em Authentication → Users. Confira, ainda com a pasta ligada ao `beltflow-prod`: copie as seis variáveis do Preview para um arquivo `.env.preview.local` (a regra `.env*` já o deixa fora do Git) e rode `npm run cloud:preflight -- --env-file .env.preview.local --preview <ref-do-beltflow-dev>`. Tem de sair "ok prévias separadas da produção", "ok projeto das prévias" e "Pronto para publicar." |
 | 4.4 | Conferir que a produção publica a branch `main` |
@@ -103,7 +105,7 @@ A última é do próprio Next: sem ela, a chave interna dos formulários muda no
 **Voltar atrás:** Vercel → Deployments → **Instant Rollback** para a publicação anterior.
 - Na **primeira** publicação, a anterior é só o kit de planejamento, e a página inicial dá 404: é melhor corrigir e publicar de novo.
 - O rollback **desliga a publicação automática**. Depois da correção, o CI fica verde e a produção não muda até alguém promover a publicação nova no painel, o que liga o automático de novo.
-- O banco não volta junto, mas as migrations só acrescentam.
+- O banco não volta junto, e a versão anterior só funciona com ele se o teste `db:api-compat` tiver passado sem exceção (seção 11, caso 3).
 
 ## 6. Conferência da produção
 
@@ -163,3 +165,44 @@ Os dados reais entram só quando quatro coisas estiverem feitas: a seção 6 ver
   - Supabase → Logs → Auth: e-mail recusado ou limite estourado, principalmente no dia em que os alunos forem convidados.
 - **No fim da semana:** login do CLI, `link`, um `npm run cloud:backup`, `unlink` com `logout --yes` e a conferência da cópia (seção 7), anotada em `docs/OPERATIONS.md`; os limites do Auth; o uso dos planos.
 - **Relatório** `docs/sprints/SPRINT_10B.md` (parte 2), a memória e a página de acompanhamento.
+
+## 11. Publicar uma correção com a academia usando
+
+O banco muda para todos na hora. O app, não: a Vercel leva alguns minutos, e quem já estava com o BeltFlow aberto fica na versão antiga até recarregar a página, por até 7 dias (4.2b). Nesse tempo, **a versão antiga usa o banco novo**. E o banco nem sempre só acrescenta: até 25/12/2026, 26 vezes uma função foi apagada e refeita, e cinco delas passaram a recusar a chamada antiga.
+
+**O teste que avisa:** `npm run db:api-compat` compara o banco novo com a versão no ar. No PR para o `develop`, só avisa, no resumo do CI. No PR para o `main`, **barra**.
+
+**Sempre:** o seu "pode", os checks verdes e, se der, uma hora sem aula. No fim, Claude roda `npm run cloud:smoke -- https://beltflow-wheat.vercel.app`, você testa a tela corrigida e pede à academia para **recarregar a página**.
+
+### Caso 1: só a tela mudou
+Nenhum arquivo novo em `supabase/migrations/`. PR para o `develop`, PR do `develop` para o `main` e merge. A Vercel publica.
+
+### Caso 2: o banco também mudou
+**Cópia, banco, app, conferência**, nesta ordem. Os comandos são no seu terminal.
+1. **Cópia,** com o PR para o `main` verde e ainda sem merge: `npx supabase login`, `npx supabase link --project-ref <ref-do-beltflow-prod>` e `npm run cloud:backup` (seção 7).
+2. **Banco,** com a pasta na branch do PR: `npx supabase db push --remote --dry-run`. A lista só pode trazer as migrations do PR. Depois, o mesmo sem `--dry-run`. Se uma falhar, ela não deixa nada pela metade, mas as anteriores ficam: conserte e rode de novo.
+3. **App:** Claude faz o merge.
+4. **Conferência.** Depois, `npx supabase unlink` e `npx supabase logout --yes`.
+
+**O teste barrou?** São duas publicações:
+1. **Primeiro acrescente.** O banco aceita o jeito novo sem largar o antigo: um parâmetro com valor padrão, ou uma função **com outro nome** (com o mesmo nome, a API pode recusar as duas). O app vai junto, já no jeito novo.
+2. **Sete dias depois, tire o velho,** em outra migration. O teste barra de novo, porque algo sumiu: Claude escreve a exceção em `supabase/api-compat-exceptions.json`, com a data e o motivo.
+
+### Caso 3: voltar atrás
+1. **O banco não volta.** A versão anterior funciona com ele se o PR passou no teste **sem exceção**. Na dúvida: `npm run db:api-compat -- origin/main~1 origin/main`. Quebra? Não volte: conserte, pelo caso 1 ou 2.
+2. Vercel → Deployments → **Instant Rollback**, com o cuidado da seção 5: a publicação automática fica desligada.
+3. Quem abriu a versão com defeito fica nela até recarregar: avise a academia.
+4. Migration aplicada não se desfaz à mão: o conserto é outra migration.
+
+### Caso 4: correção urgente, com o `develop` pela metade
+1. A branch sai do `main` (`git fetch origin` e `git switch -c hotfix/<nome> origin/main`), e o PR vai direto para o `main`. Daí em diante, caso 1 ou 2.
+2. **No mesmo dia, PR do `main` para o `develop`.** Sem ele, a próxima publicação desfaz a correção.
+3. **Tem migration? O número dela** fica entre o da última da produção e o da primeira que só existe no `develop`: entre `20270101001900` e `20270215000100`, por exemplo, `20270101001950`. O CLI recusa migration mais antiga que a última aplicada ("Found local migration files to be inserted before the last migration on remote database") e oferece `--include-all`, que roda a antiga por cima da correção e pode desfazê-la, sem nenhum teste avisar. **Na produção, nunca:** troque o número da que ainda não chegou lá. No `beltflow-dev`, onde a do `develop` já entrou, pode: lá só há dado fictício.
+4. Se o CLI disser "Remote migration versions not found in local migrations directory", a pasta está na branch errada. **Não rode o `migration repair`** que ele sugere.
+5. **Defeito grave,** que não pode esperar ninguém recarregar: Vercel → Deployments → a publicação corrigida → ⋮ → **Skew Protection Threshold** → Set. As versões antigas param de atender na hora.
+
+**O que o teste não vê, e Claude confere:**
+- regra que mudou dentro de uma função, permissão retirada e texto que virou data ou código;
+- situação nova numa lista, que a tela antiga não sabe mostrar;
+- tabela nova que liga duas que já eram ligadas: a tela antiga que lê as duas juntas pode falhar;
+- a gravação da chamada (`…/marks`): vai sempre para a versão nova, mesmo saindo da tela antiga, e tem de aceitar os dois formatos.
