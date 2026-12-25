@@ -475,6 +475,9 @@ function ImportFlow({
     startTransition(() => commitDispatch(formData));
   };
   const changeFile = () => {
+    // Quem corrigiu a planilha salvou por cima dela, e o navegador não envia um arquivo que mudou no disco depois de
+    // escolhido: a etapa 1 pede a escolha de novo.
+    setFile(null);
     setData(undefined);
     setBack(null);
     setLocalErrors([]);

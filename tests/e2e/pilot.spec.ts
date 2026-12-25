@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { writeFileSync } from "node:fs";
 
 import { expect, type Locator, type Page, test } from "./fixtures";
 import { readOnlyNotice } from "./billing-helpers";
@@ -10,6 +11,7 @@ import {
   expectNoHorizontalScroll,
   expectNotFound,
   expectWithinScreenWidth,
+  formAlert,
   PASSWORD,
   SUPER_ADMIN,
   supabaseAs,
@@ -371,6 +373,48 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
     await expect(section.getByRole("listitem")).toContainText("Jorge Rocha");
     // A Lia continua com a Carla.
     expect(await savedGuardian(page, url("Lia"))).toBe(shown.Lia);
+  });
+
+  test("corrigida por cima do mesmo arquivo, a planilha é escolhida de novo, sem erro de conexão", async ({
+    page,
+  }, testInfo) => {
+    const id = uniqueSuffix();
+    const academy = await createPilotAcademy(id);
+    const file = testInfo.outputPath("alunos.csv");
+    const email = `familia-${id}@exemplo.test`;
+    const save = (davi: string) =>
+      writeFileSync(
+        file,
+        familySheet([
+          [`Lia ${id}`, KID_BIRTH, "", "Carla Prado", "Mãe", "(20) 99999-0001", email],
+          [`Davi ${id}`, KID_BIRTH, "", "Jorge Rocha", "Pai", "(20) 98888-0002", davi],
+        ]),
+      );
+    save(email);
+
+    await loginAs(page, academy.ownerEmail, PASSWORD);
+    await page.goto(importUrl(academy.slug));
+    const input = page.getByLabel("Arquivo da planilha (.csv)");
+    const submit = page.getByRole("button", { name: "Conferir a planilha" });
+    await waitForHydration(submit);
+    await input.setInputFiles(file);
+    await page.getByRole("checkbox", { name: /Confirmo que o aluno/ }).check();
+    await submit.click();
+    const notice = page.locator("[data-import-repeated-emails]");
+    await expect(notice).toBeVisible();
+
+    // O navegador recusa enviar um arquivo que mudou no disco depois de escolhido.
+    save("");
+    await page.getByRole("button", { name: "Trocar a planilha" }).click();
+    await submit.click();
+    await expect(formAlert(page)).toHaveText("Escolha o arquivo da planilha (.csv).");
+    await expect(page.locator("[data-import-file-name]")).toHaveText("Nenhum arquivo escolhido.");
+    await input.setInputFiles(file);
+    await submit.click();
+    await expect(importRow(previewSection(page), 3)).toContainText(
+      "Responsável: Jorge Rocha (pai), (20) 98888-0002",
+    );
+    await expect(notice).toHaveCount(0);
   });
 
   test("no celular, muita gente com o mesmo e-mail cabe na tela; corrigida a planilha, cada um tem a sua ficha", async ({
