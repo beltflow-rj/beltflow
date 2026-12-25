@@ -21,6 +21,7 @@ import {
   highlight,
   menuCount,
   openAlert,
+  timeIn,
 } from "./home-day-helpers";
 import { addMember, createRollAcademy, gridClass } from "./missed-rolls-helpers";
 import { addPlan, ok } from "./new-student-helpers";
@@ -83,6 +84,7 @@ test("aviso respondido vai para Lembrar depois por 3 dias, com a resposta à vis
   const choose = reply.getByRole("button", { name: "Escolher outro prazo" });
   await expectTapTarget(choose);
   await choose.click();
+  await expect(reply.getByRole("radio", { name: /^Em 3 dias/ })).toBeFocused();
   await reply.getByRole("radio", { name: /^Em 7 dias/ }).check();
   await expect(reply.getByRole("button", { name: "Lembrar depois" })).toBeInViewport({ ratio: 1 });
   await reply.getByRole("button", { name: "Lembrar depois" }).click();
@@ -98,8 +100,22 @@ test("aviso respondido vai para Lembrar depois por 3 dias, com a resposta à vis
   const second = page.getByRole("region", { name: `Resposta do aviso: ${names[1]}` });
   await expect(second).toContainText(`O aviso volta em ${ddmm(3)} se nada mudar.`);
   await expect(reply).toHaveCount(0);
-  await second.getByRole("button", { name: "Fechar" }).click();
+  // O painel não cobre os botões do último aviso: a página ganha folga embaixo.
+  const last = alertCard(page, caio).getByRole("button", { name: /^Mais/ });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect
+    .poll(async () => {
+      const [button, panel] = [await last.boundingBox(), await second.boundingBox()];
+      return button!.y + button!.height <= panel!.y;
+    })
+    .toBe(true);
+  // Fechado, o foco vai para o próximo aviso, e a folga some.
+  const close = second.getByRole("button", { name: "Fechar" });
+  await expectTapTarget(close);
+  await close.click();
   await expect(second).toHaveCount(0);
+  await expect(alertCard(page, caio)).toBeFocused();
+  expect(await page.evaluate(() => document.body.style.paddingBottom)).toBe("");
   await expect(pill(/^Todos/)).toHaveText(/1/);
 
   const nav = await openAppMenu(page);
@@ -112,6 +128,18 @@ test("aviso respondido vai para Lembrar depois por 3 dias, com a resposta à vis
   await expect(alertCard(page, bruno)).toContainText(`Lembrar em ${ddmm(3)}`);
   await expect(page.getByText("Mandou a mensagem?")).toHaveCount(0);
   await expect(alertCard(page, caio)).toHaveCount(0);
+
+  // Outro contato num aviso guardado por mais tempo: a data dele fica.
+  await alertCard(page, ana)
+    .getByRole("button", { name: /^Registrar contato/ })
+    .click();
+  const again = alertCard(page, ana).getByRole("form");
+  await again.getByRole("radio", { name: "Conversamos" }).check();
+  await again.getByRole("button", { name: "Registrar contato" }).click();
+  await expect(alertCard(page, ana)).toContainText(
+    `Contato registrado. O aviso volta em ${ddmm(7)} se nada mudar.`,
+  );
+  expect(alertRow(ana)).toEqual({ status: "snoozed", days: 7 });
 
   // Chegou o dia: volta sozinho.
   psql(`update public.alerts set snoozed_until = current_date - 1 where id = '${bruno}'`);
@@ -136,6 +164,67 @@ test("na ficha do aluno, o painel de avisos some com o último, e a resposta fic
     `O aviso volta em ${ddmm(3)} se nada mudar.`,
   );
   await expect(alertCard(page, alert)).toHaveCount(0);
+  // Sem outro aviso, o foco vai para o título.
+  await page
+    .getByRole("region", { name: /^Resposta/ })
+    .getByRole("button", { name: "Fechar" })
+    .click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+});
+
+test("com nome de turma comprido e a faixa da assinatura no alto, Abrir chamada aparece sem rolar", async ({
+  page,
+}) => {
+  const id = uniqueSuffix();
+  const a = await createRollAcademy(id);
+  const soon = await classAt(a, `Infantil de 7 a 9 anos, segunda e quarta ${id}`, 20);
+  test.skip(!soon, "Perto da meia-noite, a aula cai em outro dia.");
+  openAlert(a, await addStudent(a, `Sumido ${id}`));
+  // Teste acabando: a faixa do dono, com a frase e o link.
+  psql(
+    `update public.platform_subscriptions set trial_ends_on = current_date + 2 where academy_id = '${a.academyId}'`,
+  );
+  await signIn(page, a.ownerEmail, PASSWORD, { next: `/app/${a.slug}` });
+  await expect(page.locator("[data-billing-banner]")).toBeVisible();
+  await expectOnFirstScreen(page, highlight(page).getByRole("button", { name: /^Abrir chamada/ }));
+  await expectNoHorizontalScroll(page);
+});
+
+test("o professor: a aula dele toma a frente do aviso, e a de outro professor, não", async ({
+  page,
+}) => {
+  const id = uniqueSuffix();
+  const a = await createRollAcademy(id);
+  const start = timeIn(20);
+  test.skip(!start, "Perto da meia-noite, a aula cai em outro dia.");
+  const email = await addMember(a, "instructor");
+  const other = await gridClass(
+    a,
+    `Do outro ${id}`,
+    { 0: start! },
+    { instructorName: `Paulo ${id}` },
+  );
+  const mine = await gridClass(a, `Da Bia ${id}`, { 0: start! }, { instructorName: `Bia ${id}` });
+  psql(
+    `update public.instructors set membership_id = (select m.id from public.academy_memberships m
+       join auth.users u on u.id = m.user_id where m.academy_id = '${a.academyId}' and u.email = '${email}')
+     where academy_id = '${a.academyId}' and full_name = 'Bia ${id}'`,
+  );
+  const student = await addStudent(a, `Sumido ${id}`);
+  await enroll(a, mine, student);
+  openAlert(a, student);
+  await signIn(page, email, PASSWORD, { next: `/app/${a.slug}` });
+  await expect(highlight(page)).toContainText(`Da Bia ${id} começa às ${start}.`);
+  await expect(highlight(page)).not.toContainText("Do outro");
+  // Sem a aula dela, o aviso; a do outro professor continua na Agenda.
+  psql(
+    `update public.class_schedules set active = false where class_id = '${mine.id}' and academy_id = '${a.academyId}'`,
+  );
+  await page.reload();
+  await expect(
+    highlight(page).getByRole("link", { name: "Ver o aviso", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator("main")).toContainText(other.name);
 });
 
 test("na hora da aula, o primeiro botão abre a chamada, e o aviso fica ao lado; fora dela, o aviso", async ({
@@ -236,6 +325,7 @@ test("alunos para completar: o dono vê turma e plano, o administrador só turma
   await expect(rows.filter({ hasText: name("Anulado") })).toContainText("Sem plano");
   for (const first of ["Semturma", "Arquivada"])
     await expect(rows.filter({ hasText: name(first) })).toContainText(/Sem turma(?! e)/);
+  await expectTapTarget(page.getByRole("link", { name: "Para completar" }));
   await expect(page.getByRole("link", { name: "Para completar" })).toHaveAttribute(
     "aria-current",
     "page",

@@ -32,7 +32,7 @@ As Sprints 15 a 17 fecharam o caminho da primeira chamada à primeira cobrança.
 
 ## Critérios de aceitação
 - Aviso respondido sai da lista e do número do menu, aparece em **Lembrar depois** com a contagem, volta no prazo e fecha se a causa acabou.
-- Às 18h45, com aula às 19h, o primeiro botão da Visão geral no celular de 320 px abre a chamada. Às 22h, volta a ser o aviso.
+- Às 18h45, com aula às 19h, **Abrir chamada** aparece sem rolar na Visão geral do celular de 320 px. Às 22h, volta a ser o aviso.
 - Em Configurações, no celular, tocar em Salvar no fim da página mostra a confirmação sem rolar, com leitor de tela e teclado certos.
 - Aluno matriculado pelo professor aparece para o dono em "para completar" e sai quando ganha turma e plano. O administrador não fica sabendo de dinheiro.
 - Com o Wi-Fi sem internet, nenhum formulário fica preso mais que o limite dele, e nada entra em dobro quando a pessoa repete.
