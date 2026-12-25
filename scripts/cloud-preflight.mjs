@@ -6,9 +6,8 @@
 //                              [--target remote|local] [--skip-migrations]
 //
 // Quem roda com o arquivo de produção é o fundador, no terminal dele. O arquivo fica em beltflow-copias, na
-// pasta do usuário, e só existe no dia da subida (decisão K5). Na pasta do projeto, onde as IAs trabalham, ou
-// no OneDrive, ele é recusado sem ser aberto. O das prévias (--preview) só tem dados fictícios e pode ficar
-// no projeto.
+// pasta do usuário, e só existe no dia da subida (decisão K5). Em qualquer outro lugar, ele é recusado sem ser
+// aberto. O das prévias (--preview) só tem dados fictícios e pode ficar no projeto.
 //
 // O Node tem uma opção com o mesmo nome, --env-file, e a atende mesmo escrita depois do script. É por isso que
 // o comando do package.json termina em `--`: sem ele, o Node abriria o arquivo antes da recusa.
@@ -29,7 +28,7 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
-import { folderRefusal, forbiddenFolders, privateFolder } from "./lib/backup-check.mjs";
+import { folderRefusal, forbiddenFolders, privateFolder, realPlace } from "./lib/backup-check.mjs";
 import {
   checkCloudEnv,
   checkMigrations,
@@ -79,20 +78,60 @@ if (!statSync(file, { throwIfNoEntry: false })?.isFile()) {
   }
   process.exit(2);
 }
-const refusal = preview ? "" : folderRefusal(file, forbiddenFolders());
+// Estes dois são do projeto, e a recusa manda apagar: quem os passou aqui errou o comando, não o lugar.
+if (!preview && [".env.local", ".env.preview.local"].includes(path.basename(file).toLowerCase())) {
+  console.error(`Este não é o arquivo de produção. O de produção é ${right}.`);
+  console.error("Para conferir o das prévias, falta no comando: --preview <ref-do-beltflow-dev>.");
+  console.error(
+    "Pôs nele a chave de produção? Ela conta como vazada: docs/OPERATIONS.md, seção 6.",
+  );
+  process.exit(2);
+}
+let refusal = "";
+if (!preview) {
+  refusal = folderRefusal(file, forbiddenFolders());
+  if (!refusal && realPlace(file) !== realPlace(right)) refusal = "elsewhere";
+}
 if (refusal) {
-  console.error(
-    refusal === "repo"
-      ? "Este arquivo está na pasta do projeto, onde as IAs trabalham: a chave de produção não pode ficar nela."
-      : "Este arquivo está no OneDrive: a chave de produção vai para a internet e para os outros aparelhos.",
-  );
-  console.error("Para mover, cole estas duas linhas no PowerShell:");
-  console.error(`New-Item -ItemType Directory -Force "${path.dirname(right)}"`);
-  console.error(`Move-Item "${file}" "${right}"`);
-  console.error(`Depois, rode de novo com --env-file "${right}".`);
-  console.error(
-    "As chaves que já estavam nele precisam ser trocadas: docs/OPERATIONS.md, seção 6.",
-  );
+  // A seção 1 do roteiro já cria o arquivo certo, vazio: os comandos têm de servir com ele ou sem ele.
+  const existing = statSync(right, { throwIfNoEntry: false });
+  const folder = `New-Item -ItemType Directory -Force "${path.dirname(right)}"`;
+  const create = existing ? "" : `${folder}\nNew-Item -ItemType File "${right}"\n`;
+  // Trocar vem antes de rodar de novo: as chaves antigas passariam na conferência.
+  const leaked = `
+1. Troque a chave. No painel do Supabase, em beltflow-prod, Project Settings, API Keys, crie uma
+   chave secreta nova e apague a antiga. Com o app já no ar, não apague ainda: siga a seção 6 do
+   docs/OPERATIONS.md.
+
+2. ${existing ? "Abra" : "Crie"} o arquivo certo e preencha como na seção 1 do docs/CLOUD_RUNBOOK.md, com a chave
+   nova e os dois últimos valores gerados de novo. Salve.
+${create}notepad "${right}"
+
+3. Apague o do lugar errado:
+Remove-Item "${file}"`;
+  const elsewhere = existing?.size
+    ? `
+1. O arquivo certo também está preenchido. Deixe nele os valores que valem e salve:
+notepad "${right}"
+
+2. Apague o do lugar errado:
+Remove-Item "${file}"`
+    : `
+1. Leve o arquivo para o lugar certo:
+${folder}
+Move-Item -Force "${file}" "${right}"`;
+  const why = {
+    repo: "Este arquivo está na pasta do projeto, onde as IAs trabalham: as chaves dele contam como vazadas.",
+    onedrive:
+      "Este arquivo está no OneDrive, que vai para a internet: as chaves dele contam como vazadas.",
+    elsewhere:
+      "Este arquivo está fora do lugar: a chave só pode ficar no que o último passo do dia apaga.",
+  };
+  console.error(`${why[refusal]}
+Antes de rodar de novo, nesta ordem (os comandos são do PowerShell):
+${refusal === "elsewhere" ? elsewhere : leaked}
+
+Só então rode de novo, com --env-file "${right}".`);
   process.exit(2);
 }
 

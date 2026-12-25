@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -184,15 +185,40 @@ describe("cloud-preflight", () => {
   /** O das prévias só tem dados fictícios e continua na pasta do projeto. */
   const previewFile = (ref: string, siteUrl: string) => envFile(ref, siteUrl, ".env.preview.local");
 
-  /** A recusa: diz por quê e para onde mover, sem abrir o arquivo. */
-  function expectRefusal(result: Awaited<ReturnType<typeof run>>, why: string, file: string) {
+  /** O que vazou sai de uso: rodar de novo com as chaves antigas passaria na conferência. */
+  const SWAP = [
+    "crie uma chave secreta nova e apague a antiga",
+    "a chave nova e os dois últimos valores gerados de novo",
+  ];
+
+  /** A recusa: diz por quê e o que fazer antes de rodar de novo, sem mostrar valor nenhum. */
+  function expectRefusal(
+    result: Awaited<ReturnType<typeof run>>,
+    why: string,
+    file: string,
+    before = SWAP,
+  ) {
     expect(result.out, file).toContain(why);
-    expect(result.out).toContain(`New-Item -ItemType Directory -Force "${dirname(place())}"`);
-    expect(result.out).toContain(`Move-Item "${resolve(dir, file)}" "${place()}"`);
-    expect(result.out).toContain(`--env-file "${place()}"`);
+    const text = result.out.replace(/\s+/g, " ");
+    const steps = [...before, `Só então rode de novo, com --env-file "${place()}"`];
+    const order = steps.map((step) => text.indexOf(step));
+    expect(order).not.toContain(-1);
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
     expect(result.out).not.toContain("Variáveis de ambiente");
     for (const value of written) expect(result.out).not.toContain(value);
     expect(result.code).toBe(2);
+  }
+
+  /** Faz o que a tela manda, como o PowerShell faria: sem -Force, criar ou mover por cima é erro. */
+  function obey(out: string) {
+    const commands = out.matchAll(/^(\S+-Item[^"\n]*|notepad) "([^"]+)"(?: "([^"]+)")?$/gm);
+    for (const [, command, place, to] of commands) {
+      if (command === "New-Item -ItemType Directory -Force") mkdirSync(place!, { recursive: true });
+      else if (command === "New-Item -ItemType File") writeFileSync(place!, "", { flag: "wx" });
+      else if (command === "Move-Item -Force") renameSync(place!, to!);
+      else if (command === "Remove-Item") rmSync(place!);
+      else expect([command, existsSync(place!)]).toEqual(["notepad", true]);
+    }
   }
 
   it(
@@ -294,7 +320,7 @@ describe("cloud-preflight", () => {
   );
 
   it(
-    "o arquivo de produção no projeto: recusa, escrito de qualquer jeito, e diz para onde mover",
+    "o arquivo de produção no projeto: recusa, escrito de qualquer jeito",
     async () => {
       link(PROD);
       const files = spellings(dir).map((folder) => `${folder}/.env.cloud.local`);
@@ -303,7 +329,7 @@ describe("cloud-preflight", () => {
         const result = await npmRun("cloud:preflight", args);
         expectRefusal(result, "Este arquivo está na pasta do projeto, onde as IAs trabalham", file);
       }
-      // Quem move é a pessoa: o script não mexe no arquivo nem cria a pasta.
+      // Quem mexe no arquivo é a pessoa: o script não apaga nada nem cria a pasta.
       expect(existsSync(join(dir, ".env.cloud.local"))).toBe(true);
       expect(existsSync(dirname(place()))).toBe(false);
       expect(cliCalls()).toEqual([]);
@@ -325,6 +351,61 @@ describe("cloud-preflight", () => {
         }
       }
       expect(cliCalls()).toEqual([]);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "o arquivo das prévias sem o --preview, ou o do computador: diz qual é o certo, sem mandar apagar",
+    async () => {
+      link(PROD);
+      for (const file of [".env.preview.local", ".env.local"]) {
+        const { code, out } = await npmRun("cloud:preflight", envFile(DEV, PREVIEW_URL, file));
+        expect(out).toContain(`O de produção é ${place()}.`);
+        expect(out).toContain("--preview <ref-do-beltflow-dev>");
+        expect(out).not.toContain("-Item");
+        for (const value of written) expect(out).not.toContain(value);
+        expect(code).toBe(2);
+      }
+    },
+    TIMEOUT,
+  );
+
+  it.each([
+    ["ainda não existe", undefined],
+    ["está vazio, como a seção 1 do roteiro o deixa", ""],
+    ["já está preenchido", "X=1\n"],
+  ])(
+    "quando o arquivo certo %s, os comandos da recusa funcionam, e o errado some",
+    async (_, content) => {
+      link(PROD);
+      /** Recusa este arquivo e segue a tela. Devolve o que havia nele e o que ficou no certo. */
+      const follow = async (file: string, why: string, before?: string[]) => {
+        rmSync(dirname(place()), { recursive: true, force: true });
+        const args = envFile(PROD, PRODUCTION_SITE_URL, file);
+        const wrong = readFileSync(resolve(dir, file), "utf8");
+        if (content !== undefined) {
+          mkdirSync(dirname(place()), { recursive: true });
+          writeFileSync(place(), content);
+        }
+        const result = await npmRun("cloud:preflight", args);
+        expectRefusal(result, why, file, before);
+        obey(result.out);
+        expect(existsSync(resolve(dir, file)), file).toBe(false);
+        return { ...result, wrong, right: readFileSync(place(), "utf8") };
+      };
+
+      // O que esteve no projeto não vai para o arquivo certo.
+      const leaked = await follow(".env.cloud.local", "Este arquivo está na pasta do projeto");
+      expect(leaked.right).toBe(content ?? "");
+
+      // Em outra pasta, ou com o .txt que o Bloco de Notas põe no fim, o arquivo só está perdido: vai inteiro
+      // para o lugar, menos quando já há outro preenchido lá.
+      for (const file of [join(home, "Downloads/.env.cloud.local"), `${place()}.txt`]) {
+        const lost = await follow(file, "Este arquivo está fora do lugar", []);
+        expect(lost.right).toBe(content || lost.wrong);
+        expect(lost.out).not.toContain("chave secreta nova");
+      }
     },
     TIMEOUT,
   );

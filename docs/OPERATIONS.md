@@ -100,6 +100,15 @@ Num arquivo só, `supabase/production/01_schedules.sql` (Sprint 10b), rodado uma
 ## 6. Se uma chave vazar
 Vale para a chave secreta do Supabase (`sb_secret_...`), a senha do banco, o segredo do IP (`LEAD_IP_HMAC_SECRET`), a chave interna do Next (`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`) e a chave do Resend. Trocar é sempre mais barato que investigar se alguém usou. **Conta como vazada** também a chave de produção que ficou num arquivo da pasta do projeto ou do OneDrive: as IAs podem ter lido, e o OneDrive guarda cópia na internet.
 
+**O app ainda não está no ar** (dia da subida, antes da seção 5 do `docs/CLOUD_RUNBOOK.md`): nada usa as chaves do arquivo da subida, e a troca delas é curta.
+- No painel do `beltflow-prod`, em Project Settings → API Keys, criar uma chave secreta nova e **apagar a antiga na hora**.
+- Gerar de novo o segredo do IP e a chave interna do Next, com os dois comandos da seção 1 do roteiro.
+- Pôr os três valores novos no arquivo certo, `beltflow-copias\.env.cloud.local`, e salvar. Apagar o do lugar errado, com o comando que o `cloud:preflight` mostrou.
+- Se as variáveis já estavam na Vercel (4.2), trocar as três lá também, antes de publicar.
+- Anotar (item 7).
+
+**O app já está no ar:**
+
 1. **Chave secreta do Supabase:** painel do projeto → API Keys → criar uma chave secreta nova. Pôr a nova em `SUPABASE_SECRET_KEY` na Vercel (Production) e publicar de novo. Conferir que o formulário do site recebe um pedido de teste. **Só então** apagar a antiga no painel.
 2. **Senha do banco:** painel → Database → trocar a senha. O app não usa essa senha, e o CLI entra pelo login; ela só serve para conexão direta. **Se o computador foi comprometido**, o que importa é o login do CLI: painel do Supabase → conta → Access Tokens → revogar, e `npx supabase logout --yes`.
 3. **Segredo do IP:** gerar outro (o comando está no `docs/CLOUD_RUNBOOK.md`, seção 1), trocar na Vercel e publicar. Dois efeitos: os contadores por IP do formulário do site voltam a zero (o da academia continua), e o pedido de quem estava com a página do site aberta desde antes da troca (até 24 horas) **se perde**: a pessoa vê a tela de sucesso e nada é gravado. Troque num horário de pouco movimento.
