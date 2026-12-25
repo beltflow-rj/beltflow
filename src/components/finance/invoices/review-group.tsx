@@ -20,7 +20,7 @@ const TONES = {
 type NamesProps<T extends GenerationStudent> = {
   slug: string;
   students: readonly T[];
-  /** O que vem depois do nome: "há 14 dias". */
+  /** O que vem depois do nome: "entrou há 14 dias". */
   note?: (student: T) => string;
   /** O lugar da ficha que o link abre. */
   section?: "mensalidades" | "top";

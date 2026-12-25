@@ -12,7 +12,7 @@ import { type ActionState, initialActionState, settledAction } from "@/lib/forms
 import { formatDateBR, formatRegistration } from "@/lib/students/domain";
 
 import { ConfirmStep } from "./class-confirm-step";
-import { type EnrollListItem, unenrollDescription } from "./class-view";
+import { type EnrollListItem, takesAbsence, unenrollDescription } from "./class-view";
 
 type Props = {
   slug: string;
@@ -100,7 +100,10 @@ export function EnrollList({ slug, classId, enrollments, canRemove, ageWarning }
                   triggerAriaLabel={`Remover da turma: ${e.fullName}`}
                   confirmLabel="Confirmar remoção"
                   pendingLabel="Removendo…"
-                  description={unenrollDescription(e.fullName)}
+                  description={unenrollDescription(
+                    e.fullName,
+                    !e.archived && takesAbsence(e.studentStatus),
+                  )}
                   action={formAction}
                   fields={{ studentId: e.studentId }}
                 >

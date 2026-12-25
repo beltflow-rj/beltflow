@@ -91,10 +91,10 @@ export async function addPlan(
   );
 }
 
-/** Interessado cadastrado na recepção: para si ou, com `child`, para o filho. Devolve o id. */
+/** Interessado cadastrado na recepção: para si ou, com `child`, para o filho; `classId`: a turma pedida. Devolve o id. */
 export async function addLead(
   { academyId, owner }: EnrollAcademy,
-  { name, child }: { name: string; child?: string },
+  { name, child, classId }: { name: string; child?: string; classId?: string },
 ): Promise<string> {
   return ok(
     await owner.rpc("create_lead", {
@@ -106,7 +106,7 @@ export async function addLead(
       p_for_minor: child !== undefined,
       p_participant_first_name: child ?? "",
       p_participant_age: child ? 8 : 30,
-      p_class_id: none,
+      p_class_id: classId ?? none,
       p_preferred_period: none,
       p_message: none,
     }),

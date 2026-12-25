@@ -35,6 +35,7 @@ export type LeadCardData = {
 export type LeadDetailData = LeadCardData & {
   message: string | null;
   preferredPeriod: PreferredPeriod | null;
+  interestClassId: string | null;
   interestClassName: string | null;
   trialClassId: string | null;
   lostReason: LostReason | null;

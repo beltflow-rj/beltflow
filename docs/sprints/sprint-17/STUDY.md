@@ -37,6 +37,7 @@
 19g. Anotação comprida e em várias linhas na planilha separada por vírgula (uso, muito raro): com mais de 2.000 letras e vírgulas em todas as linhas, é recusada como se as aspas não fechassem (`holdsRows`, em `csv.ts`). A frase deveria admitir as duas causas.
 19h. Marcar todos presentes com uma leitura perdida, ou com a página recarregada logo depois (uso, raro): cada aluno que o mestre já tinha marcado vira uma pergunta, e a frase diz que ele mudou "enquanto você estava sem sinal". Nada se perde. O jeito é guardar `all` também na fila da aba e na falha.
 19i. Pagamento com a conta de outra pessoa da mesma academia no aparelho (uso), achado na revisão da 17b: entra em nome de quem está conectado, no de um e no de vários. A chamada já recusa (G14). Decidir para os dois juntos, com "Abrir chamada", "Aula extra" e "Não houve aula".
+19j. **Sair** com um cadastro preenchido, e a pessoa escolhe ficar (uso, raro): as marcas de Registrar vários pagamentos, se houver, já foram apagadas. O formulário de sair deveria perguntar antes de limpar, como faz com a chamada.
 
 **Recusados agora**
 20. App no endereço da BeltFlow em 05/02 (negócio): depende do domínio, que está fora da regra. Mas pede uma resposta dele até 04/01, por isso está nas perguntas.

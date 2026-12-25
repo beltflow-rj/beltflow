@@ -11,7 +11,13 @@ import { lostFields, notSavedText } from "@/lib/students/guardian-messages";
 export type RepeatedRecords = {
   /** O que a pessoa confirma: volta no campo `confirmedSame`, e só vale para estas fichas. */
   key: string;
-  students: { href: string; name: string; details: string }[];
+  students: {
+    href: string;
+    name: string;
+    details: string;
+    /** Outro nome, com o mesmo nascimento e o mesmo responsável. */
+    sameGuardian?: true;
+  }[];
   /** De quem já é o e-mail do responsável, quando algo digitado nele vai se perder. */
   guardian: string | null;
   /** O reenvio: o aluno já está na academia, e falta só o responsável. Os dados dele não mudam mais nesta tela. */
@@ -26,13 +32,13 @@ export function confirmedRecords(formData: FormData): string[] {
 
 /**
  * O aviso de cadastro repetido, das duas telas que cadastram aluno à mão ("Novo aluno" e "Virou
- * aluno"): mesmo nome e mesmo nascimento, inclusive arquivado. Avisa e não bloqueia: null quando não
- * há nada parecido ou a pessoa já confirmou estas fichas. Confirmar por ficha, e não com um "sim": a que
- * apareceu depois ainda não foi vista, e o aviso volta.
+ * aluno"): mesmo nascimento com o mesmo nome ou o mesmo responsável, inclusive arquivado. Avisa e não
+ * bloqueia: null quando não há nada parecido ou a pessoa já confirmou estas fichas. Confirmar por ficha, e
+ * não com um "sim": a que apareceu depois ainda não foi vista, e o aviso volta.
  *
  * `student`: null no reenvio, em que a ficha igual é a que a própria pessoa acabou de criar.
- * `guardian`: o responsável novo que nasce junto. Com um e-mail que a academia já tem, o aluno fica ligado à
- * ficha que existe: o nome e o telefone digitados sumiriam sem ninguém saber. O caso provável é o pai com o
+ * `guardian`: o responsável que vem junto. Escolhido na lista, basta o `id`. O novo, com um e-mail que a
+ * academia já tem, deixa o aluno ligado à ficha que existe: o nome e o telefone digitados sumiriam sem ninguém saber. O caso provável é o pai com o
  * e-mail da mãe, e o único responsável legal de menor ativo não sai depois.
  */
 export async function repeatedRecordWarning(
@@ -40,19 +46,21 @@ export async function repeatedRecordWarning(
   formData: FormData,
   values: Record<string, string>,
   student: { fullName: string; birthDate: string } | null,
-  guardian: { fullName: string; email: string; phone: string } | null = null,
+  guardian:
+    { id: string } | { id?: null; fullName: string; email: string; phone: string } | null = null,
 ): Promise<ActionState<RepeatedRecords> | null> {
+  const typed = guardian?.id == null ? guardian : null;
   const found = await loadSection(
     Promise.all([
-      student ? findSameStudents(academy.id, student.fullName, student.birthDate) : [],
-      guardian?.email ? findGuardianByEmail(academy.id, guardian.email) : null,
+      student ? findSameStudents(academy.id, student.fullName, student.birthDate, guardian) : [],
+      typed?.email ? findGuardianByEmail(academy.id, typed.email) : null,
     ]),
   );
   // Sem conseguir conferir, nada é gravado: o aviso calado viraria a ficha repetida.
   if (!found.ok) return { status: "error", message: GENERIC_ERROR, values };
 
   const [students, owner] = found.value;
-  const lost = guardian && owner ? lostFields(guardian, owner) : [];
+  const lost = typed && owner ? lostFields(typed, owner) : [];
   const ids = [...students.map((s) => s.id), ...(owner && lost.length > 0 ? [owner.id] : [])];
   const seen = confirmedRecords(formData);
   if (ids.every((id) => seen.includes(id))) return null;
@@ -73,6 +81,7 @@ export async function repeatedRecordWarning(
         href: `/app/${academy.slug}/students/${s.id}`,
         name: s.fullName,
         details: `matrícula ${formatRegistration(s.registrationNumber)}, ${s.archived ? "arquivado" : STUDENT_STATUS_LABELS[s.status].toLowerCase()}`,
+        ...(s.sameGuardian ? { sameGuardian: true as const } : {}),
       })),
       guardian:
         owner && lost.length > 0

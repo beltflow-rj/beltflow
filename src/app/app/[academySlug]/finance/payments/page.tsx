@@ -6,7 +6,10 @@ import { notFound } from "next/navigation";
 import { WritableOnly } from "@/components/app/academy-read-only";
 import { PageHeader } from "@/components/app/page-header";
 import { BatchPayments } from "@/components/finance/payments/batch-payments";
-import { recordPaymentBatchAction } from "@/features/finance/batch-payments";
+import {
+  recordPaymentBatchAction,
+  resumePaymentBatchAction,
+} from "@/features/finance/batch-payments";
 import { requireAcademy } from "@/lib/data/academies";
 import { getFinanceSettings, listPendingInvoices } from "@/lib/data/finance";
 import { financePath } from "@/lib/finance/paths";
@@ -20,7 +23,7 @@ export default async function BatchPaymentsPage({
   params: Promise<{ academySlug: string }>;
 }) {
   const { academySlug } = await params;
-  const { academy, membership } = await requireAcademy(academySlug);
+  const { academy, membership, user } = await requireAcademy(academySlug);
   // Só quem registra (dono e financeiro). O layout já recusou, antes do streaming.
   if (!can.manageFinance(membership.role)) notFound();
   const [{ today }, invoices] = await Promise.all([
@@ -49,9 +52,11 @@ export default async function BatchPaymentsPage({
       />
       <BatchPayments
         slug={academy.slug}
+        owner={{ userId: user.id, academyId: academy.id }}
         invoices={invoices}
         today={today}
         record={recordPaymentBatchAction.bind(null, academy.slug)}
+        lookUp={resumePaymentBatchAction.bind(null, academy.slug)}
       />
     </div>
   );

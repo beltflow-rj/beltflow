@@ -1,18 +1,22 @@
 "use client";
 
-import { CircleCheck, Info, TriangleAlert, UserCheck } from "lucide-react";
+import { CircleCheck, Info, TriangleAlert, UserCheck, UserPlus } from "lucide-react";
+import Link from "next/link";
 import { type ReactNode, useEffect, useId, useRef } from "react";
 
 import { useAcademyReadOnly } from "@/components/app/academy-read-only";
 import { focusReply } from "@/components/forms/form-parts";
+import { Button } from "@/components/ui/button";
 import type {
+  ActiveSummary,
   EnrollmentSummary,
   ExperimentalSummary,
   SummaryLine,
   SummaryText,
 } from "@/lib/students/enrollment-summary";
+import { cn } from "@/lib/utils";
 
-// Os dois cartões do alto da ficha. As frases vêm prontas do servidor (enrollment-summary.ts). Na academia suspensa
+// Os cartões do alto da ficha. As frases vêm prontas do servidor (enrollment-summary.ts). Na academia suspensa
 // ficam só os fatos: nenhum passo que mande usar um botão que não está lá.
 
 /** 44 px de toque sem abrir espaço entre as linhas. `<a>`, e não Link: para um ponto da mesma tela, ele leva o foco. */
@@ -67,11 +71,14 @@ function useLines() {
 
 /** "Aluno cadastrado", no dia do cadastro: o que entrou e só o que falta. Recebe o foco quando a página abre. */
 export function EnrollmentReceipt({ summary }: { summary: EnrollmentSummary }) {
+  const readOnly = useAcademyReadOnly();
   const ref = useRef<HTMLElement>(null);
   const titleId = useId();
   const lines = useLines();
   useEffect(() => focusReply(ref.current), []);
   const warning = <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />;
+  // Com algo que não entrou, o verde diria que deu tudo certo.
+  const lost = summary.failed.length > 0;
   const closing = [
     ...(summary.complete ? ["Não falta nada."] : []),
     ...lines([...summary.notes, ...(summary.next ? [summary.next] : [])]),
@@ -82,10 +89,16 @@ export function EnrollmentReceipt({ summary }: { summary: EnrollmentSummary }) {
       tabIndex={-1}
       aria-labelledby={titleId}
       data-enrollment-receipt
-      className="bg-success-soft grid gap-4 rounded-2xl px-4 py-4 sm:px-5"
+      className={cn(
+        "grid gap-4 rounded-2xl px-4 py-4 sm:px-5",
+        lost ? "bg-warning-soft" : "bg-success-soft",
+      )}
     >
       <h2 id={titleId} className="flex items-center gap-2 text-lg font-extrabold">
-        <UserCheck className="text-success size-5 shrink-0" aria-hidden />
+        <UserCheck
+          className={cn("size-5 shrink-0", lost ? "text-warning" : "text-success")}
+          aria-hidden
+        />
         Aluno cadastrado
       </h2>
       <Lines
@@ -109,6 +122,42 @@ export function EnrollmentReceipt({ summary }: { summary: EnrollmentSummary }) {
           ))}
         </div>
       ) : null}
+      {readOnly ? null : (
+        <Button asChild variant="outline" className="h-11 w-fit rounded-full px-4">
+          <Link href={summary.another}>
+            <UserPlus aria-hidden />
+            Cadastrar outro aluno
+          </Link>
+        </Button>
+      )}
+    </section>
+  );
+}
+
+/** O Ativo a quem falta turma ou plano, até alguém resolver. */
+export function ActiveNotice({ summary }: { summary: ActiveSummary }) {
+  const readOnly = useAcademyReadOnly();
+  const lines = useLines();
+  return (
+    <section
+      aria-label="O que falta ao aluno"
+      data-active-notice
+      className="bg-warning-soft flex items-start gap-2.5 rounded-2xl px-4 py-3 text-sm"
+    >
+      <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
+      <div className="grid min-w-0 gap-2">
+        <p className="font-bold">{readOnly ? "Está como Ativo." : "Está como Ativo, mas falta:"}</p>
+        <ul className="grid list-disc gap-2 pl-5">
+          {lines(summary.missing).map((line, i) => (
+            <li key={i} className="wrap-anywhere">
+              {line}
+            </li>
+          ))}
+        </ul>
+        {lines(summary.notes).map((note, i) => (
+          <p key={i}>{note}</p>
+        ))}
+      </div>
     </section>
   );
 }
@@ -117,7 +166,6 @@ export function EnrollmentReceipt({ summary }: { summary: EnrollmentSummary }) {
 export function ExperimentalNotice({ summary }: { summary: ExperimentalSummary }) {
   const readOnly = useAcademyReadOnly();
   const notes = useLines()(summary.notes);
-  const intro = "Se já se matriculou,";
   return (
     <section
       aria-label="Aluno Experimental"
@@ -129,12 +177,12 @@ export function ExperimentalNotice({ summary }: { summary: ExperimentalSummary }
         <p className="font-bold">{summary.fact}</p>
         {readOnly ? null : summary.ask ? (
           <p className="wrap-anywhere">
-            {intro} <Text parts={summary.ask} />
+            Já se matriculou? <Text parts={summary.ask} />
           </p>
         ) : (
           <div>
-            <p>{intro}</p>
-            <ul>
+            <p>Já se matriculou? Falta:</p>
+            <ul className="list-disc pl-5">
               {summary.steps.map((s) => (
                 <li key={s.href}>
                   <a

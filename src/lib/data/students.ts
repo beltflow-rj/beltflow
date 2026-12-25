@@ -5,7 +5,7 @@ import { cache } from "react";
 import { competenceOf, type DiscountKind, planCountsIn } from "@/lib/finance/domain";
 import { fetchAllRows } from "@/lib/paging";
 import type { BeltColor, GuardianRelationship, StudentStatus } from "@/lib/students/domain";
-import { nameKey, normalizeSearch, todayIn } from "@/lib/students/domain";
+import { nameKey, normalizeSearch, todayIn, withBrazilCode } from "@/lib/students/domain";
 import { photoNeedsGuardian, type PhotoTarget } from "@/lib/students/photo-batch";
 import { createClient } from "@/lib/supabase/server";
 
@@ -457,31 +457,53 @@ export type SameStudent = {
   registrationNumber: number;
   status: StudentStatus;
   archived: boolean;
+  /** Outro nome, com o mesmo nascimento e o mesmo responsável: o nome corrigido, ou um irmão gêmeo. */
+  sameGuardian: boolean;
 };
 
-/** Fichas da academia com o mesmo nome (nameKey) e o mesmo nascimento, inclusive arquivadas. */
+/** O responsável do cadastro: um que já tem ficha, ou o contato do novo. */
+export type GuardianContact = { id: string } | { id?: null; email: string; phone: string };
+
+/**
+ * Fichas da academia com o mesmo nascimento, inclusive arquivadas, e o mesmo nome (nameKey) ou o mesmo responsável: a
+ * ficha escolhida, ou o mesmo e-mail ou telefone.
+ */
 export async function findSameStudents(
   academyId: string,
   fullName: string,
   birthDate: string,
+  guardian: GuardianContact | null = null,
 ): Promise<SameStudent[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("students")
-    .select("id, full_name, registration_number, status, archived_at")
+    .select(
+      "id, full_name, registration_number, status, archived_at, student_guardians(guardians!inner(id, email, phone))",
+    )
     .eq("academy_id", academyId)
     .eq("birth_date", birthDate)
     .order("registration_number");
   if (error) throw new Error("Falha ao procurar aluno repetido.");
   const key = nameKey(fullName);
+  const isGuardian = (g: { id: string; email: string | null; phone: string | null }) => {
+    if (guardian === null) return false;
+    if (guardian.id != null) return g.id === guardian.id;
+    const same = (typed: string, record: string | null) => typed !== "" && typed === record;
+    // O 55 vem em uns telefones, e em outros não.
+    return (
+      same(guardian.email, g.email) || same(withBrazilCode(guardian.phone), withBrazilCode(g.phone))
+    );
+  };
   return (data ?? [])
-    .filter((s) => nameKey(s.full_name) === key)
+    .map((s) => ({ ...s, sameName: nameKey(s.full_name) === key }))
+    .filter((s) => s.sameName || s.student_guardians.some((l) => isGuardian(l.guardians)))
     .map((s) => ({
       id: s.id,
       fullName: s.full_name,
       registrationNumber: s.registration_number,
       status: s.status,
       archived: s.archived_at !== null,
+      sameGuardian: !s.sameName,
     }));
 }
 

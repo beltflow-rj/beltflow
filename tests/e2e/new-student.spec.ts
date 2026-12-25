@@ -51,6 +51,7 @@ test.setTimeout(120_000);
 const RECORD = /\/students\/([0-9a-f-]{36})\?cadastro=/;
 const receipt = (page: Page) => page.getByRole("region", { name: "Aluno cadastrado" });
 const experimental = (page: Page) => page.getByRole("region", { name: "Aluno Experimental" });
+const missing = (page: Page) => page.getByRole("region", { name: "O que falta ao aluno" });
 const submitButton = (page: Page) => page.getByRole("button", { name: "Cadastrar aluno" });
 const situation = (page: Page, label: "Já se matriculou" | "Veio experimentar") =>
   page.getByRole("radio", { name: label });
@@ -694,7 +695,7 @@ test("administrador não vê Plano; professor não vê Responsável nem Plano", 
   expect((await enrolled(academy, studentId)).status).toBe("experimental");
   const notice = experimental(page);
   await expect(notice).toContainText(
-    "Se já se matriculou, avise o dono ou um administrador, que vincula o responsável legal.",
+    "Já se matriculou? Avise o dono ou um administrador, que vincula o responsável legal.",
   );
   await expect(notice).toContainText("Mensalidade: é com o dono ou o financeiro.");
   // Com o plano ligado pelo dono, o professor lê a mesma ficha: nem dinheiro, nem se há plano.
@@ -824,6 +825,9 @@ test("cabe em 320 px, com alvos de 44 px", async ({ page }) => {
   await fillMother(page, `Wilhelmina Albuquerque de Vasconcelos ${id}`, id);
   await page.getByRole("checkbox", { name: /^Turma das crianças/ }).check();
   await page.getByLabel("Plano", { exact: true }).selectOption({ index: 1 });
+  // "R$" e o número na mesma linha.
+  const lineCount = (text: Element) => new Set([...text.getClientRects()].map((r) => r.top)).size;
+  expect(await page.getByText(formatBRL(15000), { exact: true }).evaluate(lineCount)).toBe(1);
   await expectNoHorizontalScroll(page);
   const widths: number[] = [];
   for (const label of ["Já se matriculou", "Veio experimentar"] as const) {
@@ -840,6 +844,7 @@ test("cabe em 320 px, com alvos de 44 px", async ({ page }) => {
   await expect(receipt(page)).toBeVisible();
   await expectNoHorizontalScroll(page);
   await expectTapTarget(receipt(page).getByRole("link", { name: "Gerar mensalidades" }));
+  await expectTapTarget(receipt(page).getByRole("link", { name: "Cadastrar outro aluno" }));
 
   const back = await academy.owner.rpc("change_student_status", {
     p_student_id: studentId,
@@ -853,4 +858,241 @@ test("cabe em 320 px, com alvos de 44 px", async ({ page }) => {
   );
   for (const link of await experimental(page).getByRole("link").all()) await expectTapTarget(link);
   await expectNoHorizontalScroll(page);
+});
+
+test("veio experimentar e se matriculou depois: a ficha diz o que falta até ninguém ficar fora", async ({
+  page,
+}) => {
+  const id = uniqueSuffix();
+  const academy = await createEnrollAcademy(id);
+  const classId = await addClass(academy, "Adultos");
+  const plan = await addPlan(academy, "Mensal", 15000);
+  const [instructor, financial] = [
+    await addMember(academy, "instructor"),
+    await addMember(academy, "financial"),
+  ];
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  await openForm(page, academy.slug);
+  await fillStudent(page, `Bruno Costa ${id}`, 32);
+  await situation(page, "Veio experimentar").check();
+  await submitButton(page).click();
+  const studentId = await recordOpened(page);
+  await expect(experimental(page)).toContainText("Já se matriculou? Falta:");
+  await expect(experimental(page).getByRole("listitem")).toHaveText([
+    "Mude o status para Ativo",
+    "Matricule em uma turma",
+    "Ligue um plano",
+  ]);
+  await experimental(page).getByRole("link", { name: "Mude o status para Ativo" }).click();
+  const status = card(page, "Status");
+  await status.getByLabel("Novo status").selectOption("active");
+  await status.getByRole("button", { name: "Mudar status" }).click();
+
+  // No dia, quem diz é o cartão do cadastro. Depois, o do Ativo.
+  const lines = [
+    "Turma. Sem ela, ele não aparece na chamada.",
+    "Plano. Sem ele, a mensalidade não sai.",
+  ];
+  await expect(experimental(page)).toHaveCount(0);
+  for (const line of lines) await expect(receipt(page).getByText(line)).toBeVisible();
+  await expect(missing(page)).toHaveCount(0);
+  const file = `/app/${academy.slug}/students/${studentId}`;
+
+  await loginAs(page, financial, PASSWORD);
+  await page.goto(file);
+  await expect(missing(page).getByRole("listitem")).toHaveText([
+    `${lines[0]} Avise o dono, um administrador ou o professor.`,
+    lines[1]!,
+  ]);
+  await loginAs(page, academy.adminEmail, PASSWORD);
+  await page.goto(file);
+  await expect(missing(page).getByRole("listitem")).toHaveText([
+    lines[0]!,
+    `${lines[1]} É com o dono ou o financeiro.`,
+  ]);
+
+  // O professor resolve a turma e, sem plano, não lê mais nada.
+  await loginAs(page, instructor, PASSWORD);
+  await page.goto(file);
+  await expect(missing(page).getByRole("listitem")).toHaveText([lines[0]!]);
+  await expectTapTarget(missing(page).getByRole("link", { name: "Turma" }));
+  await missing(page).getByRole("link", { name: "Turma" }).click();
+  const classes = card(page, "Turmas");
+  await waitForHydration(classes.getByLabel("Matricular em turma"));
+  await classes.getByLabel("Matricular em turma").selectOption(classId);
+  await classes.getByRole("button", { name: "Matricular", exact: true }).click();
+  await expect(missing(page)).toHaveCount(0);
+  await expect(page.getByRole("main")).not.toContainText("mensalidade não sai");
+
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  await page.goto(file);
+  await expect(missing(page).getByRole("listitem")).toHaveText([lines[1]!]);
+  await missing(page).getByRole("link", { name: "Plano" }).click();
+  const finance = card(page, "Mensalidades");
+  await waitForHydration(finance.getByRole("button", { name: "Ligar a um plano" }));
+  await finance.getByRole("button", { name: "Ligar a um plano" }).click();
+  await finance.getByLabel("Plano", { exact: true }).selectOption(plan);
+  await finance.getByLabel("Desconto", { exact: true }).selectOption("scholarship");
+  await finance.getByRole("button", { name: "Ligar ao plano" }).click();
+  // Bolsa conta como plano.
+  await expect(missing(page)).toHaveCount(0);
+});
+
+test("o nome corrigido avisa que a ficha já existe, em Novo aluno e em Virou aluno; o gêmeo entra", async ({
+  page,
+}) => {
+  const id = uniqueSuffix();
+  const academy = await createEnrollAcademy(id);
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  const mother = `Ana Alves ${id}`;
+  await openForm(page, academy.slug);
+  await fillStudent(page, `Teo Alves ${id}`, 9);
+  await situation(page, "Já se matriculou").check();
+  await fillMother(page, mother, id);
+  await submitButton(page).click();
+  await recordOpened(page);
+
+  const said = page.getByText(
+    `Já existe Teo Alves ${id}, com o mesmo nascimento e a mesma pessoa como responsável. Se forem gêmeos, confirme.`,
+  );
+  // A mãe escolhida na lista.
+  await openForm(page, academy.slug);
+  await fillStudent(page, `Theo Alves ${id}`, 9);
+  await situation(page, "Já se matriculou").check();
+  await page.getByRole("radio", { name: "Já cadastrado" }).check();
+  await page.getByLabel("Responsável", { exact: true }).selectOption({ index: 1 });
+  await page.getByLabel("Parentesco").selectOption("mother");
+  await page.getByLabel(/É responsável legal pelo aluno/).check();
+  await submitButton(page).click();
+  await expect(said).toBeVisible();
+  expect(await countStudents(academy)).toBe(1);
+
+  // O interessado, só com o telefone dela.
+  const lead = await addLead(academy, { name: mother, child: "Theo" });
+  await openForm(page, academy.slug, `leads/${lead}/convert`);
+  await fillStudent(page, `Theo Alves ${id}`, 9);
+  await situation(page, "Já se matriculou").check();
+  await page.getByLabel("Telefone do responsável").fill("20988887777");
+  await page.getByLabel("Parentesco").selectOption("mother");
+  await submitButton(page).click();
+  await expect(said).toBeVisible();
+  expect(await countStudents(academy)).toBe(1);
+  await page.getByLabel("Já conferi, pode cadastrar").check();
+  await submitButton(page).click();
+  await recordOpened(page);
+  expect(await countStudents(academy)).toBe(2);
+});
+
+test("sair com algo digitado pergunta antes; intocado ou depois de cadastrar, não", async ({
+  page,
+}) => {
+  const id = uniqueSuffix();
+  const academy = await createEnrollAcademy(id);
+  await addClass(academy, "Infantil");
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  const asked: string[] = [];
+  let leave = false;
+  page.on("dialog", async (dialog) => {
+    asked.push(dialog.type() === "confirm" ? dialog.message() : dialog.type());
+    await (leave ? dialog.accept() : dialog.dismiss());
+  });
+  const QUESTION = "O cadastro ainda não terminou. Sair e perder o que foi digitado?";
+  const cancel = page.getByRole("link", { name: "Cancelar" });
+  const lead = await addLead(academy, { name: `Marta Reis ${id}`, child: "Enzo" });
+
+  for (const [path, back] of [
+    ["students/new", /\/students$/],
+    [`leads/${lead}/convert`, new RegExp(`/leads/${lead}$`)],
+  ] as const) {
+    asked.length = 0;
+    leave = false;
+    await openForm(page, academy.slug, path);
+    await cancel.click();
+    await expect(page).toHaveURL(back);
+    expect(asked).toEqual([]);
+
+    // Só uma turma marcada já conta, e desmarcar volta ao intocado.
+    await openForm(page, academy.slug, path);
+    const kids = page.getByRole("checkbox", { name: "Infantil" });
+    await kids.check();
+    await cancel.click();
+    await expect.poll(() => asked).toEqual([QUESTION]);
+    await expect(kids).toBeChecked();
+    await kids.uncheck();
+    await page.getByLabel("Nome completo", { exact: true }).fill(`Rita ${id}`);
+    await cancel.click();
+    await expect.poll(() => asked).toEqual([QUESTION, QUESTION]);
+    await expect(page.getByLabel("Nome completo", { exact: true })).toHaveValue(`Rita ${id}`);
+    leave = true;
+    await cancel.click();
+    await expect(page).toHaveURL(back);
+  }
+
+  // Cadastrado, nem os links nem recarregar perguntam.
+  await openForm(page, academy.slug);
+  await fillStudent(page, `Rita Lemos ${id}`, 30);
+  await situation(page, "Já se matriculou").check();
+  asked.length = 0;
+  await submitButton(page).click();
+  await recordOpened(page);
+  await page.reload();
+  await receipt(page).getByRole("link", { name: "Cadastrar outro aluno" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Novo aluno" })).toBeVisible();
+  await expect(page.getByLabel("Nome completo", { exact: true })).toHaveValue("");
+  expect(asked).toEqual([]);
+});
+
+test("Virou aluno mostra a turma pedida, sem marcar; arquivada, não mostra", async ({ page }) => {
+  const id = uniqueSuffix();
+  const academy = await createEnrollAcademy(id);
+  const classId = await addClass(academy, "Infantil");
+  await addClass(academy, "Juvenil");
+  const lead = await addLead(academy, { name: `Marta Reis ${id}`, child: "Enzo", classId });
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  await openForm(page, academy.slug, `leads/${lead}/convert`);
+  await expect(page.getByText("Pediu: Infantil", { exact: true })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Infantil" })).not.toBeChecked();
+  const archived = await academy.owner.rpc("set_class_archived", {
+    p_class_id: classId,
+    p_archived: true,
+  });
+  expect(archived.error, archived.error?.message).toBeNull();
+  await openForm(page, academy.slug, `leads/${lead}/convert`);
+  await expect(page.getByRole("checkbox", { name: "Juvenil" })).toBeVisible();
+  await expect(page.getByText(/^Pediu:/)).toHaveCount(0);
+});
+
+test("a turma errada e o plano errado, tirados no mesmo dia: faltam, e não “não entraram”", async ({
+  page,
+}) => {
+  const id = uniqueSuffix();
+  const academy = await createEnrollAcademy(id);
+  await addClass(academy, "Adultos");
+  const plan = await addPlan(academy, "Mensal", 15000);
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  await openForm(page, academy.slug);
+  const name = `Yara Dutra ${id}`;
+  await fillStudent(page, name, 28);
+  await situation(page, "Já se matriculou").check();
+  await page.getByRole("checkbox", { name: "Adultos" }).check();
+  await page.getByLabel("Plano", { exact: true }).selectOption(plan);
+  await submitButton(page).click();
+  await recordOpened(page);
+  await expect(receipt(page)).toContainText("Não falta nada.");
+
+  const classes = card(page, "Turmas");
+  await classes.getByRole("button", { name: "Remover da turma Adultos" }).click();
+  await expect(classes).toContainText(
+    `${name} sai da turma depois de hoje e ainda aparece na chamada de hoje. Se a chamada fechar assim, conta falta: antes de fechar, marque Justificada.`,
+  );
+  await classes.getByRole("button", { name: "Confirmar remoção" }).click();
+  await expect(
+    receipt(page).getByText("Turma. Sem ela, ele não aparece na chamada."),
+  ).toBeVisible();
+  const finance = card(page, "Mensalidades");
+  await finance.getByRole("button", { name: "Anular ligação" }).click();
+  await finance.getByLabel("Motivo da anulação").fill("Desconto errado");
+  await finance.getByRole("button", { name: "Confirmar anulação" }).click();
+  await expect(receipt(page).getByText("Plano. Sem ele, a mensalidade não sai.")).toBeVisible();
+  await expect(receipt(page)).not.toContainText(/não entr/i);
 });

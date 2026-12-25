@@ -484,6 +484,60 @@ describe("avisar antes", () => {
     expect(calls()).toEqual(ALL);
   });
 
+  it("o nome corrigido, com o mesmo nascimento e a mesma mãe: avisa, e o gêmeo entra depois de conferido", async () => {
+    await send(whole());
+    const theo = String(student().id);
+    const teo = { ...whole(), fullName: "Teo Martins" };
+    const guardian = String(table("student_guardians")[0]!.guardian_id);
+    const chosen = { ...teo, ...mother(), guardianMode: "existing", guardianId: guardian };
+    for (const fields of [
+      teo,
+      { ...teo, guardianEmail: "" },
+      { ...teo, guardianPhone: "" },
+      chosen,
+      { ...teo, situation: "trial", planId: "" },
+    ]) {
+      world.calls = [];
+      const { state } = await send(fields);
+      expect(state?.data).toMatchObject({
+        key: theo,
+        students: [{ name: "Theo Martins", sameGuardian: true }],
+      });
+      expect(world.calls).toEqual([]);
+    }
+    // Outro nascimento, ou outro responsável: é o irmão, ou outra criança.
+    const elsewhere = { guardianEmail: "x@exemplo.test", guardianPhone: "(20) 91111-2222" };
+    expect((await send({ ...teo, birthDate: "2018-06-01", fullName: "Lia" })).href).not.toBeNull();
+    expect((await send({ ...teo, ...elsewhere, fullName: "Rui" })).href).not.toBeNull();
+    const { href } = await send({ ...teo, confirmedSame: theo });
+    expect(href).not.toBeNull();
+    // Sem resposta, o mesmo envio de novo continua no gêmeo que entrou.
+    const saved = table("students").length;
+    expect((await send({ ...teo, confirmedSame: theo })).href).toContain(href!.split("?")[0]);
+    expect(table("students")).toHaveLength(saved);
+  });
+
+  it("a criança de outra academia, com a mesma mãe e o mesmo nascimento, não avisa nada", async () => {
+    const other = String(
+      world.add("students", {
+        id: world.id("22222222"),
+        academy_id: B.id,
+        full_name: "Theo",
+        birth_date: "2017-06-01",
+        status: "active",
+        archived_at: null,
+      }).id,
+    );
+    world.add("student_guardians", { student_id: other, guardian_id: theirs.mother });
+    const { href } = await send({
+      ...whole(),
+      fullName: "Teo",
+      guardianEmail: "",
+      guardianPhone: "20988887777",
+    });
+    expect(href).not.toBeNull();
+  });
+
   it("o pai digitado com o e-mail da mãe: diz de quem é, e nada entra", async () => {
     const father = {
       guardianFullName: "Beto Martins",
@@ -729,6 +783,16 @@ describe("Virou aluno", () => {
       converted_student_id: student().id,
     });
     expect(href).toMatch(/\?cadastro=matricula&turmas=2&responsavel=1&plano=1$/);
+  });
+
+  it("o nome corrigido também avisa aqui, e o interessado continua aberto", async () => {
+    await send(whole());
+    addLead(true);
+    world.calls = [];
+    const { state } = await convert({ ...whole(), fullName: "Teo Martins" });
+    expect(state?.data?.students).toMatchObject([{ name: "Theo Martins", sameGuardian: true }]);
+    expect(world.calls).toEqual([]);
+    expect(table("leads")[0]!.stage).toBe("contacted");
   });
 
   it("criança que veio experimentar: o responsável continua obrigatório", async () => {

@@ -12,6 +12,7 @@ import { ageRangeWarning } from "@/lib/students/age-range";
 /** O bloco Turma do cadastro do aluno: uma caixa por turma e, para dono e administrador, desde quando. */
 export function ClassFields({
   classes,
+  requested,
   chosen,
   onChosen,
   birthDate,
@@ -24,6 +25,8 @@ export function ClassFields({
 }: {
   /** null: a lista não carregou. */
   classes: readonly EnrollmentClass[] | null;
+  /** A turma que o interessado pediu. */
+  requested?: string | null;
   chosen: readonly string[];
   onChosen: (classIds: string[]) => void;
   /** Vazia enquanto a data não estiver completa. */
@@ -53,6 +56,9 @@ export function ClassFields({
       ) : (
         <>
           <p className="text-muted-foreground -mt-1 text-sm">Marque uma ou mais.</p>
+          {requested ? (
+            <p className="text-sm font-semibold wrap-anywhere">Pediu: {requested}</p>
+          ) : null}
           <div className="grid gap-x-5 sm:grid-cols-2">
             {classes.map((c) => {
               const checked = chosen.includes(c.id);

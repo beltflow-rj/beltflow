@@ -240,6 +240,7 @@ Object.assign(globalThis, {
     f(0);
     return 0;
   },
+  cancelAnimationFrame() {},
 });
 export { doc };
 /** As props do React de um elemento montado (onClick, action). */

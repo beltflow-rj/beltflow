@@ -6,6 +6,7 @@ import { planBrief } from "@/components/finance/student/view";
 import type { AcademyRole } from "@/lib/permissions/roles";
 import { enrollmentQuery, readEnrollmentQuery } from "@/lib/students/enrollment";
 import {
+  activeSummary,
   enrollmentSummary,
   experimentalSummary,
   recordCards,
@@ -18,7 +19,7 @@ import {
 
 vi.mock("next/link", () => ({ default: (all: object) => createElement("a", all) }));
 const { AcademyReadOnlyProvider } = await import("@/components/app/academy-read-only");
-const { EnrollmentReceipt, ExperimentalNotice } =
+const { ActiveNotice, EnrollmentReceipt, ExperimentalNotice } =
   await import("@/components/students/enrollment-notices");
 
 const TODAY = "2027-02-16";
@@ -71,7 +72,11 @@ const plain = (text: SummaryText | null) =>
 const lines = (all: readonly SummaryLine[]) => all.map((line) => plain(line.text));
 const hrefs = (all: readonly SummaryLine[]) =>
   all.flatMap((line) => line.text.flatMap((p) => (typeof p === "string" ? [] : [p.href])));
-const infantil = { className: "Infantil", startsOn: TODAY };
+const infantil = { className: "Infantil", startsOn: TODAY, classArchived: false };
+const inClass = { classes: { ok: true as const, value: [infantil] } };
+const archivedClass = {
+  classes: { ok: true as const, value: [{ ...infantil, classArchived: true }] },
+};
 const FINANCE_IS_WITH = "Mensalidade: é com o dono ou o financeiro.";
 
 describe("o endereço da ficha", () => {
@@ -118,22 +123,42 @@ describe("quais cartões aparecem", () => {
   const reader = { canEdit: true, today: TODAY, timeZone: "America/Sao_Paulo" };
 
   it("quem se matriculou: só o do cadastro, mesmo ainda Experimental", () => {
-    expect(recordCards(born, enrolled, reader)).toEqual({ receipt: enrolled, experimental: false });
+    expect(recordCards(born, enrolled, reader)).toEqual({
+      receipt: enrolled,
+      experimental: false,
+      active: false,
+    });
   });
   it("quem veio experimentar: o do cadastro e o que fazer se ele se matricular", () => {
-    expect(recordCards(born, trial, reader)).toEqual({ receipt: trial, experimental: true });
+    expect(recordCards(born, trial, reader)).toEqual({
+      receipt: trial,
+      experimental: true,
+      active: false,
+    });
     expect(recordCards({ ...born, status: "active" }, trial, reader).experimental).toBe(false);
   });
   it("o do cadastro sai só no dia, no fuso da academia, e só para quem cadastra", () => {
-    const only = { receipt: null, experimental: true };
+    const only = { receipt: null, experimental: true, active: false };
     expect(recordCards(born, enrolled, { ...reader, today: "2027-02-17" })).toEqual(only);
     expect(recordCards(born, enrolled, { ...reader, canEdit: false })).toEqual(only);
     expect(recordCards(born, null, reader)).toEqual(only);
   });
-  it("arquivado: nenhum dos dois", () => {
-    const none = { receipt: null, experimental: false };
+  it("o do Ativo: em qualquer dia, para todos os papéis, e nunca junto com o do cadastro", () => {
+    const active = { ...born, status: "active" as const };
+    const only = { receipt: null, experimental: false, active: true };
+    expect(recordCards(active, null, reader)).toEqual(only);
+    expect(recordCards(active, null, { ...reader, canEdit: false })).toEqual(only);
+    expect(recordCards(active, enrolled, { ...reader, today: "2027-02-17" })).toEqual(only);
+    for (const asked of [trial, enrolled])
+      expect(recordCards(active, asked, reader).active).toBe(false);
+    for (const status of ["on_leave", "inactive", "cancelled"] as const)
+      expect(recordCards({ ...born, status }, null, reader).active).toBe(false);
+  });
+  it("arquivado: nenhum", () => {
+    const none = { receipt: null, experimental: false, active: false };
     for (const asked of [null, trial, enrolled])
-      expect(recordCards({ ...born, archived: true }, asked, reader)).toEqual(none);
+      for (const status of ["experimental", "active"] as const)
+        expect(recordCards({ ...born, status, archived: true }, asked, reader)).toEqual(none);
   });
 });
 
@@ -251,6 +276,45 @@ describe("Aluno cadastrado", () => {
     ]);
   });
 
+  it("o plano anulado e a turma tirada no mesmo dia entraram: vão em Falta, e não em Não entrou", () => {
+    const voided = money(null, [link({ voidedAt: "2027-02-16T12:00:00Z" })]);
+    const undone = {
+      ...complete("owner"),
+      classes: { ok: true as const, value: [] },
+      joined: { ok: true as const, value: 1 },
+      plan: { ok: true as const, value: voided },
+    };
+    const summary = enrollmentSummary(undone, asked);
+    expect(summary.failed).toEqual([]);
+    expect(lines(summary.missing)).toEqual([
+      "Turma. Sem ela, ele não aparece na chamada.",
+      "Plano. Sem ele, a mensalidade não sai.",
+    ]);
+    // Duas pedidas, uma entrou e foi tirada: só a outra não entrou.
+    const { failed, missing } = enrollmentSummary(undone, { ...asked, classes: 2 });
+    expect(lines(failed)).toEqual([
+      "1 turma marcada não entrou. Ela pode ter sido arquivada ou retirada.",
+    ]);
+    expect(lines(missing)).toEqual(["Plano. Sem ele, a mensalidade não sai."]);
+    // Sem conseguir ler as que ele deixou, a tela não diz que não entrou.
+    const unread = enrollmentSummary({ ...undone, joined: { ok: false } }, asked);
+    expect(unread.failed).toEqual([]);
+    expect(lines(unread.missing)).toEqual(["Plano. Sem ele, a mensalidade não sai."]);
+    expect(lines(unread.notes)).toEqual([
+      "Não deu para conferir as turmas agora. Recarregue a página.",
+    ]);
+  });
+
+  it("veio experimentar e virou Ativo no mesmo dia: o cartão diz o que falta", () => {
+    const trial = { situation: "trial", classes: 0, guardian: false, plan: false } as const;
+    const active = adult("owner", { status: "active" });
+    expect(lines(enrollmentSummary(active, trial).missing)).toEqual([
+      "Turma. Sem ela, ele não aparece na chamada.",
+      "Plano. Sem ele, a mensalidade não sai.",
+    ]);
+    expect(enrollmentSummary(adult("owner"), trial).missing).toEqual([]);
+  });
+
   it("administrador: a mensalidade é com outro, e só quando falta", () => {
     const { plan: _plan, ...rest } = asked;
     const without = { ...complete("admin"), plan: { ok: true as const, value: NO_PLAN } };
@@ -292,15 +356,18 @@ describe("Aluno cadastrado", () => {
 describe("Está como Experimental", () => {
   const steps = (student: SummaryStudent) =>
     experimentalSummary(student).steps.map((s) => [s.label, s.href]);
-  const GUARDIAN = ["vincule o responsável legal", "#responsaveis"];
-  const ACTIVE = ["mude o status para Ativo", "#status"];
-  const PLAN = ["ligue um plano", "#mensalidades"];
+  const GUARDIAN = ["Vincule o responsável legal", "#responsaveis"];
+  const ACTIVE = ["Mude o status para Ativo", "#status"];
+  const CLASS = ["Matricule em uma turma", "#turmas"];
+  const PLAN = ["Ligue um plano", "#mensalidades"];
 
-  it("dono: os três passos, e só os que faltam", () => {
-    expect(steps(child("owner"))).toEqual([GUARDIAN, ACTIVE, PLAN]);
-    expect(steps(child("owner", { guardians: [ana] }))).toEqual([ACTIVE, PLAN]);
-    expect(steps(adult("owner"))).toEqual([ACTIVE, PLAN]);
-    const planned = { plan: { ok: true as const, value: WITH_PLAN } };
+  it("dono: os quatro passos, e só os que faltam", () => {
+    expect(steps(child("owner"))).toEqual([GUARDIAN, ACTIVE, CLASS, PLAN]);
+    expect(steps(child("owner", { guardians: [ana] }))).toEqual([ACTIVE, CLASS, PLAN]);
+    expect(steps(adult("owner", inClass))).toEqual([ACTIVE, PLAN]);
+    // A turma arquivada não tem chamada.
+    expect(steps(adult("owner", archivedClass))).toEqual([ACTIVE, CLASS, PLAN]);
+    const planned = { ...inClass, plan: { ok: true as const, value: WITH_PLAN } };
     expect(steps(child("owner", planned))).toEqual([GUARDIAN, ACTIVE]);
     expect(steps(child("owner", { guardians: [{ ...ana, isLegal: false }], ...planned }))).toEqual([
       GUARDIAN,
@@ -308,8 +375,18 @@ describe("Está como Experimental", () => {
     ]);
   });
 
-  it("administrador: os dois primeiros, e com quem é a mensalidade quando falta", () => {
-    expect(steps(child("admin"))).toEqual([GUARDIAN, ACTIVE]);
+  it("a turma que não carregou não vira passo", () => {
+    for (const role of ["owner", "admin", "instructor"] as const) {
+      const summary = experimentalSummary(adult(role, { classes: { ok: false } }));
+      expect(JSON.stringify(summary)).not.toContain("Matricule");
+      expect(lines(summary.notes)).toContain(
+        "Não deu para conferir as turmas agora. Recarregue a página.",
+      );
+    }
+  });
+
+  it("administrador: todos menos o plano, e com quem é a mensalidade quando falta", () => {
+    expect(steps(child("admin"))).toEqual([GUARDIAN, ACTIVE, CLASS]);
     expect(lines(experimentalSummary(child("admin")).notes)).toEqual([FINANCE_IS_WITH]);
     const planned = child("admin", { plan: { ok: true, value: WITH_PLAN } });
     expect(experimentalSummary(planned).notes).toEqual([]);
@@ -319,9 +396,12 @@ describe("Está como Experimental", () => {
     const young = experimentalSummary(child("instructor"));
     expect(young.steps).toEqual([]);
     expect(plain(young.ask)).toBe(
-      "avise o dono ou um administrador, que vincula o responsável legal.",
+      "Avise o dono ou um administrador, que vincula o responsável legal. A turma você escolhe em Turmas.",
     );
-    expect(steps(child("instructor", { guardians: [ana] }))).toEqual([ACTIVE]);
+    expect(plain(experimentalSummary(child("instructor", inClass)).ask)).toBe(
+      "Avise o dono ou um administrador, que vincula o responsável legal.",
+    );
+    expect(steps(child("instructor", { guardians: [ana] }))).toEqual([ACTIVE, CLASS]);
     const grown = experimentalSummary(adult("instructor"));
     expect(grown).toMatchObject({ fact: "Está como Experimental.", ask: null });
     expect(lines(grown.notes)).toEqual([FINANCE_IS_WITH]);
@@ -331,11 +411,11 @@ describe("Está como Experimental", () => {
     const summary = experimentalSummary(child("financial"));
     expect(summary.steps).toEqual([]);
     expect(plain(summary.ask)).toBe(
-      "avise o dono ou um administrador, que muda o status. O plano você liga em Mensalidades.",
+      "Avise o dono ou um administrador, que muda o status. O plano você liga em Mensalidades.",
     );
     const planned = child("financial", { plan: { ok: true, value: WITH_PLAN } });
     expect(plain(experimentalSummary(planned).ask)).toBe(
-      "avise o dono ou um administrador, que muda o status.",
+      "Avise o dono ou um administrador, que muda o status.",
     );
   });
 
@@ -389,7 +469,7 @@ describe("Está como Experimental", () => {
   ])("%s", (_case, value, fact, asksPlan) => {
     const summary = experimentalSummary(adult("owner", { plan: { ok: true, value } }));
     expect(summary.fact).toBe(fact);
-    expect(summary.steps.some((s) => s.label === "ligue um plano")).toBe(asksPlan);
+    expect(summary.steps.some((s) => s.label === "Ligue um plano")).toBe(asksPlan);
   });
 
   it.each(["owner", "admin", "financial"] as const)(
@@ -400,9 +480,111 @@ describe("Está como Experimental", () => {
       expect(lines(summary.notes)).toEqual([
         "Não deu para conferir o plano agora. Recarregue a página.",
       ]);
-      expect(JSON.stringify(summary)).not.toMatch(/ligue um plano|você liga/);
+      expect(JSON.stringify(summary)).not.toMatch(/Ligue um plano|você liga/);
     },
   );
+});
+
+describe("Ativo a quem falta turma ou plano", () => {
+  const CLASS = "Turma. Sem ela, ele não aparece na chamada.";
+  const PLAN = "Plano. Sem ele, a mensalidade não sai.";
+  const active = (role: AcademyRole, changes: Partial<SummaryStudent> = {}) =>
+    adult(role, { status: "active", ...changes });
+  const planned = { plan: { ok: true as const, value: WITH_PLAN } };
+  const said = (student: SummaryStudent) => {
+    const summary = activeSummary(student);
+    return summary && lines(summary.missing);
+  };
+
+  it("dono: só o que falta, com o lugar de resolver, e some quando nada falta", () => {
+    expect(said(active("owner"))).toEqual([CLASS, PLAN]);
+    expect(hrefs(activeSummary(active("owner"))!.missing)).toEqual(["#turmas", "#mensalidades"]);
+    expect(said(active("owner", planned))).toEqual([CLASS]);
+    expect(said(active("owner", inClass))).toEqual([PLAN]);
+    expect(said(active("owner", { ...archivedClass, ...planned }))).toEqual([CLASS]);
+    expect(activeSummary(active("owner", { ...inClass, ...planned }))).toBeNull();
+    // Bolsa conta como plano.
+    const free = money(link({ discountKind: "scholarship", expectedAmountCents: 0 }));
+    expect(
+      activeSummary(active("owner", { ...inClass, plan: { ok: true, value: free } })),
+    ).toBeNull();
+  });
+
+  it("administrador lê com quem é o plano; financeiro, a quem avisar da turma", () => {
+    expect(said(active("admin"))).toEqual([CLASS, `${PLAN} É com o dono ou o financeiro.`]);
+    expect(hrefs(activeSummary(active("admin"))!.missing)).toEqual(["#turmas"]);
+    expect(said(active("financial"))).toEqual([
+      `${CLASS} Avise o dono, um administrador ou o professor.`,
+      PLAN,
+    ]);
+    expect(hrefs(activeSummary(active("financial"))!.missing)).toEqual(["#mensalidades"]);
+  });
+
+  it("professor: só a turma, e a mesma resposta com e sem plano, mesmo que ele chegasse aqui", () => {
+    const leaks = [NO_PLAN, WITH_PLAN, null].map((value) => ({ ok: true as const, value }));
+    for (const plan of [...leaks, { ok: false as const }]) {
+      expect(activeSummary(active("instructor", { plan }))).toEqual({
+        missing: [expect.objectContaining({ fact: "Está sem turma." })],
+        notes: [],
+      });
+      expect(activeSummary(active("instructor", { ...inClass, plan }))).toBeNull();
+    }
+  });
+
+  it("o que não carregou nunca vira falta", () => {
+    const down = { ok: false as const };
+    expect(activeSummary(active("owner", { classes: down, plan: down }))).toBeNull();
+    const classes = activeSummary(active("owner", { classes: down }))!;
+    expect(lines(classes.missing)).toEqual([PLAN]);
+    expect(lines(classes.notes)).toEqual([
+      "Não deu para conferir as turmas agora. Recarregue a página.",
+    ]);
+    const plan = activeSummary(active("owner", { plan: down }))!;
+    expect(lines(plan.missing)).toEqual([CLASS]);
+    expect(lines(plan.notes)).toEqual([
+      "Não deu para conferir o plano agora. Recarregue a página.",
+    ]);
+  });
+});
+
+describe("na tela", () => {
+  const receipt = (student: SummaryStudent) =>
+    renderToStaticMarkup(
+      createElement(EnrollmentReceipt, {
+        summary: enrollmentSummary(student, {
+          situation: "enrolled",
+          classes: 1,
+          guardian: false,
+          plan: false,
+        }),
+      }),
+    );
+  const planned = { plan: { ok: true as const, value: WITH_PLAN } };
+
+  it("o verde é de quem entrou inteiro: com algo que não entrou, o tom é de aviso", () => {
+    const lost = receipt(adult("owner", { status: "active", ...planned }));
+    expect(lost).toContain("Não entrou");
+    expect(lost).toContain("bg-warning-soft");
+    expect(lost).not.toContain("bg-success-soft");
+    const whole = receipt(adult("owner", { status: "active", ...planned, ...inClass }));
+    expect(whole).toContain("bg-success-soft");
+    expect(whole).not.toContain("bg-warning-soft");
+  });
+
+  it("cadastrar outro aluno, dali mesmo", () => {
+    expect(receipt(adult("owner"))).toMatch(
+      /<a(?=[^>]*href="\/app\/academia\/students\/new")[^>]*>.*Cadastrar outro aluno<\/a>/,
+    );
+  });
+
+  it("os passos do Experimental são uma lista, com título", () => {
+    const html = renderToStaticMarkup(
+      createElement(ExperimentalNotice, { summary: experimentalSummary(adult("owner")) }),
+    );
+    expect(html).toMatch(
+      /<p>Já se matriculou\? Falta:<\/p><ul class="list-disc[^"]*"><li><a[^>]*>Mude o status para Ativo<\/a><\/li><li><a[^>]*>Matricule em uma turma</,
+    );
+  });
 });
 
 describe("na academia suspensa, só os fatos", () => {
@@ -414,7 +596,7 @@ describe("na academia suspensa, só os fatos", () => {
         node,
       ),
     );
-  it("os dois cartões, sem link nem passo", () => {
+  it("os três cartões, sem link nem passo", () => {
     const receipt = suspended(
       createElement(EnrollmentReceipt, {
         summary: enrollmentSummary(child("owner"), {
@@ -435,5 +617,13 @@ describe("na academia suspensa, só os fatos", () => {
       createElement(ExperimentalNotice, { summary: experimentalSummary(child("admin")) }),
     );
     expect(notice.replace(/<[^>]+>/g, "")).toBe("Está como Experimental.");
+
+    const active = suspended(
+      createElement(ActiveNotice, {
+        summary: activeSummary(adult("owner", { status: "active" }))!,
+      }),
+    );
+    expect(active).not.toContain("<a");
+    expect(active.replace(/<[^>]+>/g, "")).toBe("Está como Ativo.Está sem turma.Está sem plano.");
   });
 });

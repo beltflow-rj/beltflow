@@ -32,6 +32,8 @@ type Props = {
   studentId: string;
   /** Nome do aluno: a confirmação de "Remover" fala dele pelo nome (sem "ele" ou "ela"). */
   studentName: string;
+  /** Sem marcação, ele leva falta quando a chamada fecha. */
+  takesAbsence: boolean;
   /** Matrículas abertas do aluno, por nome da turma. */
   enrollments: EnrolledClass[];
   /** Turmas ativas sem matrícula aberta do aluno (vazio para quem não pode matricular). */
@@ -109,6 +111,7 @@ export function ClassesSection({
   slug,
   studentId,
   studentName,
+  takesAbsence,
   enrollments,
   options,
   canEnroll,
@@ -203,7 +206,7 @@ export function ClassesSection({
                     triggerAriaLabel={`Remover da turma ${e.className}`}
                     confirmLabel="Confirmar remoção"
                     pendingLabel="Removendo…"
-                    description={unenrollDescription(studentName)}
+                    description={unenrollDescription(studentName, takesAbsence)}
                     action={unenrollAction}
                     fields={{ classId: e.classId }}
                     onSubmit={() => {
