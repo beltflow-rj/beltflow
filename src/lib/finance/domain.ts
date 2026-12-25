@@ -412,13 +412,11 @@ function cardExit(
   });
   // A cancelada do mês anterior também tem de sair da conta: a ficha começa por ela.
   if (monthState(links, addMonths(competence, -1)) === "cancelled") return "notice";
-  const [step] = planSteps(links, competence, today);
-  // Em Planos anteriores, cada plano tem o seu "Anular ligação". E o dia do grupo é a véspera do mês.
-  const forAll =
-    step!.exit === "void"
-      ? step!.link.endsOn === null && step!.link.startsOn >= competence
-      : step!.until === lastDayOf(addMonths(competence, -1));
-  return forAll ? step!.exit : "notice";
+  const { exit, link } = planSteps(links, competence, today)[0]!;
+  // O "Anular ligação" do grupo é o do plano aberto que começa no mês ou depois. Em Planos anteriores, cada
+  // plano tem o seu, e quem diz de qual é o aviso da ficha.
+  const forAll = exit !== "void" || (link.endsOn === null && link.startsOn >= competence);
+  return forAll ? exit : "notice";
 }
 
 /**

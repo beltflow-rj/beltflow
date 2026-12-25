@@ -245,9 +245,9 @@ function planStop(student: StudentPlans): PlanStop | null {
   const closing = leaves && (months.at(-1) ?? "") <= thisMonth;
   if (months.length === 0 && !closing && !stuck) return null;
 
-  // O plano aberto não deve este mês, e o que vem nunca saiu: serve hoje, o dia que o formulário já traz.
+  // O plano aberto não deve este mês, e o que vem nunca saiu: serve o dia que o formulário já traz.
   const owesThis = state(thisMonth) !== "billed" && linkOfMonth(links, thisMonth) === plan;
-  const anyDay = state(nextMonth) === "due" && plan.startsOn <= today && !owesThis;
+  const anyDay = state(nextMonth) === "due" && !owesThis;
   /** Os passos para ele não pagar `from` em diante. Sem mês nenhum a livrar, só o de encerrar o plano aberto. */
   const stepsFrom = (from: string | undefined): PlanStep<StudentLink>[] => {
     const steps = (from ? planSteps(links, from, today) : []).map((step) =>
@@ -268,7 +268,7 @@ function planStop(student: StudentPlans): PlanStop | null {
   });
 
   const from = stuck ?? months[0];
-  const [undo, ...others] = choices.length === 1 && !stuck ? choices[0]!.steps : [];
+  const [undo, ...others] = choices.length === 1 ? choices[0]!.steps : [];
   const left = links.filter((link) => link !== undo?.link);
   return {
     today,

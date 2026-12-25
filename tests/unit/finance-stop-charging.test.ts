@@ -622,6 +622,11 @@ const CHAINS: ChainLink[][] = [
     ["2026-12-11", "2027-01-31"],
     ["2027-02-01", null, "scholarship"],
   ],
+  // Um plano para cada mês.
+  [
+    ["2026-11-01", "2026-11-30"],
+    ["2026-12-01", "2026-12-31"],
+  ],
   // Acabou no mês passado, e dois meses atrás.
   [[OLD, "2026-11-15"]],
   [[OLD, "2026-10-20"]],

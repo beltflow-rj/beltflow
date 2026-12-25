@@ -334,8 +334,9 @@ describe("openPlanWarning", () => {
       expect(next({ startsOn, billed: [] }), startsOn).toBe(
         "Se ele não vai pagar nem dezembro de 2026, use “Anular ligação” abaixo. Se vai pagar só dezembro de 2026, encerre o plano abaixo, com o último dia até 31/12/2026.",
       );
-    // Billed, the month stays, and ending stops the next ones.
-    expect(next({ startsOn: DEC })).toBe("Se ele não vai pagar, encerre o plano abaixo.");
+    // Billed, the month stays, and ending stops the next ones, on the day the form brings.
+    for (const startsOn of [DEC, "2026-12-28"])
+      expect(next({ startsOn }), startsOn).toBe("Se ele não vai pagar, encerre o plano abaixo.");
   });
 
   it("an older plan, not billed yet: the same button, with one day or the other", () => {
@@ -406,9 +407,10 @@ describe("openPlanWarning", () => {
     // The switch to a scholarship charges nothing: the cancelled one is of the plan before it.
     const free = switched(JAN, "2026-12-31", { cents: 0 });
     free[0] = { ...cancelled(DEC), endsOn: "2026-12-31" };
-    expect(warning("on_leave", free)?.fact).toBe(
-      "Aluno afastado com plano aberto. A mensalidade de dezembro de 2026 foi cancelada: se alguém gerar de novo, ele recebe.",
-    );
+    expect(warning("on_leave", free)).toEqual({
+      fact: "Aluno afastado com plano aberto. A mensalidade de dezembro de 2026 foi cancelada: se alguém gerar de novo, ele recebe.",
+      next: "Se ele não vai pagar, use “Anular ligação” abaixo, e depois use “Corrigir último dia” em Planos anteriores, com um dia até 30/11/2026.",
+    });
     // Past and cancelled, there is nothing left to say.
     expect(warning("on_leave", { endsOn: "2026-11-30", billed: [], cancelled: [NOV] })).toBeNull();
   });
@@ -483,6 +485,33 @@ describe("openPlanWarning", () => {
     );
     // With this month billed, no button takes the older ones out, and the text does not mention them.
     expect(next({ forgotten })).toBe("Se ele não vai pagar, encerre o plano abaixo.");
+    // This month's cancelled one, of the plan after it, leaves the bill too.
+    expect(
+      next([
+        { startsOn: NOV, endsOn: "2026-11-30", billed: [], forgotten: [NOV] },
+        { startsOn: DEC, endsOn: "2026-12-31", billed: [], cancelled: [DEC], planName: "Livre" },
+      ]),
+    ).toBe(
+      "Se ele não vai pagar nem novembro de 2026, use “Anular ligação” no plano Livre, em Planos anteriores, e depois use “Anular ligação” no plano Adulto, em Planos anteriores. Se vai pagar só novembro de 2026, use só “Anular ligação” no plano Livre, em Planos anteriores.",
+    );
+    // The one of a month that went by is settled, and its plan stays as it is.
+    expect(
+      next([
+        { endsOn: "2026-10-31", billed: [], forgotten: ["2026-10-01"] },
+        { startsOn: NOV, endsOn: "2026-11-30", billed: [], cancelled: [NOV], planName: "Livre" },
+      ]),
+    ).toBe(
+      "Se ele não vai pagar, use “Anular ligação” no plano Adulto, em Planos anteriores, e nenhuma mensalidade nova sai.",
+    );
+    // Switched in the middle of that month: the new plan ends, and the days he trained on it stay.
+    expect(
+      next([
+        { endsOn: "2026-11-14", billed: [], cancelled: [NOV] },
+        { startsOn: "2026-11-15", billed: [], forgotten: [NOV], planName: "Livre" },
+      ]),
+    ).toBe(
+      "Se ele não vai pagar nem dezembro de 2026, encerre o plano abaixo, com o último dia até 30/11/2026. Se vai pagar só dezembro de 2026, escolha um dia até 31/12/2026.",
+    );
   });
 
   it("switched to a scholarship: the plan before it still charges this month", () => {
@@ -531,9 +560,10 @@ describe("openPlanWarning", () => {
       { startsOn: "2026-12-11", endsOn: "2027-01-31", billed: [], planName: "Duas vezes" },
       { startsOn: FEB, billed: [], cents: 0, planName: "Livre" },
     ];
-    expect(warning("on_leave", middle)?.fact).toBe(
-      "Aluno afastado com plano aberto. Ainda saem mensalidades até janeiro de 2027.",
-    );
+    expect(warning("on_leave", middle)).toEqual({
+      fact: "Aluno afastado com plano aberto. Ainda saem mensalidades até janeiro de 2027.",
+      next: "Se ele não vai pagar nem dezembro de 2026, use “Anular ligação” abaixo, e depois use “Anular ligação” no plano Duas vezes, em Planos anteriores, e depois use “Corrigir último dia” em Planos anteriores, com um dia até 30/11/2026. Se vai pagar só dezembro de 2026, use “Anular ligação” abaixo, e depois use “Corrigir último dia” em Planos anteriores, com um dia até 31/12/2026.",
+    });
     // One that charges after it: nothing stops by itself.
     middle[2] = { startsOn: FEB, billed: [], planName: "Livre" };
     expect(warning("on_leave", middle)?.fact).toBe(`Aluno afastado ${OPEN}`);
