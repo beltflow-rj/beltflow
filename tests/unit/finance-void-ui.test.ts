@@ -255,6 +255,8 @@ describe("afastado com plano aberto", () => {
     const owner = render(away());
     expect(owner).toMatch(/<div role="status"[^>]*>.*?Aluno afastado com plano aberto/s);
     expect(text(owner)).toContain(`${FACT} Se ele não vai pagar, encerre o plano abaixo.`);
+    // Com o mês já cobrado, serve hoje, o dia que o formulário traz.
+    expect(text(owner)).not.toContain("escolha um dia até");
     expect(buttons(owner, "Encerrar plano")).toHaveLength(1);
     expect(text(render(away(), { canManage: false }))).toContain(
       `${FACT} Se ele não vai pagar, peça ao dono ou ao financeiro para encerrar o plano.`,
