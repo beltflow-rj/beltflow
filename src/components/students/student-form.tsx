@@ -186,6 +186,8 @@ export function StudentForm({
       return mode === "create" ? afterAttempt(prev, answer) : answer;
     },
     ["fullName"],
+    // Quem espera, e diz por que os campos pararam, é o settleFormAction de dentro.
+    { limitMs: null },
   );
   /** Do toque à resposta: a validação é assíncrona, e o segundo toque chegava antes de o botão parar. */
   const sending = useRef(false);
@@ -586,8 +588,8 @@ export function StudentForm({
             "Salvar aluno"
           )}
         </SubmitButton>
-        {locked ? (
-          // Sair não desfaz o que já foi enviado.
+        {mode === "create" && isPending ? (
+          // Com o envio no ar, sair não o desfaz. Sem resposta, o Cancelar volta, e a tela pergunta antes.
           <Button
             type="button"
             variant="ghost"

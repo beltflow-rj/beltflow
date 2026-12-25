@@ -319,14 +319,14 @@ describe("StudentForm: os blocos do cadastro", () => {
     });
   });
 
-  it("sem resposta: os campos e o Cancelar param, e só o botão volta", () => {
+  it("sem resposta: os campos param, e o botão e o Cancelar voltam", () => {
     const stopped = (html: string) =>
       /<fieldset disabled="">/.test(html.replace(/ class="[^"]*"/g, ""));
     expect(stopped(create(setup("owner")))).toBe(false);
     ui.response = { status: "error", message: "Sem resposta.", unanswered: true };
     const html = create(setup("owner"));
     expect(stopped(html)).toBe(true);
-    expect(html).toMatch(/<button(?=[^>]*disabled="")[^>]*>Cancelar/);
+    expect(html).toMatch(/<a(?=[^>]*href="[^"]+")[^>]*>Cancelar<\/a>/);
     expect(html).toMatch(/<button(?=[^>]*type="submit")(?![^>]*disabled="")[^>]*>Cadastrar aluno/);
     // A edição não muda: repetir o envio grava a mesma coisa.
     const edit = renderToStaticMarkup(
@@ -352,7 +352,14 @@ describe("a resposta do cadastro, contando com o envio anterior", () => {
   });
   it("depois dela, uma falha que não conta o que houve continua segurando os campos", () => {
     const generic = { status: "error", message: "Tente de novo." } as const;
-    expect(afterAttempt(LOST, generic)).toEqual({ ...generic, unanswered: true });
+    expect(afterAttempt(LOST, generic)).toEqual({
+      ...{ status: "error", unanswered: true },
+      message:
+        "Tente de novo. Para não cadastrar duas vezes, os campos ficam parados. Toque em Cadastrar aluno de novo.",
+    });
+    // A frase não se repete a cada toque.
+    const again = afterAttempt(afterAttempt(LOST, generic), generic);
+    expect(again.message!.match(/ficam parados/g)).toHaveLength(1);
     expect(afterAttempt({ status: "idle" }, generic)).toEqual(generic);
   });
   it("um campo a corrigir ou uma ficha a conferir diz que nada foi gravado: solta", () => {

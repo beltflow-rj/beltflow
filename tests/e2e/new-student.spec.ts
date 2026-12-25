@@ -364,7 +364,7 @@ test("toque duplo e resposta perdida: um aluno só, e nada se corrige no meio", 
     button.click();
   });
   await expect(formAlert(page)).toHaveText(
-    "Não recebemos a resposta do servidor. Confira a conexão e toque em Cadastrar aluno de novo: se ele já entrou, abrimos a ficha, sem criar outra. O que precisar mudar, mude na ficha.",
+    "Não recebemos a resposta do servidor. Para não cadastrar duas vezes, os campos ficam parados. Confira a conexão e toque em Cadastrar aluno de novo: se ele já entrou, abrimos a ficha. O que precisar mudar, mude nela.",
   );
   expect(sent).toBe(1);
   expect(await countStudents(academy)).toBe(1);
@@ -372,8 +372,17 @@ test("toque duplo e resposta perdida: um aluno só, e nada se corrige no meio", 
   // Só o botão volta: trocar o nome criaria outro aluno, e o desconto trocado se perderia calado.
   await expect(name).toBeDisabled();
   await expect(percent).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Cancelar" })).toBeDisabled();
   await expect(submitButton(page)).toBeEnabled();
+  // Sair não cria ninguém: o Cancelar volta, e pergunta antes.
+  const asked: string[] = [];
+  page.once("dialog", async (dialog) => {
+    asked.push(dialog.message());
+    await dialog.dismiss();
+  });
+  await page.getByRole("link", { name: "Cancelar" }).click();
+  await expect
+    .poll(() => asked)
+    .toEqual(["O cadastro ainda não terminou. Sair e perder o que foi digitado?"]);
   await submitButton(page).click();
   const studentId = await recordOpened(page);
   await expect(receipt(page)).toContainText("Não falta nada.");
@@ -1095,4 +1104,38 @@ test("a turma errada e o plano errado, tirados no mesmo dia: faltam, e não “n
   await finance.getByRole("button", { name: "Confirmar anulação" }).click();
   await expect(receipt(page).getByText("Plano. Sem ele, a mensalidade não sai.")).toBeVisible();
   await expect(receipt(page)).not.toContainText(/não entr/i);
+});
+
+test("sem resposta por 30 segundos, em Novo aluno e em Virou aluno: a tela diz por que os campos pararam, e o Cancelar sai", async ({
+  page,
+}) => {
+  const id = uniqueSuffix();
+  const academy = await createEnrollAcademy(id);
+  const lead = await addLead(academy, { name: `Marta Reis ${id}` });
+  await page.clock.install();
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  page.on("dialog", (dialog) => dialog.accept());
+  for (const [path, back] of [
+    ["students/new", /\/students$/],
+    [`leads/${lead}/convert`, new RegExp(`/leads/${lead}$`)],
+  ] as const) {
+    await openForm(page, academy.slug, path);
+    await fillStudent(page, `Preso Lima ${id}`, 30);
+    await situation(page, "Já se matriculou").check();
+    // O envio fica no ar, sem erro e sem resposta, como no Wi-Fi sem internet.
+    await page.route(`**/${path}`, (route) =>
+      route.request().headers()["next-action"] ? undefined : route.fallback(),
+    );
+    await submitButton(page).click();
+    await expect(page.getByRole("button", { name: "Cadastrando…" })).toBeVisible();
+    await page.clock.fastForward(31_000);
+    await expect(formAlert(page)).toHaveText(
+      "Não recebemos a resposta do servidor. Para não cadastrar duas vezes, os campos ficam parados. Confira a conexão e toque em Cadastrar aluno de novo: se ele já entrou, abrimos a ficha. O que precisar mudar, mude nela.",
+    );
+    await expect(formAlert(page)).toBeInViewport({ ratio: 1 });
+    await expect(page.getByLabel("Nome completo", { exact: true })).toBeDisabled();
+    await page.getByRole("link", { name: "Cancelar" }).click();
+    await expect(page).toHaveURL(back);
+  }
+  expect(await countStudents(academy)).toBe(0);
 });
