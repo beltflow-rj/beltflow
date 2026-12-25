@@ -130,7 +130,8 @@ function RoleForm({
   return (
     <form action={action}>
       <input type="hidden" name="membershipId" value={membershipId} />
-      <div className="flex items-end gap-2">
+      {/* Em 320 px não cabem lado a lado: "Salvar" desce, em vez de passar da borda do cartão. */}
+      <div className="flex flex-wrap items-end gap-2">
         <Select name="role" value={role} onValueChange={(next) => setRole(next as AcademyRole)}>
           <SelectTrigger className="h-11 w-40" aria-label={`Papel de ${memberName}`}>
             <SelectValue />
