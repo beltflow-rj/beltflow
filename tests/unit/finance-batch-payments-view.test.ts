@@ -96,6 +96,18 @@ describe("a busca", () => {
     expect(found("120")).toEqual(["agata"]);
   });
 
+  it("a pontuação que sobra vale como espaço, na busca e no nome", () => {
+    expect(found("Conceição,")).toEqual(["agata"]);
+    expect(found("Ágata*")).toEqual(["agata"]);
+    expect(found("(ana) lima")).toEqual(["theo"]);
+    expect(found("0012,")).toEqual(["theo"]);
+    const named = pendingMatcher([invoice({ id: "rui", studentName: "Rui (Ruca) d_Ávila" })]);
+    for (const query of ["rui ruca", "ruca)", "d avila", "Rui (Ruca) d_Ávila"])
+      expect(named(query), query).toHaveLength(1);
+    // Só pontuação não acha ninguém: mostrar todas pareceria que a busca não funcionou.
+    expect(found("%")).toEqual([]);
+  });
+
   it("vazia, mostra todas", () => {
     expect(found("  ")).toEqual(["theo", "agata", "ana"]);
   });

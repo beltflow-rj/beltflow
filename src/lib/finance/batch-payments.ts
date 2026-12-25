@@ -1,5 +1,6 @@
 import { daysBetween } from "@/lib/billing/domain";
 import { WEEKDAY_LABELS, weekdayOf } from "@/lib/classes/domain";
+import { punctuationAsSpace } from "@/lib/classes/search";
 import { formatCompetence, type PaymentMethod } from "@/lib/finance/domain";
 import { formatBRL } from "@/lib/finance/money";
 import { formatDateBR, formatRegistration, nameKey } from "@/lib/students/domain";
@@ -139,17 +140,22 @@ export const isOldDate = (paidOn: string, today: string) =>
 type Payer = { registrationNumber: number; student: string; guardians: readonly string[] };
 
 /**
- * Quem a busca do Financeiro acha: todas as palavras no nome do aluno ou no de um mesmo responsável, sem acento, ou o
- * número da matrícula. "guardian": só pelo responsável. null: a busca está vazia, e não filtra ninguém.
+ * Quem a busca do Financeiro acha: todas as palavras no nome do aluno ou no de um mesmo responsável, sem acento e com
+ * a pontuação como espaço (punctuationAsSpace), ou o número da matrícula. "guardian": só pelo responsável. null: a busca está vazia, e não filtra ninguém.
  */
 export function payerMatcher(
   query: string,
 ): ((payer: Payer) => "student" | "guardian" | null) | null {
-  const key = nameKey(query);
-  if (!key) return null;
+  if (!query.trim()) return null;
+  const key = punctuationAsSpace(nameKey(query));
+  // Só pontuação não acha ninguém.
+  if (!key) return () => null;
   const number = /^\d{1,6}$/.test(key) ? Number(key) : null;
   const words = key.split(" ");
-  const has = (name: string) => words.every((word) => name.includes(word));
+  const has = (name: string) => {
+    const plain = punctuationAsSpace(name);
+    return words.every((word) => plain.includes(word));
+  };
   return ({ registrationNumber, student, guardians }) =>
     registrationNumber === number || has(student)
       ? "student"
