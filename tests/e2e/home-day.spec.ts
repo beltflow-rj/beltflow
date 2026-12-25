@@ -102,9 +102,10 @@ test("aviso respondido vai para Lembrar depois por 3 dias, com a resposta à vis
   await expect(reply).toHaveCount(0);
   // O painel não cobre os botões do último aviso: a página ganha folga embaixo.
   const last = alertCard(page, caio).getByRole("button", { name: /^Mais/ });
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect
     .poll(async () => {
+      // A folga entra logo depois do painel: rola de novo a cada medida, até o fim que já conta com ela.
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       const [button, panel] = [await last.boundingBox(), await second.boundingBox()];
       return button!.y + button!.height <= panel!.y;
     })

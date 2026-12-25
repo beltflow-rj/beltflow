@@ -639,12 +639,15 @@ test("duzentas em 320 px: a busca e a barra presas, dois terços livres, e o foc
     await screen.boxes.nth(99).focus();
     for (let i = 0; i < 12; i += 1) {
       await page.keyboard.press(key);
-      const box = await page.evaluate(() => {
-        const { y, height } = document.activeElement!.closest("li")!.getBoundingClientRect();
-        return { y, end: y + height };
-      });
-      expect(box.y, key).toBeGreaterThanOrEqual(top - 1);
-      expect(box.end, key).toBeLessThanOrEqual(bottom + 1);
+      // Numa máquina lenta, o Safari termina de rolar depois da tecla: vale onde a linha para.
+      await expect(async () => {
+        const box = await page.evaluate(() => {
+          const { y, height } = document.activeElement!.closest("li")!.getBoundingClientRect();
+          return { y, end: y + height };
+        });
+        expect(box.y, key).toBeGreaterThanOrEqual(top - 1);
+        expect(box.end, key).toBeLessThanOrEqual(bottom + 1);
+      }).toPass({ timeout: 2_000 });
     }
   }
   const other = screen.rows.nth(98).getByRole("link", { name: /^Pagou outro valor/ });
