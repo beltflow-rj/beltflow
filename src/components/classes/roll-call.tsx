@@ -851,6 +851,7 @@ export function RollCall({
   const isWaiting = ({ target }: SyntheticEvent) =>
     target instanceof Element && target.closest('[aria-busy="true"]') !== null;
   const noteTouch = (event: SyntheticEvent) => touches.note(isWaiting(event));
+  const pressTouch = (event: SyntheticEvent) => touches.press(isWaiting(event));
   const holdTouch = (event: TouchEvent) => touches.hold(event.touches.length, isWaiting(event));
   /** O toque que já vinha a caminho quando as linhas andaram cairia noutro aluno: ele não conta. */
   const dropStrayTap = (event: MouseEvent) => {
@@ -873,7 +874,7 @@ export function RollCall({
       <div
         className="grid min-w-0 gap-4 sm:gap-6 lg:col-start-2 lg:row-span-2 lg:row-start-1"
         onClickCapture={dropStrayTap}
-        onPointerDownCapture={noteTouch}
+        onPointerDownCapture={pressTouch}
         onKeyDownCapture={noteTouch}
         onWheelCapture={noteTouch}
         onTouchStartCapture={holdTouch}

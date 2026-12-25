@@ -661,7 +661,7 @@ test.describe("Sprint 03 — chamada no celular", () => {
     await expect(page.getByText("Salvando…")).toHaveCount(0);
     // Os avisos saíram agora, e as linhas subiram: um toque nesse instante ainda seria o que vinha a caminho
     // da linha de antes, e a chamada não o conta (ROLL_JUMP_MS).
-    await page.waitForTimeout(700);
+    await page.waitForTimeout(1_100);
 
     // Trocar para Justificada sem conexão: a linha diz que a Justificada não foi salva, mostra o
     // que o banco tem (Presente) e marca a escolha perdida com borda tracejada.
@@ -1304,7 +1304,7 @@ test.describe("Sprint 03 — chamada no celular", () => {
     await expect(first.getByRole("button", { name: "Tentar de novo" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Incluir avulso" })).toBeEnabled();
 
-    await page.waitForTimeout(700);
+    await page.waitForTimeout(1_100);
     await page.getByRole("button", { name: "Marcar restantes como presentes" }).click();
     // Sem o sinal verde enquanto a presa não tem confirmação (ux-UX3-04).
     await expect(page.getByText("Restam 2 marcações para salvar.", { exact: true })).toBeVisible();
@@ -1324,7 +1324,7 @@ test.describe("Sprint 03 — chamada no celular", () => {
     await expect(page.getByText("Salvando…")).toHaveCount(0);
     await page.clock.fastForward(3_100);
     await expect(page.getByText(/^(Não salvo|Sem confirmação):/)).toHaveCount(0);
-    await page.waitForTimeout(700);
+    await page.waitForTimeout(1_100);
 
     // A pessoa muda de ideia na linha presa: Presente sai na hora, com seq maior, e é salvo.
     await present.click();
