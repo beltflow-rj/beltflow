@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { GROUP_ORDER } from "@/components/actions/view";
 import { HighlightCard, HighlightLink } from "@/components/app/highlight-card";
 import { ActionLink, PageHeader } from "@/components/app/page-header";
+import { RowResults } from "@/components/app/row-results";
 import { StatCard } from "@/components/app/stat-card";
 import { DaySlotSummary } from "@/components/classes/day-slot-card";
 import { DaySlotOpenForm } from "@/components/classes/day-slot-open-form";
@@ -285,15 +286,18 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
               </Link>
             </CardAction>
           </CardHeader>
-          {today.slots.length > 0 ? (
-            <CardContent>
-              <ul className="divide-border/70 divide-y">
-                {today.shown.map((slot) => (
-                  <DaySlotSummary key={slot.key} slug={slug} slot={slot} />
-                ))}
-              </ul>
-            </CardContent>
-          ) : null}
+          {/* A turma mudou de hora com a tela aberta: a aula sai daqui, e a resposta fica. */}
+          <CardContent className="empty:hidden">
+            <RowResults present={today.shown.map((slot) => slot.key)}>
+              {today.shown.length > 0 ? (
+                <ul className="divide-border/70 divide-y">
+                  {today.shown.map((slot) => (
+                    <DaySlotSummary key={slot.key} slug={slug} slot={slot} />
+                  ))}
+                </ul>
+              ) : null}
+            </RowResults>
+          </CardContent>
           {today.missed === 0 ? null : (
             <CardContent>
               <RollNotice tone="warning">

@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -53,6 +53,10 @@ vi.mock("@/features/onboarding/actions", () => ({ dismissOnboardingAction: async
 vi.mock("@/components/onboarding/dismiss-form", () => ({ DismissOnboardingForm: () => null }));
 vi.mock("@/components/classes/day-slot-card", () => ({
   DaySlotSummary: ({ slot }: { slot: { key: string } }) => createElement("li", null, slot.key),
+}));
+vi.mock("@/components/app/row-results", () => ({
+  RowResults: ({ present, children }: { present: string[]; children: ReactNode }) =>
+    createElement("div", { "data-row-results": present.join(" ") }, children),
 }));
 vi.mock("@/components/classes/day-slot-open-form", () => ({ DaySlotOpenForm: () => null }));
 vi.mock("@/components/leads/home-card", () => ({
@@ -179,6 +183,14 @@ describe("a Agenda de hoje", () => {
     const five = await render();
     expect(five).toContain("5 aulas hoje.");
     expect(five).toContain("(5)");
+  });
+
+  it("guarda a resposta da aula que sai dela, também quando era a única", async () => {
+    // Quem sabe quais aulas estão à vista é a lista: só as mostradas, e não as do Ver todas.
+    mocks.slots = ["a", "b", "c", "d", "e"].map((key) => slot(key));
+    expect(await render()).toContain('<div data-row-results="a b c d"><ul');
+    mocks.slots = [];
+    expect(await render()).toContain('<div data-row-results=""></div>');
   });
 });
 
