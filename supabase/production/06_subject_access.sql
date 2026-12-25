@@ -66,13 +66,14 @@ with request as (
     order by l.id desc limit 1) h on true
 ), person as (
   -- De quem é a lista. Quem só já foi responsável fica de fora: os dados dele são de outro pedido.
-  select s.id, 'Aluno' as who, s.full_name, s.email, s.phone, s.profile_id, null::text as caution, false as is_guardian
-  from student s
+  select s.id, 'Aluno' as who, s.full_name, s.email, s.phone, s.profile_id, null::text as caution, false as is_guardian,
+         a.tz
+  from student s cross join academy a
   union all
   select g.guardian_id, 'Responsável: ' || g.full_name || coalesce(' (' || lower(v.label) || ')', ''), g.full_name,
          g.email, g.phone, g.profile_id,
-         case when not g.asked then 'Dado deste responsável: entregue só a ele' end, true
-  from guardian g
+         case when not g.asked then 'Dado deste responsável: entregue só a ele' end, true, a.tz
+  from guardian g cross join academy a
   left join private.audit_value_labels v on v.domain = 'guardian_relationship' and v.value = g.relationship
   where g.current
 ), account as (
@@ -129,17 +130,18 @@ with request as (
   select e.key, f.key, f.value ->> 0, f.value ->> 1, f.value ->> 2, f.position from json_each('{
     "lead_events": {"outcome": ["Resultado", "enum", "contact"]},
     "student_notes": {"body": ["Observação"], "author_id": ["Escrita por"]},
-    "student_status_events": {"from_status": ["De", "enum", "student_status"], "to_status": ["Para", "enum", "student_status"],
-      "reason": ["Motivo"], "changed_by": ["Mudada por"]},
+    "student_status_events": {"from_status": ["De", "enum", "student_status"],
+      "to_status": ["Para", "enum", "student_status"], "reason": ["Motivo"], "changed_by": ["Mudada por"]},
     "certificates": {"approver_name": ["Nome de quem aprovou"], "signatures": ["Outras assinaturas"]},
     "storage.objects": {"uploaded_by": ["Enviada por"]},
     "profiles": {"full_name": ["Nome na conta"], "created_at": ["Conta criada em"]},
     "alerts": {"kind": ["Aviso", "enum", "alert"], "status": ["Situação", "enum", "alert_status"],
       "last_present_on": ["Último treino"], "since": ["Desde"], "escalated_on": ["Agravou em"],
       "episode_ended_on": ["Terminou em"], "competence": ["Mês", "month"], "due_on": ["Vencimento"],
-      "amount_cents": ["Valor", "money"], "graduated_on": ["Data da graduação"], "belt": ["Faixa", "enum", "belt_color"],
-      "degree": ["Grau"], "source": ["Origem", "enum", "lead_source"], "created_at": ["Pedido em"],
-      "snoozed_until": ["Silenciado até"], "closed_at": ["Fechado em"], "close_reason": ["Por que fechou", "enum", "alert_reason"]},
+      "amount_cents": ["Valor", "money"], "graduated_on": ["Data da graduação"],
+      "belt": ["Faixa", "enum", "belt_color"], "degree": ["Grau"], "source": ["Origem", "enum", "lead_source"],
+      "created_at": ["Pedido em"], "snoozed_until": ["Silenciado até"], "closed_at": ["Fechado em"],
+      "close_reason": ["Por que fechou", "enum", "alert_reason"]},
     "alert_events": {"alert_id": ["Aviso"], "kind": ["O que aconteceu", "enum", "alert_event"],
       "channel": ["Canal", "enum", "lead_channel"], "outcome": ["Resultado", "enum", "contact"],
       "reason": ["Motivo", "enum", "alert_reason"], "note": ["Nota"], "snoozed_until": ["Silenciado até"],
@@ -150,20 +152,21 @@ with request as (
   select domain, value, label from private.audit_value_labels
   union all
   select d.key, c.key, c.value from json_each('{
-    "alert": {"absence_short": "Sem treinar", "absence_long": "Possível abandono", "invoice_overdue": "Mensalidade vencida",
-      "lead_unattended": "Interessado sem atendimento", "graduation_ready": "Pronto para avaliação",
-      "certificate_pending": "Certificado pendente"},
+    "alert": {"absence_short": "Sem treinar", "absence_long": "Possível abandono",
+      "invoice_overdue": "Mensalidade vencida", "lead_unattended": "Interessado sem atendimento",
+      "graduation_ready": "Pronto para avaliação", "certificate_pending": "Certificado pendente"},
     "alert_status": {"open": "Aberto", "snoozed": "Silenciado", "done": "Feito", "dismissed": "Dispensado",
       "resolved": "Resolvido sozinho", "expired": "Encerrado"},
-    "alert_event": {"opened": "Aviso aberto", "action": "Ação registrada", "snooze": "Silenciado", "dismiss": "Dispensado",
-      "auto_close": "Fechado sozinho", "reopen": "Reaberto"},
+    "alert_event": {"opened": "Aviso aberto", "action": "Ação registrada", "snooze": "Silenciado",
+      "dismiss": "Dispensado", "auto_close": "Fechado sozinho", "reopen": "Reaberto"},
     "alert_reason": {"handled_elsewhere": "Já resolvido fora do app", "student_notified": "Aluno avisou",
       "not_applicable": "Não se aplica", "other": "Outro", "attendance": "Voltou a treinar",
       "student_status": "A situação do aluno mudou", "attendance_corrected": "A chamada foi corrigida",
       "payment": "Pagamento registrado", "invoice_cancelled": "Mensalidade cancelada",
-      "lead_stage": "O interessado foi atendido", "lead_removed": "O interessado saiu", "graduated": "Graduação registrada",
-      "not_eligible": "Deixou de cumprir os critérios", "certificate_issued": "Certificado emitido",
-      "graduation_voided": "Graduação anulada", "not_certifiable": "A graduação não pede certificado"},
+      "lead_stage": "O interessado foi atendido", "lead_removed": "O interessado saiu",
+      "graduated": "Graduação registrada", "not_eligible": "Deixou de cumprir os critérios",
+      "certificate_issued": "Certificado emitido", "graduation_voided": "Graduação anulada",
+      "not_certifiable": "A graduação não pede certificado"},
     "contact": {"reached": "Conversamos", "no_answer": "Não atendeu", "left_message": "Deixei recado",
       "message_sent": "Mensagem enviada"},
     "exception": {"world_champion": "Campeão mundial adulto na faixa", "prior_kids_green": "Foi faixa verde no infantil",
@@ -174,8 +177,8 @@ with request as (
       "classes_since_degree": "aulas desde o último grau", "all_degrees": "graus na faixa"},
     "login": {"login": "Entrou", "logout": "Saiu", "user_signedup": "Criou a conta",
       "user_confirmation_requested": "Pediu a confirmação do e-mail", "user_recovery_requested": "Pediu uma senha nova",
-      "user_updated_password": "Trocou a senha", "user_modified": "Alterou a conta", "token_refreshed": "Continuou conectado",
-      "token_revoked": "Sessão renovada ou encerrada"}
+      "user_updated_password": "Trocou a senha", "user_modified": "Alterou a conta",
+      "token_refreshed": "Continuou conectado", "token_revoked": "Sessão renovada ou encerrada"}
   }') d cross join lateral json_each_text(d.value) c
 ), concerned as (
   -- Os avisos do aluno e os do interessado.
@@ -193,7 +196,8 @@ with request as (
   where p.id is not null or i.id is not null
 ), record (part, who, at, source, code, title, data, caution) as (
   -- Um registro por linha; na ficha, no responsável e na conta, um campo por linha. `data` leva o registro inteiro: a
-  -- coluna que não tem nome em `field` sai com o nome do banco, e nada some em silêncio.
+  -- coluna que não tem nome em `field` sai com o nome do banco, e só some o código de outra tabela que falte em `name`.
+  -- Vão resumidos a cópia do certificado, os critérios da graduação e o detalhe do aviso.
   select 2, p.who, null::timestamptz, 'students', s.id::text, null, to_jsonb(s), p.caution
   from person p join public.students s on s.id = p.id
   union all
@@ -229,7 +233,7 @@ with request as (
   select 6, p.who, e.changed_at, 'student_status_events', e.id::text, null, to_jsonb(e), null
   from person p join public.student_status_events e on e.student_id = p.id
   union all
-  select 7, p.who, e.created_at, 'class_enrollments', e.id::text, null, to_jsonb(e), null
+  select 7, p.who, e.starts_on::timestamp at time zone p.tz, 'class_enrollments', e.id::text, null, to_jsonb(e), null
   from person p join public.class_enrollments e on e.student_id = p.id
   union all
   select 8, p.who, s.starts_at, 'attendance', t.id::text, null,
@@ -249,7 +253,7 @@ with request as (
          to_jsonb(d), null
   from person p join public.student_declared_belt_dates d on d.student_id = p.id
   union all
-  select 9, p.who, g.approved_at, 'graduations', g.id::text, null,
+  select 9, p.who, g.graduated_on::timestamp at time zone p.tz, 'graduations', g.id::text, null,
          to_jsonb(g) - 'criteria_snapshot' || jsonb_build_object(
            'official_exceptions', (
              select string_agg(coalesce(c.label, x.item), ', ') from unnest(g.official_exceptions) x (item)
@@ -276,13 +280,14 @@ with request as (
   from person p join public.competition_entries e on e.student_id = p.id
   join public.competition_results r on r.entry_id = e.id
   union all
-  select 12, p.who, b.created_at, 'student_subscriptions', b.id::text, 'Ligação a um plano', to_jsonb(b), null
+  select 12, p.who, b.starts_on::timestamp at time zone p.tz, 'student_subscriptions', b.id::text,
+         'Ligação a um plano', to_jsonb(b), null
   from person p join public.student_subscriptions b on b.student_id = p.id
   union all
-  select 12, p.who, i.generated_at, 'invoices', i.id::text, 'Mensalidade', to_jsonb(i), null
+  select 12, p.who, i.due_on::timestamp at time zone p.tz, 'invoices', i.id::text, 'Mensalidade', to_jsonb(i), null
   from person p join public.invoices i on i.student_id = p.id
   union all
-  select 12, p.who, y.recorded_at, 'payments', y.id::text, 'Pagamento', to_jsonb(y), null
+  select 12, p.who, y.paid_on::timestamp at time zone p.tz, 'payments', y.id::text, 'Pagamento', to_jsonb(y), null
   from person p join public.invoices i on i.student_id = p.id join public.payments y on y.invoice_id = i.id
   union all
   select 13, x.who, x.opened_at, 'alerts', x.id::text, null, x.data, x.caution from concerned x
@@ -309,8 +314,8 @@ with request as (
   from account c join auth.users u on u.id = c.id
   union all
   select 16, c.who, i.created_at, 'auth.identities', i.id::text, 'Forma de entrar',
-         jsonb_build_object('Tipo', i.provider, 'E-mail', i.identity_data -> 'email', 'Último acesso', i.last_sign_in_at),
-         c.caution
+         jsonb_build_object('Tipo', i.provider, 'E-mail', i.identity_data -> 'email',
+                            'Último acesso', i.last_sign_in_at), c.caution
   from account c join auth.identities i on i.user_id = c.id
   union all
   select 16, c.who, s.created_at, 'auth.sessions', s.id::text, 'Aparelho conectado', jsonb_build_object(
@@ -327,8 +332,8 @@ with request as (
   union all
   -- A mesma pessoa em outro papel nesta academia.
   select 16, c.who, s.created_at, 'students', s.id::text,
-         'A mesma conta é de um aluno daqui, matrícula ' || s.registration_number || ': os dados dele saem em outra lista',
-         '{}', c.caution
+         'A mesma conta é de um aluno daqui, matrícula ' || s.registration_number
+           || ': os dados dele saem em outra lista', '{}', c.caution
   from account c cross join academy a join public.students s on s.academy_id = a.id and s.profile_id = c.id
   where not exists (select 1 from person p where p.id = s.id)
   union all
@@ -489,8 +494,8 @@ with request as (
   group by w.n, w.key, w.label, w.position, w.changed
 ), subject (part, name, for_guardian) as (
   values (1, 'Leia antes', true), (2, 'Ficha do aluno', false), (3, 'Responsáveis', true), (4, 'Foto', false),
-    (5, 'Observações da equipe', false), (6, 'Mudanças de situação', false), (7, 'Turmas', false), (8, 'Presenças', false),
-    (9, 'Faixas e graduações', false), (10, 'Certificados', false), (11, 'Campeonatos', false),
+    (5, 'Observações da equipe', false), (6, 'Mudanças de situação', false), (7, 'Turmas', false),
+    (8, 'Presenças', false), (9, 'Faixas e graduações', false), (10, 'Certificados', false), (11, 'Campeonatos', false),
     (12, 'Planos, mensalidades e pagamentos', false), (13, 'Avisos da academia', false), (14, 'Interessado', true),
     (15, 'Convites do portal', true), (16, 'Conta de acesso', true), (17, 'Nome citado em outros textos', true),
     (18, 'Histórico de alterações', true)
@@ -534,10 +539,12 @@ with request as (
 )
 -- Vazio, e nunca nulo: na planilha, o painel escreve "null". E sem quebra de linha: cada registro é uma linha só.
 select row_number() over w as linha, lpad(l.part::text, 2, '0') || '. ' || t.name as assunto,
-  coalesce(l.who, '') as de_quem, coalesce(to_char(l.at at time zone a.tz, 'DD/MM/YYYY HH24:MI'), '') as quando,
+  coalesce(l.who, '') as de_quem,
+  coalesce(replace(to_char(l.at at time zone a.tz, 'DD/MM/YYYY HH24:MI'), ' 00:00', ''), '') as quando,
   case when l.part = 1 then replace(l.content, '{total}', (count(*) over ())::text)
        else regexp_replace(l.content, '\s*[\r\n]+\s*', ' / ', 'g') end as o_que_esta_guardado,
-  coalesce(l.caution, '') as confira_antes_de_entregar, coalesce(l.source, '') as onde_fica, coalesce(l.code, '') as codigo
+  coalesce(l.caution, '') as confira_antes_de_entregar, coalesce(l.source, '') as onde_fica,
+  coalesce(l.code, '') as codigo
 from line l join subject t on t.part = l.part left join academy a on true
 window w as (order by l.part, l.who <> 'Aluno', l.who, l.at nulls first, l.source, l.code, l.position nulls last,
              l.content)
