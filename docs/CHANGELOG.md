@@ -5,8 +5,11 @@
 ### Corrigido
 - **A chave de produção nascia na pasta do projeto**, onde as IAs trabalham, e nenhum passo a apagava. Agora o arquivo fica em `beltflow-copias`, na pasta do usuário, e some no último passo do dia da subida.
 - **A recusa do projeto e do OneDrive, que já protegia a cópia da nuvem, tinha três furos:** o atalho de pasta (junction), o nome curto do Windows (8.3) e as outras pastas em que o repositório está aberto (worktrees), onde também há IAs.
+- **O modelo do roteiro, sem preencher, saía como "Pronto para publicar".** Agora reprova, e a chave do Supabase cortada também.
 ### Mudou
-- **`cloud:preflight`** recusa, sem abrir, o arquivo de produção que estiver no projeto ou no OneDrive, e mostra os comandos para mover. O das prévias continua como estava.
+- **`cloud:preflight`** só aceita o arquivo de produção no lugar certo. Em outro, recusa sem abrir e mostra o que fazer. Se ele esteve no projeto ou no OneDrive, manda trocar as chaves antes de rodar de novo. O das prévias continua como estava.
+- **Sem conferir as migrations** (`--skip-migrations`), ele termina em "Variáveis certas", e não em "Pronto para publicar".
+- **O fim do dia da subida** fecha também o login do Supabase, e dado real só entra depois dele.
 - **Os passos que leem a chave** são do fundador, no terminal dele.
 - **Cadastro feito pela BeltFlow:** o roteiro diz em que pasta ficam a planilha e as fotos recebidas, até saírem no prazo de 7 dias.
 
