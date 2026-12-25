@@ -79,6 +79,7 @@ Assinar o Pro deixa a sua forma de pagamento na conta. Dali em diante, cada minu
 - **Quem decide** é `scripts/ci-plan.mjs`, no começo de cada trabalho, pela visibilidade que vem no evento. Cada rodada diz o motivo. As regras estão em `scripts/lib/ci-plan.mjs`, com a tabela de casos em `tests/unit/ci-plan.test.ts` (decisões Q1 a Q6).
 - **Testes no navegador num PR para o `develop`:** rode antes neste computador, que não gasta minutos. Para rodar no GitHub, ponha a etiqueta: `gh pr edit N --add-label browser-tests`. Enquanto ela estiver no PR, cada envio roda a suíte de novo: tire quando não precisar.
 - **PR para o `main`:** o GitHub não exige os testes no navegador para o merge. Só peça o "pode" com os cinco verdes. Abra o PR já com esse destino: trocar o destino de um PR aberto não roda os testes de novo, e o jeito é fechar e reabrir.
+- **Dependabot:** ligue só os alertas. Os PRs automáticos dele vão para a branch padrão, o `main`, e cada um rodaria a suíte inteira.
 - **No dia, logo depois de privado:**
   1. criar a etiqueta: `gh label create browser-tests --description "Roda os testes no navegador neste PR"`;
   2. num PR só de documento, os três trabalhos terminam em menos de 1 minuto, dizendo que não precisam rodar; depois do merge, os dois também;
