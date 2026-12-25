@@ -25,7 +25,7 @@
   - `Mudou de hora: era às 17:30.`;
   - `Este horário já saiu da grade. Só abra se houve aula.`, para a esquecida que ninguém mais acharia. Ela abre como extra.
   - Na dúvida, o destaque manda conferir, em vez de abrir, também na aula de agora e na próxima.
-  - Antes de a aula acabar, `A turma já tem a chamada das 19:00 deste dia` aparece sempre que a grade mudou hoje; pela aula extra, só se as duas se cruzam.
+  - Antes de a aula acabar, `A turma já tem a chamada das 19:00 deste dia` aparece sempre que a grade mudou hoje; pela aula extra, só se há até 30 minutos entre as duas: a aula dada uma hora antes da grade encosta nela, e o aulão da manhã não avisa na aula da noite.
   - Se a hora nova ainda ia começar quando a turma mudou, `É a mesma aula das 19:00, que já tem chamada.` termina com `Se for outro treino, abra uma aula extra.`, com o link, só para quem ainda pode abrir.
 - **Grade que mudou com a tela aberta:** o primeiro toque em **Abrir chamada** atualiza a tela e mostra a resposta com o foco, também na Agenda de hoje e nos dois destaques (`RowResults`).
 - **De onde começa:** do dia em que a academia abriu a primeira chamada, isto é, o dia local do `created_at` mais antigo entre as aulas **não canceladas**. Sem nenhuma, a lista é vazia. Pelo dia em que foi aberta, e não pela data da aula: quem registra hoje uma aula da semana passada não traz a semana inteira.

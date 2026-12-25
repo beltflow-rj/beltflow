@@ -511,16 +511,16 @@ describe("listDaySlots: a tela do dia sai da mesma conta", () => {
       action: "none",
       sameAs: { startTime: "07:00", cancelled: false },
     });
-    // A das 07:00 foi uma aula extra: pode ser outra. Com as duas se cruzando, o aviso vem antes de a das 07:30 acabar.
+    // A das 07:00 foi uma aula extra: pode ser outra. Perto uma da outra, o aviso vem antes de a das 07:30 acabar.
     db.tables.class_schedules = [schedule("nova", 4, { starts_at: "07:30:00" })];
     const extra = db.tables.class_sessions!.at(-1)!;
     extra.schedule_id = null;
     const warned = { action: "open", maybeDoneAt: "07:00" };
     expect(await moved(BEFORE_THE_END)).toMatchObject(warned);
-    // De meia hora, ela acaba quando a outra começa: só avisa depois.
-    extra.duration_minutes = 30;
+    // Longe dela, só avisa depois.
+    extra.starts_at = `${TODAY}T08:00:00+00:00`;
     expect(await moved(BEFORE_THE_END)).toMatchObject({ action: "open", maybeDoneAt: null });
-    expect(await moved("2026-12-24T11:30:00Z")).toMatchObject(warned);
+    expect(await moved("2026-12-24T11:30:00Z")).toMatchObject({ ...warned, maybeDoneAt: "05:00" });
   });
 
   it("não pede ao banco nada além do que já pedia: uma vez as aulas e uma a grade", async () => {
