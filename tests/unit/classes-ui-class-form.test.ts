@@ -85,6 +85,14 @@ describe("ClassForm: a turma que a tela mostrou vai junto na edição", () => {
     kept.version = null;
   });
 
+  it.each(["create", "edit"] as const)("%s: a grade diz que a falta é em toda aula", (mode) => {
+    const grid = /<legend[^>]*>Grade semanal<\/legend>([\s\S]*)/.exec(render({ mode }))![1]!;
+    // Antes dos horários, para quem ainda está dividindo as turmas (D-S16-1).
+    expect(grid.slice(0, grid.indexOf("<ol"))).toContain(
+      "Quem está na turma leva falta em toda aula dela. Se os alunos se dividem por dia ou horário, faça uma turma para cada grupo.",
+    );
+  });
+
   // Na mesma aba, voltar de Professores trazia o formulário vazio.
   it("sem professor ativo, Professores abre em outra aba e o digitado fica", () => {
     const html = render({ mode: "create" });
