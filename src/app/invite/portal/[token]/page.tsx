@@ -6,7 +6,11 @@ import type { ReactNode } from "react";
 import { InitialsAvatar, SIGN_OUT_PATH } from "@/components/app/app-shell";
 import { SignOutForm } from "@/components/app/sign-out-form";
 import { AuthFrame, AuthTitle } from "@/components/auth/auth-frame";
-import { OtherAccountNotice } from "@/components/auth/other-account-notice";
+import {
+  OTHER_ACCOUNT,
+  OtherAccountExit,
+  OtherAccountNotice,
+} from "@/components/auth/other-account-notice";
 import { PortalTermsPanel } from "@/components/portal/terms-panel";
 import { emailMatchesHint } from "@/components/portal/view";
 import { Button } from "@/components/ui/button";
@@ -44,8 +48,6 @@ const KIND_TEXT: Record<string, string> = {
   guardian: "acompanhar os treinos do seu filho ou da sua filha",
 };
 
-const OTHER_ACCOUNT = "Sair e entrar com outra conta";
-
 /** Frase de apoio dos avisos sem saída: o caminho é falar com a academia. */
 const ASK_NEW_LINK = "Peça um novo link à academia.";
 
@@ -54,24 +56,6 @@ function Notice({ children, help }: { children: ReactNode; help?: ReactNode }) {
     <div className="grid gap-2">
       <CardDescription className="text-base text-pretty">{children}</CardDescription>
       {help ? <p className="text-muted-foreground text-sm text-pretty">{help}</p> : null}
-    </div>
-  );
-}
-
-/**
- * A saída de quem abriu o link na conta de outra pessoa (o celular é dividido, ou o e-mail é outro e parecido, e a
- * máscara não mostra a diferença). Só texto: quase sempre a conta está certa. O login volta para o convite.
- */
-function OtherAccountExit({ email, next }: { email?: string; next: string }) {
-  return (
-    <div className="text-muted-foreground -my-2 grid min-w-0 text-sm">
-      {email ? <p className="wrap-anywhere">Você está conectado como {email}.</p> : null}
-      <SignOutForm
-        action={SIGN_OUT_PATH}
-        next={next}
-        label={OTHER_ACCOUNT}
-        className="[&_button]:text-action-ink w-fit [&_button]:h-auto [&_button]:min-h-11 [&_button]:gap-2 [&_button]:border-0 [&_button]:bg-transparent [&_button]:px-0 [&_button]:text-left [&_button]:font-bold [&_button]:whitespace-normal [&_button]:hover:underline [&_svg]:size-4"
-      />
     </div>
   );
 }
