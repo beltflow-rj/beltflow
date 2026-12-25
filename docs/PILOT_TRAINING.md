@@ -55,7 +55,7 @@ O cartão **Primeiros passos**, na Visão geral, acompanha essa lista. O passo d
 3. O que o financeiro não vê (detalhe da chamada, observações), e por quê.
 
 ## 4. Aluno e responsável (portal)
-1. **Alunos → Convidar para o portal**, turma por turma. A tela separa **Falta conferir**, **Falta convidar** e **Precisa de acerto** (sem e-mail, por exemplo), cria o link e abre o WhatsApp com o texto pronto. O BeltFlow não manda nada: quem envia é o mestre. São até 30 convites por hora.
+1. **Alunos → Convidar para o portal**, turma por turma. A tela separa **Falta conferir**, **Falta convidar** e **Precisa de acerto** (sem e-mail, por exemplo), cria o link e abre o WhatsApp com o texto pronto. O BeltFlow não manda nada: quem envia é o mestre. São até 30 convites por hora, e cada link vale 30 dias, uma vez só.
 2. O que o aluno vê: os recados do Mural, frequência, faixa, certificados, mensalidades, campeonatos e horários.
 3. **Responsável: conferir primeiro.** Na porta do treino, o mestre pergunta quem é responsável por quem e confere na mesma tela. Tocou na pessoa errada? **Conferiu por engano? Desfazer**, no próprio cartão. Quem é conferido antes do convite entra e já vê o filho. Quem entrou sem conferência não vê nada, e a Visão geral avisa o mestre.
 4. O e-mail que confirma a conta é do BeltFlow e tem limite: no plano gratuito do Resend, 100 por dia. Mais um motivo para convidar por turma.
