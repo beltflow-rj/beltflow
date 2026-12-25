@@ -13,8 +13,8 @@
 **Quem faz:** **Você** = o fundador. **Claude** = conduz, roda os scripts que não leem chave nem pedem senha, e confere.
 
 **Acesso ao banco e dados reais:** o `supabase login` dá ao CLI acesso ao banco inteiro, **sem pedir a senha** (conferido na versão 3.7.0 em 22/12/2026). Enquanto você estiver logado, com o projeto ligado, qualquer programa aberto no seu Windows alcança os dados, inclusive o Claude. Quem fecha a porta é o logout. Por isso:
-- o login, o `link`, o `db push`, o `cloud:preflight` da produção, o `cloud:backup` e a conferência da cópia rodam no **seu** terminal, e Claude só lê o resumo que você mostrar. Seu terminal é uma janela do PowerShell que você mesmo abriu na pasta do projeto, e não o painel de terminal do Claude, que ele consegue ler;
-- **cada sessão termina com `npx supabase unlink` e `npx supabase logout --yes`**, também nos backups da semana. Sem o `--yes`, o CLI pergunta se você quer sair, e o Enter responde que não;
+- o login, o `link`, o `db push`, o `cloud:preflight` da produção, o `cloud:weekly`, o `cloud:backup` e a conferência da cópia rodam no **seu** terminal, e Claude só lê o resumo que você mostrar. Seu terminal é uma janela do PowerShell que você mesmo abriu na pasta do projeto, e não o painel de terminal do Claude, que ele consegue ler;
+- **cada sessão termina com `npx supabase unlink` e `npx supabase logout --yes`**, também quando algo dá errado. Na cópia da semana, o `npm run cloud:weekly` faz isso sozinho. Sem o `--yes`, o CLI pergunta se você quer sair, e o Enter responde que não;
 - nunca cole senha, chave nem dado de aluno no chat.
 
 **Para abrir o seu terminal:** no Explorador, entre na pasta do projeto, a `beltflow`, clique com o botão direito num espaço vazio e escolha **Abrir no Terminal**. Aparece uma linha que começa com `PS` e termina com `beltflow>`. Ao colar várias linhas, ele pergunta se você quer continuar: escolha **Colar mesmo assim** e, no fim, aperte Enter. Se um comando responder "Could not read package.json", a janela está em outra pasta: feche e abra de novo assim.
@@ -138,6 +138,10 @@ A última é do próprio Next: sem ela, a chave interna dos formulários muda no
 
 ## 7. Backup testado (D-10b-6)
 
+**Num comando só:** com o Docker aberto e o Supabase local no ar (`npm run db:start`), rode **no seu terminal** `npm run cloud:weekly`. Ele abre o login de novo (use a conta da BeltFlow), copia o `beltflow-prod`, sai da conta, testa a cópia e anota. Tem de terminar com **"TUDO CERTO"** e **"Conta do Supabase: fechada."** Ele sai da conta e desliga a pasta: se ainda faltar um passo do dia que usa a nuvem, refaça o 2.0 e o 2.1. O resto está em `docs/OPERATIONS.md`, seção 1.
+
+**À mão, como reserva,** se o comando não funcionar:
+
 1. **No seu terminal**, rode `npm run cloud:backup`. Ele usa o login do CLI (2.0) e mostra "Projeto copiado: <ref>", que também fica no `meta.json` (`project_ref`): tem de ser o do `beltflow-prod`, que aparece no endereço dele no painel. Sem projeto ligado, ele para e diz o que rodar. A cópia fica em `beltflow-copias`, na sua pasta de usuário, fora do projeto e do OneDrive (decisão K4).
 2. **Feche a porta:** `npx supabase unlink` e `npx supabase logout --yes`. Sem isso, qualquer programa do seu Windows continua com acesso ao banco. O passo seguinte não usa a nuvem.
 3. **No seu terminal também**, com o Supabase local no ar (`npm run db:start`), rode o comando que o passo 1 mostrou no fim: `node scripts/verify-backup.mjs "$HOME\beltflow-copias\cloud-<data>"`. Ele remonta a cópia num banco descartável, confere e apaga esse banco sozinho, dando certo ou errado. O banco local não é tocado. O certo é terminar assim:
@@ -147,7 +151,7 @@ A última é do próprio Next: sem ela, a chave interna dos formulários muda no
    - "O banco descartável foi apagado."
 
    **Claude não roda a conferência dos dados reais**: só lê esse resumo, que não traz dado de ninguém.
-4. Anotar data, tempo e resultado em `docs/OPERATIONS.md`, e apagar a cópia em até 30 dias, pelo PowerShell, porque o Explorador só a manda para a Lixeira: `Remove-Item -Recurse "$HOME\beltflow-copias\cloud-<data>"`.
+4. Anotar data, tempo e resultado, e apagar a cópia em até 30 dias, pelo PowerShell, porque o Explorador só a manda para a Lixeira: `Remove-Item -Recurse "$HOME\beltflow-copias\cloud-<data>"`.
 
 **Voltar atrás:** a cópia só lê a nuvem, e a conferência não muda nada neste computador. Se ela não passar, `docs/OPERATIONS.md`, seção 1, diz o que fazer com cada mensagem; a produção continua como estava. **Não use o `restore-local`:** ele é para cópias de dados fictícios e recusa a da nuvem.
 
@@ -200,7 +204,7 @@ Os dados reais entram só quando quatro coisas estiverem feitas: a seção 6 ver
   - `select academy_id, last_refresh_error_at from public.alert_settings where last_refresh_error_at is not null;` volta vazio;
   - Vercel → Logs: erros 500 (o código do erro da 10a liga a tela ao log), linhas `[auth]`, que dizem por que alguém não entrou ou não recebeu e-mail, e a frase `lead intake:`, que quer dizer formulário do site sem gravar (`docs/OPERATIONS.md`, seção 2);
   - Supabase → Logs → Auth: e-mail recusado ou limite estourado, principalmente no dia em que os alunos forem convidados.
-- **No fim da semana:** login do CLI, `link`, um `npm run cloud:backup`, `unlink` com `logout --yes` e a conferência da cópia (seção 7), anotada em `docs/OPERATIONS.md`; os limites do Auth; o uso dos planos.
+- **No fim da semana, e toda sexta do piloto:** `npm run cloud:weekly` (seção 7), que copia, sai da conta, confere e anota; os limites do Auth; o uso dos planos.
 - **Relatório** `docs/sprints/SPRINT_10B.md` (parte 2), a memória e a página de acompanhamento.
 
 ## 11. Publicar uma correção com a academia usando
@@ -229,7 +233,7 @@ A ordem é **cópia, banco, app**. Antes, Claude diz a **branch**, o **código**
    git switch --detach origin/<branch>
    ```
    Deve aparecer "HEAD is now at", com o código que Claude disse.
-2. **Faça a cópia** (seção 7), com a conta da BeltFlow:
+2. **Faça a cópia,** à mão, porque o `cloud:weekly` sairia da conta no fim, e o passo 3 precisa dela. Com a conta da BeltFlow:
    ```
    npx supabase login
    npx supabase link --project-ref <ref-do-beltflow-prod>
