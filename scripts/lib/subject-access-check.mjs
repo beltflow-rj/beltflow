@@ -21,9 +21,27 @@ const ACADEMY = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const OTHER_ACADEMY = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const OWNER = "11111111-1111-4111-8111-111111111111";
 const MOTHER_ACCOUNT = "8a000000-0000-4000-8000-000000000001";
+const FATHER_ACCOUNT = "55555555-5555-4555-8555-555555555555";
+const CLASS = "c1000000-0000-4000-8000-000000000001";
 const NOTES = [1, 2, 3, 4].map((n) => `6d000000-0000-4000-8000-00000000000${n}`);
 
-/** O que falta no cenário do 57: a conta em uso, o Mural, o interessado sem matrícula e a importação desfeita. */
+/** O nome do menor em todo texto da academia que a lista procura, e um interessado com o telefone da mãe. */
+const citing = (academy, where) => `
+with class as (insert into public.classes (academy_id, name) values ('${academy}', 'Turma extra') returning id, academy_id)
+insert into public.class_sessions (academy_id, class_id, session_date, starts_at, duration_minutes, status, cancelled_at, cancel_reason)
+select c.academy_id, c.id, current_date - 3, now() - interval '3 days', 60, 'cancelled', now(), 'Qzmarca Menor, aula ${where}' from class c;
+insert into public.championships (academy_id, name, organizer, city, state, starts_on, ends_on, official_url, notes) values
+  ('${academy}', 'Copa Interna', 'other', 'Cidade Teste', 'RJ', current_date, current_date, 'https://campeonatos.beltflow.test/x', 'Qzmarca Menor, copa ${where}');
+insert into public.membership_plans (academy_id, name, amount_cents, description) values ('${academy}', 'Plano Extra', 100, 'Qzmarca Menor, plano ${where}');
+insert into public.academy_sites (academy_id, headline, about, privacy_text_version) values ('${academy}', 'Jiu-Jitsu', 'Qzmarca Menor, site ${where}', 'v1');
+insert into public.support_messages (academy_id, kind, body) values ('${academy}', 'question', 'Qzmarca Menor, mensagem ${where}');
+insert into public.leads (academy_id, full_name, phone, source, message)
+values ('${academy}', 'Qzmarca Mae', '21911110002', 'walk_in', 'qzmarca pergunta o horário ${where}');`;
+
+/**
+ * O que falta no cenário do 57: a conta em uso e a que perdeu o acesso, o Mural, os outros textos, uma importação
+ * desfeita e uma que ficou e, na outra academia, o pai do menor como professor e como responsável.
+ */
 const extras = `
 begin;
 insert into auth.sessions (id, user_id, created_at, updated_at, user_agent, ip)
@@ -33,22 +51,39 @@ values (gen_random_uuid(), '${MOTHER_ACCOUNT}', '${MOTHER_ACCOUNT}', '{"email": 
 insert into auth.audit_log_entries (id, payload, created_at, ip_address)
 select gen_random_uuid(), json_build_object('action', 'login', 'actor_id', '${MOTHER_ACCOUNT}', 'actor_name', 'Qzmarca Mae'),
        now() - n * interval '1 hour', '203.0.113.7' from generate_series(1, 3) n;
--- Um recado já corrigido, um que ainda cita o menor, um igual na outra academia e um de quem só tem o nome parecido. A
--- nota do outro aluno também o cita.
+-- Um recado já corrigido, um que ainda cita o menor, um na outra academia, também corrigido, e um de quem só tem o nome
+-- parecido. A nota do outro aluno também o cita.
 insert into public.announcements (id, academy_id, title, body, audience, expires_on) values
   ('${NOTES[0]}', '${ACADEMY}', 'Parabéns', 'QZMARCA MENOR na faixa nova', 'all', current_date + 5),
   ('${NOTES[1]}', '${ACADEMY}', 'Campeonato', 'Torça pelo Qzmarca Menor', 'all', current_date + 5),
   ('${NOTES[2]}', '${OTHER_ACADEMY}', 'Outra academia', 'Bem-vindo, Qzmarca Menor', 'all', current_date + 5),
   ('${NOTES[3]}', '${ACADEMY}', 'Outro aluno', 'Bem-vindo, Aqzmarca Menorzinho', 'all', current_date + 5);
 update public.announcements set body = 'Exame no sábado' where id = '${NOTES[0]}';
+update public.announcements set title = 'Título novo' where id = '${NOTES[2]}';
 insert into public.student_notes (academy_id, student_id, body)
 select s.academy_id, s.id, 'Treina junto com Qzmarca Menor' from public.students s where s.full_name = 'Irmão Que Fica';
 insert into public.attendance_mark_clock (academy_id, session_id, student_id, tab_id, seq)
 select t.academy_id, t.session_id, t.student_id, gen_random_uuid(), 1
 from public.attendance t join public.students s on s.id = t.student_id where s.full_name = 'Qzmarca Menor';
-insert into public.leads (academy_id, full_name, phone, source, message)
-values ('${ACADEMY}', 'Qzmarca Mae', '21911110002', 'walk_in', 'qzmarca pergunta o horário');
+${citing(ACADEMY, "daqui")}
+${citing(OTHER_ACADEMY, "da outra")}
+insert into public.academy_memberships (academy_id, user_id, role) values ('${OTHER_ACADEMY}', '${FATHER_ACCOUNT}', 'instructor');
+insert into public.instructors (academy_id, membership_id, full_name)
+select m.academy_id, m.id, case m.academy_id when '${ACADEMY}' then 'Professor Pai' else 'Ficha da Outra' end
+from public.academy_memberships m where m.user_id = '${FATHER_ACCOUNT}';
+insert into public.guardians (academy_id, profile_id, full_name, phone)
+values ('${OTHER_ACADEMY}', '${FATHER_ACCOUNT}', 'Professor Pai', '21922220002');
+-- Convites já revogados: com um aberto, a exclusão do aluno deixaria a mãe, porque a conta dela ainda seria usada.
+insert into public.academy_invitations (academy_id, email, role, token_hash, revoked_at)
+select a.id, 'qzmarca.mae@beltflow.test', 'instructor', 'cenário ' || a.slug, now()
+from public.academies a where a.slug in ('priv-a', 'priv-b');
+-- O pai também mexe em outras coisas, nas duas academias.
+insert into public.audit_logs (academy_id, actor_id, action, entity, entity_id, new_data)
+select a.id, '${FATHER_ACCOUNT}', 'insert', 'classes', gen_random_uuid()::text, '{}'
+from public.academies a where a.slug in ('priv-a', 'priv-b');
 select tests.authenticate_as('${OWNER}');
+select count(*) from public.revoke_portal_access('${ACADEMY}', 'student',
+  (select s.id from public.students s where s.full_name = 'Qzadulto Silva'));
 select count(*) from public.import_students('${ACADEMY}', '[{"full_name": "Qzsaiu Importado", "birth_date": "2016-02-01",
   "guardian_full_name": "Qzsaiu Pai", "guardian_email": "qzsaiu.pai@beltflow.test"}]', 'v1', true);
 reset role;
@@ -58,7 +93,11 @@ select tests.authenticate_as('${OWNER}');
 select count(*) from public.undo_student_import('${ACADEMY}',
   (select i.id from public.student_imports i where i.academy_id = '${ACADEMY}'), true,
   array(select s.id from public.students s where s.full_name = 'Qzsaiu Importado'));
+select count(*) from public.import_students('${ACADEMY}', '[{"full_name": "Qzveio Importado", "birth_date": "2001-02-01"}]', 'v1', true);
 reset role;
+-- O pai também treina aqui, com a mesma conta.
+insert into public.students (academy_id, profile_id, full_name, birth_date, status, registration_number, data_notice_version)
+values ('${ACADEMY}', '${FATHER_ACCOUNT}', 'Pai Que Treina', '1980-03-03', 'active', 900, 'v1');
 commit;
 -- O retrato de cada linha do banco, para saber o que a exclusão muda.
 create schema probe;
@@ -82,7 +121,7 @@ with sessions as (
   insert into public.class_sessions (academy_id, class_id, session_date, starts_at, duration_minutes, status, closed_at)
   select k.academy_id, k.id, d, (d + time '19:00') at time zone 'America/Sao_Paulo', 60, 'closed', now()
   from public.classes k, generate_series(current_date - 2190, current_date - 365, interval '1 day') d
-  where k.academy_id = '${ACADEMY}' and extract(isodow from d) < 7
+  where k.id = '${CLASS}' and extract(isodow from d) < 7
   returning id, academy_id
 )
 insert into public.attendance (academy_id, session_id, student_id, status)
@@ -140,7 +179,7 @@ export function checkSubjectAccess(check, database) {
       !/\b(insert|update|delete|merge|drop|alter|create|truncate|call|do|set)\b/i.test(code),
     "o arquivo de ver os dados é uma consulta só, e só lê",
   );
-  // O painel corta em 100 linhas a consulta que não tem comentário nenhum, sem avisar.
+  // O painel corta em 100 linhas a consulta que não tem comentário nenhum, só com um aviso ao lado da contagem.
   check(
     query.includes("--"),
     "o painel não corta a lista em 100 linhas: a consulta tem comentário",
@@ -224,7 +263,10 @@ export function checkSubjectAccess(check, database) {
   for (const { tbl, rec } of missing.slice(0, 10))
     console.error(`       falta ${tbl} ${codeOf(rec)}`);
   check(
-    missing.length === 0 && tables.length >= 24,
+    missing.length === 0 &&
+      tables.length >= 24 &&
+      // A mãe sai junto com o aluno: sem isso, o Histórico dela não estaria sendo conferido.
+      erased.some(({ rec }) => rec.entity === "guardians"),
     `tudo o que a exclusão apaga ou limpa está na lista: ${erased.length} linhas de ${tables.length} tabelas`,
   );
 
@@ -244,6 +286,8 @@ export function checkSubjectAccess(check, database) {
   // Todo texto do menor e da mãe aparece como está no banco, na linha do registro dele. O Histórico mostra só o que
   // mudou em cada vez, e por isso o texto dele vale em qualquer linha.
   const all = everything(rows);
+  const about = (text) => rows.filter((row) => row.o_que_esta_guardado.includes(text));
+  const like = (text) => rows.filter((row) => text.test(row.o_que_esta_guardado));
   const own = ({ rec }) =>
     rec.academy_id !== OTHER_ACADEMY &&
     (!rec.student_id || rec.student_id === kid) &&
@@ -267,14 +311,72 @@ export function checkSubjectAccess(check, database) {
   check(
     all.includes("Texto antigo de um recado do Mural: Parabéns | QZMARCA MENOR na faixa nova") &&
       all.includes("Recado do Mural: Campeonato | Torça pelo Qzmarca Menor") &&
-      !all.includes("Menorzinho"),
+      !/Menorzinho|Outra academia/.test(all),
     "o nome num recado do Mural aparece, com ou sem maiúsculas, mesmo já corrigido, e o nome só parecido, não",
+  );
+  check(
+    ["aula", "copa", "plano", "site", "mensagem", "o horário"].every((place) =>
+      all.includes(`${place} daqui`),
+    ) &&
+      rows
+        .filter((row) => row.assunto.startsWith("17."))
+        .every((row) => /O nome aparece neste texto/.test(row.confira_antes_de_entregar)) &&
+      !/da outra|Ficha da Outra/i.test(all) &&
+      [
+        /^Convite para a equipe\. /,
+        /^Também é da equipe da academia\. Papel: Professor;/,
+        /^Ficha de professor\. Nome: Professor Pai;/,
+        /^O que mais esta conta fez na academia .*Quantas vezes: 1$/,
+      ].every((text) => like(text).length === 1),
+    "o nome nos outros textos da academia também aparece, e o que a pessoa é ou fez, só nesta academia",
+  );
+  // No lugar do código de outra tabela sai o nome dela: sem o nome, o campo sumiria sem aviso.
+  check(
+    [
+      /^Turma: Turma A;/,
+      /^Aula: Turma A, /,
+      /^Faixa: Cinza e branca; Grau: 0; Tipo: Graduação;/,
+      /^Ligação a um plano\. Plano: Plano Mensal;/,
+      /^Inscrição\. Campeonato: Copa Sintética, /,
+      /^Resultado\. Inscrição: Copa Sintética, /,
+      /^Pagamento\. Mensalidade: \d\d\/\d{4};/,
+      /^Graduação: \d\d\/\d\d\/\d{4}; Versão do modelo:/,
+      /^Aviso: Sem treinar; O que aconteceu: /,
+    ].every((text) => like(text).length > 0) &&
+      rows.some((row) => /^Responsável: Avó Desvinculada[.;]/.test(row.confira_antes_de_entregar)),
+    "no lugar dos códigos saem os nomes: turma, aula, faixa, plano, campeonato, mensalidade, aviso e responsável",
+  );
+  const [imported, former, father] = lists([
+    ["priv-a", people["Qzveio Importado"]],
+    ["priv-a", people["Qzadulto Silva"]],
+    ["priv-a", "900"],
+  ]);
+  const origin = (row) => row.o_que_esta_guardado.startsWith("O cadastro veio de uma planilha");
+  check(
+    imported.filter(origin).length === 1 && !rows.some(origin),
+    "quem veio de uma planilha tem a origem do cadastro na lista",
+  );
+  check(
+    former.some(
+      (row) =>
+        row.onde_fica === "auth.users" &&
+        row.confira_antes_de_entregar.startsWith("Conta que aceitou um convite e não está mais"),
+    ),
+    "a conta de quem perdeu o acesso ao portal também aparece, marcada para conferir",
+  );
+  check(
+    like(/^A mesma conta é de um aluno daqui, matrícula 900: /).length === 1 &&
+      father.some(
+        (row) =>
+          row.o_que_esta_guardado.startsWith("A mesma conta é de um responsável daqui: ") &&
+          row.codigo === people["Professor Pai"],
+      ),
+    "quem é aluno e responsável com a mesma conta é avisado do outro cadastro, que sai em outra lista",
   );
 
   // O que é de outra pessoa está marcado na coluna de conferir, e nunca misturado com o dado.
   const cell = (find) => rows.find(find) ?? {};
   const staff = /priv\.dono\.a@|Mestre A/;
-  const about = (text) => rows.filter((row) => row.o_que_esta_guardado.includes(text));
   check(
     !rows.some((row) => staff.test(row.o_que_esta_guardado)) &&
       cell((r) => r.onde_fica === "student_notes").confira_antes_de_entregar ===
