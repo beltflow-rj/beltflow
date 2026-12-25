@@ -5,7 +5,13 @@ import Link from "next/link";
 import { type ReactNode, type Ref, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { Field, FormMessage, SubmitButton, useFormError } from "@/components/forms/form-parts";
+import {
+  Field,
+  FormMessage,
+  focusReply,
+  SubmitButton,
+  useFormError,
+} from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
@@ -137,7 +143,7 @@ export function SubscriptionControls({
 
   // Deu certo: o botão de envio sumiu, então o foco vai para a confirmação.
   useEffect(() => {
-    if (result) resultRef.current?.focus();
+    if (result) focusReply(resultRef.current);
   }, [result]);
 
   function open(next: Exclude<Mode, "idle">) {

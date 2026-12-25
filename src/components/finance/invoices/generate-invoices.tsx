@@ -6,7 +6,7 @@ import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { ReadOnlyNotice, useAcademyReadOnly } from "@/components/app/academy-read-only";
-import { FormMessage, SubmitButton, useFormError } from "@/components/forms/form-parts";
+import { FormMessage, focusReply, SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
 import { generateInvoicesAction } from "@/features/finance/actions";
 import { studentPath } from "@/lib/classes/paths";
@@ -119,7 +119,7 @@ export function GenerateInvoices({ slug, month, monthLabel, preview, withoutPlan
   useEffect(() => {
     if (lastState.current === state) return;
     lastState.current = state;
-    if (state.status === "success") resultRef.current?.focus();
+    if (state.status === "success") focusReply(resultRef.current);
   }, [state]);
   const nothingToGenerate = preview !== null && preview.toCreate === 0;
   const { left, onLeave, cancelled } = preview ?? { left: [], onLeave: [], cancelled: [] };
