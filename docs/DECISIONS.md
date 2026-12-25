@@ -805,10 +805,11 @@ O teto de gasto é dele: `docs/FOUNDER_CHECKLIST.md`, item 8c.
 |---|---|---|
 | Q1 | Quem decide o que roda é um script testado (`scripts/ci-plan.mjs`), pela visibilidade que vem no evento do GitHub. Público, roda tudo, como antes | Muda sozinho no dia em que o repositório ficar privado, e volta sozinho se ele voltar a ser público |
 | Q2 | Os dois checks obrigatórios sempre começam e terminam: o que se pula são os passos de dentro | O GitHub deixa o check do workflow pulado esperando para sempre, e conta o trabalho pulado como aprovado |
-| Q3 | Documento que um teste lê conta como código, e a lista do Security Advisor conta como banco. Um teste cobra a regra de cada um | Sem isso, um PR "só de documento" passaria verde e quebraria o seguinte |
+| Q3 | Documento que um teste lê conta como código, e a lista do Security Advisor conta como banco. Um teste cobra a regra de cada um que o código cita pelo caminho inteiro, em `docs/` ou `brand/` | Sem isso, um PR "só de documento" passaria verde e quebraria o seguinte. **O que esse teste não vê:** `.md` fora dessas pastas (o `CLAUDE.md`, por exemplo), caminho montado com variável e a pasta `docs` ou `brand` lida inteira. Nesses casos, a regra é posta à mão |
 | Q4 | A versão do Supabase (`package-lock.json`) também faz o banco ser testado, além de `supabase/`, `scripts/` e do próprio workflow | Trocar a versão muda o banco que os testes sobem |
-| Q5 | Depois do merge no `develop`, só não repete se o que entrou é, arquivo por arquivo, o que o PR testou, e se as duas rodadas de antes passaram | É o que prova que nada novo entrou. **Custo:** dois merges em cima da hora um do outro podem rodar tudo de novo |
+| Q5 | Depois do merge no `develop`, só não repete se o que entrou é, arquivo por arquivo, o que o PR testou contra o `develop`, e se as duas rodadas de antes passaram. O destino do PR fica no nome da rodada | É o que prova que nada novo entrou. Trocar o destino de um PR não roda os testes de novo. **Custo:** dois merges em cima da hora um do outro podem rodar tudo de novo |
 | Q6 | No `main`, a rodada depois do merge continua completa | É o que está no ar. Custa de 18 a 32 minutos por publicação |
+| Q7 | O Tailwind lê só `src/`, e não mais o repositório inteiro (`src/app/globals.css`) | Um texto como `bg-[url(...)]` num documento derrubava a montagem do app, e o PR só de documento não a roda. Saíram do CSS nove classes que nenhuma tela usa; o resto ficou igual |
 
 ## Publicar com a academia usando (25/12/2026, tomadas sem o fundador; **a confirmar**)
 | # | Decisão | Por quê |

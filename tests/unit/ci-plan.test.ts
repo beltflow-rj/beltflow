@@ -78,7 +78,10 @@ describe("que arquivo interessa a cada trabalho", () => {
     expect(all.filter((job) => affects(job, path))).toEqual(jobs);
   });
 
-  /** Os textos "docs/..." e "brand/..." do código, também montados com join("docs", ...), que existem de fato. */
+  /**
+   * Os textos "docs/..." e "brand/..." do código, também montados com join("docs", ...), que existem de fato. Não vê
+   * .md de fora dessas pastas, caminho montado com variável nem a pasta inteira: aí a linha é posta à mão (decisão Q3).
+   */
   function documentsIn(...places: string[]) {
     const files = places.flatMap((place) =>
       statSync(place).isDirectory()

@@ -30,7 +30,9 @@
 - **`scripts/watch-server.mjs`** sobe o app de novo quando o Node cai no Windows e avisa se a versão tem o defeito (`docs/research/NODE_CRASH_24_12_2026.md`).
 
 ## Não lançado — Testes do GitHub dentro da cota
-> 25/12/2026. Nada muda no app. A conta dos minutos: `docs/GITHUB_TRANSFER.md`.
+> 25/12/2026. Nenhuma tela muda. A conta dos minutos: `docs/GITHUB_TRANSFER.md`.
+### Corrigido
+- **Uma frase num documento podia derrubar a montagem do app:** o Tailwind lia o repositório inteiro. Agora lê só `src/`.
 ### Adicionado
 - **Quando o repositório ficar privado, os testes passam sozinhos a rodar só o que a mudança pode ter quebrado.** Quem decide é `scripts/ci-plan.mjs`, com uma tabela de casos, e na dúvida roda tudo. Enquanto for público, os testes são os mesmos.
 - **Etiqueta `browser-tests`:** pede os testes no navegador num PR.
