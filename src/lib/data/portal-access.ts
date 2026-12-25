@@ -259,15 +259,16 @@ function stageOf(status: StudentStatus, changed: boolean): PortalStudentSource["
 
 /**
  * Quem entra no portal, com a situação de cada um, e as turmas de agora. O telefone não é lido aqui:
- * ele só entra no link do WhatsApp, depois de criar o convite (getInviteContact).
+ * ele só entra no link do WhatsApp, depois de criar o convite (getInviteContact). `openInvitations`: os
+ * convites que ainda dá para aceitar, por onde a tela sabe se um link que ela criou continua valendo.
  */
 export async function listPortalPeople(
   academyId: string,
   viewer: PortalViewer,
   now: Date = new Date(),
-): Promise<{ people: PortalPerson[]; classes: ClassOption[] }> {
+): Promise<{ people: PortalPerson[]; classes: ClassOption[]; openInvitations: string[] }> {
   const supabase = await createClient();
-  const [students, invitations, classes, { timezone }] = await Promise.all([
+  const [students, former, invitations, classes, { timezone }] = await Promise.all([
     fetchAllRows(
       (from, to) =>
         supabase
@@ -289,11 +290,26 @@ export async function listPortalPeople(
           .range(from, to),
       PEOPLE_ERROR,
     ),
+    // Quem saiu com a conta ainda ligada: o banco não deixa a mesma conta entrar em outra ficha da academia.
+    fetchAllRows(
+      (from, to) =>
+        supabase
+          .from("students")
+          .select("id, full_name, email, archived_at", { count: "exact" })
+          .eq("academy_id", academyId)
+          .not("profile_id", "is", null)
+          .or("status.eq.cancelled,archived_at.not.is.null")
+          .order("id")
+          .range(from, to),
+      PEOPLE_ERROR,
+    ),
     fetchAllRows(
       (from, to) =>
         supabase
           .from("portal_invitations")
-          .select("id, kind, student_id, guardian_id, created_at, expires_at", { count: "exact" })
+          .select("id, kind, student_id, guardian_id, created_by, created_at, expires_at", {
+            count: "exact",
+          })
           .eq("academy_id", academyId)
           .is("accepted_at", null)
           .is("revoked_at", null)
@@ -326,16 +342,33 @@ export async function listPortalPeople(
           verified: link.verified_at !== null,
         })),
       })),
+      former: former.map((s) => ({
+        id: s.id,
+        name: s.full_name,
+        email: s.email,
+        archived: s.archived_at !== null,
+      })),
       invitations: invitations.flatMap((i): PortalInvitationSource[] => {
-        const times = { id: i.id, createdAt: i.created_at, expiresAt: i.expires_at };
-        if (i.student_id) return [{ ...times, kind: "student", targetId: i.student_id }];
-        return i.guardian_id ? [{ ...times, kind: "guardian", targetId: i.guardian_id }] : [];
+        const invitation = {
+          id: i.id,
+          createdAt: i.created_at,
+          expiresAt: i.expires_at,
+          createdBy: i.created_by,
+        };
+        if (i.student_id) return [{ ...invitation, kind: "student", targetId: i.student_id }];
+        return i.guardian_id ? [{ ...invitation, kind: "guardian", targetId: i.guardian_id }] : [];
       }),
     },
     viewer,
     now,
   );
-  return { people, classes };
+  // O banco recusa o aceite do aluno cancelado ou arquivado (que não está em `students`), mesmo com o convite aberto.
+  const here = new Set(students.map((s) => s.id));
+  const openInvitations = invitations
+    .filter((i) => Date.parse(i.expires_at) > now.getTime())
+    .filter((i) => !i.student_id || here.has(i.student_id))
+    .map((i) => i.id);
+  return { people, classes, openInvitations };
 }
 
 /**
@@ -366,6 +399,22 @@ export async function countInvitesThisHour(
   if (portal.error || team.error || portal.count === null || team.count === null)
     throw new Error("Falha ao contar os convites da hora.");
   return portal.count + team.count;
+}
+
+/**
+ * A academia está suspensa (a regra de private.require_writable_academy)? Trocar um link precisa saber
+ * antes: nela o banco deixa revogar, que é pedido de titular da LGPD, e recusa criar. Por isso a falha
+ * ao ler sobe, ao contrário de isAcademyReadOnly, que na dúvida deixa o banco decidir.
+ */
+export async function isAcademySuspended(academyId: string): Promise<boolean> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("academies")
+    .select("status")
+    .eq("id", academyId)
+    .maybeSingle();
+  if (error || !data) throw new Error("Falha ao conferir a situação da academia.");
+  return data.status === "suspended";
 }
 
 /**

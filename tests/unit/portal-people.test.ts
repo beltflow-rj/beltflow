@@ -9,6 +9,7 @@ import {
   inviteHour,
   inviteLimitReachedText,
   inviteLimitText,
+  inviteReplaceBlock,
   INVITES_PER_HOUR,
   listNames,
   NO_CLASS,
@@ -19,6 +20,7 @@ import {
   portalPeople,
   portalPeopleIn,
   portalSummary,
+  portalTabOf,
   type PortalStudentSource,
   portalTabs,
   toPortalCard,
@@ -76,6 +78,7 @@ const invite = (
   targetId,
   createdAt: "2027-02-22T15:00:00Z",
   expiresAt: "2027-03-01T22:41:00Z",
+  createdBy: "outra-pessoa",
   ...over,
 });
 const people = (
@@ -130,8 +133,31 @@ describe("quem tem cartão", () => {
     const waiting = card([child("Veio da Planilha", [], { stage: "new", classIds: [] })]);
     expect([waiting.label, waiting.notes]).toEqual([
       "Falta o responsável legal",
-      ["Quem entra no portal é o responsável legal. A criança está inativa até ter um."],
+      [
+        "Quem entra no portal é o responsável legal. A criança está inativa. Depois de vincular o responsável, mude o status para Ativo na ficha.",
+      ],
     ]);
+  });
+
+  it("vinculado o responsável, a criança da planilha fica na tela até alguém a ativar", () => {
+    const linked = [child("Otto", [guardian("marta")], { stage: "new", classIds: [] })];
+    const list = people(linked);
+    // Vincular não ativa ninguém: sem o cartão, ele e a mãe sumiam como se estivesse tudo feito.
+    expect(list.map((p) => [p.kind, p.name, p.situation])).toEqual([["child", "Otto", "inactive"]]);
+    expect(countPortalPeople(list)).toMatchObject({ total: 1, todo: 1 });
+    expect(portalPeopleIn(list, NO_CLASS)).toHaveLength(1);
+    const { label, notes, relation } = card(linked);
+    expect([label, relation]).toEqual(["Falta ativar o aluno", ["Aluno menor de 18 anos"]]);
+    expect(notes).toEqual([
+      "O responsável legal já está vinculado, e a criança continua inativa. Mude o status para Ativo na ficha: aí quem entra no portal aparece aqui.",
+    ]);
+    // Ativo, quem aparece é a mãe.
+    expect(
+      people([child("Otto", [guardian("marta")], { classIds: [] })]).map((p) => p.key),
+    ).toEqual(["guardian:marta"]);
+    // Com outro filho treinando, a mãe já está na lista, e o que falta do Otto também.
+    const sibling = people([...linked, child("Nina", [guardian("marta")])]);
+    expect(sibling.map((p) => p.key).sort()).toEqual(["child:Otto", "guardian:marta"]);
   });
 
   it("o filho parado de quem tem outro treinando entra na pergunta: ele também aparece no portal", () => {
@@ -206,6 +232,34 @@ describe("a situação de cada um", () => {
     expect(oneInside.map((p) => p.situation)).toEqual(["same_email", "in"]);
   });
 
+  it("a ficha cancelada ou arquivada que ainda tem a conta: o banco recusaria o aceite, e a saída é nela", () => {
+    const email = "rita@exemplo.test";
+    const nova = adult("nova", { name: "Rita Lima Souza", email });
+    const antiga = { id: "antiga", name: "Rita Lima", email, archived: false };
+    const cardWith = (former: (typeof antiga)[], students = [nova]) =>
+      toPortalCard(portalPeople({ students, invitations: [], former }, DONO, NOW).at(-1)!, TZ, NOW);
+    const cancelled = cardWith([antiga]);
+    expect([cancelled.situation, cancelled.label]).toEqual([
+      "same_email",
+      "Mesmo e-mail de Rita Lima (ficha cancelada)",
+    ]);
+    expect(cancelled.notes).toEqual([
+      "Aquela ficha ainda tem a conta do portal com este e-mail, e cada conta entra num cadastro só. Abra a ficha antiga e revogue o acesso: aí dá para convidar por aqui.",
+    ]);
+    expect(portalFixLink(cancelled, "academia", "")).toEqual({
+      href: "/app/academia/students/antiga#portal",
+      label: "Abrir a ficha antiga",
+    });
+    expect(cardWith([{ ...antiga, archived: true }]).label).toContain("(ficha arquivada)");
+    // Outro e-mail, ou uma ficha de agora com o mesmo: vale a regra de sempre.
+    expect(cardWith([{ ...antiga, email: "outra@exemplo.test" }]).situation).toBe("ready");
+    const both = cardWith([antiga], [adult("outra", { name: "Ana", email }), nova]);
+    expect([both.label, both.formerId]).toEqual(["Mesmo e-mail de Ana", null]);
+    // O responsável com o mesmo e-mail pode entrar: a conta abre um aluno e um responsável.
+    const mae = child("Theo", [guardian("mae", { email, verified: true })]);
+    expect(cardWith([antiga], [mae]).situation).toBe("ready");
+  });
+
   it("é quem está usando: pelo e-mail, sem diferença de maiúscula, ou pela conta", () => {
     const pai = { email: "dono@exemplo.test" };
     expect(situation([child("Filho", [guardian("pai", pai)])])).toBe("self");
@@ -214,6 +268,17 @@ describe("a situação de cada um", () => {
     expect(situation([child("Filho", [comConta])])).toBe("self");
     // Conferido por outra pessoa e já dentro: não falta nada.
     expect(situation([child("Filho", [{ ...comConta, verified: true }])])).toBe("in");
+  });
+
+  it("o e-mail de quem usa a tela em várias pessoas é e-mail repetido, e não 'É você'", () => {
+    // A coluna de e-mail da planilha preenchida com o do mestre: chamar outro administrador não resolveria nada.
+    const meu = { email: "dono@exemplo.test" };
+    const list = people([adult("Rita", meu), adult("Paulo", meu), adult("Sérgio", meu)]);
+    expect(list.map((p) => p.situation)).toEqual(["same_email", "same_email", "same_email"]);
+    expect(toPortalCard(list[0]!, TZ, NOW).label).toBe("Mesmo e-mail de Rita e mais 1");
+    // Sozinho com o e-mail, é ele mesmo.
+    expect(situation([adult("Rita", meu), adult("Paulo")])).toBe("ready");
+    expect(people([adult("Rita", meu), adult("Paulo")])[1]!.situation).toBe("self");
   });
 
   it("o que cada situação diz a quem está usando", () => {
@@ -232,6 +297,11 @@ describe("a situação de cada um", () => {
     ]);
     expect(note(pai({ verified: true }), [invite("guardian", "pai")])).toEqual([
       "O convite para você já está aberto: use o link que recebeu.",
+    ]);
+    // Pela ficha dá para convidar a si mesmo, e o banco recusa o aceite (portal_invitation_own).
+    const own = invite("guardian", "pai", { createdBy: DONO.id });
+    expect(note(pai({ verified: true }), [own])).toEqual([
+      "Você mesmo criou este convite, e ele não funciona para você. Outra pessoa, dono ou administrador, precisa criar outro.",
     ]);
   });
 });
@@ -269,6 +339,29 @@ describe("uma pergunta por criança quando o parentesco é diferente", () => {
         "Você conferiu pessoalmente quem é esta pessoa, a relação com Davi Lima (pai) e o e-mail p@x.test?",
       ],
     ]);
+  });
+
+  it("sem o parentesco escrito, também: 'responsável legal' é o que a planilha grava sem a coluna", () => {
+    expect(
+      ask(link("Theo Almeida", "legal_guardian"), link("Davi Lima", "legal_guardian")),
+    ).toEqual([
+      [
+        ["id-Theo Almeida"],
+        "Você conferiu pessoalmente quem é esta pessoa, a relação com Theo Almeida (responsável legal) e o e-mail p@x.test?",
+      ],
+      [
+        ["id-Davi Lima"],
+        "Você conferiu pessoalmente quem é esta pessoa, a relação com Davi Lima (responsável legal) e o e-mail p@x.test?",
+      ],
+    ]);
+    expect(ask(link("Theo", "other"), link("Nina", "other")).map(([ids]) => ids)).toEqual([
+      ["id-Theo"],
+      ["id-Nina"],
+    ]);
+    // Um filho só: não há com quem confundir.
+    expect(ask(link("Theo", "legal_guardian"))[0]![1]).toContain("a relação com Theo e o e-mail");
+    // Avó dos dois diz alguma coisa: vão juntos, como mãe e pai.
+    expect(ask(link("Theo", "grandparent"), link("Nina", "grandparent"))).toHaveLength(1);
   });
 
   it("vale contra os já conferidos: o que falta não volta a ser uma pergunta só", () => {
@@ -311,10 +404,8 @@ describe("uma pergunta por criança quando o parentesco é diferente", () => {
     expect(verifiedText({ ...person, hasAccount: true }, both, NOW)).toBe(
       "Vínculo confirmado. Patrícia já vê Theo e Davi no portal.",
     );
-    const { id, createdAt, expiresAt } = invite("guardian", "patricia");
-    expect(
-      verifiedText({ ...person, invitation: { id, createdAt, expiresAt } }, both, NOW),
-    ).toContain("continua valendo");
+    const invitation = { ...invite("guardian", "patricia"), own: false };
+    expect(verifiedText({ ...person, invitation }, both, NOW)).toContain("continua valendo");
   });
 });
 
@@ -372,6 +463,32 @@ describe("turmas e total", () => {
     expect(portalPeopleIn(list, NO_CLASS).map((p) => p.name)).toEqual(["Paulo"]);
   });
 
+  it("quem treina e é responsável tem dois cartões e é uma pessoa só, no que ainda falta dela", () => {
+    const ana = { name: "Ana Souza", email: "ana@exemplo.test" };
+    const total = (aluna: Partial<PortalStudentSource>, responsavel: Partial<Guardian>) =>
+      countPortalPeople(
+        people([
+          adult("ana-aluna", { ...ana, ...aluna }),
+          child("Theo", [guardian("ana-mae", { ...ana, name: "ANA SOUZA", ...responsavel })]),
+          child("Davi", [guardian("pai", { relationship: "father" })]),
+        ]),
+      );
+    const zero = { waiting: 0, todo: 0, open: 0, in: 0 };
+    const conta = { profileId: "conta-da-ana" };
+    expect(total({}, {})).toEqual({ ...zero, total: 2, todo: 2 });
+    // Entrou como aluna, e falta convidar como responsável: ainda há o que fazer por ela.
+    expect(total(conta, {})).toEqual({ ...zero, total: 2, todo: 2 });
+    expect(total(conta, conta)).toEqual({ ...zero, total: 2, todo: 1, waiting: 1 });
+    expect(total(conta, { ...conta, verified: true })).toEqual({
+      ...zero,
+      total: 2,
+      todo: 1,
+      in: 1,
+    });
+    // O mesmo e-mail com outro nome são duas pessoas.
+    expect(total({ name: "Beto Souza" }, {}).total).toBe(3);
+  });
+
   it("abre na primeira turma com gente por fazer, e a pedida ganha, mesmo vazia", () => {
     const done = [adult("Rita", { profileId: "conta" }), child("Theo", [mae])];
     const selected = (asked?: string, extra = CLASSES) =>
@@ -386,7 +503,9 @@ describe("turmas e total", () => {
     ]);
     // Turma de outra academia ou texto qualquer no endereço: a escolha padrão.
     expect(selected("outra")).toBe(INFANTIL);
-    expect(selected(NO_CLASS)).toBe(INFANTIL);
+    // "Sem turma" pode esvaziar com a tela aberta (matricularam as pessoas), e trocar de turma levaria o link junto.
+    expect(selected(NO_CLASS)).toBe(NO_CLASS);
+    expect(portalTabs(people(done), CLASSES).tabs.map((t) => t.id)).not.toContain(NO_CLASS);
     expect(portalTabs([], CLASSES).selected).toBeNull();
   });
 
@@ -419,6 +538,7 @@ describe("o que vai para o navegador", () => {
     expect(Object.keys(c).sort()).toEqual([
       "children",
       "email",
+      "formerId",
       "id",
       "invitationId",
       "key",
@@ -475,7 +595,37 @@ describe("onde se conserta", () => {
       href: "/app/academia/students/theo",
       label: "Abrir a ficha",
     });
+    expect(fix([child("otto", [guardian("mae")], { stage: "new" })])).toEqual({
+      href: "/app/academia/students/otto#status",
+      label: "Abrir a ficha",
+    });
     expect(fix([adult("rita")])).toBeNull();
+  });
+
+  it("'É você' por engano tem saída: corrigir o e-mail da ficha", () => {
+    const meu = { email: DONO.email.toLowerCase() };
+    const label = "Não é você? Corrigir o e-mail";
+    expect(fix([adult("rita", meu)])).toEqual({
+      href: "/app/academia/students/rita/edit",
+      label,
+    });
+    expect(fix([child("Theo", [guardian("carla", meu)])])).toEqual({
+      href: `/app/academia/guardians/carla/edit?from=${encodeURIComponent(back)}`,
+      label,
+    });
+  });
+});
+
+describe("a volta para o cartão de quem espera, que aparece em todas as turmas", () => {
+  it("a turma aberta, se a pessoa é de lá; senão, a primeira dela", () => {
+    const tab = (classIds: string[], open: string | undefined, listed = true) =>
+      portalTabOf({ classIds, listed }, open);
+    expect(tab([INFANTIL], ADULTO)).toBe(INFANTIL);
+    expect(tab([ADULTO, INFANTIL], INFANTIL)).toBe(INFANTIL);
+    expect(tab([], ADULTO)).toBe(NO_CLASS);
+    expect(tab([INFANTIL], undefined)).toBe(INFANTIL);
+    // O filho parou: ela só aparece enquanto espera, e nenhuma turma tem o cartão dela.
+    expect(tab([], ADULTO, false)).toBe(ADULTO);
   });
 });
 
@@ -498,6 +648,14 @@ describe("30 convites por hora", () => {
     expect(inviteLimitReachedText(TZ, new Date("2027-02-23T03:30:00Z"))).toContain(
       "a partir da 01:00.",
     );
+  });
+
+  it("trocar um link deixa uma vaga de folga: com a última, o de antes poderia cair sem outro no lugar", () => {
+    expect(inviteReplaceBlock(28, TZ, NOW)).toBeNull();
+    expect(inviteReplaceBlock(29, TZ, NOW)).toBe(
+      "Nesta hora só cabe mais 1 convite. Se outra pessoa o usar no mesmo instante, este link cai sem outro no lugar. Dá para trocar a partir das 20:00.",
+    );
+    expect(inviteReplaceBlock(30, TZ, NOW)).toBe(inviteLimitReachedText(TZ, NOW));
   });
 
   it("é o limite do banco: o mesmo balde e a mesma janela nos convites do portal e da equipe", () => {

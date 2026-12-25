@@ -11,11 +11,13 @@ import {
   PORTAL_FORBIDDEN,
   PORTAL_INVALID,
   PORTAL_LINK_DROPPED,
+  PORTAL_LINK_KEPT,
   PORTAL_PERSON_CHANGED,
   PORTAL_VERIFY_FIRST,
   portalAlreadyOpenText,
   portalInviteMessage,
   portalKindSchema,
+  portalLinkReplacedText,
   readInvitationToken,
   replaceLinkSchema,
   verifyPersonSchema,
@@ -26,7 +28,12 @@ import { whatsappMessageHref } from "@/lib/actions/messages";
 import { readAccountName, saveAccountName } from "@/lib/auth/account-name";
 import { requireUser } from "@/lib/auth/session";
 import { requireAcademy } from "@/lib/data/academies";
-import { countInvitesThisHour, getInviteContact, listPortalPeople } from "@/lib/data/portal-access";
+import {
+  countInvitesThisHour,
+  getInviteContact,
+  isAcademySuspended,
+  listPortalPeople,
+} from "@/lib/data/portal-access";
 import { getAcademySettings, getGuardian } from "@/lib/data/students";
 import { siteUrl } from "@/lib/env";
 import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
@@ -37,7 +44,7 @@ import {
   type InviteContact,
   inviteContactNote,
   inviteLimitReachedText,
-  INVITES_PER_HOUR,
+  inviteReplaceBlock,
   portalInvitesPath,
   type PortalPerson,
   portalPersonKey,
@@ -413,8 +420,8 @@ export async function createPortalLinkAction(
 
 /**
  * "Criar outro link" para o convite aberto cujo link se perdeu. O banco não aceita dois convites
- * abertos para a mesma pessoa, então o de antes cai primeiro: por isso a vaga na hora é conferida
- * antes, e no limite nada é derrubado.
+ * abertos para a mesma pessoa, então o de antes cai primeiro: por isso o que impediria o novo (a hora
+ * cheia, a academia suspensa) é conferido antes, e na dúvida nada é derrubado.
  */
 export async function replacePortalLinkAction(
   slug: string,
@@ -433,20 +440,29 @@ export async function replacePortalLinkAction(
   const read = await loadSection(currentPerson(academy.id, user, kind, personId));
   if (!read.ok) return { status: "error", message: GENERIC_ERROR };
   const person = read.value;
-  // Outro convite no lugar do que a tela mostrava: alguém acabou de criar, e o link dele pode já ter ido.
-  if (!person || person.situation !== "open" || person.invitation?.id !== invitationId)
+  if (!person || person.situation !== "open")
     return refusePerson(academy.slug, PORTAL_PERSON_CHANGED);
+  // Outro convite no lugar do que a tela mostrava: alguém acabou de criar, e o link dele pode já ter ido.
+  if (person.invitation?.id !== invitationId)
+    return refusePerson(academy.slug, portalLinkReplacedText(person.name));
 
   const reads = await loadSection(
-    Promise.all([linkReads(academy.id, person), countInvitesThisHour(academy.id)]),
+    Promise.all([
+      linkReads(academy.id, person),
+      countInvitesThisHour(academy.id),
+      isAcademySuspended(academy.id),
+    ]),
   );
   if (!reads.ok || !reads.value[0]) return { status: "error", message: GENERIC_ERROR };
-  const [ready, used] = reads.value;
-  if (used >= INVITES_PER_HOUR)
-    return refusePerson(
-      academy.slug,
-      `${inviteLimitReachedText(ready.timezone)} O link de antes continua valendo.`,
-    );
+  const [ready, used, suspended] = reads.value;
+  // Sem refazer a lista: na suspensa ela vem só com o aviso, e a resposta iria junto.
+  if (suspended)
+    return {
+      status: "error",
+      message: `${translateDbError({ message: "academy_suspended" })} ${PORTAL_LINK_KEPT}`,
+    };
+  const blocked = inviteReplaceBlock(used, ready.timezone);
+  if (blocked) return refusePerson(academy.slug, `${blocked} ${PORTAL_LINK_KEPT}`);
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("revoke_portal_invitation", {

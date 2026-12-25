@@ -23,7 +23,8 @@ vi.mock("@/lib/supabase/server", () => ({
       global: {
         fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
           const url = new URL(String(input));
-          const table = url.pathname.split("/").at(-1)!;
+          // Os alunos são lidos duas vezes: os de agora e, com o filtro `or`, os que saíram.
+          const table = `${url.pathname.split("/").at(-1)!}${url.searchParams.has("or") ? ":or" : ""}`;
           const method = init?.method ?? "GET";
           db.asked.push({ table, method, params: url.searchParams });
           const {
@@ -45,8 +46,13 @@ vi.mock("@/lib/data/students", () => ({
   getAcademySettings: async () => ({ timezone: db.timezone }),
 }));
 
-const { countGuardiansWaiting, countInvitesThisHour, getInviteContact, listPortalPeople } =
-  await import("@/lib/data/portal-access");
+const {
+  countGuardiansWaiting,
+  countInvitesThisHour,
+  getInviteContact,
+  isAcademySuspended,
+  listPortalPeople,
+} = await import("@/lib/data/portal-access");
 
 const ACADEMY = "11111111-0000-4000-8000-000000000001";
 const DONO = { id: "aaaaaaaa-0000-4000-8000-000000000001", email: "dono@exemplo.test" };
@@ -156,14 +162,68 @@ describe("quem entra no portal", () => {
     db.tables.portal_invitations = {
       rows: [
         { id: "i-rita", kind: "student", student_id: "s-rita", guardian_id: null, ...times },
-        { id: "i-mae", kind: "guardian", student_id: null, guardian_id: "g-mae", ...times },
+        {
+          id: "i-mae",
+          kind: "guardian",
+          student_id: null,
+          guardian_id: "g-mae",
+          created_by: DONO.id,
+          ...times,
+        },
       ],
     };
     const { people } = await load();
-    expect(people.map((p) => [p.key, p.invitation?.id])).toEqual([
-      ["guardian:g-mae", "i-mae"],
-      ["student:s-rita", "i-rita"],
+    expect(people.map((p) => [p.key, p.invitation?.id, p.invitation?.own])).toEqual([
+      ["guardian:g-mae", "i-mae", true],
+      ["student:s-rita", "i-rita", false],
     ]);
+  });
+
+  it("diz quais convites ainda dá para aceitar: nem vencido, nem de aluno que saiu", async () => {
+    db.tables.students = { rows: [student({ id: "s-rita", student_guardians: [] })] };
+    const invite = (id: string, over: Row = {}): Row => ({
+      id,
+      student_id: null,
+      guardian_id: "g-mae",
+      created_at: "2027-02-22T15:00:00Z",
+      expires_at: "2027-03-01T15:00:00Z",
+      ...over,
+    });
+    db.tables.portal_invitations = {
+      rows: [
+        // O responsável de quem parou não tem cartão, mas o link dele vale.
+        invite("i-mae"),
+        invite("i-rita", { student_id: "s-rita", guardian_id: null }),
+        invite("i-vencido", { expires_at: NOW.toISOString() }),
+        invite("i-cancelado", { student_id: "s-cancelado", guardian_id: null }),
+      ],
+    };
+    expect((await load()).openInvitations).toEqual(["i-mae", "i-rita"]);
+  });
+
+  it("a conta que ficou numa ficha cancelada ou arquivada não ganha cartão, mas impede o convite", async () => {
+    const adult = { birth_date: "1990-01-01", student_guardians: [] };
+    db.tables.students = {
+      rows: [
+        student({ ...adult, id: "s-nova", full_name: "Rita Souza", email: "r@exemplo.test" }),
+        student({ ...adult, id: "s-ana", full_name: "Ana", email: "a@exemplo.test" }),
+      ],
+    };
+    db.tables["students:or"] = {
+      rows: [
+        { id: "s-velha", full_name: "Rita", email: "r@exemplo.test", archived_at: "2027-01-10" },
+      ],
+    };
+    const { people } = await load();
+    expect(people.map((p) => [p.key, p.situation, p.former?.id])).toEqual([
+      ["student:s-ana", "ready", undefined],
+      ["student:s-nova", "same_email", "s-velha"],
+    ]);
+    expect(people[1]!.former!.archived).toBe(true);
+    expect(param("students:or", "academy_id")).toBe(`eq.${ACADEMY}`);
+    expect(param("students:or", "profile_id")).toBe("not.is.null");
+    expect(param("students:or", "or")).toBe("(status.eq.cancelled,archived_at.not.is.null)");
+    expect(param("students:or", "select")).toBe("id,full_name,email,archived_at");
   });
 
   it("mais de mil alunos: a leitura não corta", async () => {
@@ -181,7 +241,7 @@ describe("quem entra no portal", () => {
     expect(requests("students")).toHaveLength(2);
   });
 
-  it.each(["students", "portal_invitations", "classes"])(
+  it.each(["students", "students:or", "portal_invitations", "classes"])(
     "falha ao ler %s sobe: a tela não pode dizer que não há ninguém",
     async (table) => {
       db.tables[table] = { status: 500 };
@@ -212,6 +272,20 @@ describe("convites da hora", () => {
       await expect(countInvitesThisHour(ACADEMY, NOW)).rejects.toThrow(/^Falha ao contar/);
     },
   );
+});
+
+describe("a academia suspensa", () => {
+  it("lê a situação da academia da URL; sem conseguir, não diz que ela grava", async () => {
+    db.tables.academies = { rows: [{ status: "suspended" }] };
+    expect(await isAcademySuspended(ACADEMY)).toBe(true);
+    expect(param("academies", "id")).toBe(`eq.${ACADEMY}`);
+    db.tables.academies = { rows: [{ status: "active" }] };
+    expect(await isAcademySuspended(ACADEMY)).toBe(false);
+    for (const failed of [{ status: 500 }, { rows: [] }]) {
+      db.tables.academies = failed;
+      await expect(isAcademySuspended(ACADEMY)).rejects.toThrow(/^Falha ao conferir/);
+    }
+  });
 });
 
 describe("quem espera a conferência", () => {

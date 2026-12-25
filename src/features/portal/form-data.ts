@@ -56,6 +56,12 @@ export const portalAlreadyOpenText = (name: string) =>
 
 export const PORTAL_LINK_DROPPED = "O link de antes já não funciona, e o novo não foi criado.";
 
+export const PORTAL_LINK_KEPT = "O link de antes continua valendo.";
+
+/** Outra pessoa trocou o convite; ou foi esta tela mesma, e a resposta se perdeu no caminho. */
+export const portalLinkReplacedText = (name: string) =>
+  `O convite de ${name} foi trocado, e o link de antes já não funciona. Se ninguém mandou o novo, toque em “Criar outro link”.`;
+
 /** A conferência e o convite valem para o e-mail que estava na tela: trocado no meio, a pessoa confere o novo. */
 export function emailChangedText(name: string, email: string | null): string {
   const next = email ? `Agora é ${email}. Confira de novo.` : "Agora está sem e-mail.";

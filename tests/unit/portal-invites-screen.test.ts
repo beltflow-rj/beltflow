@@ -18,6 +18,7 @@ vi.mock("next/link", () => ({
 }));
 
 const { PortalInvites, PortalWaiting } = await import("@/components/portal-access/portal-people");
+const { PortalLinksProvider } = await import("@/components/portal-access/portal-links");
 
 type El = {
   localName: string;
@@ -30,7 +31,10 @@ type El = {
   getAttribute: (name: string) => string | null;
 };
 type Answer = { status: "success" | "error"; message?: string; data?: object };
-const server = { sent: [] as Record<string, string>[], answer: {} as Answer | "lost" };
+const server = {
+  sent: [] as Record<string, string>[],
+  answer: {} as Answer | Promise<Answer> | "lost",
+};
 const act_ = async (_prev: unknown, formData: FormData) => {
   server.sent.push(Object.fromEntries(formData) as Record<string, string>);
   if (server.answer === "lost") throw new TypeError("Failed to fetch");
@@ -50,6 +54,7 @@ const card = (name: string, over: Partial<PortalCard> = {}): PortalCard => ({
   email: `${name}@exemplo.test`,
   children: [child("Theo", "mother", true)],
   invitationId: null,
+  formerId: null,
   notes: [],
   ...over,
 });
@@ -73,14 +78,36 @@ const shared = {
   back: "/app/academia/students/portal?class=none",
   actions: { verify: act_, create: act_, replace: act_ },
 };
-const show = (cards: PortalCard[] | null) =>
+/** Como a página monta: os links criados acima da turma, que recomeça do zero (`key`) quando muda. `open`: os convites
+ * que a lista traz abertos, também os de quem não está nesta turma. */
+const show = (
+  cards: PortalCard[] | null,
+  tab = "turma",
+  open = cards && cards.flatMap((c) => c.invitationId ?? []),
+) =>
   act(async () =>
     root.render(
-      createElement(PortalInvites, { cards, nobodyText: "Ninguém por fazer.", ...shared }),
+      createElement(
+        PortalLinksProvider,
+        { tab, open } as Parameters<typeof PortalLinksProvider>[0],
+        createElement(PortalInvites, {
+          key: tab,
+          cards,
+          nobodyText: "Ninguém por fazer.",
+          ...shared,
+        }),
+      ),
     ),
   );
-const showWaiting = (cards: PortalCard[] | null) =>
-  act(async () => root.render(createElement(PortalWaiting, { cards, ...shared })));
+const showWaiting = (cards: PortalCard[]) =>
+  act(async () => {
+    const { slug, actions } = shared;
+    const withBack = cards.map((c) => ({
+      ...c,
+      back: `/app/academia/students/portal?class=${c.id}`,
+    }));
+    root.render(createElement(PortalWaiting, { cards: withBack, slug, actions }));
+  });
 
 const person = (name: string) => {
   const el = box.all().find((e) => e.localName === "li" && e.getAttribute("aria-label") === name);
@@ -102,7 +129,7 @@ async function tap(name: string, label: string) {
   await act(async () => props(el).onClick({}));
 }
 /** Envia o formulário do cartão com o que ele leva escondido, como o navegador faria. */
-async function send(name: string, answer: Answer | "lost") {
+async function send(name: string, answer: Answer | Promise<Answer> | "lost") {
   server.answer = answer;
   const li = person(name);
   const form = li.all().find((e) => e.localName === "form");
@@ -117,6 +144,13 @@ async function send(name: string, answer: Answer | "lost") {
     startTransition(() => props(form).action(data));
   });
 }
+/** Abre o WhatsApp ou copia: o clique sobe do botão até o bloco do link. */
+const useLink = (scope: El) =>
+  act(async () => {
+    const block = scope.all().find((e) => props(e).onCopy)!;
+    props(block).onClick({ target: { closest: () => block } });
+  });
+const times = (text: string) => box.textContent.split(text).length - 1;
 const heading = (text: string) =>
   box
     .all()
@@ -195,16 +229,129 @@ describe("o link criado", () => {
     expect(person("Bia").textContent).toContain("Pediu para não receber mensagens.");
   });
 
-  it.each([
-    ["outra pessoa criou outro", opened("convite-2")[1]!],
-    ["a pessoa já entrou", card("Bia", { situation: "in", label: "Já entrou", email: null })],
-    ["o e-mail mudou", card("Bia", { situation: "unverified", label: "Falta conferir" })],
-  ])("some quando deixa de valer: %s", async (_why, now) => {
+  /** Criado aqui, e a lista já o mostrou aberto. */
+  async function createdHere() {
     await show(list);
     await send("Bia", created());
+    await show(opened());
+    expect(person("Bia").textContent).toContain(LINK.message);
+  }
+
+  it.each([
+    ["outra pessoa criou outro", opened("convite-2")[1]!, "Criar outro link"],
+    ["revogaram o convite na ficha", card("Bia"), "Criar convite para Bia"],
+    [
+      "trocaram o e-mail de um aluno adulto",
+      card("Bia", { kind: "student", children: [], email: "nova@exemplo.test" }),
+      "Criar convite para Bia",
+    ],
+    [
+      "trocaram o e-mail de um responsável",
+      card("Bia", { situation: "unverified", children: [child("Theo")] }),
+      "Confirmar vínculo",
+    ],
+  ])("sai quando deixa de valer, a tela diz, e dá para seguir: %s", async (_why, now, button) => {
+    await createdHere();
     await show([list[0]!, now, list[2]!]);
     expect(person("Bia").textContent).not.toContain(LINK.message);
-    expect(person("Bia").textContent).toContain(now.label);
+    expect(person("Bia").textContent).toContain("O link criado aqui já não funciona");
+    expect(controls("Bia")).toEqual([button]);
+    // Uma lista que não volta não o traz de novo.
+    await show(null);
+    expect(person("Bia").textContent).not.toContain(LINK.message);
+  });
+
+  it("aceito, sai sem aviso: a pessoa entrou", async () => {
+    await createdHere();
+    await show([list[0]!, card("Bia", { situation: "in", label: "Já entrou" }), list[2]!]);
+    expect(person("Bia").textContent).toContain("Já entrou");
+    expect(person("Bia").textContent).not.toMatch(/invite\/portal|já não funciona/);
+  });
+
+  it("um irmão cadastrado depois: o link continua, com a conferência que falta", async () => {
+    await createdHere();
+    const sibling = card("Bia", {
+      situation: "unverified",
+      label: "Falta conferir",
+      children: [child("Nina"), child("Theo", "mother", true)],
+    });
+    await show([list[0]!, sibling, list[2]!], "turma", ["convite-1"]);
+    expect(person("Bia").textContent).toContain(LINK.message);
+    expect(controls("Bia").slice(1)).toEqual(["Copiar mensagem", "Confirmar vínculo"]);
+    // A resposta da conferência não apaga o link.
+    await tap("Bia", "Confirmar vínculo");
+    await send("Bia", { status: "success", message: "O convite continua valendo." });
+    await show(opened());
+    expect(person("Bia").textContent).toContain("O convite continua valendo.");
+    expect(person("Bia").textContent).toContain(LINK.message);
+  });
+
+  it("um adulto cadastrado depois com o mesmo e-mail: o link continua, com o conserto", async () => {
+    await createdHere();
+    const same = card("Bia", { kind: "student", children: [], situation: "same_email" });
+    await show([list[0]!, same, list[2]!], "turma", ["convite-1"]);
+    expect(person("Bia").textContent).toContain(LINK.message);
+    expect(controls("Bia").at(-1)).toBe("Corrigir o e-mail de Bia");
+  });
+
+  it("a pessoa saiu da turma no meio: o link fica na tela, com o nome dela e o foco", async () => {
+    await show(list);
+    await send("Bia", created());
+    // O cartão sai com o foco dentro.
+    doc.activeElement = doc.body;
+    await show([list[0]!, list[2]!], "turma", ["convite-1"]);
+    expect(has("Bia")).toBe(false);
+    expect(times(LINK.message)).toBe(1);
+    expect(box.textContent).toContain("Convite de Bia criado. Agora mande.");
+    expect(doc.activeElement.textContent).toContain("Convite de Bia criado.");
+    // A turma esvaziou: a frase da turma e o link.
+    await show([], "turma", ["convite-1"]);
+    expect(times(LINK.message)).toBe(1);
+    expect(box.textContent).toContain("Ninguém por fazer.");
+    // Revogado, sai.
+    await show([], "turma", []);
+    expect(box.textContent).toBe("Ninguém por fazer.");
+  });
+
+  it("trocou de turma antes da resposta: o link aparece na outra, e no cartão ao voltar", async () => {
+    await show(list, "a");
+    let answer!: (value: Answer) => void;
+    await send("Bia", new Promise((resolve) => (answer = resolve)));
+    await show([card("Dora")], "b");
+    expect(times("Convite de Bia")).toBe(0);
+    doc.activeElement = person("Dora");
+    await act(async () => answer(created()));
+    expect(box.textContent).toContain("Convite de Bia criado. Agora mande.");
+    // Quem já está em outro ponto da tela não é interrompido.
+    expect(doc.activeElement === person("Dora")).toBe(true);
+    // A atualização que o Next pede depois já traz o convite aberto; se ela falhar, o link também fica.
+    await show([card("Dora")], "b", ["convite-1"]);
+    await show(null, "b");
+    expect(times(LINK.message)).toBe(1);
+    await show(opened(), "a");
+    expect(times(LINK.message)).toBe(1);
+    expect(person("Bia").textContent).toContain(LINK.message);
+  });
+
+  it("na troca de turma, o link que ninguém usou vai junto, e o que já foi mandado fica para trás", async () => {
+    await show(list, "a");
+    await send("Bia", created());
+    await send("Caio", created({ invitationId: "convite-9", message: "Oi, Caio!" }));
+    const open = ["convite-1", "convite-9"];
+    const both = [
+      list[0]!,
+      opened()[1]!,
+      card("Caio", { situation: "open", invitationId: "convite-9" }),
+    ];
+    await show(both, "a", open);
+    await useLink(person("Bia"));
+    // Usado, ele continua onde está: o WhatsApp pode não ter aberto.
+    expect(person("Bia").textContent).toContain(LINK.message);
+    await show([card("Dora")], "b", open);
+    expect(times(LINK.message)).toBe(0);
+    expect(box.textContent).toContain("Convite de Caio criado. Agora mande.");
+    await show(null, "c", null);
+    expect(times("Oi, Caio!")).toBe(1);
   });
 
   it("criar outro link: pergunta antes, manda o convite que estava na tela e troca o link", async () => {
@@ -220,8 +367,16 @@ describe("o link criado", () => {
       personId: "Bia",
       invitationId: "convite-1",
     });
+    // Na tela, antes mesmo de a lista voltar; e, se ela não voltar, ele fica.
+    expect(person("Bia").textContent).toContain(LINK.message);
+    await show(null);
+    expect(person("Bia").textContent).toContain(LINK.message);
     await show(opened("convite-2"));
     expect(person("Bia").textContent).toContain(LINK.message);
+    expect(controls("Bia")).toEqual([
+      "Abrir WhatsApp para Bia (abre em outra aba)",
+      "Copiar mensagem",
+    ]);
   });
 
   it("recusado, a pergunta fecha e o motivo fica no cartão", async () => {
@@ -264,7 +419,7 @@ describe("a conferência", () => {
   it("mãe de um e pai de outro: o aviso, a ficha de cada um e uma pergunta por criança", async () => {
     await show([unverified("Bia", [child("Davi", "father"), child("Theo")])]);
     expect(person("Bia").textContent).toContain(
-      "pode ser outra família com o mesmo e-mail. Confira uma por uma. Se alguma não for desta pessoa, acerte o responsável na ficha dela.",
+      "O parentesco não é o mesmo com todas as crianças: pode ser outra família com o mesmo e-mail. Confira uma por uma. Se alguma não for desta pessoa, acerte o responsável na ficha dela.",
     );
     expect(controls("Bia")).toEqual([
       "Ficha de Davi",
@@ -281,6 +436,19 @@ describe("a conferência", () => {
     expect(controls("Bia")).toEqual([
       "Ficha de Davi",
       "Ficha de Theo",
+      "Confirmar vínculo com Theo",
+    ]);
+  });
+
+  it("sem o parentesco no cadastro: uma pergunta por criança, e o aviso diz o motivo certo", async () => {
+    const kids = [child("Davi", "legal_guardian"), child("Theo", "legal_guardian")];
+    await show([unverified("Bia", kids)]);
+    expect(person("Bia").textContent).toContain(
+      "O cadastro não diz o parentesco com estas crianças: pode ser outra família com o mesmo e-mail. Confira uma por uma.",
+    );
+    expect(person("Bia").textContent).not.toContain("não é o mesmo com todas");
+    expect(controls("Bia").slice(-2)).toEqual([
+      "Confirmar vínculo com Davi",
       "Confirmar vínculo com Theo",
     ]);
   });
@@ -304,6 +472,13 @@ describe("a conferência", () => {
     await showWaiting([waiting]);
     expect(heading("Entraram e esperam você")).toBe("Entraram e esperam você 1");
     await tap("Bia", "Confirmar vínculo");
+    // Corrigir o e-mail volta para a turma dela, e não para a que está aberta: depois da troca, é lá que o cartão fica.
+    const fix = person("Bia")
+      .all()
+      .find((e) => e.textContent.startsWith("O e-mail está errado? Corrigir"));
+    expect(fix!.getAttribute("href")).toBe(
+      `/app/academia/guardians/Bia/edit?from=${encodeURIComponent("/app/academia/students/portal?class=Bia")}`,
+    );
     await send("Bia", { status: "success", message: "Bia já vê Theo no portal." });
     await showWaiting([]);
     expect(has("Bia")).toBe(false);
@@ -332,7 +507,7 @@ describe("o que cada cartão oferece", () => {
       ["Preencher o e-mail de Sem"],
       ["Corrigir o e-mail de Mesmo"],
       ["Abrir a ficha de Orfa"],
-      [],
+      ["Não é você? Corrigir o e-mail de Dono"],
       ["Criar convite para Vencido"],
     ]);
     expect(person("Dono").textContent).toContain("Outra pessoa precisa convidar.");

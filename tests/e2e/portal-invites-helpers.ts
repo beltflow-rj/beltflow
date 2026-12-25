@@ -196,9 +196,32 @@ export async function verifiedChildren(owner: Client, guardianId: string): Promi
 export const personCard = (page: Page, name: string) =>
   page.getByRole("listitem", { name, exact: true });
 
+/** A pílula de uma turma. */
+export const classPill = (page: Page, name: string) =>
+  page.getByRole("navigation", { name: "Turmas" }).getByRole("link", { name });
+
 /** O link criado, no cartão. */
 export const readyLink = (scope: Locator) =>
   scope.getByRole("status").filter({ hasText: "Convite criado. Agora mande." });
+
+/** O link criado para quem não tem cartão na turma aberta. */
+export const looseLink = (page: Page, name: string) =>
+  page.getByRole("status").filter({ hasText: `Convite de ${name} criado. Agora mande.` });
+
+/** A próxima ação grava no servidor, e a resposta fica presa até alguém chamar o que isto devolve. */
+export async function holdNextAnswer(page: Page): Promise<() => void> {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let held = false;
+  await page.route("**/students/portal**", async (route) => {
+    if (held || !route.request().headers()["next-action"]) return route.fallback();
+    held = true;
+    const response = await route.fetch();
+    await released;
+    await route.fulfill({ response });
+  });
+  return release;
+}
 
 export async function press(scope: Locator, name: string | RegExp) {
   const button = scope.getByRole("button", { name });

@@ -34,6 +34,7 @@ const mocks = vi.hoisted(() => ({
   invitations: [] as unknown[],
   asked: [] as unknown[][],
   used: 0 as number | Error,
+  suspended: false as boolean | Error,
   contact: { phone: "21999990000", optedOut: false } as unknown,
   rpcs: [] as [string, Record<string, unknown>][],
   /** Uma resposta por função; sem nada, sucesso vazio. */
@@ -84,6 +85,10 @@ vi.mock("@/lib/data/portal-access", () => ({
   countInvitesThisHour: async (academyId: string) => {
     mocks.asked.push(["used", academyId]);
     return read(mocks.used);
+  },
+  isAcademySuspended: async (academyId: string) => {
+    mocks.asked.push(["suspended", academyId]);
+    return read(mocks.suspended);
   },
   getInviteContact: async (academyId: string, person: { id: string }) => {
     mocks.asked.push(["contact", academyId, person.id]);
@@ -144,6 +149,7 @@ const open = (kind: "student" | "guardian", targetId: string): PortalInvitationS
   targetId,
   createdAt: "2027-02-22T15:00:00Z",
   expiresAt: "2027-03-01T15:00:00Z",
+  createdBy: DONO.id,
 });
 /** O formulário da tela, com campos que tentam escolher a academia. */
 function form(fields: Record<string, string>): FormData {
@@ -178,6 +184,7 @@ beforeEach(() => {
   mocks.invitations = [];
   mocks.asked = [];
   mocks.used = 0;
+  mocks.suspended = false;
   mocks.contact = { phone: "21999990000", optedOut: false };
   mocks.rpcs = [];
   mocks.answers = {};
@@ -239,6 +246,16 @@ describe("Confirmar vínculo, com o que estava na tela", () => {
     expect(mocks.rpcs).toEqual([
       ["verify_guardian_link", { p_student_id: DAVI, p_guardian_id: MAE }],
     ]);
+  });
+
+  it("sem o parentesco escrito, um 'sim' também só vale para uma criança", async () => {
+    const legal = { relationship: "legal_guardian" } as const;
+    mocks.students = [kid(THEO, "Theo Almeida", legal), kid(DAVI, "Davi Lima", legal)];
+    expect((await ask({ childIds: `${THEO},${DAVI}`, ...legal })).status).toBe("error");
+    expect(mocks.rpcs).toEqual([]);
+    expect((await ask({ childIds: THEO, ...legal })).message).toBe(
+      "Vínculo com Theo Almeida confirmado. Falta conferir Davi Lima.",
+    );
   });
 
   it("o e-mail mudou com a tela aberta: recusa, mostra o novo e refaz a lista", async () => {
@@ -430,7 +447,7 @@ describe("Criar outro link", () => {
   });
 
   it("com vaga na hora, derruba o de antes e cria o novo", async () => {
-    mocks.used = 29;
+    mocks.used = 28;
     mocks.answers.create_portal_invitation = [created()];
     const answer = await replace();
     expect(answer.status).toBe("success");
@@ -454,19 +471,53 @@ describe("Criar outro link", () => {
     expect(mocks.rpcs).toEqual([]);
   });
 
-  it("sem conseguir contar os da hora ou ler o contato, nada é derrubado", async () => {
-    mocks.used = new Error("banco fora");
-    expect((await replace()).message).toBe(GENERIC_ERROR);
-    mocks.used = 0;
-    mocks.contact = new Error("banco fora");
-    expect((await replace()).message).toBe(GENERIC_ERROR);
+  it("com 29, a última vaga fica de folga: duas pessoas trocando juntas derrubariam dois para criar um", async () => {
+    mocks.used = 29;
+    expect(await replace()).toEqual({
+      status: "error",
+      message:
+        "Nesta hora só cabe mais 1 convite. Se outra pessoa o usar no mesmo instante, este link cai sem outro no lugar. Dá para trocar a partir das 20:00. O link de antes continua valendo.",
+    });
+    expect(mocks.rpcs).toEqual([]);
+    // Quem ainda não tem convite usa a última: nada cai.
+    mocks.invitations = [];
+    mocks.answers.create_portal_invitation = [created()];
+    const first = { kind: "student", personId: RITA, email: "rita@exemplo.test" };
+    expect((await run(createPortalLinkAction, first)).status).toBe("success");
+  });
+
+  it("academia suspensa com a tela aberta: o banco deixaria revogar e recusaria criar, e nada é derrubado", async () => {
+    mocks.suspended = true;
+    expect(await replace()).toEqual({
+      status: "error",
+      message: `${translateDbError({ message: "academy_suspended" })} O link de antes continua valendo.`,
+    });
+    expect(mocks.asked).toContainEqual(["suspended", ACADEMY.id]);
+    expect(mocks.rpcs).toEqual([]);
+    // A lista não é refeita: ela viria só com o aviso de suspensa, e levaria a resposta junto.
+    expect(mocks.revalidated).toEqual([]);
+  });
+
+  it("sem conseguir contar os da hora, ler o contato ou a situação da academia, nada é derrubado", async () => {
+    for (const read of ["used", "contact", "suspended"] as const) {
+      const before = mocks[read];
+      mocks[read] = new Error("banco fora");
+      expect((await replace()).message, read).toBe(GENERIC_ERROR);
+      mocks[read] = before as never;
+    }
     expect(mocks.rpcs).toEqual([]);
   });
 
-  it("outra pessoa já trocou o convite: o dela, que pode ter ido, não cai", async () => {
-    expect((await replace({ invitationId: NEW_INVITATION })).status).toBe("error");
+  it("outra pessoa já trocou o convite, ou a resposta se perdeu: o de agora, que pode ter ido, não cai", async () => {
+    expect(await replace({ invitationId: NEW_INVITATION })).toEqual({
+      status: "error",
+      message:
+        "O convite de Rita Lima foi trocado, e o link de antes já não funciona. Se ninguém mandou o novo, toque em “Criar outro link”.",
+    });
+    expect(mocks.revalidated).toEqual([PAGE]);
+    // Sem convite aberto, o cadastro é que mudou.
     mocks.invitations = [];
-    expect((await replace()).status).toBe("error");
+    expect((await replace()).message).toContain("O cadastro desta pessoa mudou");
     expect(mocks.rpcs).toEqual([]);
   });
 
