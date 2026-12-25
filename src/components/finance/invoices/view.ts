@@ -304,7 +304,7 @@ export function cancelledStudentsLine(count: number): string {
     : `${count} alunos tiveram a mensalidade deste mês cancelada:`;
 }
 
-/** O que a confirmação de "Gerar de novo" diz: quem recebe, o que mais sai junto e o total de tudo. */
+/** O que a confirmação de "Gerar de novo" diz: quem recebe, o que mais sai junto, o total de tudo e quando vence. */
 export function regenerateConfirmLines(preview: GenerationPreview): string[] {
   const n = preview.cancelled.length;
   const moved = preview.moved + preview.cancelled.filter((s) => s.moved).length;
@@ -318,7 +318,7 @@ export function regenerateConfirmLines(preview: GenerationPreview): string[] {
       : preview.toCreate === 1
         ? "Junto, sai 1 mensalidade que ainda falta neste mês."
         : `Junto, saem ${preview.toCreate} mensalidades que ainda faltam neste mês.`,
-    `Total: ${formatBRL(total.cents)} em ${plural(total.count, "mensalidade", "mensalidades")}.`,
+    `Total: ${formatBRL(total.cents)} em ${plural(total.count, "mensalidade", "mensalidades")}. ${total.dueDates.length === 1 ? "Vencimento" : "Vencimentos"}: ${dueDatesText(total.dueDates)}.`,
     movedDueLine(moved, preview.movedDueOn),
   ].filter((line) => line !== null);
 }

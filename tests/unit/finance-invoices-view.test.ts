@@ -197,14 +197,18 @@ describe("textos", () => {
     };
     expect(regenerateConfirmLines(preview({ cancelled: [{ ...one, moved: false }] }))).toEqual([
       "Gerar de novo para o aluno que teve a mensalidade cancelada? A cancelada continua na lista, e ele recebe uma nova, com o valor de hoje do primeiro plano dele neste mês.",
-      "Total: R$ 150,00 em 1 mensalidade.",
+      "Total: R$ 150,00 em 1 mensalidade. Vencimento: 29/12.",
     ]);
-    // O total é o de tudo o que sai ali: as duas de novo e as três que faltavam.
+    // O total e os vencimentos são os de tudo o que sai ali: as duas de novo e as três que faltavam.
     expect(
       regenerateConfirmLines(
         preview({
           toCreate: 3,
           totalCents: 41050,
+          dueDates: [
+            { dueOn: "2026-12-20", count: 2 },
+            { dueOn: "2026-12-29", count: 1 },
+          ],
           moved: 1,
           cancelled: [one, { ...one, id: "a2", amountCents: 9950, moved: false }],
         }),
@@ -212,7 +216,7 @@ describe("textos", () => {
     ).toEqual([
       expect.stringMatching(/^Gerar de novo para os 2 alunos que tiveram/),
       "Junto, saem 3 mensalidades que ainda faltam neste mês.",
-      "Total: R$ 660,00 em 5 mensalidades.",
+      "Total: R$ 660,00 em 5 mensalidades. Vencimentos: 2 em 20/12 e 3 em 29/12.",
       "O vencimento de 2 seria hoje ou já passou: elas vencem em 29/12/2026.",
     ]);
   });

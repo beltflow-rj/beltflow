@@ -426,7 +426,9 @@ describe("Gerar mensalidades", () => {
     );
     await click("Voltar");
     await click("Gerar de novo para ele");
-    expect(heard()).toMatch(/^Gerar de novo para o aluno.*Total: R\$ 450,00 em 3 mensalidades\.$/);
+    expect(heard()).toMatch(
+      /^Gerar de novo para o aluno.*Total: R\$ 450,00 em 3 mensalidades\. Vencimento: 28\/12\.$/,
+    );
   });
 
   it("a confirmação leva a conta que a pessoa leu; recusada, a pergunta passa a valer para a nova", async () => {
