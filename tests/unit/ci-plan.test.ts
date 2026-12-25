@@ -267,6 +267,8 @@ describe("scripts/ci-plan.mjs num repositório de verdade", () => {
   const nameOf = (id: string) => Object.keys(sha).find((name) => sha[name] === id);
   /** Como terminou o CI de cada commit ("nome evento"). Sem linha aqui, terminou verde. */
   let results: Record<string, string[]>;
+  /** O nome das rodadas. O das de PR começa pelo destino (`run-name` do ci.yml). */
+  let runName: string;
   let status: number;
   let asked: string[];
 
@@ -309,7 +311,8 @@ describe("scripts/ci-plan.mjs num repositório de verdade", () => {
       const { pathname, searchParams } = new URL(request.url!, "http://github");
       const question = `${nameOf(searchParams.get("head_sha")!)} ${searchParams.get("event")}`;
       asked.push(`${question} ${pathname} ${request.headers.authorization}`);
-      const runs = (results[question] ?? ["success"]).map((conclusion) => ({ conclusion }));
+      const conclusions = results[question] ?? ["success"];
+      const runs = conclusions.map((conclusion) => ({ conclusion, display_title: runName }));
       response.statusCode = status;
       response.end(JSON.stringify({ workflow_runs: runs }));
     });
@@ -318,6 +321,7 @@ describe("scripts/ci-plan.mjs num repositório de verdade", () => {
 
   beforeEach(() => {
     results = {};
+    runName = "[develop] Um PR";
     status = 200;
     asked = [];
   });
@@ -448,6 +452,20 @@ describe("scripts/ci-plan.mjs num repositório de verdade", () => {
     TIMEOUT,
   );
 
+  it.each<[string, string]>([
+    ["o PR empilhado que mudou de destino", "[feature/a] Um PR"],
+    ["o título que imita o destino", "[feature/a] [develop] Um PR"],
+    ["a rodada que não diz o destino", "Um PR"],
+  ])(
+    "depois do merge, só prova o que foi testado contra o develop: %s não prova",
+    async (_, name) => {
+      runName = name;
+      const on = "start+database+stacked";
+      await answers(true, 'mudou "src/lib/x.ts"', "app", on, pushed(on));
+    },
+    TIMEOUT,
+  );
+
   it("o develop que andou e desfez tem o mesmo conteúdo do PR: só o histórico mostra a diferença", () => {
     const trees = ["undone+database", "database"].map((name) => `${sha[name]}^{tree}`);
     const [landed, tip] = git(["rev-parse", ...trees]).split("\n");
@@ -546,6 +564,12 @@ describe("os arquivos de .github/workflows", () => {
     // Com o "|| true", um defeito no script não deixa o check vermelho: sem resposta, os testes rodam.
     expect(plan).toContain(`id: plan\n        run: node scripts/ci-plan.mjs ${id} || true\n`);
     expect(plan).toContain("GITHUB_TOKEN: ${{ github.token }}");
+  });
+
+  it("ci.yml: a rodada diz o destino do PR, e a chave do trabalho lê as rodadas anteriores", () => {
+    const name = "format('[{0}] {1}', github.base_ref, github.event.pull_request.title)";
+    expect(ci).toContain(`\nrun-name: \${{ github.base_ref && ${name} || '' }}\n`);
+    expect(ci).toContain("\npermissions:\n  contents: read\n  actions: read\n");
   });
 
   it("todo passo depois da decisão a obedece, menos a busca de segredos, que roda sempre", () => {

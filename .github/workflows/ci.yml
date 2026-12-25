@@ -1,4 +1,7 @@
 name: CI
+# O destino do PR vai no começo do nome da rodada: depois do merge, scripts/ci-plan.mjs só aceita como prova a que foi
+# feita contra o develop. Fora de um PR, o nome é o de sempre.
+run-name: ${{ github.base_ref && format('[{0}] {1}', github.base_ref, github.event.pull_request.title) || '' }}
 
 # Os dois trabalhos daqui são os checks que o merge exige. Por isso não há filtro de arquivos em cima nem
 # `if` no trabalho: eles sempre começam e terminam. O primeiro passo, "What this run has to test", decide se o

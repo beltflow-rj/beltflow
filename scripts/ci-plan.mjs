@@ -99,7 +99,11 @@ async function ciPassed(sha, event) {
     signal: AbortSignal.timeout(20_000),
   });
   if (!response.ok) throw new Error(`o GitHub respondeu ${response.status}`);
-  return passed((await response.json()).workflow_runs);
+  const { workflow_runs: runs } = await response.json();
+  if (event === "push") return passed(runs);
+  // Trocar o destino de um PR não roda os testes de novo, e o que passou contra outra branch era outra mistura.
+  // O destino de cada rodada está no começo do nome dela: é o run-name do ci.yml.
+  return passed(runs.filter((run) => run.display_title.startsWith("[develop] ")));
 }
 
 async function readFacts(job) {
