@@ -681,6 +681,16 @@ describe("e-mail repetido na planilha", () => {
     ]);
   });
 
+  it("um caractere que ninguém vê no nascimento não esconde o responsável nem troca o de outra criança", () => {
+    const html = render(sheet([LIA.replace("10/05/2018", "2018-05-10\u200b"), DAVI]));
+    expect(rowText(html, 2)).toContain("Lia Prado 10/05/2018");
+    expect(rowText(html, 2)).toContain("Responsável: Carla Prado (mãe), (21) 99999-0001");
+    expect(repeated(html)!.items).toEqual([
+      "familia@exemplo.test : fica Carla Prado (linha 2), e não entra Jorge Rocha (linha 3).",
+    ]);
+    expect(rowText(html, 3)).toContain("Responsável: Carla Prado (pai), (21) 99999-0001");
+  });
+
   it("quem já tem ficha na academia aparece como está na ficha, e não na planilha", () => {
     const known = [{ email: EMAIL, fullName: "Carla Prado Lima", phone: "5521977770003" }];
     const html = render(sheet([LIA, DAVI], known));
@@ -744,6 +754,20 @@ describe("e-mail repetido na planilha", () => {
     expect(text(html)).toContain("Importar 12 alunos");
   });
 
+  it("três alunos primeiro e a planilha inteira depois: o aviso conta e cita quem já entrou", () => {
+    const html = render(
+      previewOf([COLUMNS, adult("Ana"), adult("Bia")].join("\n"), [
+        ["duplicate", "import_duplicate_existing"],
+        ["create"],
+      ]),
+    );
+    expect(repeated(html)!.text).toBe(
+      "familia@exemplo.test aparece em 2 alunos. No BeltFlow, cada e-mail é de uma pessoa só: deixe em branco quem não tem. Está nas linhas 2 e 3.",
+    );
+    expect(marks(html, 2)).toEqual([]);
+    expect(marks(html, 3)).toEqual(["Este e-mail também está na linha 2."]);
+  });
+
   it("dois e-mails de adultos, e os responsáveis junto: um aviso só, a regra uma vez em cada parte", () => {
     const html = render(
       sheet([
@@ -770,6 +794,15 @@ describe("e-mail repetido na planilha", () => {
     expect(marks(html, 2)).toEqual(["Tem 18 anos ou mais: o responsável da planilha não entra."]);
     expect(rowText(html, 2)).not.toContain("Rosa");
     expect(repeated(html)).toBeNull();
+  });
+
+  it("telefone com dígito a mais: a linha mostra o número que vai para a ficha, e não trava", () => {
+    const html = render(sheet([kid("Lia", "Carla Prado", "Mãe", "(21) 3333-4444 (2)")]));
+    expect(rowText(html, 2)).toContain("Responsável: Carla Prado (mãe), (21) 33334-4442");
+    expect(marks(html, 2)).toEqual([
+      "O telefone do responsável, (21) 33334-4442, parece ter dígito a mais ou trocado. Confira.",
+    ]);
+    expect(text(html)).toContain("Importar 1 aluno");
   });
 
   it("menor ou adulto é pelo dia da academia, e não pelo relógio do aparelho", () => {

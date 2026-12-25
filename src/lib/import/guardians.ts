@@ -1,4 +1,12 @@
-import { type ImportPreviewRow, type ImportRow, listText } from "@/lib/import/students";
+import {
+  DUPLICATE_IN_FILE,
+  type ImportPreviewRow,
+  type ImportRow,
+  isOddPhone,
+  listText,
+  normalizeLabel,
+  studentKey,
+} from "@/lib/import/students";
 import {
   formatPhoneBR,
   isMinor,
@@ -38,7 +46,7 @@ export type EmailConflict = {
   lost: { name: string; rowNumbers: number[] }[];
 };
 
-/** Um e-mail que a planilha dá a mais de um aluno adulto. */
+/** Um e-mail que a planilha dá a mais de um aluno adulto, com uma linha de cada um. */
 export type SharedEmail = { email: string; rowNumbers: number[] };
 
 export type ImportEmails = {
@@ -50,7 +58,8 @@ export type ImportEmails = {
 };
 
 type Rows = readonly ImportRow[];
-type Results = readonly Pick<ImportPreviewRow, "rowNumber" | "outcome">[];
+type Results = readonly (Pick<ImportPreviewRow, "rowNumber" | "outcome"> &
+  Partial<Pick<ImportPreviewRow, "errorKey">>)[];
 /** A linha da planilha, como o Excel numera, de cada rowNumber. */
 type LineOf = (rowNumber: number) => number;
 
@@ -83,7 +92,7 @@ const entering = (rows: Rows, results: Results) =>
 export function guardianEmails(rows: Rows, results: Results, today: string | null): Set<string> {
   return new Set(
     entering(rows, results)
-      .filter(({ row }) => rowIsMinor(row, today))
+      .filter(({ row }) => rowIsMinor(row, today) !== false)
       .map(({ row }) => emailKey(row.guardian_email))
       .filter((email) => email !== ""),
   );
@@ -110,6 +119,28 @@ function emailConflicts(guardians: ReadonlyMap<number, RowGuardian>): EmailConfl
 }
 
 /**
+ * Os e-mails de mais de um aluno adulto, quando algum deles entra agora. Quem já está cadastrado conta: a tela manda
+ * importar três alunos e só depois a planilha inteira. Ele pode estar em mais de uma linha, e é uma pessoa só.
+ */
+function sharedEmails(rows: Rows, results: Results, today: string | null): SharedEmail[] {
+  const byEmail = new Map<string, Map<string, Results[number]>>();
+  for (const result of results) {
+    const row = rows[result.rowNumber - 1] ?? {};
+    const email = emailKey(row.email);
+    if (email === "" || rowIsMinor(row, today) !== false) continue;
+    if (result.outcome === "error" || result.errorKey === DUPLICATE_IN_FILE) continue;
+    const students = byEmail.get(email) ?? new Map<string, Results[number]>();
+    byEmail.set(email, students);
+    const student = studentKey(row);
+    if (!students.has(student)) students.set(student, result);
+  }
+  return [...byEmail]
+    .map(([email, students]) => ({ email, lines: [...students.values()] }))
+    .filter(({ lines }) => lines.length > 1 && lines.some(({ outcome }) => outcome === "create"))
+    .map(({ email, lines }) => ({ email, rowNumbers: lines.map(({ rowNumber }) => rowNumber) }));
+}
+
+/**
  * De quem é cada e-mail da planilha. `known`: as fichas da academia, uma por e-mail (listKnownGuardians). `today`: o
  * dia da academia (AAAA-MM-DD).
  */
@@ -124,19 +155,15 @@ export function importEmails(
     known.map((guardian) => [guardian.email, { ...guardian, from: null }]),
   );
   const guardians = new Map<number, RowGuardian>();
-  const adults = new Map<string, number[]>();
   for (const { rowNumber, row } of entering(rows, results)) {
-    if (!rowIsMinor(row, today)) {
-      const email = emailKey(row.email);
-      if (email !== "") adults.set(email, [...(adults.get(email) ?? []), rowNumber]);
-      continue;
-    }
+    // O banco ignora o responsável do adulto. Nascimento que daqui não se lê não faz de ninguém um adulto.
+    if (rowIsMinor(row, today) === false) continue;
     const fullName = cell(row.guardian_full_name);
     if (fullName === "") continue;
     const phone = cell(row.guardian_phone) || null;
     const email = emailKey(row.guardian_email) || null;
     // Sem e-mail, irmãos com o mesmo nome e telefone dividem a ficha, só dentro da planilha.
-    const key = email ?? `${nameKey(fullName)}|${phone ?? ""}`;
+    const key = email ?? `${nameKey(fullName)}|${onlyDigits(phone)}`;
     const owner = kept.get(key) ?? { fullName, phone, email, from: rowNumber };
     kept.set(key, owner);
     guardians.set(rowNumber, {
@@ -148,9 +175,7 @@ export function importEmails(
   return {
     guardians,
     conflicts: emailConflicts(guardians),
-    shared: [...adults]
-      .filter(([, rowNumbers]) => rowNumbers.length > 1)
-      .map(([email, rowNumbers]) => ({ email, rowNumbers })),
+    shared: sharedEmails(rows, results, today),
   };
 }
 
@@ -227,9 +252,33 @@ function lostReason(kept: RowGuardian, { done, lineOf }: NoteOptions): string | 
     : `${out}: vale o responsável da ${line}, sem telefone.`;
 }
 
+/** O que se escreve na coluna do responsável quando não há um. */
+const NOBODY = /^(x+|n ?a|(nenhum|sem|nao (tem|ha|possui|se aplica))( responsavel)?)$/;
+
+/** A linha traz um responsável? Um "-" ou um "não tem" preenche a célula e não é ninguém, nem o parentesco sozinho. */
+function hasGuardian(row: ImportRow): boolean {
+  const name = cell(row.guardian_full_name);
+  return (
+    cell(row.guardian_email).includes("@") ||
+    /\d/.test(cell(row.guardian_phone)) ||
+    (/\p{L}.*\p{L}/su.test(name) && !NOBODY.test(normalizeLabel(name)))
+  );
+}
+
+/** "O telefone do aluno, (21) 33334-4442, parece ter dígito a mais ou trocado. Confira." */
+function oddPhoneText(
+  value: ImportRow["phone"],
+  whose: "aluno" | "responsável",
+  personal: boolean,
+): string | null {
+  const phone = cell(value);
+  if (!isOddPhone(phone)) return null;
+  return `O telefone do ${whose}${personal ? `, ${formatPhoneBR(phone)},` : ""} parece ter dígito a mais ou trocado. Confira.`;
+}
+
 /**
- * O que uma linha perde ou repete, em frases. `personal: false` nos arquivos baixados. No aluno de 18 anos ou mais, o
- * banco ignora o responsável da planilha sem dizer nada, e o ano de nascimento pode estar errado.
+ * O que uma linha perde, repete ou pede para conferir, em frases. `personal: false` nos arquivos baixados. No aluno de
+ * 18 anos ou mais, o banco ignora o responsável da planilha sem dizer nada, e o ano de nascimento pode estar errado.
  */
 export function rowNotes(
   { guardians, shared }: ImportEmails,
@@ -237,13 +286,14 @@ export function rowNotes(
   { rowNumber, outcome }: Results[number],
   options: NoteOptions & { today: string | null; personal?: boolean },
 ): string[] {
+  // A ficha de quem já está cadastrado não muda com nada disto.
+  if (outcome === "duplicate" || outcome === "completed") return [];
   const { done, lineOf, today, personal = true } = options;
   const notes: (string | null)[] = [];
   const kept = guardians.get(rowNumber);
   if (kept) notes.push((personal ? lostText : lostReason)(kept, options));
-  const guardian = [row.guardian_full_name, row.guardian_email, row.guardian_phone];
-  const filled = guardian.some((value) => cell(value) !== "");
-  if (filled && (outcome === "create" || outcome === "error") && rowIsMinor(row, today) === false)
+  const adult = rowIsMinor(row, today) === false;
+  if (adult && hasGuardian(row))
     notes.push(`Tem 18 anos ou mais: o responsável da planilha não ${done ? "entrou" : "entra"}.`);
   const others = shared
     .find(({ rowNumbers }) => rowNumbers.includes(rowNumber))
@@ -252,5 +302,9 @@ export function rowNotes(
     notes.push(
       `${personal ? "Este e-mail" : "O e-mail do aluno"} também está ${others.length === 1 ? "na" : "nas"} ${linesText(others, lineOf)}.`,
     );
+  notes.push(oddPhoneText(row.phone, "aluno", personal));
+  // O do responsável, só quando é esta linha que cria a ficha dele, ou criaria sem o erro.
+  if (kept ? kept.from === rowNumber : outcome === "error" && !adult)
+    notes.push(oddPhoneText(row.guardian_phone, "responsável", personal));
   return notes.filter((note) => note !== null);
 }

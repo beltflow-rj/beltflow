@@ -8,7 +8,13 @@ import {
   rowIsMinor,
   rowNotes,
 } from "@/lib/import/guardians";
-import type { ImportOutcome, ImportRow } from "@/lib/import/students";
+import {
+  DUPLICATE_EXISTING,
+  DUPLICATE_IN_FILE,
+  type ImportOutcome,
+  type ImportRow,
+  normalizeImportPhone,
+} from "@/lib/import/students";
 
 // Sprint 16, parte B: de quem é a ficha do responsável quando a planilha repete um e-mail. A mesma regra está em
 // public.import_students (parte L do teste supabase/tests/database/61_import_classes_plans.sql).
@@ -46,11 +52,17 @@ function check(
   {
     known = [],
     outcomes = {},
-  }: { known?: KnownGuardian[]; outcomes?: Record<number, ImportOutcome> } = {},
+    errorKeys = {},
+  }: {
+    known?: KnownGuardian[];
+    outcomes?: Record<number, ImportOutcome>;
+    errorKeys?: Record<number, string>;
+  } = {},
 ) {
   const results = rows.map((_, index) => ({
     rowNumber: index + 1,
     outcome: outcomes[index + 1] ?? ("create" as const),
+    errorKey: errorKeys[index + 1] ?? null,
   }));
   const emails = importEmails(rows, results, known, TODAY);
   const notes = (rowNumber: number, options: { done?: boolean; personal?: boolean } = {}) =>
@@ -134,6 +146,16 @@ describe("quem fica com o e-mail", () => {
     ]);
     expect(kept(3)).toBe("Carla Prado, 21999990001");
     expect(texts[0]).toContain("fica Carla Prado (linha 3), e não entra Jorge Rocha (linha 4)");
+  });
+
+  it("o nascimento que daqui não se lê não faz da criança um adulto: o banco a criou", () => {
+    const rows = [{ ...LIA, birth_date: `${KID}\u200b` }, DAVI];
+    const { kept, texts } = check(rows);
+    expect(kept(1)).toBe("Carla Prado, 21999990001");
+    expect(kept(2)).toBe("Carla Prado, 21999990001");
+    expect(texts).toHaveLength(1);
+    const results = [{ rowNumber: 1, outcome: "create" as const }];
+    expect([...guardianEmails(rows, results, TODAY)]).toEqual([EMAIL]);
   });
 
   it("o menor que entra inativo também cria a ficha do responsável", () => {
@@ -259,7 +281,7 @@ describe("muita gente com o mesmo e-mail", () => {
 });
 
 describe("alunos adultos com o mesmo e-mail", () => {
-  it("contam só os adultos que entram agora", () => {
+  it("contam os adultos que entram; a linha com erro e a repetida na planilha, não", () => {
     const rows = [
       adult("Ana"),
       adult("Bia", " FAMILIA@exemplo.test"),
@@ -267,9 +289,30 @@ describe("alunos adultos com o mesmo e-mail", () => {
       adult("Duda", "duda@exemplo.test"),
     ];
     expect(check(rows).shared).toEqual([{ email: EMAIL, rowNumbers: [1, 2, 3] }]);
-    expect(check(rows, { outcomes: { 1: "error", 3: "duplicate" } }).shared).toEqual([]);
+    expect(
+      check(rows, {
+        outcomes: { 1: "error", 3: "duplicate" },
+        errorKeys: { 3: DUPLICATE_IN_FILE },
+      }).shared,
+    ).toEqual([]);
     // O e-mail do próprio menor não é o do portal dele: quem entra é o responsável.
     expect(check([adult("Ana"), { ...LIA, email: EMAIL }]).shared).toEqual([]);
+  });
+
+  it("três alunos primeiro e a planilha inteira depois: quem já entrou também conta", () => {
+    const rows = [adult("Ana"), adult("Bia"), adult("ANA "), adult("Caio"), adult("Duda")];
+    // A Ana, já cadastrada, está em duas linhas; a Bia só ganha o que falta na ficha.
+    const answers = {
+      outcomes: { 1: "duplicate", 2: "completed", 3: "duplicate" },
+      errorKeys: { 1: DUPLICATE_EXISTING, 3: DUPLICATE_EXISTING },
+    } as const;
+    const { shared, notes } = check(rows, answers);
+    expect(shared).toEqual([{ email: EMAIL, rowNumbers: [1, 2, 4, 5] }]);
+    expect(notes(4)).toEqual(["Este e-mail também está nas linhas 2, 3 e 6."]);
+    // A ficha de quem já está cadastrado não muda: o aviso fica em quem entra.
+    for (const line of [1, 2, 3]) expect(notes(line)).toEqual([]);
+    // E ninguém entrando, não há o que corrigir.
+    expect(check(rows.slice(0, 3), answers).shared).toEqual([]);
   });
 
   it("a linha diz onde mais o e-mail está", () => {
@@ -308,11 +351,104 @@ describe("18 anos ou mais com responsável na planilha", () => {
     expect(check([LIA]).notes(1)).toEqual([]);
   });
 
+  it.each(["-", "x", "XXX", "não tem", "N/A", "Nenhum", "não se aplica", "Sem responsável"])(
+    "%j preenche a célula, e não é ninguém",
+    (nobody) => {
+      expect(
+        check([
+          grown({
+            guardian_full_name: nobody,
+            guardian_email: nobody,
+            guardian_phone: normalizeImportPhone(nobody),
+          }),
+        ]).notes(1),
+      ).toEqual([]);
+    },
+  );
+
+  it("nome curto, ou parecido com um desses, ainda é de alguém", () => {
+    for (const name of ["Jô", "Xavier", "Nenê", "o próprio"])
+      expect(check([grown({ guardian_full_name: name })]).notes(1), name).toEqual([NOTE]);
+  });
+
   it("sai junto com o erro da linha, e não na de quem já está cadastrado", () => {
     const rows = [grown({ guardian_full_name: "Rosa" })];
     expect(check(rows, { outcomes: { 1: "error" } }).notes(1)).toEqual([NOTE]);
     for (const outcome of ["duplicate", "completed"] as const)
       expect(check(rows, { outcomes: { 1: outcome } }).notes(1)).toEqual([]);
+  });
+});
+
+describe("telefone com dígito a mais, que o banco aceita", () => {
+  it.each([
+    ["(20) 3333-4444 (2)", "(20) 33334-4442"],
+    ["(20) 3333-4444 / 2", "(20) 33334-4442"],
+    ["(20) 3333-4444/45", "203333444445"],
+    ["(20) 3333-4444 18h", "203333444418"],
+    ["(20) 99999-0001 2º contato", "209999900012"],
+    ["20999990001,00", "2099999000100"],
+    ["Tel. 1: (20) 99999-0001", "120999990001"],
+    ["(20) 89999-0001", "(20) 89999-0001"],
+    ["+55 (20) 3333-4444 (2)", "+55 (20) 33334-4442"],
+    ["351 912 345 678", "351912345678"],
+  ])("%s: a linha mostra o número que vai para a ficha", (cell, shown) => {
+    const phone = normalizeImportPhone(cell);
+    const { notes } = check([kid("Lia", "Carla Prado", phone), adult("Rui", "", { phone })]);
+    expect(notes(1)).toEqual([
+      `O telefone do responsável, ${shown}, parece ter dígito a mais ou trocado. Confira.`,
+    ]);
+    expect(notes(2)).toEqual([
+      `O telefone do aluno, ${shown}, parece ter dígito a mais ou trocado. Confira.`,
+    ]);
+    // Nos arquivos baixados, sem o número.
+    expect(notes(1, { personal: false })).toEqual([
+      "O telefone do responsável parece ter dígito a mais ou trocado. Confira.",
+    ]);
+    expect(notes(2, { personal: false, done: true })).toEqual([
+      "O telefone do aluno parece ter dígito a mais ou trocado. Confira.",
+    ]);
+  });
+
+  it("o número daqui inteiro, com e sem o +55, e o de outro país com o +: nada", () => {
+    for (const cell of [
+      "(20) 99999-0001",
+      "(20) 3333-4444",
+      "020 99999-0001",
+      "+55 (20) 99999-0001",
+      "55 20 3333-4444",
+      "(55) 99999-0001",
+      "+351 912 345 678",
+      "+1 212 555 0100",
+    ]) {
+      const phone = normalizeImportPhone(cell);
+      const { notes } = check([kid("Lia", "Carla Prado", phone), adult("Rui", "", { phone })]);
+      expect([notes(1), notes(2)], cell).toEqual([[], []]);
+    }
+  });
+
+  it("só o que a linha grava, ou gravaria sem o erro dela", () => {
+    const odd = "20333344442";
+    // Quem fica é o da linha 2 ou o da ficha: o telefone errado desta linha não vai para lugar nenhum.
+    const lost = check([LIA, kid("Theo", "Carla Prado", odd)]).notes(2);
+    expect(lost).toEqual(["O telefone (20) 33334-4442 não entra: vale o da linha 2."]);
+    expect(check([kid("Theo", "Carla Prado", odd)], { known: [CARLA] }).notes(1)).toHaveLength(1);
+    // O responsável do adulto é ignorado.
+    expect(
+      check([adult("Rui", "", { guardian_full_name: "Rosa", guardian_phone: odd })]).notes(1),
+    ).toEqual(["Tem 18 anos ou mais: o responsável da planilha não entra."]);
+    const rows = [kid("Lia", "Carla Prado", odd, { phone: odd })];
+    expect(check(rows, { outcomes: { 1: "error" } }).notes(1)).toHaveLength(2);
+    expect(check(rows, { outcomes: { 1: "create_inactive_minor" } }).notes(1)).toHaveLength(2);
+    for (const outcome of ["duplicate", "completed"] as const)
+      expect(check(rows, { outcomes: { 1: outcome } }).notes(1)).toEqual([]);
+  });
+
+  it("sem e-mail, irmãos com o mesmo número de fora dividem a ficha, com e sem o +", () => {
+    const { kept } = check([
+      kid("Um", "José Silva", normalizeImportPhone("+351 912 345 678"), { guardian_email: "" }),
+      kid("Dois", "JOSE SILVA", normalizeImportPhone("351 912 345 678"), { guardian_email: "" }),
+    ]);
+    expect(kept(2)).toBe(kept(1));
   });
 });
 

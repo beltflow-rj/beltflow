@@ -429,9 +429,16 @@ export function unusedColumns(
 }
 
 // ---------------------------------------------------------------------------- normalização
+/** O texto como o banco o lê (private.squish_text): sem os caracteres que ninguém vê e com um espaço só. */
+const squish = (value: string) =>
+  value
+    .replace(/[\u200b-\u200d\u2060\ufeff]/g, "")
+    .replace(/[\s\u0001-\u001f\u007f-\u009f]+/g, " ")
+    .trim();
+
 /** "18/12/2026", "8/1/2010" ou "2026-12-18" → "2026-12-18". Outra forma segue como veio. */
 export function normalizeImportDate(value: string): string {
-  const text = value.trim();
+  const text = squish(value);
   const br = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(text);
   if (br) {
     const [, d, m, y] = br as unknown as [string, string, string, string];
@@ -563,17 +570,22 @@ export function normalizeImportDueDay(value: string): number | string | null {
   return isCalendarDay(date) ? Number(date.slice(8)) : text;
 }
 
-/** Dígito depois de letra: "(21) 3333-4444 ramal 2". Em "(21) 99999-0001 Ana", o número está inteiro. */
-const DIGIT_AFTER_LETTER = /\p{L}.*\d/su;
+/** Letra entre dígitos: "(21) 3333-4444 ramal 2". Em "WhatsApp: (21) 99999-0001 Ana", o número está inteiro. */
+const LETTER_BETWEEN_DIGITS = /\d[^\d\p{L}]*\p{L}\D*\d/u;
+/** A discagem de longa distância no começo, "(0xx21)": os xis não são um ramal. */
+const LONG_DISTANCE = /^(\D*)0\s*xx/i;
 
 /**
  * Telefone: só os dígitos, sem o zero antes do DDD (como no cadastro). Texto sem dígito segue como
- * veio. Com dígito depois de letra também: juntar o ramal daria outro número, que o banco aceitaria.
+ * veio. Com letra entre dígitos também: juntar o ramal daria outro número, que o banco aceitaria. O "+"
+ * de outro país fica (o banco o tira ao gravar): sem ele, pareceria um número daqui com dígito a mais.
  */
 export function normalizeImportPhone(value: string): string {
   const text = value.trim();
-  const digits = phoneDigits(text);
-  return digits === "" || DIGIT_AFTER_LETTER.test(text) ? text : digits;
+  const number = text.replace(LONG_DISTANCE, "$1");
+  const digits = phoneDigits(number);
+  if (digits === "" || LETTER_BETWEEN_DIGITS.test(number)) return text;
+  return /^\D*\+/.test(number) && !digits.startsWith("55") ? `+${digits}` : digits;
 }
 
 /** Uma linha da planilha, já normalizada, com todos os campos ligados. */
@@ -766,7 +778,8 @@ export type ImportPreviewRow = {
   duplicateOf?: number | null;
 };
 
-const studentKey = (row: ImportRow) =>
+/** O mesmo aluno: o nome, sem acento, maiúsculas nem espaços extras, e a data de nascimento. */
+export const studentKey = (row: ImportRow) =>
   `${normalizeLabel(typeof row.full_name === "string" ? row.full_name : "")}|${typeof row.birth_date === "string" ? row.birth_date : ""}`;
 
 /**
@@ -973,8 +986,18 @@ export function importGains(
 
 // ---------------------------------------------------------------------------- problemas da linha
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
-/** O telefone que o banco aceita (public.import_students): com o DDD, com ou sem o +55. */
-const PHONE = /^\d{10,13}$/;
+/** O telefone que o banco aceita (public.import_students): com o DDD, com ou sem o 55, ou o "+" de outro país. */
+const PHONE = /^\+?\d{10,13}$/;
+/** O daqui: o DDD e oito dígitos, com o 9 antes deles no celular. */
+const BRAZIL_PHONE = /^(55)?\d{2}9?\d{8}$/;
+
+/**
+ * Um número que o banco aceita, mas com dígito a mais ou trocado: "(21) 3333-4444 (2)" vira 21333344442, que
+ * tem 11 dígitos e não é de celular.
+ */
+export const isOddPhone = (phone: string): boolean =>
+  /^\d{10,13}$/.test(phone) && !BRAZIL_PHONE.test(phone);
+
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const RELATIONSHIP_CODES = new Set(Object.keys(RELATIONSHIP_LABELS));
 const BELT_CODES = new Set<string>(BELTS.map((belt) => belt.value));
@@ -1021,7 +1044,7 @@ export function importRowProblems(row: ImportRow, today: string | null = null): 
   if (phone !== "" && !PHONE.test(phone))
     problems.push({
       key: "import_phone_invalid",
-      message: DIGIT_AFTER_LETTER.test(phone)
+      message: LETTER_BETWEEN_DIGITS.test(phone)
         ? "Telefone com ramal ou texto junto: deixe só o número, com DDD."
         : translateDbError({ message: "import_phone_invalid" }),
     });
@@ -1106,7 +1129,7 @@ function guardianProblems(row: ImportRow): RowProblem[] {
   if (email !== "" && !EMAIL.test(email)) messages.push("E-mail do responsável inválido.");
   if (phone !== "" && !PHONE.test(phone))
     messages.push(
-      DIGIT_AFTER_LETTER.test(phone)
+      LETTER_BETWEEN_DIGITS.test(phone)
         ? "Telefone do responsável com ramal ou texto junto: deixe só o número, com DDD."
         : "Telefone do responsável inválido: informe com DDD (10 ou 11 dígitos).",
     );

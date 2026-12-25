@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { writeFileSync } from "node:fs";
 
 import { expect, type Locator, type Page, test } from "./fixtures";
 import { readOnlyNotice } from "./billing-helpers";
@@ -10,6 +11,7 @@ import {
   expectNoHorizontalScroll,
   expectNotFound,
   expectWithinScreenWidth,
+  formAlert,
   PASSWORD,
   SUPER_ADMIN,
   supabaseAs,
@@ -243,6 +245,15 @@ async function savedGuardian(page: Page, studentUrl: string): Promise<string> {
   ].join(", ");
 }
 
+/** Quantos pixels o texto dos detalhes passa da borda direita da linha. */
+const textPastEdge = (row: Locator) =>
+  row.evaluate((item) => {
+    const range = document.createRange();
+    range.selectNodeContents(item.querySelector("[data-import-row-details]")!);
+    const right = Math.max(...[...range.getClientRects()].map((rect) => rect.right));
+    return Math.max(0, Math.round(right - item.getBoundingClientRect().right));
+  });
+
 test.describe("Sprint 16 — e-mail repetido na planilha", () => {
   test.setTimeout(180_000);
 
@@ -261,14 +272,19 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
       ('${higher}', '${academy.academyId}', 'Ficha Maior', '${record}', '5520911110001', '2026-01-01'),
       ('${lower}', '${academy.academyId}', 'Ficha Menor', '${record}', '5520911110002', '2026-01-01')`);
     const name = (first: string) => `${first} ${id}`;
+    // Um espaço de largura zero colado na data da Lia: ninguém vê, e o banco aceita.
+    const hidden = `${new Date().getFullYear() - 9}-03-15\u200b`;
     const csv = familySheet([
-      [name("Lia"), KID_BIRTH, "", "Carla Prado", "Mãe", "(20) 99999-0001", family],
+      [name("Lia"), hidden, "", "Carla Prado", "Mãe", "(20) 99999-0001", family],
       [name("Davi"), KID_BIRTH, "", "Jorge Rocha", "Pai", "(20) 98888-0002", family.toUpperCase()],
       [name("Theo"), KID_BIRTH, "", "CARLA  PRADO", "Mãe", "(20) 97777-0003", family],
       [name("Neto"), KID_BIRTH, "", "Outra Pessoa", "Avó", "(20) 96666-0004", record],
       [name("Ramal"), KID_BIRTH, "", "Rosa Lima", "Mãe", "(20) 3333-4444 ramal 2", ""],
       [name("Rui"), "10/05/1990", adults, "Rosa Lima", "Mãe", "(20) 95555-0005", ""],
       [name("Bia"), "11/06/1991", adults, "", "", "", ""],
+      [name("Nina"), KID_BIRTH, "", "Rita Nunes", "Mãe", "(20) 3333-4444 (2)", ""],
+      [name("Igor"), KID_BIRTH, "", "Ivo Nunes", "Pai", "(0xx20) 99999-0006", ""],
+      [name("Noa"), KID_BIRTH, "", "Ada Nunes", "Mãe", "WhatsApp: +351 912 345 678", ""],
     ]);
 
     await loginAs(page, academy.ownerEmail, PASSWORD);
@@ -303,14 +319,21 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
       "Tem 18 anos ou mais: o responsável da planilha não entra.",
       "Este e-mail também está na linha 8.",
     ]);
+    await expect(note(9)).toHaveText(
+      "O telefone do responsável, (20) 33334-4442, parece ter dígito a mais ou trocado. Confira.",
+    );
+    for (const line of [10, 11]) await expect(note(line)).toHaveCount(0);
     const shown = {
       Lia: await shownGuardian(importRow(preview, 2)),
       Davi: await shownGuardian(importRow(preview, 3)),
       Theo: await shownGuardian(importRow(preview, 4)),
       Neto: await shownGuardian(importRow(preview, 5)),
+      Nina: await shownGuardian(importRow(preview, 9)),
+      Igor: await shownGuardian(importRow(preview, 10)),
     };
     expect(shown.Davi).toBe(`Carla Prado (pai), (20) 99999-0001, ${family}`);
     expect(shown.Neto).toBe(`Ficha Menor (avó ou avô), +55 (20) 91111-0002, ${record}`);
+    expect(shown.Igor).toBe("Ivo Nunes (pai), (20) 99999-0006");
 
     // O arquivo diz o motivo com a linha, e nada do responsável.
     const download = page.waitForEvent("download");
@@ -321,7 +344,7 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
     );
     expect(file).not.toMatch(/Carla|Jorge|Ficha Menor|Outra Pessoa|exemplo\.test|\d-\d{4}/i);
 
-    await preview.getByRole("button", { name: "Importar 6 alunos" }).click();
+    await preview.getByRole("button", { name: "Importar 9 alunos" }).click();
     const result = page.locator("[data-import-result]");
     await expect(result).toBeVisible({ timeout: 30_000 });
     await expect(importRow(result, 3)).toContainText(
@@ -342,12 +365,15 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
       expect(await savedGuardian(page, url(first)), first).toBe(guardian);
     const { data: guardians } = await owner
       .from("guardians")
-      .select("full_name")
+      .select("full_name, phone")
       .eq("academy_id", academy.academyId);
-    expect(guardians!.map((g) => g.full_name).sort()).toEqual([
-      "Carla Prado",
-      "Ficha Maior",
-      "Ficha Menor",
+    expect(guardians!.map((g) => `${g.full_name}, ${g.phone}`).sort()).toEqual([
+      "Ada Nunes, 351912345678",
+      "Carla Prado, 20999990001",
+      "Ficha Maior, 5520911110001",
+      "Ficha Menor, 5520911110002",
+      "Ivo Nunes, 20999990006",
+      "Rita Nunes, 20333344442",
     ]);
 
     // O conserto de Próximos passos: cadastrar o certo só com o telefone e desvincular o outro.
@@ -371,6 +397,48 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
     expect(await savedGuardian(page, url("Lia"))).toBe(shown.Lia);
   });
 
+  test("corrigida por cima do mesmo arquivo, a planilha é escolhida de novo, sem erro de conexão", async ({
+    page,
+  }, testInfo) => {
+    const id = uniqueSuffix();
+    const academy = await createPilotAcademy(id);
+    const file = testInfo.outputPath("alunos.csv");
+    const email = `familia-${id}@exemplo.test`;
+    const save = (davi: string) =>
+      writeFileSync(
+        file,
+        familySheet([
+          [`Lia ${id}`, KID_BIRTH, "", "Carla Prado", "Mãe", "(20) 99999-0001", email],
+          [`Davi ${id}`, KID_BIRTH, "", "Jorge Rocha", "Pai", "(20) 98888-0002", davi],
+        ]),
+      );
+    save(email);
+
+    await loginAs(page, academy.ownerEmail, PASSWORD);
+    await page.goto(importUrl(academy.slug));
+    const input = page.getByLabel("Arquivo da planilha (.csv)");
+    const submit = page.getByRole("button", { name: "Conferir a planilha" });
+    await waitForHydration(submit);
+    await input.setInputFiles(file);
+    await page.getByRole("checkbox", { name: /Confirmo que o aluno/ }).check();
+    await submit.click();
+    const notice = page.locator("[data-import-repeated-emails]");
+    await expect(notice).toBeVisible();
+
+    // O navegador recusa enviar um arquivo que mudou no disco depois de escolhido.
+    save("");
+    await page.getByRole("button", { name: "Trocar a planilha" }).click();
+    await submit.click();
+    await expect(formAlert(page)).toHaveText("Escolha o arquivo da planilha (.csv).");
+    await expect(page.locator("[data-import-file-name]")).toHaveText("Nenhum arquivo escolhido.");
+    await input.setInputFiles(file);
+    await submit.click();
+    await expect(importRow(previewSection(page), 3)).toContainText(
+      "Responsável: Jorge Rocha (pai), (20) 98888-0002",
+    );
+    await expect(notice).toHaveCount(0);
+  });
+
   test("no celular, muita gente com o mesmo e-mail cabe na tela; corrigida a planilha, cada um tem a sua ficha", async ({
     page,
   }) => {
@@ -380,9 +448,9 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
     const owner = await supabaseAs(academy.ownerEmail, PASSWORD);
     // Sem hífen nem ponto no meio: não há onde quebrar a linha.
     const long = `responsavelcomumenderecodeemailbemcomprido${id}@escolinhadejiujitsu.exemplo.test`;
-    const kids = (email: (index: number) => string) =>
-      familySheet(
-        Array.from({ length: 40 }, (_, i) => [
+    const kids = (email: (index: number) => string, others: string[][] = []) =>
+      familySheet([
+        ...Array.from({ length: 40 }, (_, i) => [
           `Aluno ${String(i + 1).padStart(2, "0")} ${id}`,
           KID_BIRTH,
           "",
@@ -391,13 +459,20 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
           `(20) 9${String(80_000_000 + i).slice(0, 4)}-${String(80_000_000 + i).slice(4)}`,
           email(i),
         ]),
-      );
+        ...others,
+      ]);
+    const adults = ["Rosa Lima", ""].map((guardian, i) => [
+      `Adulto ${i + 1} ${id}`,
+      "10/05/1990",
+      `mariaaparecidadeoliveira${id}@exemplo.test`,
+      ...[guardian, "", "", ""],
+    ]);
 
     await loginAs(page, academy.ownerEmail, PASSWORD);
     await page.goto(importUrl(academy.slug));
     await uploadSpreadsheet(
       page,
-      kids(() => long),
+      kids(() => long, adults),
     );
     const preview = previewSection(page);
     const notice = preview.locator("[data-import-repeated-emails]");
@@ -406,6 +481,12 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
     await expectNoHorizontalScroll(page);
     await expectWithinScreenWidth(page, notice);
     await expectWithinScreenWidth(page, importRow(preview, 41));
+    // O texto, e não só a caixa: o que passa da borda some, porque a página não rola de lado.
+    await expect(importRow(preview, 42).locator("[data-import-row-note]")).toHaveText([
+      "Tem 18 anos ou mais: o responsável da planilha não entra.",
+      "Este e-mail também está na linha 43.",
+    ]);
+    for (const line of [41, 42, 43]) expect(await textPastEdge(importRow(preview, line))).toBe(0);
 
     // Só o telefone, sem o e-mail emprestado: o aviso some, e nascem 40 fichas.
     await page.getByRole("button", { name: "Trocar a planilha" }).click();

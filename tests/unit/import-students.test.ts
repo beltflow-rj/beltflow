@@ -77,6 +77,25 @@ describe("normalizeImportDate", () => {
     expect(normalizeImportDate("dezembro de 2010")).toBe("dezembro de 2010");
     expect(normalizeImportDate("18/12/10")).toBe("18/12/10");
   });
+
+  // Sprint 16: o banco tira estes caracteres (private.squish_text) e aceita a data; a prévia lia outra coisa.
+  it.each([
+    ["espaço de largura zero", "\u200b"],
+    ["não separador de largura zero", "\u200c"],
+    ["separador de largura zero", "\u200d"],
+    ["junção de palavras", "\u2060"],
+    ["BOM", "\ufeff"],
+    ["controle", "\u0001"],
+    ["controle do Windows", "\u0085"],
+    ["espaço que não quebra", "\u00a0"],
+  ])("tira o que ninguém vê: %s", (_, hidden) => {
+    for (const date of ["18/12/2010", "2010-12-18"])
+      expect(normalizeImportDate(`${hidden}${date}${hidden}`)).toBe("2010-12-18");
+  });
+
+  it("também no meio da data, quando o caractere não ocupa lugar", () => {
+    expect(normalizeImportDate("18/\u200b12/2010")).toBe("2010-12-18");
+  });
 });
 
 describe("normalizeImportBelt", () => {
@@ -718,11 +737,33 @@ describe("telefone com +55 numa linha com outro erro (ensaio, abuso-3)", () => {
 });
 
 describe("telefone com ramal ou texto junto (Sprint 16)", () => {
-  it("dígito depois de letra: vai como veio, porque juntar o ramal daria outro número", () => {
+  it("letra entre dígitos: vai como veio, porque juntar o ramal daria outro número", () => {
     // 21333344442 tem 11 dígitos: o banco aceitaria.
     expect(normalizeImportPhone(" (21) 3333-4444 ramal 2 ")).toBe("(21) 3333-4444 ramal 2");
-    for (const phone of ["2133334444 R.12", "(21) 3333-4444 ramal\n2", "(21) 3333-4444 após as 18"])
+    for (const phone of [
+      "2133334444 R.12",
+      "(21) 3333-4444 ramal\n2",
+      "(21) 3333-4444 após as 18",
+      "WhatsApp: (21) 3333-4444 ramal 2",
+      "(0xx21) 3333-4444 ramal 2",
+      // O 0xx é o do começo: aqui o zero é o último dígito do número.
+      "(21) 3333-4440 xx2",
+    ])
       expect(normalizeImportPhone(phone)).toBe(phone);
+  });
+
+  it("o 0xx e o texto antes do número não mudam qual é", () => {
+    for (const phone of [
+      "(0xx21) 99999-0001",
+      "0XX21 99999-0001",
+      "0 xx 21 99999-0001",
+      "(0xx) 21 99999-0001",
+      "0xx (21) 99999-0001 Ana",
+      "WhatsApp: (21) 99999-0001",
+      "mãe 21 99999-0001",
+      "Cel. (0xx21) 99999-0001",
+    ])
+      expect(normalizeImportPhone(phone), phone).toBe("21999990001");
   });
 
   it("texto depois do número inteiro, espaço e pontuação continuam passando", () => {
@@ -763,6 +804,16 @@ describe("telefone com ramal ou texto junto (Sprint 16)", () => {
     expect(
       messages({ phone: "2133334444 r2" }, "import_birth_date_invalid", "Data inválida."),
     ).toEqual(["Data inválida.", "Telefone com ramal ou texto junto: deixe só o número, com DDD."]);
+  });
+
+  it("o número de outro país guarda o +, sem virar erro nem mudar o que a prévia mostra", () => {
+    expect(normalizeImportPhone("+351 912 345 678")).toBe("+351912345678");
+    expect(normalizeImportPhone("WhatsApp: (+1) 212 555-0100")).toBe("+12125550100");
+    expect(importRowDetails({ phone: "+351912345678" }).phone).toBe("351912345678");
+    for (const extra of [{ phone: "+351912345678" }, { guardian_phone: "+351912345678" }])
+      expect(messages(extra, "import_birth_date_invalid", "Data inválida.")).toEqual([
+        "Data inválida.",
+      ]);
   });
 
   it("a prévia mostra o que veio, e o número com +55 como fica na ficha", () => {
