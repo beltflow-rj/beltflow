@@ -1,6 +1,8 @@
 import {
   DUPLICATE_IN_FILE,
   finalDot,
+  GUARDIAN_EXISTING,
+  GUARDIAN_NOT_LEGAL,
   type ImportPreviewRow,
   type ImportRow,
   isEmail,
@@ -39,6 +41,7 @@ export type TeamEmail = { email: string; name: string; you: boolean };
 
 /** Quem fica como responsável na ficha do aluno de uma linha, e o que a linha traz e não entra. */
 export type RowGuardian = {
+  /** Vazio: o banco diz que ele já estava cadastrado, e não deu para ler quem é. */
   fullName: string;
   phone: string | null;
   email: string | null;
@@ -306,6 +309,19 @@ const teamEmails = (
     }))
     .filter(({ rowNumbers }) => rowNumbers.length > 0);
 
+/** Os e-mails dos responsáveis das linhas em que o banco disse uma destas coisas. */
+function guardianEmails(rows: Rows, results: Results, keys: readonly string[]): Set<string> {
+  const said = results.filter(({ errorKey }) => errorKey && keys.includes(errorKey));
+  const emails = said.map(({ rowNumber }) => emailKey(rows[rowNumber - 1]?.guardian_email));
+  return new Set(emails.filter((email) => email !== ""));
+}
+/** Os de quem já estava cadastrado: o banco não diz de quem é a ficha. */
+const existingEmails = (rows: Rows, results: Results) =>
+  guardianEmails(rows, results, [GUARDIAN_EXISTING]);
+/** Os que se leem depois de gravar: esses e os de quem não é responsável legal, em que o banco só diz isso. */
+export const emailsToReread = (rows: Rows, results: Results) =>
+  guardianEmails(rows, results, [GUARDIAN_EXISTING, GUARDIAN_NOT_LEGAL]);
+
 /**
  * De quem é cada e-mail da planilha. `known`: as fichas de responsável da academia, uma por e-mail
  * (listKnownGuardians). `students` e `team`: quem mais já usa um deles. `child`: o que a caixa do e-mail da criança
@@ -330,6 +346,9 @@ export function importEmails(
   const kept = new Map<string, Omit<RowGuardian, "lostName" | "lostPhone">>(
     known.map((guardian) => [guardian.email, { ...guardian, from: null }]),
   );
+  // Já cadastrado, e a leitura de quem é falhou: nenhum nome no lugar, porque o da planilha seria o errado.
+  for (const email of existingEmails(rows, results))
+    if (!kept.has(email)) kept.set(email, { fullName: "", phone: null, email, from: null });
   const guardians = new Map<number, RowGuardian>();
   for (const { rowNumber, row } of entering(rows, results)) {
     // O banco ignora o responsável do adulto. Nascimento que daqui não se lê não faz de ninguém um adulto.
@@ -342,9 +361,11 @@ export function importEmails(
     const key = email ?? siblingsKey(row);
     const owner = kept.get(key) ?? { fullName, phone, email, from: rowNumber };
     kept.set(key, owner);
+    // De quem não se sabe o nome, não dá para dizer que é outra pessoa.
+    const same = owner.fullName === "" || nameKey(fullName) === nameKey(owner.fullName);
     guardians.set(rowNumber, {
       ...owner,
-      lostName: nameKey(fullName) === nameKey(owner.fullName) ? null : fullName,
+      lostName: same ? null : fullName,
       lostPhone: phone === null || samePhone(phone, owner.phone) ? null : phone,
     });
   }
@@ -357,6 +378,29 @@ export function importEmails(
     team: teamEmails(rows, results, team, today),
     child,
   };
+}
+
+/**
+ * Dos responsáveis lidos depois de gravar (emailsToReread), os que já tinham ficha antes. Quem é igual ao da primeira
+ * linha com o e-mail nasceu dela, a não ser que o banco diga que já existia: esse, na conta sem ninguém cadastrado, não
+ * tem nome.
+ */
+export function registeredBefore(
+  read: readonly KnownGuardian[],
+  rows: Rows,
+  results: Results,
+  today: string | null,
+): KnownGuardian[] {
+  const { guardians } = importEmails(rows, results, [], today);
+  const inSheet = new Map([...guardians.values()].map((guardian) => [guardian.email, guardian]));
+  return read.filter(({ email, fullName, phone }) => {
+    const first = inSheet.get(email);
+    return (
+      first === undefined ||
+      nameKey(first.fullName) !== nameKey(fullName) ||
+      onlyDigits(first.phone) !== onlyDigits(phone)
+    );
+  });
 }
 
 /** A linha com quem fica na ficha no lugar de quem está na planilha. O parentesco é o da linha. */
@@ -466,6 +510,12 @@ function lostReason(kept: RowGuardian, { done, lineOf }: NoteOptions): string | 
     : `${out}: vale o responsável da ${line}, sem telefone.`;
 }
 
+/** O responsável que o banco já tinha, quando não deu para ler quem é. */
+const unreadText = (done: boolean): string =>
+  done
+    ? "A ficha ficou com o responsável que já estava cadastrado com o mesmo e-mail. Confira quem é na ficha do aluno."
+    : "A ficha fica com o responsável que já está cadastrado com o mesmo e-mail.";
+
 /**
  * A linha traz um responsável? O parentesco sozinho não é ninguém, nem um "?" ou uma letra solta. O traço e o "não tem"
  * já não chegam aqui (buildImportRows).
@@ -533,7 +583,8 @@ export function rowNotes(
   const memberWith = (email: string) => team.find((member) => member.email === email);
   const emails = rowEmails(row, today);
   const kept = guardians.get(rowNumber);
-  if (kept)
+  if (kept?.fullName === "") notes.push(unreadText(done));
+  else if (kept)
     notes.push(
       personal
         ? lostText(kept, options, memberWith(emails.guardian) !== undefined)

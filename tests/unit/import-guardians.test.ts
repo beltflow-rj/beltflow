@@ -5,11 +5,13 @@ import {
   childEmailCount,
   childHoldsEmail,
   conflictText,
+  emailsToReread,
   importEmails,
   type KnownGuardian,
   type KnownStudent,
   moveChildEmails,
   movedEmailNote,
+  registeredBefore,
   rowIsMinor,
   rowNotes,
   sharedPlaces,
@@ -22,6 +24,8 @@ import {
   autoMapColumns,
   DUPLICATE_EXISTING,
   DUPLICATE_IN_FILE,
+  GUARDIAN_EXISTING,
+  GUARDIAN_NOT_LEGAL,
   type ImportOutcome,
   type ImportRow,
   normalizeImportPhone,
@@ -944,6 +948,104 @@ describe("e-mail da mãe na linha da criança", () => {
     // A ficha que já existe não muda: a linha dela não fala disso.
     const { notes } = check(rows, { outcomes: { 4: "duplicate", 5: "completed" } });
     expect([notes(4), notes(5)]).toEqual([[], []]);
+  });
+});
+
+// Conferência (duas-pessoas-resultado-mostra-outro-responsavel).
+describe("o banco diz que o responsável já estava cadastrado, e não deu para ler quem é", () => {
+  const AFTER =
+    "A ficha ficou com o responsável que já estava cadastrado com o mesmo e-mail. Confira quem é na ficha do aluno.";
+  const errorKeys = { 2: GUARDIAN_EXISTING };
+
+  it("a linha diz isso, na tela e no arquivo, e nome nenhum aparece no lugar", () => {
+    // A primeira é avó: dela, o banco não diz que a ficha já existia.
+    const rows = [{ ...LIA, guardian_relationship: "grandparent" }, DAVI];
+    const { kept, conflicts, notes } = check(rows, { errorKeys });
+    for (const line of [1, 2]) {
+      expect(kept(line)).toBe(", sem telefone");
+      expect(notes(line, { done: true })).toEqual([AFTER]);
+      expect(notes(line, { done: true, personal: false })).toEqual([AFTER]);
+    }
+    expect(notes(2)).toEqual([
+      "A ficha fica com o responsável que já está cadastrado com o mesmo e-mail.",
+    ]);
+    expect(conflicts).toEqual([]);
+  });
+
+  it("lido, vale o nome dele", () => {
+    const { kept, notes } = check([LIA, DAVI], { errorKeys, known: [CARLA] });
+    expect(kept(2)).toBe("Carla Prado, 5521999990001");
+    expect(notes(2, { done: true })).toEqual([
+      "Jorge Rocha, (21) 98888-0002, não entrou: este e-mail era de Carla Prado, que já tinha ficha na academia.",
+    ]);
+  });
+
+  it("o e-mail que a caixa tirou da criança também não ganha o nome da planilha", () => {
+    const { movedNote } = check([{ ...DAVI, email: EMAIL, guardian_email: "" }], {
+      moved: true,
+      errorKeys: { 1: GUARDIAN_EXISTING },
+    });
+    expect(movedNote(1, { done: true })?.text).toBe(
+      "O e-mail saiu da ficha de Davi e foi para a do responsável.",
+    );
+  });
+});
+
+// O resultado usa o que o banco tinha ao gravar. O que ele devolve de cada linha diz quem reler, e quem já existia.
+describe("os responsáveis lidos depois de gravar", () => {
+  const avo = (full_name: string, guardian: string, phone: string, email = "avo@exemplo.test") =>
+    kid(full_name, guardian, phone, {
+      guardian_relationship: "grandparent",
+      guardian_email: email,
+    });
+  /** As linhas gravadas, com o que o banco disse do responsável de cada uma. */
+  const saved = (rows: ImportRow[], errorKeys: (string | null)[]) => {
+    const results = rows.map((_, i) => ({
+      rowNumber: i + 1,
+      outcome: errorKeys[i] === GUARDIAN_NOT_LEGAL ? "create_inactive_minor" : "create",
+      errorKey: errorKeys[i],
+    })) as Parameters<typeof registeredBefore>[2];
+    return {
+      emails: [...emailsToReread(rows, results)],
+      before: (...read: KnownGuardian[]) =>
+        registeredBefore(read, rows, results, TODAY).map(({ fullName }) => fullName),
+    };
+  };
+
+  it("lê os que já existiam e os de avó ou outro, em que o banco só diz isso", () => {
+    const rows = [
+      LIA,
+      avo("Neto", "Rosa", "21977770003", " AVO@exemplo.test"),
+      avo("Ivo", "Zilda", "21966660004", ""),
+      kid("Ana", "Vera", "", { guardian_email: "vera@exemplo.test" }),
+    ];
+    const answers = [GUARDIAN_EXISTING, GUARDIAN_NOT_LEGAL, GUARDIAN_NOT_LEGAL, null];
+    expect(saved(rows, answers).emails).toEqual([EMAIL, "avo@exemplo.test"]);
+    expect(saved(rows.slice(3), [null]).emails).toEqual([]);
+  });
+
+  it("quem o banco disse que já existia, existia, mesmo igual ao da planilha", () => {
+    const same = { email: EMAIL, fullName: "Carla Prado", phone: "21999990001" };
+    expect(saved([LIA], [GUARDIAN_EXISTING]).before(same)).toEqual(["Carla Prado"]);
+  });
+
+  it("com a avó, quem é igual ao da primeira linha com o e-mail nasceu dela; outro, já existia", () => {
+    const email = "avo@exemplo.test";
+    const { before } = saved(
+      // O responsável do adulto não conta, nem como o da primeira linha.
+      [
+        adult("Rui", "", { guardian_full_name: "Rosa Lima", guardian_email: email }),
+        avo("Neto", "Rosa Nunes", "+351912345678"),
+        avo("Ivo", "Zilda", "21966660004"),
+      ],
+      [null, GUARDIAN_NOT_LEGAL, GUARDIAN_NOT_LEGAL],
+    );
+    expect(before({ email, fullName: "ROSA  NUNES", phone: "351912345678" })).toEqual([]);
+    expect(before({ email, fullName: "Rosa Lima", phone: null })).toEqual(["Rosa Lima"]);
+    // O nome é o mesmo, ou o telefone, e a ficha é outra: a tela mostra o que está nela.
+    expect(before({ email, fullName: "Rosa Nunes", phone: null })).toEqual(["Rosa Nunes"]);
+    expect(before({ email, fullName: "Noa", phone: "351912345678" })).toEqual(["Noa"]);
+    expect(before({ email, fullName: "Zilda", phone: "21966660004" })).toEqual(["Zilda"]);
   });
 });
 

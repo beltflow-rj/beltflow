@@ -108,7 +108,7 @@ const result = (today: string | null, from: Sheet = sheet()) => {
   return createElement(Result, {
     slug: "academia-a",
     data: previewData(today, from),
-    imported: { rows, preview, counts },
+    imported: { rows, preview, counts, knownGuardians: [] },
     linksPlans: true,
     approvesBelts: true,
     studentsHref: "/app/academia-a/students",

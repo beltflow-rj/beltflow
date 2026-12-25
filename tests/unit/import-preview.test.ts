@@ -464,7 +464,12 @@ describe("depois de importar: o que ficou pronto e o próximo passo", () => {
       createElement(NextSteps, {
         slug: "demo",
         data,
-        imported: { rows: data.rows, preview: results, counts: importCounts(results) },
+        imported: {
+          rows: data.rows,
+          preview: results,
+          counts: importCounts(results),
+          knownGuardians: [],
+        },
         linksPlans,
         approvesBelts,
       }),
@@ -908,12 +913,22 @@ describe("e-mail repetido na planilha", () => {
   });
 
   describe("depois de importar", () => {
-    const result = (data: ImportPreviewData, results = data.preview) =>
+    /** `knownGuardians`: os lidos depois de gravar; null quando essa leitura falhou. */
+    const result = (
+      data: ImportPreviewData,
+      results = data.preview,
+      knownGuardians: KnownGuardian[] | null = [],
+    ) =>
       renderToStaticMarkup(
         createElement(Result, {
           slug: "demo",
           data,
-          imported: { rows: data.rows, preview: results, counts: importCounts(results) },
+          imported: {
+            rows: data.rows,
+            preview: results,
+            counts: importCounts(results),
+            knownGuardians,
+          },
           studentsHref: "/app/demo/students",
           linksPlans: true,
           approvesBelts: true,
@@ -975,6 +990,86 @@ describe("e-mail repetido na planilha", () => {
       expect(step(html)).toBeNull();
       expect(rowText(html, 3)).toContain("Responsável: Jorge Rocha (pai), (21) 98888-0002");
       expect(marks(html, 3)).toEqual([]);
+    });
+
+    // Conferência (duas-pessoas-resultado-mostra-outro-responsavel): o resultado usava os responsáveis lidos na prévia, e
+    // com ela aberta alguém pode ter cadastrado um deles ou corrigido a ficha de outro.
+    describe("vale quem o banco tinha ao gravar", () => {
+      const data = sheet([LIA]);
+      const existing = data.preview.map((r) => ({ ...r, errorKey: "import_guardian_existing" }));
+
+      it("cadastrado no meio: a linha, Próximos passos e o filtro dizem quem ficou na ficha", () => {
+        expect(rowText(render(data), 2)).toContain("Responsável: Carla Prado (mãe)");
+        const html = result(data, existing, [
+          { email: EMAIL, fullName: "Jorge Rocha", phone: "21988880002" },
+        ]);
+        expect(rowText(html, 2)).toContain(
+          "Responsável: Jorge Rocha (mãe), (21) 98888-0002, familia@exemplo.test",
+        );
+        expect(marks(html, 2)).toEqual([
+          "Carla Prado, (21) 99999-0001, não entrou: este e-mail era de Jorge Rocha, que já tinha ficha na academia.",
+        ]);
+        expect(step(html)).toContain(
+          "1 aluno ficou com um responsável de outro nome, porque o e-mail era o mesmo: Lia Prado.",
+        );
+        expect(filters(html)["Com aviso"]).toBe(1);
+      });
+
+      it("corrigido no meio, em Editar: quem a prévia mostrava já não fica com ninguém", () => {
+        const known = [{ email: EMAIL, fullName: "Adelia Conchal", phone: null }];
+        const both = sheet([LIA, DAVI], known);
+        expect(rowText(render(both), 2)).toContain("Responsável: Adelia Conchal");
+        // O banco criou a Carla, da linha 2, e não disse que ela já existia.
+        const html = result(both);
+        expect(text(html)).not.toContain("Adelia");
+        expect(rowText(html, 2)).toContain("Responsável: Carla Prado (mãe), (21) 99999-0001");
+        expect(marks(html, 3)).toEqual([
+          "Jorge Rocha, (21) 98888-0002, não entrou: este e-mail era de Carla Prado, na linha 2.",
+        ]);
+      });
+
+      it("com a avó, o banco não diz que ela já existia: vale quem foi lido", () => {
+        const lines = [
+          kid("Neto Reis", "Rosa Reis", "Avó", "(21) 97777-0003"),
+          kid("Ivo Nunes", "Zilda Nunes", "Avó"),
+        ];
+        const inactive = sheet(lines).preview.map((r) => ({
+          ...r,
+          outcome: "create_inactive_minor" as const,
+          errorKey: "import_guardian_not_legal",
+        }));
+        const other = { email: EMAIL, fullName: "Jorge Rocha", phone: "21988880002" };
+        expect(rowText(result(sheet(lines), inactive, [other]), 2)).toContain(
+          "Responsável: Jorge Rocha (avó ou avô), (21) 98888-0002",
+        );
+        // A que nasceu desta planilha também volta na leitura, e não tinha ficha antes.
+        const rosa = { email: EMAIL, fullName: "Rosa Reis", phone: "21977770003" };
+        const html = result(sheet(lines), inactive, [rosa]);
+        expect(rowText(html, 2)).toContain("Responsável: Rosa Reis (avó ou avô), (21) 97777-0003");
+        expect(marks(html, 2)).toEqual([]);
+        expect(marks(html, 3)).toEqual([
+          "Zilda Nunes não entrou: este e-mail era de Rosa Reis, na linha 2.",
+        ]);
+        // Na prévia, quem foi lido já tinha ficha.
+        expect(repeated(render(sheet(lines, [rosa])))!.items).toEqual([
+          "familia@exemplo.test : fica Rosa Reis (já tem ficha na academia), e não entra Zilda Nunes (linha 3).",
+        ]);
+      });
+
+      it("sem conseguir ler quem é, a linha diz que já existia, sem o nome da planilha", () => {
+        const html = result(data, existing, null);
+        expect(rowText(html, 2)).not.toMatch(/Responsável:|Carla/);
+        expect(marks(html, 2)).toEqual([
+          "A ficha ficou com o responsável que já estava cadastrado com o mesmo e-mail. Confira quem é na ficha do aluno.",
+        ]);
+        expect(step(html)).toBeNull();
+        expect(filters(html)["Com aviso"]).toBe(1);
+        // O que a prévia já sabia continua valendo.
+        const known = [{ email: EMAIL, fullName: "Carla Prado Lima", phone: null }];
+        expect(rowText(result(sheet([LIA], known), existing, null), 2)).toContain(
+          "Responsável: Carla Prado Lima (mãe)",
+        );
+      });
     });
   });
 
@@ -1277,7 +1372,7 @@ describe('filtro "Com aviso"', () => {
       createElement(Result, {
         slug: "demo",
         data: preview,
-        imported: { rows: preview.rows, preview: preview.preview, counts: preview.counts },
+        imported: preview,
         studentsHref: "/app/demo/students",
         linksPlans: true,
         approvesBelts: true,

@@ -1,24 +1,20 @@
-import type { ImportPreviewData } from "@/features/students/import-actions";
+import type { ImportCommitData, ImportPreviewData } from "@/features/students/import-actions";
 import {
   type ImportEmails,
   importEmails,
   moveChildEmails,
   movedEmailNote,
+  registeredBefore,
   rowNotes,
 } from "@/lib/import/guardians";
 import { discountNote, discountRows } from "@/lib/import/links";
-import {
-  degreeWarning,
-  type ImportPreviewRow,
-  type ImportRow,
-  prepareImportRows,
-} from "@/lib/import/students";
+import { degreeWarning, prepareImportRows } from "@/lib/import/students";
 
 // O que cada linha pede para conferir (Sprint 16). Uma conta só para o ícone de aviso na linha, para o filtro "Com
 // aviso" e para a coluna Motivo dos dois arquivos: um aviso que só existisse num lugar deixaria a pessoa sem achá-lo.
 
-/** As linhas e o que o banco respondeu de cada uma: na prévia ou na gravação. */
-export type SheetRows = { rows: readonly ImportRow[]; preview: readonly ImportPreviewRow[] };
+/** As linhas, o que o banco respondeu de cada uma e os responsáveis que ele já tinha: na prévia ou na gravação. */
+export type SheetRows = Pick<ImportCommitData, "rows" | "preview" | "knownGuardians">;
 
 /** A linha da planilha, como o Excel numera, de cada linha da prévia. */
 export const lineIn = (data: ImportPreviewData) => (rowNumber: number) =>
@@ -50,7 +46,13 @@ export function sheetChecks(
 ): SheetChecks {
   const { today } = data;
   const { rows: sheetRows, names } = prepareImportRows(data.table, data.mapping);
-  const emails = importEmails(sheet.rows, sheet.preview, data.knownGuardians, today, {
+  // No resultado, quem o banco tinha ao gravar: com a prévia aberta, alguém pode ter cadastrado um responsável ou
+  // corrigido a ficha de outro. Se essa leitura falhou, o que a prévia sabia.
+  const known =
+    done && sheet.knownGuardians
+      ? registeredBefore(sheet.knownGuardians, sheet.rows, sheet.preview, today)
+      : data.knownGuardians;
+  const emails = importEmails(sheet.rows, sheet.preview, known, today, {
     students: data.knownStudents,
     team: data.team,
     child: data.childEmailsMoved ? moveChildEmails(sheetRows, today) : null,
