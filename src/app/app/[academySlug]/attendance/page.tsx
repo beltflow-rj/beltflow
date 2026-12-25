@@ -179,14 +179,6 @@ export default async function AttendancePage({
         slug={slug}
         classId={highlight.action.slot.classId}
         scheduleId={highlight.action.slot.scheduleId}
-        extra={
-          highlight.action.slot.offGrid
-            ? {
-                startTime: highlight.action.slot.startTime,
-                durationMinutes: highlight.action.slot.durationMinutes,
-              }
-            : undefined
-        }
         sessionDate={highlight.action.slot.date}
         context={`${highlight.action.slot.className}, ${formatTimeRange(highlight.action.slot.startTime, highlight.action.slot.endTime)}`}
         tone="highlight"

@@ -1,7 +1,6 @@
 import type { BeltinhoPose } from "@/components/app/beltinho";
 import {
-  MAYBE_DONE_ASK,
-  maybeDoneText,
+  missedDoubt,
   WINDOW_EXPIRED_ASK,
   WINDOW_EXPIRED_ASK_CLOSE,
   WINDOW_EXPIRED_TEXT,
@@ -212,18 +211,23 @@ export function dayHighlight({
 
   const [first] = notOpen;
   const title = `${notOpen.length} ${plural(notOpen.length, "aula", "aulas")} ${day} sem chamada`;
-  const doubt = maybeDoneText(notOpen);
+  const doubt = missedDoubt(notOpen);
   if (doubt && missed && missed.ofDay > 0) {
     // Na lista está o "Não houve aula".
     return {
       title,
-      description: `${doubt} Confira na lista se não é a mesma aula.`,
+      description: `${doubt.text} Confira na lista${doubt.check}.`,
       pose: "guarda",
       action: { kind: "missedRolls", count: notOpen.length },
     };
   }
   if (doubt && asks && notOpen.some((slot) => slot.action === "open")) {
-    return { title, description: `${doubt} ${MAYBE_DONE_ASK}`, pose: "guarda", action: null };
+    return {
+      title,
+      description: `${doubt.text} Confira${doubt.check} antes de abrir.`,
+      pose: "guarda",
+      action: null,
+    };
   }
   if (asks && isToday && first?.action === "open" && notOpen.length === 1) {
     return {

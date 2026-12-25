@@ -216,6 +216,10 @@ describe("homeHighlight", () => {
         description:
           "2 aulas de hoje ficaram sem chamada. Em 1 delas, a turma já tem chamada neste dia. Confira se não é a mesma aula antes de abrir.",
       });
+      const gone = slot("Kids", "2026-12-19T10:00:00Z", "07:00", { offGrid: true });
+      expect(run("owner", [gone]).description).toBe(
+        "A aula de Kids das 07:00 ficou sem chamada, mas o horário saiu da grade. Confira se houve aula antes de abrir.",
+      );
       const readOnly = homeHighlight({
         ...{ role: "owner", fullName: "", now: NOW, paths, readOnly: true },
         slots: [done, doubt],
