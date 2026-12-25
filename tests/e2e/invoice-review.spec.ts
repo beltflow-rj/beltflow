@@ -297,6 +297,16 @@ test("quem tranca: o status avisa, a ficha avisa, e a saída que elas mostram ti
     await select.selectOption({ label: "Inativo" });
     await expect(status.getByText("as mensalidades seguem saindo")).toHaveCount(0);
     await select.selectOption({ label: "Afastado" });
+    // Sem resposta do servidor, o campo volta com a escolha, e o aviso continua junto dela.
+    const path = `**${studentUrl(academy.slug, studentId)}`;
+    await page.route(path, (route) =>
+      route.request().method() === "POST" ? route.abort() : route.continue(),
+    );
+    await status.getByRole("button", { name: "Mudar status" }).click();
+    await expect(status.getByRole("alert")).toBeVisible();
+    await page.unroute(path);
+    await expect(select).toHaveValue("on_leave");
+    if (notice) await expect(status.getByText(notice)).toBeVisible();
     await status.getByRole("button", { name: "Mudar status" }).click();
     await expect(status.getByText("Status atualizado.")).toBeVisible();
     await expect(status.getByText("as mensalidades seguem saindo")).toHaveCount(0);

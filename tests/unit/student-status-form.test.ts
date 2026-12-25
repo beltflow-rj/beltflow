@@ -94,8 +94,11 @@ describe("Mudar status para Afastado", () => {
   it("recusado, o campo volta com a escolha e o aviso continua; outra escolha recusada, não", async () => {
     await mount(node());
     await choose("on_leave");
+    const before = find("select");
     const refused = { status: "error", message: "Revise.", fieldErrors: { reason: ["Longo."] } };
     await send({ ...refused, values: { status: "on_leave", reason: "x" } });
+    // Outro elemento: o de antes, o React devolveria a "Escolha o novo status", com o aviso ainda na tela.
+    expect(find("select") === before).toBe(false);
     expect(props(find("select")).defaultValue).toBe("on_leave");
     expect(shown()).toBe(true);
     await choose("inactive");
