@@ -118,6 +118,8 @@ import { CLASS_LIMITS } from "@/lib/validations/classes";
 const SAVED_VISIBLE_MS = 2500;
 /** Os resultados são anunciados juntos, no máximo um anúncio por segundo. */
 const ANNOUNCE_DELAY_MS = 1000;
+/** O que responde a um toque na chamada (dropStrayTap). */
+const CONTROLS = "a, button, input, select, textarea, label, summary";
 /** Quanto fica na tela o aviso de que o toque não contou. */
 const TAP_AGAIN_VISIBLE_MS = 5000;
 
@@ -866,13 +868,15 @@ export function RollCall({
   const holdTouch = (event: TouchEvent) => touches.hold(event.touches.length, isWaiting(event));
   /**
    * O toque que já vinha a caminho quando as linhas andaram cairia noutro aluno, ou em botão nenhum: ele não
-   * conta, e a tela diz isso até o toque seguinte.
+   * conta, e a tela diz isso até o toque seguinte. Em outro controle ("Tentar todas", um link), ele vale: não
+   * marca ninguém.
    */
   const dropStrayTap = (event: MouseEvent) => {
     const { target, detail, clientX, clientY } = event;
-    const button = target instanceof Element ? target.closest(MARK_BUTTONS) : null;
+    const control = target instanceof Element ? target.closest(CONTROLS) : null;
+    const button = control?.matches(MARK_BUTTONS) ? control : null;
     // detail 0: teclado e leitor de tela, que não erram de linha.
-    if (detail === 0 || !touches.strays(button, clientX, clientY)) {
+    if (detail === 0 || control !== button || !touches.strays(button, clientX, clientY)) {
       setDropped(null);
       return;
     }
