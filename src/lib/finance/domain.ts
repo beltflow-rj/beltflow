@@ -1,5 +1,5 @@
 import { addDaysIso } from "@/lib/classes/domain";
-import { discountCents } from "@/lib/finance/money";
+import { discountCents, dueDate } from "@/lib/finance/money";
 import type { StudentStatus } from "@/lib/students/domain";
 import type { Database } from "@/types/database";
 
@@ -188,20 +188,37 @@ export type ExistingInvoice = {
 /** Aluno citado na prévia, com o link para a ficha. */
 export type GenerationStudent = { id: string; name: string; status: StudentStatus };
 
+/** Quem não está treinando e entra em `toCreate`. `startsOn`: o início do plano que cobra. */
+export type ChargedStudent = GenerationStudent & { startsOn: string };
+
+/** Um dia de vencimento e quantas das mensalidades de `toCreate` vencem nele. */
+export type GenerationDueDate = { dueOn: string; count: number };
+
 export type GenerationPreview = {
   /** Quantas mensalidades generate_invoices criaria agora. */
   toCreate: number;
+  /** A soma delas, em centavos, já com o desconto de cada aluno. */
+  totalCents: number;
+  /** Quando elas vencem (o dia que seria gravado, já com hoje + 7), do primeiro ao último. */
+  dueDates: GenerationDueDate[];
   /** Quantas de `toCreate` venceriam hoje ou antes, e por isso vencem em `movedDueOn`. */
   moved: number;
   /** Hoje + 7 dias: o vencimento de quem não pode nascer vencido. */
   movedDueOn: string;
   /** Inativos e cancelados com plano aberto que entram em `toCreate`, por nome. */
-  left: GenerationStudent[];
+  left: ChargedStudent[];
+  /** Afastados que entram em `toCreate`, por nome: o plano não para com o afastamento (D-S15-2). */
+  onLeave: ChargedStudent[];
   /**
    * Alunos que tiveram a mensalidade deste mês cancelada, por nome. Só voltam com todas as
-   * `invoiceIds` (as canceladas) em p_cancelled_invoice_ids; `moved`: a nova venceria hoje ou antes.
+   * `invoiceIds` (as canceladas) em p_cancelled_invoice_ids; `amountCents`: o valor da nova; `moved`:
+   * ela venceria hoje ou antes.
    */
-  cancelled: (GenerationStudent & { moved: boolean; invoiceIds: string[] })[];
+  cancelled: (GenerationStudent & {
+    amountCents: number;
+    moved: boolean;
+    invoiceIds: string[];
+  })[];
   /** Alunos do mês que já têm a mensalidade (não cancelada). */
   alreadyGenerated: number;
   /** Alunos do mês sem mensalidade por valor zero (bolsa ou desconto que zera). */
@@ -227,6 +244,7 @@ export function previewGeneration(
   { today, defaultDueDay }: { today: string; defaultDueDay: number },
 ): GenerationPreview {
   const last = lastDayOf(competence);
+  const movedDueOn = addDaysIso(today, 7);
   const billedStudents = new Set(
     existing.filter((i) => i.status !== "cancelled").map((i) => i.studentId),
   );
@@ -234,13 +252,13 @@ export function previewGeneration(
     existing
       .filter((i) => i.status === "cancelled" && i.subscriptionId === subscriptionId)
       .map((i) => i.id);
-  /** Venceria hoje ou antes? Mês que já passou mantém a data. */
-  const isMoved = (c: GenerationCandidate) => {
-    if (competence < competenceOf(today)) return false;
-    const day = String(c.dueDay ?? defaultDueDay).padStart(2, "0");
-    const combined = `${competence.slice(0, 8)}${day}`;
-    const dueOn = combined < last ? combined : last;
-    return (dueOn > c.startsOn ? dueOn : c.startsOn) <= today;
+  /** O vencimento combinado, nunca antes do início do plano, e se ele passa para hoje + 7. */
+  const dueOf = (c: GenerationCandidate) => {
+    const agreed = dueDate(competence, c.dueDay ?? defaultDueDay);
+    const dueOn = agreed > c.startsOn ? agreed : c.startsOn;
+    // Venceria hoje ou antes. Mês que já passou mantém a data.
+    const moved = dueOn <= today && competence >= competenceOf(today);
+    return { dueOn: moved ? movedDueOn : dueOn, moved };
   };
   const chosen = new Map<string, GenerationCandidate>();
   for (const c of candidates) {
@@ -251,31 +269,44 @@ export function previewGeneration(
   }
   const preview: GenerationPreview = {
     toCreate: 0,
+    totalCents: 0,
+    dueDates: [],
     moved: 0,
-    movedDueOn: addDaysIso(today, 7),
+    movedDueOn,
     left: [],
+    onLeave: [],
     cancelled: [],
     alreadyGenerated: 0,
     zeroAmount: 0,
   };
+  const dueCounts = new Map<string, number>();
   for (const c of chosen.values()) {
     const amount =
       c.planAmountCents - discountCents(c.planAmountCents, c.discountKind, c.discountValue);
     const student = { id: c.studentId, name: c.studentName, status: c.studentStatus };
     const invoiceIds = cancelledIds(c.subscriptionId);
+    const { dueOn, moved } = dueOf(c);
     if (amount <= 0) preview.zeroAmount += 1;
     else if (billedStudents.has(c.studentId)) preview.alreadyGenerated += 1;
     else if (invoiceIds.length > 0) {
-      preview.cancelled.push({ ...student, moved: isMoved(c), invoiceIds });
+      preview.cancelled.push({ ...student, amountCents: amount, moved, invoiceIds });
     } else {
       preview.toCreate += 1;
-      if (isMoved(c)) preview.moved += 1;
-      if (hasLeft(c.studentStatus)) preview.left.push(student);
+      preview.totalCents += amount;
+      dueCounts.set(dueOn, (dueCounts.get(dueOn) ?? 0) + 1);
+      if (moved) preview.moved += 1;
+      const charged = { ...student, startsOn: c.startsOn };
+      if (hasLeft(c.studentStatus)) preview.left.push(charged);
+      else if (c.studentStatus === "on_leave") preview.onLeave.push(charged);
     }
   }
+  preview.dueDates = [...dueCounts]
+    .map(([dueOn, count]) => ({ dueOn, count }))
+    .sort((a, b) => a.dueOn.localeCompare(b.dueOn));
   const byName = (a: GenerationStudent, b: GenerationStudent) =>
     a.name.localeCompare(b.name, "pt-BR") || a.id.localeCompare(b.id);
   preview.left.sort(byName);
+  preview.onLeave.sort(byName);
   preview.cancelled.sort(byName);
   return preview;
 }

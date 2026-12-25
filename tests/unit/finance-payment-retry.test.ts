@@ -337,17 +337,22 @@ it("ligar a um plano: só a mensalidade gerada no próprio mês ganha 7 dias", a
 
 describe("Gerar mensalidades", () => {
   const student = { id: "a1", name: "Ana Fictícia", status: "inactive" as const };
-  const element = (over: Partial<GenerationPreview>, past = false) =>
+  const noPlan = { id: "a9", name: "Eva Fictícia", status: "active" as const };
+  const element = (over: Partial<GenerationPreview>, past = false, withoutPlan = [noPlan]) =>
     createElement(GenerateInvoices, {
       slug: "academia-demo",
       month: "2026-12",
       monthLabel: "dezembro de 2026",
       past,
+      withoutPlan,
       preview: {
         toCreate: 0,
+        totalCents: 0,
+        dueDates: [],
         moved: 0,
         movedDueOn: "2026-12-29",
         left: [],
+        onLeave: [],
         cancelled: [],
         alreadyGenerated: 0,
         zeroAmount: 0,
@@ -355,13 +360,52 @@ describe("Gerar mensalidades", () => {
       },
     });
   const generate = (over: Partial<GenerationPreview>, past = false) => mount(element(over, past));
-  const cancelled = { ...student, moved: false, invoiceIds: ["i1", "i2"] };
+  const cancelled = { ...student, amountCents: 15000, moved: false, invoiceIds: ["i1", "i2"] };
   const shownIds = () =>
     box
       .all()
       .filter((e) => e.name === "cancelledInvoice")
       .map((e) => e.value);
-  const links = () => box.all().filter((e) => e.localName === "a");
+  /** Os links dos alunos, sem o de quem está sem plano (que fica em toda tela deste teste). */
+  const links = () => box.all().filter((e) => e.localName === "a" && e.textContent !== noPlan.name);
+  const withoutPlanShown = () => reads("Ativos sem plano (1)") && reads(noPlan.name);
+
+  it("a confirmação do mês diz quantas e quanto; a de Gerar de novo soma as duas partes", async () => {
+    await generate({ toCreate: 104, totalCents: 1560000, cancelled: [cancelled] });
+    await click("Gerar mensalidades de");
+    expect(
+      reads(
+        "Confirma a geração de 104 mensalidades de dezembro de 2026, no total de R$ 15.600,00?",
+      ),
+    ).toBe(true);
+    await click("Voltar");
+    await click("Gerar de novo para ele");
+    expect(reads("Total: R$ 15.750,00 em 105 mensalidades.")).toBe(true);
+    expect(reads("Confirma a geração")).toBe(false);
+  });
+
+  it("alguém gerou o mês em outra tela: a pergunta sai, em vez de confirmar zero", async () => {
+    await generate({ toCreate: 2, totalCents: 30000 });
+    await click("Gerar mensalidades de");
+    expect(button("Confirmar geração")).toBeDefined();
+    await act(async () => root.render(element({ alreadyGenerated: 2 })));
+    expect(button("Confirmar geração")).toBeUndefined();
+    expect(reads("Nada a gerar em dezembro de 2026 agora.")).toBe(true);
+  });
+
+  it("os ativos sem plano ficam na tela antes, na confirmação, no resultado e depois", async () => {
+    await generate({ toCreate: 1, totalCents: 15000 });
+    expect(withoutPlanShown()).toBe(true);
+    await click("Gerar mensalidades de");
+    expect(withoutPlanShown()).toBe(true);
+    await send({ competence: "2026-12" });
+    await act(async () => root.render(element({ alreadyGenerated: 1 })));
+    expect(reads("1 mensalidade gerada.")).toBe(true);
+    expect(withoutPlanShown()).toBe(true);
+    // Ligado o plano, o nome sai.
+    await act(async () => root.render(element({ alreadyGenerated: 1 }, false, [])));
+    expect(reads("Ativos sem plano")).toBe(false);
+  });
 
   it("a geração de sempre não pede as canceladas; Gerar de novo pede, depois de confirmar", async () => {
     await generate({ toCreate: 2, cancelled: [cancelled] });
@@ -414,9 +458,11 @@ describe("Gerar mensalidades", () => {
   });
 
   it("quem saiu é citado, com o link para a ficha", async () => {
-    await generate({ toCreate: 1, left: [student] });
-    expect(reads("Inclui 1 aluno inativo ou cancelado com plano aberto: Ana Fictícia.")).toBe(true);
-    expect(links()).toHaveLength(1);
+    await generate({ toCreate: 1, left: [{ ...student, startsOn: "2026-01-01" }] });
+    expect(reads("Inativos e cancelados que serão cobrados (1)")).toBe(true);
+    expect(links().map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["Ana Fictícia", "/app/academia-demo/students/a1#mensalidades"],
+    ]);
   });
 
   it("mês que já passou: avisa que nascem vencidas, só quando há o que gerar", async () => {

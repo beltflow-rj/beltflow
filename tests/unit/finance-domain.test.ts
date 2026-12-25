@@ -196,7 +196,14 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
       toCreate: 0,
       alreadyGenerated: 0,
       cancelled: [
-        { id: "a1", name: "Ana Fictícia", status: "active", moved: false, invoiceIds: ["i1"] },
+        {
+          id: "a1",
+          name: "Ana Fictícia",
+          status: "active",
+          amountCents: 18000,
+          moved: false,
+          invoiceIds: ["i1"],
+        },
       ],
     });
     // Cancelada duas vezes no mês: as duas vão na confirmação, e a de outra ligação não.
@@ -252,22 +259,103 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
     expect(result.cancelled[0]?.moved).toBe(true);
   });
 
-  it("quem saiu entra na conta e é citado, por nome; experimental e afastado não", () => {
+  it("quem saiu e quem está afastado entram na conta e são citados à parte, por nome", () => {
     const people = (
       [
         ["a1", "Zeca Inativo", "inactive"],
         ["a2", "Átila Cancelado", "cancelled"],
         ["a3", "Bia Afastada", "on_leave"],
         ["a4", "Caio Experimental", "experimental"],
+        ["a5", "Ângela Afastada", "on_leave"],
       ] as const
     ).map(([studentId, studentName, studentStatus]) =>
       c({ subscriptionId: studentId, studentId, studentName, studentStatus }),
     );
+    const startsOn = "2026-01-01";
     const result = preview("2026-12-01", people, []);
-    expect(result.toCreate).toBe(4);
+    expect(result.toCreate).toBe(5);
     expect(result.left).toEqual([
-      { id: "a2", name: "Átila Cancelado", status: "cancelled" },
-      { id: "a1", name: "Zeca Inativo", status: "inactive" },
+      { id: "a2", name: "Átila Cancelado", status: "cancelled", startsOn },
+      { id: "a1", name: "Zeca Inativo", status: "inactive", startsOn },
+    ]);
+    expect(result.onLeave).toEqual([
+      { id: "a5", name: "Ângela Afastada", status: "on_leave", startsOn },
+      { id: "a3", name: "Bia Afastada", status: "on_leave", startsOn },
+    ]);
+  });
+
+  it("afastado que não sai na conta não é citado: já tem a do mês, bolsa, cancelada ou plano encerrado", () => {
+    const away = (id: string, over: Partial<GenerationCandidate> = {}) =>
+      c({ subscriptionId: `s-${id}`, studentId: id, studentStatus: "on_leave", ...over });
+    const result = preview(
+      "2026-12-01",
+      [
+        away("billed"),
+        away("free", { discountKind: "scholarship" }),
+        away("cancelled"),
+        away("ended", { endsOn: "2026-11-30" }),
+        away("archived", { studentArchived: true }),
+        away("voided", { voided: true }),
+      ],
+      [
+        { id: "i1", subscriptionId: "s-billed", studentId: "billed", status: "open" },
+        { id: "i2", subscriptionId: "s-cancelled", studentId: "cancelled", status: "cancelled" },
+      ],
+    );
+    expect(result).toMatchObject({ toCreate: 0, totalCents: 0, dueDates: [], onLeave: [] });
+    // Encerrado dentro do mês, o plano ainda vale nele: a mensalidade sai, e o nome aparece.
+    expect(preview("2026-12-01", [away("a1", { endsOn: "2026-12-01" })], []).onLeave).toHaveLength(
+      1,
+    );
+  });
+
+  it("o total é a soma, no centavo, do que sai: desconto em porcentagem, valor fixo e bolsa", () => {
+    const people = (
+      [
+        // 15% de R$ 149,90 dá 22,485: o banco arredonda o meio para cima (22,49).
+        ["percent", { planAmountCents: 14990, discountKind: "percent", discountValue: 15 }],
+        ["fixed", { planAmountCents: 14990, discountKind: "fixed", discountValue: 2550 }],
+        ["plain", { planAmountCents: 12050 }],
+        ["free", { planAmountCents: 12050, discountKind: "scholarship" }],
+        ["billed", { planAmountCents: 99900 }],
+        ["cancelled", { planAmountCents: 10001, discountKind: "percent", discountValue: 50 }],
+      ] as const
+    ).map(([id, over]) => c({ subscriptionId: `s-${id}`, studentId: id, ...over }));
+    const result = preview("2026-12-01", people, [
+      { id: "i1", subscriptionId: "s-billed", studentId: "billed", status: "paid" },
+      { id: "i2", subscriptionId: "s-cancelled", studentId: "cancelled", status: "cancelled" },
+    ]);
+    expect(result.totalCents).toBe(14990 - 2249 + (14990 - 2550) + 12050);
+    expect(result).toMatchObject({ toCreate: 3, zeroAmount: 1, alreadyGenerated: 1 });
+    // A cancelada fica fora do total do mês: só volta em "Gerar de novo", com o valor dela.
+    expect(result.cancelled.map((s) => s.amountCents)).toEqual([10001 - 5001]);
+  });
+
+  it("os vencimentos são os que o banco grava, do primeiro ao último, com quantas em cada um", () => {
+    const due = (id: string, dueDay: number | null, startsOn = "2026-01-01") =>
+      c({ subscriptionId: `s-${id}`, studentId: id, dueDay, startsOn });
+    const people = [
+      due("a", 28),
+      due("b", null),
+      due("c", 3),
+      due("d", 28),
+      // Vence hoje: passa para hoje + 7.
+      due("e", 5),
+      // Nunca antes do início do plano.
+      due("f", 1, "2026-12-20"),
+    ];
+    expect(preview("2026-12-01", people, []).dueDates).toEqual([
+      { dueOn: "2026-12-10", count: 1 },
+      { dueOn: "2026-12-12", count: 2 },
+      { dueOn: "2026-12-20", count: 1 },
+      { dueOn: "2026-12-28", count: 2 },
+    ]);
+    // Mês que já passou mantém a data, e dia 31 num mês curto é o último dia.
+    expect(
+      preview("2026-11-01", [due("a", 31), due("b", 3)], [], { today: "2026-12-05" }).dueDates,
+    ).toEqual([
+      { dueOn: "2026-11-03", count: 1 },
+      { dueOn: "2026-11-30", count: 1 },
     ]);
   });
 });

@@ -2,6 +2,7 @@ import { CalendarClock, CircleSlash, TriangleAlert, Undo2 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { WritableOnly } from "@/components/app/academy-read-only";
 import { InvoiceStatusBadge } from "@/components/finance/invoices/invoice-status-badge";
 import { CorrectLastDay } from "@/components/finance/student/correct-last-day";
 import { RecordPayment, ReversePayment } from "@/components/finance/student/payment-controls";
@@ -12,9 +13,10 @@ import {
   discountText,
   dueDayText,
   endingPlanText,
-  inactiveSubscriptionWarning,
+  hasChargedPlan,
   lastDayLimits,
   lastEndedPlan,
+  openPlanWarning,
   periodText,
   type PlanOption,
   voidNotice,
@@ -309,14 +311,24 @@ export function FinanceSection({
   const lastEnded = lastEndedPlan(history);
   // Só sem plano atual: com um, antecipar o fim do anterior deixaria um mês sem plano no meio.
   const lastDay = current === null && lastEnded ? lastDayLimits(lastEnded) : null;
+  // O afastado só quando há o que cobrar: com bolsa, o plano aberto não gera nada.
+  const warning =
+    finance.inactiveWithOpenSubscription ||
+    (finance.studentStatus === "on_leave" && hasChargedPlan(finance))
+      ? openPlanWarning(finance.studentStatus, finance.studentArchived, {
+          started: current === null || current.startsOn <= today,
+          canManage,
+        })
+      : null;
 
   return (
     <div className="grid gap-5">
-      {finance.inactiveWithOpenSubscription ? (
+      {warning ? (
         <div role="status" className="bg-muted flex items-start gap-2 rounded-lg p-3 text-sm">
           <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
           <p>
-            {inactiveSubscriptionWarning(finance.studentStatus, finance.studentArchived, canManage)}
+            {warning.fact}
+            <WritableOnly> {warning.next}</WritableOnly>
           </p>
         </div>
       ) : null}

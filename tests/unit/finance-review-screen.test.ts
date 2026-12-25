@@ -1,0 +1,320 @@
+import { createElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { AcademyReadOnlyKind } from "@/components/app/academy-read-only";
+import type { AcademyRole } from "@/lib/permissions/roles";
+
+// Sprint 15, parte C — a conferência antes de gerar as mensalidades, na tela Financeiro com a leitura de
+// verdade (src/lib/data/finance.ts): só o banco é falso. A conta do total e dos vencimentos está em
+// finance-domain.test.ts; o filtro de quem está sem plano, no banco de verdade, em
+// tests/e2e/invoice-review.spec.ts.
+
+type Row = Record<string, unknown>;
+const db = vi.hoisted(() => ({
+  role: "owner" as string,
+  timezone: "America/Sao_Paulo",
+  /** Ligações com o plano e o aluno, como a prévia lê. */
+  subscriptions: [] as Record<string, unknown>[],
+  invoices: [] as Record<string, unknown>[],
+  /** Os ativos sem plano, já filtrados pelo banco. */
+  withoutPlan: [] as Record<string, unknown>[],
+  failing: [] as string[],
+  calls: [] as { table: string; ops: unknown[][] }[],
+}));
+
+vi.mock("server-only", () => ({}));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  notFound: () => {
+    throw new Error("NOT_FOUND");
+  },
+  unstable_rethrow: () => {},
+  useRouter: () => ({ refresh: () => {} }),
+}));
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...rest }: { href: string; children: ReactNode }) =>
+    createElement("a", { href, ...rest }, children),
+  useLinkStatus: () => ({ pending: false }),
+}));
+vi.mock("next/form", () => ({
+  default: ({ children }: { children: ReactNode }) => createElement("form", null, children),
+}));
+vi.mock("@/features/finance/actions", () => ({
+  generateInvoicesAction: async () => ({ status: "idle" }),
+  recordPaymentAction: async () => ({ status: "idle" }),
+  cancelInvoiceAction: async () => ({ status: "idle" }),
+}));
+vi.mock("@/lib/data/academies", () => ({
+  requireAcademy: async () => ({
+    academy: { id: "a", slug: "academia-a", name: "Academia Sintética" },
+    membership: { role: db.role, permissions: [] },
+  }),
+}));
+vi.mock("@/lib/data/students", () => ({
+  getAcademySettings: async () => ({ timezone: db.timezone }),
+}));
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: async () => ({
+    rpc: async () => ({ data: [], error: null }),
+    from: (table: string) => {
+      const call = { table, ops: [] as unknown[][] };
+      db.calls.push(call);
+      const answer = () => {
+        if (db.failing.includes(table)) return { data: null, error: { message: "tempo esgotado" } };
+        const data: unknown =
+          table === "academy_settings"
+            ? { default_due_day: 10 }
+            : table === "student_subscriptions"
+              ? db.subscriptions
+              : table === "invoices"
+                ? // A lista de baixo também lê esta tabela: aqui só a prévia tem o que contar.
+                  call.ops.some(([op, columns]) => op === "select" && columns === PREVIEW_INVOICES)
+                  ? db.invoices
+                  : []
+                : table === "students"
+                  ? db.withoutPlan
+                  : table === "membership_plans"
+                    ? [{ id: "p1", name: "Adulto", amount_cents: 15000, archived_at: null }]
+                    : [];
+        return { data, error: null, count: Array.isArray(data) ? data.length : null };
+      };
+      const query: Record<string, unknown> = {
+        then: (done: (value: unknown) => void) => done(answer()),
+      };
+      for (const op of "select eq neq is in or lt lte gte ilike order range limit maybeSingle".split(
+        " ",
+      ))
+        query[op] = (...args: unknown[]) => (call.ops.push([op, ...args]), query);
+      return query;
+    },
+  }),
+}));
+const PREVIEW_INVOICES = "id, subscription_id, student_id, status";
+
+const { AcademyReadOnlyProvider } = await import("@/components/app/academy-read-only");
+const { default: FinancePage } = await import("@/app/app/[academySlug]/finance/page");
+
+const student = (n: number, name = `Aluno ${n}`): Row => ({
+  id: `s${n}`,
+  full_name: name,
+  status: "active",
+});
+const subscription = (n: number, name: string, over: Row = {}, status = "active"): Row => ({
+  id: `sub${n}`,
+  student_id: `s${n}`,
+  starts_on: "2026-01-01",
+  ends_on: null,
+  due_day: null,
+  discount_kind: "none",
+  discount_value: null,
+  voided_at: null,
+  membership_plans: { amount_cents: 15000 },
+  students: { full_name: name, status, archived_at: null },
+  ...over,
+});
+
+async function open({
+  role = "owner",
+  kind = null,
+  month = "2027-03",
+}: { role?: AcademyRole; kind?: AcademyReadOnlyKind; month?: string } = {}): Promise<string> {
+  db.role = role;
+  const page = await FinancePage({
+    params: Promise.resolve({ academySlug: "academia-a" }),
+    searchParams: Promise.resolve(month ? { month } : {}),
+  });
+  return renderToStaticMarkup(
+    createElement(
+      AcademyReadOnlyProvider,
+      { kind } as Parameters<typeof AcademyReadOnlyProvider>[0],
+      page,
+    ),
+  );
+}
+const text = (html: string) =>
+  html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/ ([.,?)])/g, "$1")
+    .replace(/\( /g, "(");
+/** Um grupo de nomes do cartão pelo título; null se ele não está na tela. */
+function group(html: string, title: string): string | null {
+  const found = [...html.matchAll(/<div role="group" aria-labelledby="([^"]+)"/g)].find(([, id]) =>
+    html.includes(`<h3 id="${id}" class="font-bold">${title} (`),
+  );
+  if (!found) return null;
+  const next = html.indexOf('<div role="group"', found.index + 1);
+  const end = html.indexOf("</section>", found.index);
+  return html.slice(found.index, next === -1 ? end : Math.min(next, end));
+}
+const names = (html: string) =>
+  [
+    ...html.matchAll(/<a href="\/app\/academia-a\/students\/(\w+)#mensalidades"[^>]*>([^<]+)</g),
+  ].map((m) => m[2]);
+const ON_LEAVE = "Afastados que serão cobrados";
+const WITHOUT_PLAN = "Ativos sem plano";
+/** Frases que mandam mexer no plano ou gerar. */
+const COMMANDS = /encerre o plano|Anular ligação|Ligue um plano|escolha o desconto|Use “Gerar/;
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2027-02-26T15:00:00Z") });
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  db.timezone = "America/Sao_Paulo";
+  db.subscriptions = [
+    subscription(1, "Ana Paga"),
+    subscription(2, "Bia Desconto", { discount_kind: "percent", discount_value: 10, due_day: 5 }),
+    subscription(3, "João Trancou", {}, "on_leave"),
+    subscription(4, "Caio Bolsista", { discount_kind: "scholarship" }),
+  ];
+  db.invoices = [];
+  db.withoutPlan = [student(9, "Eva Nova")];
+  db.failing = [];
+  db.calls = [];
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("quem gera confere antes", () => {
+  it.each<AcademyRole>(["owner", "financial"])(
+    "%s: o total, os vencimentos, os afastados cobrados e os ativos sem plano, com o link da ficha",
+    async (role) => {
+      const html = await open({ role });
+      const seen = text(html);
+      expect(seen).toContain("3 mensalidades serão geradas.");
+      // 150,00 + 135,00 + 150,00; a bolsa fica fora.
+      expect(seen).toContain("Total R$ 435,00 Vencimentos 1 em 05/03 e 2 em 10/03");
+      expect(names(group(html, ON_LEAVE)!)).toEqual(["João Trancou"]);
+      expect(text(group(html, ON_LEAVE)!)).toContain(
+        "encerre o plano na ficha, com o último dia até 28/02/2027.",
+      );
+      expect(names(group(html, WITHOUT_PLAN)!)).toEqual(["Eva Nova"]);
+      expect(text(group(html, WITHOUT_PLAN)!)).toContain(
+        "Para quem treina de graça, escolha o desconto “Bolsa”.",
+      );
+      expect(html).toContain('href="/app/academia-a/students/s9#mensalidades"');
+    },
+  );
+
+  it("o administrador só consulta: nem os nomes nem a leitura", async () => {
+    const seen = await open({ role: "admin" });
+    expect(seen).toContain("Mensalidades de março de 2027");
+    expect(seen).not.toMatch(/Eva Nova|João Trancou|Ativos sem plano|serão geradas/);
+    // As duas leituras da conferência pedem estas colunas; a lista e os planos, não.
+    expect(JSON.stringify(db.calls)).not.toContain("full_name, status");
+    await open();
+    expect(JSON.stringify(db.calls).match(/full_name, status/g)).toHaveLength(2);
+  });
+
+  it("o professor nem abre a tela", async () => {
+    await expect(open({ role: "instructor" })).rejects.toThrow("NOT_FOUND");
+    expect(db.calls).toEqual([]);
+  });
+
+  it("ninguém nos grupos: eles não aparecem", async () => {
+    db.subscriptions = [subscription(1, "Ana Paga")];
+    db.withoutPlan = [];
+    const html = await open();
+    expect(text(html)).toContain("1 mensalidade será gerada.");
+    expect(html).not.toContain('role="group"');
+  });
+});
+
+describe("Ativos sem plano continua à vista", () => {
+  const billed = { id: "i1", subscription_id: "sub1", student_id: "s1", status: "open" };
+
+  it("com o mês já gerado, na forma curta do cartão", async () => {
+    db.subscriptions = [subscription(1, "Ana Paga")];
+    db.invoices = [billed];
+    const html = await open();
+    const seen = text(html);
+    expect(seen).toContain("Nada a gerar em março de 2027 agora.");
+    expect(seen).toContain("1 aluno já tem a mensalidade deste mês.");
+    expect(seen).not.toContain("Rodar de novo não duplica");
+    expect(seen).not.toMatch(/Total R\$/);
+    expect(names(group(html, WITHOUT_PLAN)!)).toEqual(["Eva Nova"]);
+  });
+
+  it("e na academia em que ninguém tem plano", async () => {
+    db.subscriptions = [];
+    db.withoutPlan = Array.from({ length: 13 }, (_, i) =>
+      student(i, `Aluno ${String(i + 1).padStart(2, "0")}`),
+    );
+    const list = group(await open(), WITHOUT_PLAN)!;
+    // Dez de saída, e os outros três a um toque.
+    const [shown, rest] = list.split("<details");
+    expect(names(shown!)).toHaveLength(10);
+    expect(text(list)).toContain("Ativos sem plano (13)");
+    expect(text(rest!)).toContain("Mais 3 alunos");
+    expect(names(rest!)).toEqual(["Aluno 11", "Aluno 12", "Aluno 13"]);
+  });
+
+  it("com dez, todos à vista e nada para abrir", async () => {
+    db.withoutPlan = Array.from({ length: 10 }, (_, i) => student(i));
+    const list = group(await open(), WITHOUT_PLAN)!;
+    expect(names(list)).toHaveLength(10);
+    expect(list).not.toContain("<details");
+  });
+});
+
+describe("leitura que falha", () => {
+  const COUNT_FAILED = "Não foi possível conferir agora quantas serão geradas.";
+  const WITHOUT_PLAN_FAILED = "Não foi possível conferir agora quem está ativo e sem plano.";
+
+  it("a dos ativos sem plano: a tela diz que não conferiu, e a conta do mês fica", async () => {
+    db.failing = ["students"];
+    const seen = text(await open());
+    expect(seen).toContain(WITHOUT_PLAN_FAILED);
+    expect(seen).not.toContain(WITHOUT_PLAN + " (");
+    expect(seen).toContain("Total R$ 435,00");
+    expect(seen).not.toContain(COUNT_FAILED);
+  });
+
+  it("a da prévia: o texto de sempre, sem total nem afastados, e os sem plano ficam", async () => {
+    db.failing = ["student_subscriptions"];
+    const html = await open();
+    const seen = text(html);
+    expect(seen).toContain(COUNT_FAILED);
+    expect(seen).not.toMatch(/Total R\$|Afastados que serão cobrados/);
+    expect(seen).not.toContain(WITHOUT_PLAN_FAILED);
+    expect(names(group(html, WITHOUT_PLAN)!)).toEqual(["Eva Nova"]);
+    // Continua dando para gerar.
+    expect(seen).toContain("Gerar mensalidades de março de 2027");
+  });
+});
+
+describe("academia suspensa ou encerrada: lê, e nada manda mexer no plano", () => {
+  it.each(["suspended", "cancelled"] as const)("%s", async (kind) => {
+    db.subscriptions.push(subscription(5, "Zeca Saiu", { starts_on: "2027-03-01" }, "inactive"));
+    const writable = text(await open());
+    expect(writable).toMatch(COMMANDS);
+    expect(writable).toContain("use “Anular ligação”");
+    expect(writable).toContain("Use “Gerar mensalidades” acima");
+    const html = await open({ kind });
+    const seen = text(html);
+    expect(seen).toContain("Total R$ 585,00");
+    expect(names(group(html, "Inativos e cancelados que serão cobrados")!)).toEqual(["Zeca Saiu"]);
+    expect(names(group(html, ON_LEAVE)!)).toEqual(["João Trancou"]);
+    expect(names(group(html, WITHOUT_PLAN)!)).toEqual(["Eva Nova"]);
+    expect(seen).not.toMatch(COMMANDS);
+    expect(seen).toContain("Nenhuma mensalidade em março de 2027.");
+    expect(html).not.toMatch(/<button type="button"[^>]*>Gerar mensalidades de/);
+    expect(html).toContain("data-read-only-notice");
+  });
+});
+
+describe("o mês é o do dia da academia", () => {
+  // 01/03 às 01:30 em UTC: em São Paulo ainda é 28/02, e em Lisboa já é março.
+  it.each([
+    ["America/Sao_Paulo", "fevereiro de 2027", "ends_on.is.null,ends_on.gte.2027-02-01"],
+    ["Europe/Lisbon", "março de 2027", "ends_on.is.null,ends_on.gte.2027-03-01"],
+  ])("%s: %s", async (timezone, label, filter) => {
+    vi.setSystemTime(new Date("2027-03-01T01:30:00Z"));
+    db.timezone = timezone;
+    expect(text(await open({ month: "" }))).toContain(`Gerar mensalidades de ${label}`);
+    const query = db.calls.find((c) => c.table === "students");
+    expect(query?.ops).toContainEqual(["or", filter, { referencedTable: "student_subscriptions" }]);
+  });
+});

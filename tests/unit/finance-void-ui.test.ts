@@ -237,6 +237,64 @@ describe("plano atual", () => {
   });
 });
 
+// Sprint 15: quem se afasta depois da importação continua sendo cobrado, e a ficha não dizia nada.
+describe("afastado com plano aberto", () => {
+  const FACT =
+    "Aluno afastado com plano aberto. O plano não se encerra sozinho e as mensalidades continuam sendo geradas.";
+  const away = (over: Partial<StudentFinance> = {}) => ({
+    studentStatus: "on_leave" as const,
+    current: plan(),
+    ...over,
+  });
+
+  it("o mesmo aviso do inativo, com a saída de quem está vendo", () => {
+    const owner = render(away());
+    expect(owner).toMatch(/<div role="status"[^>]*>.*?Aluno afastado com plano aberto/s);
+    expect(text(owner)).toContain(`${FACT} Se ele não vai pagar, encerre o plano abaixo.`);
+    expect(text(render(away(), { canManage: false }))).toContain(
+      `${FACT} Se ele não vai pagar, peça ao dono ou ao financeiro para encerrar o plano.`,
+    );
+  });
+
+  it("plano que ainda não começou: a saída é anular a ligação, e o botão está na tela", () => {
+    const html = render(away({ current: plan({ startsOn: "2027-01-01" }) }));
+    expect(text(html)).toContain(`${FACT} Se ele não vai pagar, use “Anular ligação” abaixo.`);
+    expect(voidButtons(html)).toHaveLength(1);
+    // Começou hoje: já dá para encerrar.
+    expect(text(render(away({ current: plan({ startsOn: "2026-12-10" }) })))).toContain(
+      "encerre o plano abaixo.",
+    );
+  });
+
+  it("sem o que cobrar não há aviso: sem plano, com bolsa ou com o plano já encerrado", () => {
+    for (const finance of [
+      away({ current: null }),
+      away({ current: plan({ discountKind: "scholarship", expectedAmountCents: 0 }) }),
+      away({ current: null, history: [past({ endsOn: "2026-12-31" })] }),
+      { current: plan() },
+    ]) {
+      expect(text(render(finance))).not.toContain("com plano aberto");
+    }
+  });
+
+  it("academia suspensa: o aviso fica, sem mandar encerrar o que não dá para encerrar", () => {
+    const inactive = {
+      studentStatus: "inactive" as const,
+      current: plan(),
+      inactiveWithOpenSubscription: true,
+    };
+    for (const kind of ["suspended", "cancelled"] as const) {
+      const onLeave = text(render(away(), { kind }));
+      expect(onLeave).toContain(FACT);
+      expect(onLeave).not.toContain("Se ele não vai");
+      const left = text(render(inactive, { kind }));
+      expect(left).toContain("Aluno inativo com plano aberto.");
+      expect(left).not.toContain("Se ele não vai");
+    }
+    expect(text(render(inactive))).toContain("Se ele não vai mais pagar, encerre o plano abaixo.");
+  });
+});
+
 describe("Planos anteriores", () => {
   it("encerrado sem mensalidade: o botão diz qual plano e período; com mensalidade, a frase", () => {
     const free = render({ history: [past()] });

@@ -136,18 +136,62 @@ export function canSubscribeStudent(status: StudentStatus, archived: boolean): b
   return !archived && status !== "inactive" && status !== "cancelled";
 }
 
-/** Aviso da regra 9: aluno fora de atividade com plano aberto (nada se encerra sozinho). */
-export function inactiveSubscriptionWarning(
+/** Tem plano aberto que gera mensalidade. Bolsa, ou desconto que zera, não gera nenhuma. */
+export function hasChargedPlan({
+  current,
+}: {
+  current: { expectedAmountCents: number } | null;
+}): boolean {
+  return current !== null && current.expectedAmountCents > 0;
+}
+
+/**
+ * Como parar de cobrar. O plano que ainda não começou não se encerra antes do início, e encerrado no
+ * primeiro dia ele cobra o mês inteiro: a saída é anular a ligação.
+ */
+function stopPlanText(started: boolean, canManage: boolean, where: string): string {
+  if (canManage) return started ? `encerre o plano ${where}.` : `use “Anular ligação” ${where}.`;
+  return `peça ao dono ou ao financeiro para ${started ? "encerrar o plano" : "anular a ligação com o plano"}.`;
+}
+
+/**
+ * Aviso da regra 9: aluno fora de atividade, ou afastado, com plano aberto (nada se encerra sozinho).
+ * `started`: o plano já começou. `next` é a saída, que só vale na academia que grava.
+ */
+export function openPlanWarning(
   status: StudentStatus,
   archived: boolean,
-  canManage: boolean,
-): string {
-  const next = canManage
-    ? "Se ele não vai mais pagar, encerre o plano abaixo."
-    : "Se ele não vai mais pagar, peça ao dono ou ao financeiro para encerrar o plano.";
+  { started, canManage }: { started: boolean; canManage: boolean },
+): { fact: string; next: string } {
+  // O afastado volta: ele deixa de pagar por um tempo, e não de vez.
+  const unpaid = !archived && status === "on_leave" ? "não vai pagar" : "não vai mais pagar";
+  const next = `Se ele ${unpaid}, ${stopPlanText(started, canManage, "abaixo")}`;
   // Aluno arquivado não recebe mensalidade nova (generate_invoices o pula); os outros, sim.
-  if (archived) return `Aluno arquivado com plano aberto. O plano não se encerra sozinho. ${next}`;
-  return `Aluno ${STUDENT_STATUS_LABELS[status].toLowerCase()} com plano aberto. O plano não se encerra sozinho e as mensalidades continuam sendo geradas. ${next}`;
+  const fact = archived
+    ? "Aluno arquivado com plano aberto. O plano não se encerra sozinho."
+    : `Aluno ${STUDENT_STATUS_LABELS[status].toLowerCase()} com plano aberto. O plano não se encerra sozinho e as mensalidades continuam sendo geradas.`;
+  return { fact, next };
+}
+
+/**
+ * Ao escolher "Afastado" em Mudar status: o afastamento não encerra o plano (D-S15-2). `finance` é null
+ * para quem não sabe do plano (o professor não vê dinheiro, ou as mensalidades não carregaram). Sem
+ * plano que cobra, não há o que avisar.
+ */
+export function onLeaveNotice(
+  finance: {
+    today: string;
+    current: { expectedAmountCents: number; startsOn: string } | null;
+  } | null,
+  { seesFinance, canManage }: { seesFinance: boolean; canManage: boolean },
+): string | null {
+  if (finance && !hasChargedPlan(finance)) return null;
+  const fact = finance
+    ? "O plano continua: as mensalidades seguem saindo."
+    : "Se ele tem plano, as mensalidades seguem saindo.";
+  if (!seesFinance) return `${fact} Avise o dono ou o financeiro.`;
+  const started = !finance?.current || finance.current.startsOn <= finance.today;
+  return `${fact} Se ele não vai pagar, ${stopPlanText(started, canManage, "em Mensalidades, na ficha")}`;
 }
 
 /**

@@ -497,8 +497,12 @@ test.describe("Sprint 05 — tela Financeiro", () => {
     const trigger = generate_.getByRole("button", { name: `Gerar mensalidades de ${nextLabel}` });
     await waitForHydration(trigger);
     await trigger.click();
+    // A pergunta repete a contagem e o total que estão no cartão.
+    const total = await definition(generate_, "Total").textContent();
     await expect(
-      generate_.getByText(`Confirma a geração das mensalidades de ${nextLabel}?`),
+      generate_.getByText(
+        `Confirma a geração de ${expected} ${expected === 1 ? "mensalidade" : "mensalidades"} de ${nextLabel}, no total de ${total}?`,
+      ),
     ).toBeVisible();
     await generate_.getByRole("button", { name: "Confirmar geração" }).click();
     await expect(generate_.getByRole("status")).toHaveText(

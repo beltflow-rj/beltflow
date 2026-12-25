@@ -12,6 +12,7 @@ import Form from "next/form";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { WritableOnly } from "@/components/app/academy-read-only";
 import { Beltinho } from "@/components/app/beltinho";
 import { FormPending, LinkPending } from "@/components/app/link-pending";
 import { PageHeader } from "@/components/app/page-header";
@@ -38,6 +39,7 @@ import { requireAcademy } from "@/lib/data/academies";
 import {
   getFinanceSettings,
   getFinanceSummary,
+  listActiveWithoutPlan,
   listInvoices,
   listPlans,
   previewInvoiceGeneration,
@@ -89,13 +91,16 @@ export default async function FinancePage({ params, searchParams }: Props) {
   const href = (next: Partial<{ month: string; status: typeof status; q: string }>) =>
     financeHref(slug, { month: view.month, status, q, ...next }, currentMonth);
 
-  // A lista é o conteúdo da página: se falhar, a página mostra o erro (error.tsx). O resumo e a
-  // prévia da geração falham sozinhos (a seção avisa, a lista fica).
-  const [list, summary, preview] = await Promise.all([
+  // A lista é o conteúdo da página: se falhar, a página mostra o erro (error.tsx). O resumo, a
+  // prévia da geração e os ativos sem plano falham sozinhos (a seção avisa, a lista fica).
+  const [list, summary, preview, withoutPlan] = await Promise.all([
     listInvoices(academy.id, { competence: view.competence, filter: status, q }),
     loadSection(getFinanceSummary(academy.id, view.competence)),
     canGenerate
       ? loadSection(previewInvoiceGeneration(academy.id, view.competence))
+      : Promise.resolve(null),
+    canGenerate
+      ? loadSection(listActiveWithoutPlan(academy.id, view.competence))
       : Promise.resolve(null),
   ]);
   const previewValue = preview?.ok ? preview.value : null;
@@ -114,6 +119,9 @@ export default async function FinancePage({ params, searchParams }: Props) {
           preview: previewValue,
         })
       : null;
+  const emptyText = empty ? (
+    <p className="text-muted-foreground max-w-[50ch] text-sm text-pretty">{empty.text}</p>
+  ) : null;
 
   // Quantas mensalidades cada filtro mostra no mês (do resumo; sem a busca). Sem resumo, os
   // filtros ficam sem número.
@@ -261,6 +269,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
           month={view.month}
           monthLabel={monthLabel}
           preview={previewValue}
+          withoutPlan={withoutPlan?.ok ? withoutPlan.value : null}
           past={view.competence < settings.currentCompetence}
         />
       ) : null}
@@ -364,7 +373,8 @@ export default async function FinancePage({ params, searchParams }: Props) {
           <div className="grid justify-items-center gap-1 border-t px-6 py-10 text-center">
             <Beltinho pose="duvida" decorative small className="[--beltinho-size:7rem]" />
             <p className="mt-2 font-bold">{empty.title}</p>
-            <p className="text-muted-foreground max-w-[50ch] text-sm text-pretty">{empty.text}</p>
+            {/* Para quem gera, o texto manda gerar ou ligar plano: na academia suspensa, não dá. */}
+            {canManage && !filtered ? <WritableOnly>{emptyText}</WritableOnly> : emptyText}
             {empty.link === "plans" ? (
               <Button asChild variant="outline" className="mt-3 h-11 rounded-full px-5">
                 <Link href={financePlansPath(slug)}>
