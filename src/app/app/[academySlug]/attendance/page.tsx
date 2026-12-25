@@ -24,7 +24,6 @@ import {
   attendancePath,
   classesPath,
   MISSED_ROLLS_ANCHOR,
-  missedRollsPath,
   newClassPath,
   rollPath,
 } from "@/lib/classes/paths";
@@ -40,7 +39,7 @@ import { listClassOptions } from "@/lib/data/classes";
 import { getAcademySettings } from "@/lib/data/students";
 import { isAcademyReadOnly } from "@/lib/data/subscription";
 import { can } from "@/lib/permissions/roles";
-import { loadSection } from "@/lib/sections";
+import { emptySection, loadSection } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 
 import { dayHighlight, missedAround } from "./day-highlight";
@@ -118,18 +117,20 @@ export default async function AttendancePage({
   const today = todayIn(timezone);
   const view = attendanceDayView(sp.date, today);
   const isToday = view.date === today;
-  const [day, openSessions, missedRolls, classOptions, readOnly] = await Promise.all([
+  // Pendências, para quem faz a chamada: as listas ficam na tela de hoje; nos outros dias, só o destaque fala delas, e a
+  // falha das leituras não derruba a tela do dia.
+  const openRolls = takesAttendance
+    ? listOpenSessionsBefore(academy.id, today, { role, days: OPEN_SESSIONS_DAYS })
+    : Promise.resolve([]);
+  const [day, openBefore, missedRolls, classOptions, readOnly] = await Promise.all([
     listDaySlots(academy.id, timezone, view.date, { role }),
-    // Pendências: só na tela de hoje, para quem faz a chamada.
-    takesAttendance && isToday
-      ? listOpenSessionsBefore(academy.id, today, { role, days: OPEN_SESSIONS_DAYS })
-      : Promise.resolve([]),
-    // A lista fica na tela de hoje; nos outros dias, só o destaque fala dela. Falha sozinha: a seção diz que não
-    // carregou, e a chamada do dia continua.
+    isToday ? openRolls.then(emptySection) : loadSection(openRolls),
+    // Falha sozinha também hoje: a seção diz que não carregou, e a chamada do dia continua.
     takesAttendance ? loadSection(listMissedRolls(academy.id, today, { role })) : null,
     takesAttendance ? listClassOptions(academy.id) : Promise.resolve([]),
     takesAttendance ? isAcademyReadOnly(academy.id) : false,
   ]);
+  const openSessions = openBefore.ok ? openBefore.value : [];
   const { slots, emptyReason } = day;
   const noClasses = takesAttendance && classOptions.length === 0;
   // Dia vazio: o texto diz o motivo certo. Horário cadastrado depois desta data não vale para ela.
@@ -147,18 +148,21 @@ export default async function AttendancePage({
 
   const highlight = dayHighlight({
     slots,
-    openSessions: openSessions.length,
-    missed: missedRolls?.ok ? missedAround(missedRolls.value, view.date) : null,
+    openSessions: openSessions.filter((item) => item.sessionDate !== view.date).length,
+    // Sem uma das duas leituras, não dá para dizer que está em dia.
+    missed: openBefore.ok && missedRolls?.ok ? missedAround(missedRolls.value, view.date) : null,
     isToday,
     takesAttendance,
     readOnly,
     now: new Date(),
   });
+  /** Uma seção da tela de hoje, a partir de qualquer dia. */
+  const onToday = (anchor: string) => `${isToday ? "" : attendancePath(slug)}#${anchor}`;
   const highlightAction =
     highlight?.action?.kind === "openSessions" ? (
-      <HighlightLink href={`#${OPEN_SESSIONS_ANCHOR}`}>Ver as chamadas</HighlightLink>
+      <HighlightLink href={onToday(OPEN_SESSIONS_ANCHOR)}>Ver as chamadas</HighlightLink>
     ) : highlight?.action?.kind === "missedRolls" ? (
-      <HighlightLink href={isToday ? `#${MISSED_ROLLS_ANCHOR}` : missedRollsPath(slug)}>
+      <HighlightLink href={onToday(MISSED_ROLLS_ANCHOR)}>
         {highlight.action.count === 1 ? "Ver qual foi" : "Ver quais foram"}
       </HighlightLink>
     ) : highlight?.action?.kind === "open" && highlight.action.slot.scheduleId ? (
@@ -265,7 +269,7 @@ export default async function AttendancePage({
       ) : null}
 
       {/* Chamada aberta de outro dia vem antes do dia: num dia cheio, ficaria escondida no fim. */}
-      {openSessions.length > 0 ? (
+      {isToday && openSessions.length > 0 ? (
         <section
           id={OPEN_SESSIONS_ANCHOR}
           aria-labelledby="open-sessions-title"

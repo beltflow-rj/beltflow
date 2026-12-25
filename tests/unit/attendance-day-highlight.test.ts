@@ -117,6 +117,27 @@ describe("dayHighlight", () => {
       });
     });
 
+    it("em outro dia, com chamada de outro dia ainda aberta: também não está em dia", () => {
+      expect(dayHighlight({ ...past, slots: [closed("a")], openSessions: 1 })).toMatchObject({
+        title: "Chamada do dia fechada",
+        description: "1 chamada de outro dia continua aberta.",
+        pose: "guarda",
+        action: { kind: "openSessions" },
+      });
+      expect(
+        dayHighlight({ ...past, slots: [closed("a")], openSessions: 2, missed: null })?.description,
+      ).toBe("2 chamadas de outros dias continuam abertas.");
+      // As aulas sem chamada vêm antes: nelas não há nem a presença de quem treinou.
+      expect(
+        dayHighlight({
+          ...past,
+          slots: [closed("a")],
+          openSessions: 2,
+          missed: { offGrid: 0, otherDays: 1 },
+        })?.action,
+      ).toEqual({ kind: "missedRolls", count: 1 });
+    });
+
     it("quem não vê a lista, ou quando ela não carregou: fala só do dia, e nunca que está em dia", () => {
       for (const who of [financial, { ...base, missed: null }]) {
         expect(dayHighlight({ ...who, slots: [closed("a")] })).toMatchObject({

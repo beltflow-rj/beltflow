@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   readOnly: false,
   missed: vi.fn(),
   open: [] as unknown[],
+  openFails: false,
   slots: [] as unknown[],
   classes: [] as unknown[],
   answer: { status: "idle" } as object,
@@ -50,7 +51,10 @@ vi.mock("@/lib/data/attendance", () => ({
     slots: mocks.slots,
     emptyReason: mocks.slots.length === 0 ? "no_schedule" : null,
   }),
-  listOpenSessionsBefore: async () => mocks.open,
+  listOpenSessionsBefore: async () => {
+    if (mocks.openFails) throw new Error("Falha ao carregar as chamadas em aberto.");
+    return mocks.open;
+  },
   listMissedRolls: mocks.missed,
 }));
 vi.mock("@/lib/data/classes", () => ({ listClassOptions: async () => mocks.classes }));
@@ -225,6 +229,7 @@ describe("a página da Frequência", () => {
     mocks.role = "owner";
     mocks.readOnly = false;
     mocks.open = [];
+    mocks.openFails = false;
     mocks.slots = [];
     mocks.classes = [];
     mocks.missed.mockReset();
@@ -317,6 +322,36 @@ describe("a página da Frequência", () => {
       expect(textOf(highlight(financial))).toContain(title);
       expect(financial).not.toMatch(/Chamada em dia|sem chamada|sem-chamada/);
     }
+    error.mockRestore();
+  });
+
+  it("em outro dia, a chamada aberta de um terceiro também não deixa dizer que está em dia; a do próprio dia não conta", async () => {
+    const open = (ago: number) => ({
+      sessionId: `aberta-${ago}`,
+      className: "Adulto",
+      sessionDate: addDaysIso(today, -ago),
+      startTime: "19:00",
+      endTime: "20:00",
+      action: "continue",
+    });
+    const date = addDaysIso(today, -1);
+    mocks.slots = [closed({ date })];
+    mocks.missed.mockResolvedValue([]);
+    mocks.open = [open(1), open(3)];
+    const markup = await page(date);
+    expect(textOf(highlight(markup))).toContain(
+      "Chamada do dia fechada 1 chamada de outro dia continua aberta. Ver as chamadas",
+    );
+    expect(markup).toContain('href="/app/academia-a/attendance#chamadas-em-aberto"');
+    // A seção mora na tela de hoje.
+    expect(markup).not.toContain('id="chamadas-em-aberto"');
+
+    // Sem conseguir ler, a tela do dia continua, sem dizer que está em dia.
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.openFails = true;
+    const text = textOf(await page(date));
+    expect(text).toContain("Chamada do dia fechada A presença da aula já está registrada.");
+    expect(text).toContain("Ver ou corrigir");
     error.mockRestore();
   });
 

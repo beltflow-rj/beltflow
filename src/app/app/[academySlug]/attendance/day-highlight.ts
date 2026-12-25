@@ -4,9 +4,9 @@ import type { DaySlot, MissedRoll } from "@/lib/data/attendance";
 
 // Cartão de destaque da tela Frequência (design v2): o resumo do dia mostrado, só com o que o DAL
 // já trouxe para a tela (as aulas do dia, as chamadas em aberto e as aulas sem chamada). Sem
-// dependência de servidor; testado em tests/unit/attendance-day-highlight.test.ts. A ação só leva a
-// uma lista desta tela, a uma chamada ou abre a de uma aula do dia; quem decide de verdade são as
-// páginas e as RPCs.
+// dependência de servidor; testado em tests/unit/attendance-day-highlight.test.ts. A ação leva a uma
+// lista da tela de hoje ou a uma chamada, ou abre a de uma aula do dia; quem decide de verdade são
+// as páginas e as RPCs.
 
 export type DayHighlightSlot = Pick<
   DaySlot,
@@ -23,9 +23,9 @@ export type DayHighlightSlot = Pick<
 >;
 
 export type DayHighlightAction =
-  /** Âncora da seção "Chamadas em aberto", na mesma página. */
+  /** Seção "Chamadas em aberto", que mora na tela de hoje. */
   | { kind: "openSessions" }
-  /** Seção "Aulas sem chamada", que mora na tela de hoje, e quantas são. */
+  /** Seção "Aulas sem chamada", também na tela de hoje, e quantas são. */
   | { kind: "missedRolls"; count: number }
   /** "Continuar chamada" da aula aberta (a sessão e o contexto para leitor de tela). */
   | { kind: "continue"; sessionId: string; context: string }
@@ -64,10 +64,11 @@ const endOf = (slot: Pick<DaySlot, "startsAt" | "durationMinutes">) =>
 
 /**
  * Mensagem do destaque. Primeiro as chamadas de dias anteriores ainda abertas (só hoje, para quem
- * faz a chamada); depois o dia: chamada aberta, tudo fechado ("Chamada em dia", só quando a lista de
- * aulas sem chamada foi lida e está vazia), aulas sem chamada ou a próxima aula. A aula de agora e a
- * única de hoje que passou sem chamada abrem aqui mesmo: no celular, o cartão delas fica fora da
- * primeira tela. Dia sem aula não tem destaque: o estado vazio da lista já fala por ele.
+ * faz a chamada); depois o dia: chamada aberta, tudo fechado, aulas sem chamada ou a próxima aula.
+ * "Chamada em dia" só quando a lista de aulas sem chamada foi lida e está vazia, e nenhuma chamada de
+ * outro dia continua aberta. A aula de agora e a única de hoje que passou sem chamada abrem aqui
+ * mesmo: no celular, o cartão delas fica fora da primeira tela. Dia sem aula não tem destaque: o
+ * estado vazio da lista já fala por ele.
  */
 export function dayHighlight({
   slots,
@@ -79,7 +80,7 @@ export function dayHighlight({
   now,
 }: {
   slots: readonly DayHighlightSlot[];
-  /** Quantas chamadas de dias anteriores seguem abertas (a tela só as busca hoje). */
+  /** Quantas chamadas de outros dias seguem abertas. */
   openSessions: number;
   /** null: quem vê não recebe a lista (financeiro), ou ela não carregou. */
   missed: MissedAround | null;
@@ -89,7 +90,7 @@ export function dayHighlight({
   readOnly: boolean;
   now: Date;
 }): DayHighlight | null {
-  if (takesAttendance && openSessions > 0) {
+  if (takesAttendance && isToday && openSessions > 0) {
     return {
       title: `${openSessions} ${plural(openSessions, "chamada em aberto", "chamadas em aberto")}`,
       description: `${plural(openSessions, "Aula de um dia anterior que ainda não foi fechada", "Aulas de dias anteriores que ainda não foram fechadas")}. Ao fechar, quem ficou sem marcação leva falta.`,
@@ -150,21 +151,29 @@ export function dayHighlight({
 
   if (notOpen.length === 0) {
     const dayTitle = plural(held.length, `Chamada ${day} fechada`, `Chamadas ${day} fechadas`);
-    if (!missed) {
-      return {
-        title: dayTitle,
-        description: `A presença ${plural(held.length, "da aula", `das ${held.length} aulas`)} já está registrada.`,
-        pose: "oss",
-        action: null,
-      };
-    }
-    const { otherDays } = missed;
+    const otherDays = missed?.otherDays ?? 0;
     if (otherDays > 0) {
       return {
         title: dayTitle,
         description: `${otherDays} ${plural(otherDays, "aula de outro dia ficou", "aulas de outros dias ficaram")} sem chamada.`,
         pose: "guarda",
         action: { kind: "missedRolls", count: otherDays },
+      };
+    }
+    if (openSessions > 0) {
+      return {
+        title: dayTitle,
+        description: `${openSessions} ${plural(openSessions, "chamada de outro dia continua aberta", "chamadas de outros dias continuam abertas")}.`,
+        pose: "guarda",
+        action: { kind: "openSessions" },
+      };
+    }
+    if (!missed) {
+      return {
+        title: dayTitle,
+        description: `A presença ${plural(held.length, "da aula", `das ${held.length} aulas`)} já está registrada.`,
+        pose: "oss",
+        action: null,
       };
     }
     return {
