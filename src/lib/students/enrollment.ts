@@ -262,7 +262,8 @@ export function checkEnrollment(
   if (withPlan && enrolled) {
     const parsed = subscriptionSchema.safeParse({
       planId: values.planId,
-      startsOn: isFilled(values.startsOn) ? values.startsOn : today,
+      // Vazia, ela é recusada: valendo hoje, cobraria este mês sem ninguém escolher.
+      startsOn: values.startsOn ?? "",
       discountKind: values.discountKind,
       discountPercent: values.discountPercent ?? "",
       discountAmount: values.discountAmount ?? "",

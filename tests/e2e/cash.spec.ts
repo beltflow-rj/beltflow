@@ -461,6 +461,15 @@ test("o primeiro mês: vem o mês que vem, este mês cobra cheio, e a data exata
   await page.getByLabel("Plano", { exact: true }).selectOption({ index: 1 });
   const next = page.getByRole("radio", { name: /^Mês que vem/ });
   await expect(next).toBeChecked();
+  // Outra data, em branco: recusa, em vez de cobrar este mês calada.
+  await page.getByRole("radio", { name: /^Outra data/ }).check();
+  await page.getByLabel("Começa em").fill("");
+  await page.getByLabel(/Confirmo que o aluno/).check();
+  await submit.click();
+  await expect(page.getByText("Informe a data de início.")).toBeVisible();
+  await expect(page.getByLabel("Começa em")).toHaveAttribute("aria-invalid", "true");
+  await next.check();
+  await expect(page.getByText("Informe a data de início.")).toHaveCount(0);
   const nextText = `${formatCompetence(nextMonth)}, R$ 180,00, vence em ${formatDateBR(`${nextMonth.slice(0, 8)}10`)}.`;
   await expect(page.locator("label").filter({ has: next })).toContainText(nextText, {
     ignoreCase: true,
@@ -470,7 +479,6 @@ test("o primeiro mês: vem o mês que vem, este mês cobra cheio, e a data exata
     { ignoreCase: true },
   );
   await expectNoHorizontalScroll(page);
-  await page.getByLabel(/Confirmo que o aluno/).check();
   await submit.click();
   await page.waitForURL(/\/students\/[0-9a-f-]{36}/);
   const igor = /students\/([0-9a-f-]{36})/.exec(page.url())![1]!;
@@ -489,9 +497,17 @@ test("o primeiro mês: vem o mês que vem, este mês cobra cheio, e a data exata
   await expect(form.getByRole("radio", { name: /^Mês que vem/ })).toBeChecked();
   await expect(form.getByLabel("Começa em")).toHaveCount(0);
   await form.getByRole("radio", { name: /^Outra data/ }).check();
-  await expect(form.getByLabel("Começa em")).toHaveValue(nextMonth);
-  await form.getByRole("radio", { name: /^Este mês/ }).check();
+  const starts = form.getByLabel("Começa em");
+  await expect(starts).toHaveValue(nextMonth);
   await form.getByLabel("Plano", { exact: true }).selectOption({ index: 1 });
+  await starts.fill("");
+  await form.getByRole("button", { name: "Ligar ao plano" }).click();
+  await expect(form.getByText("Informe a data de início.")).toBeVisible();
+  await expect(starts).toHaveAttribute("aria-invalid", "true");
+  expect(
+    psql(`select count(*) from public.student_subscriptions where student_id = '${nora}'`),
+  ).toBe("0");
+  await form.getByRole("radio", { name: /^Este mês/ }).check();
   await expectNoHorizontalScroll(page);
   await form.getByRole("button", { name: "Ligar ao plano" }).click();
   await expect(section.getByRole("status")).toHaveText("Plano do aluno salvo.");

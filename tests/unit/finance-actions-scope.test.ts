@@ -161,7 +161,7 @@ const ALL = {
       STUDENT_ID,
       "u",
       idle,
-      form({ planId: PLAN_ID, discountKind: "none" }),
+      form({ planId: PLAN_ID, startsOn: "2026-12-01", discountKind: "none" }),
     ),
   endSubscription: () => actions.endSubscriptionAction("academia-a", SUB_ID, "u", idle, form({})),
   correctEnd: () =>
@@ -513,7 +513,7 @@ describe("dinheiro: reais em texto viram centavos inteiros", () => {
       idle,
       form({
         planId: PLAN_ID,
-        startsOn: "",
+        startsOn: today(),
         discountKind: "percent",
         discountPercent: "15",
         dueDay: "31",
@@ -530,6 +530,20 @@ describe("dinheiro: reais em texto viram centavos inteiros", () => {
       p_notes: "Irmão",
     });
   });
+});
+
+it("ligar ou trocar de plano sem a data de início: recusa, e nunca vale hoje calado", async () => {
+  const answer = (fields: Record<string, string>) =>
+    actions.subscribeStudentAction(
+      "academia-a",
+      STUDENT_ID,
+      "u",
+      idle,
+      form({ planId: PLAN_ID, discountKind: "none", ...fields }),
+    );
+  for (const fields of [{ startsOn: "" }, { startsOn: "  " }, {}] as Record<string, string>[])
+    expect((await answer(fields)).fieldErrors).toEqual({ startsOn: ["Informe a data de início."] });
+  expect(mocks.rpc).not.toHaveBeenCalled();
 });
 
 describe("datas no fuso da academia", () => {
@@ -777,7 +791,12 @@ describe("erros do banco: chave traduzida, no campo certo", () => {
       STUDENT_ID,
       "u",
       idle,
-      form({ planId: PLAN_ID, discountKind: "percent", discountPercent: "10" }),
+      form({
+        planId: PLAN_ID,
+        startsOn: "2026-12-01",
+        discountKind: "percent",
+        discountPercent: "10",
+      }),
     );
     expect(Object.keys(pct.fieldErrors ?? {})).toEqual(["discountPercent"]);
     // A sobreposição mostra as três saídas: outra data, anular a ligação errada ou corrigir o fim.
