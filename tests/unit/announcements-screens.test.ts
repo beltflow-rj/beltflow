@@ -461,7 +461,7 @@ describe("escrever", () => {
     expect(text).toContain("0 de 80 caracteres");
     expect(text).toContain("0 de 1.000 caracteres");
     expect(text).toContain("não escreva nome, dinheiro nem saúde de ninguém");
-    expect(text).toContain("O BeltFlow não manda mensagem");
+    expect(text).toContain("No WhatsApp, nada sai sozinho");
     expect(text).toContain("Como o aluno vê Título do recado Publicado em 24/12/2026");
     // O texto colado nunca é cortado em silêncio.
     expect(html).not.toMatch(/maxlength/i);

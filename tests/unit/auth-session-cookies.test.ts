@@ -132,9 +132,10 @@ function stubNetwork(logout: number | "down" | "hang", refresh: "ok" | "down" | 
   return calls;
 }
 
-function signOutRequest(extra: Record<string, string> = {}): NextRequest {
+function signOutRequest(extra: Record<string, string> = {}, body?: FormData): NextRequest {
   return new NextRequest(`${env.NEXT_PUBLIC_SITE_URL}/auth/sign-out`, {
     method: "POST",
+    ...(body ? { body } : {}),
     headers: {
       origin: env.NEXT_PUBLIC_SITE_URL,
       host: "localhost:3000",
@@ -280,6 +281,27 @@ describe("Sair: a sessão sai deste aparelho mesmo com o servidor de autenticaç
       }),
     );
     expect(other.status).toBe(403);
+  });
+
+  it("desliga os avisos deste aparelho antes de encerrar a sessão, e volta para onde pediram (Sprint 20b)", async () => {
+    const calls = stubNetwork(204);
+    const form = new FormData();
+    form.set("device", "https://web.push.apple.com/abc");
+    form.set("next", "/invite/portal/x");
+    const { POST } = await import("@/app/auth/sign-out/route");
+    // A rede falsa recusa a função: o Sair segue do mesmo jeito.
+    const response = await POST(signOutRequest({}, form));
+    expect(response.headers.get("location")).toBe(
+      `${env.NEXT_PUBLIC_SITE_URL}/login?next=%2Finvite%2Fportal%2Fx`,
+    );
+    const order = calls.map((url) => new URL(url).pathname);
+    expect(order).toEqual(["/rest/v1/rpc/remove_push_device", "/auth/v1/logout"]);
+    expect(jar.cookies.has(COOKIE)).toBe(false);
+    // Sem avisos ligados, nenhuma chamada a mais.
+    calls.length = 0;
+    jar.cookies = new Map([[COOKIE, sessionCookie()]]);
+    await POST(signOutRequest());
+    expect(calls.some((url) => url.includes("remove_push_device"))).toBe(false);
   });
 
   it("/logout respondeu: uma chamada só, e a sessão sai", async () => {

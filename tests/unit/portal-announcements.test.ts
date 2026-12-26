@@ -65,6 +65,8 @@ const db = {
   students: [] as ReturnType<typeof child>[],
   /** O que portal_announcements responde para cada aluno. */
   announcements: {} as Record<string, unknown[] | Error>,
+  /** O que portal_student_messages responde para cada aluno. */
+  messages: {} as Record<string, unknown[] | Error>,
 };
 
 /** O texto como a tela o mostra: sem as marcas, e com a quebra de linha de quem escreveu. */
@@ -89,11 +91,14 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   db.students = [child(LIA, "Lia Ramos (fictícia)")];
   db.announcements = { [LIA]: [] };
+  db.messages = {};
   mocks.rpc.mockReset().mockImplementation((name, args) => {
     if (name === "portal_contexts") return { data: db.students, error: null };
     if (name === "portal_overview") return { data: [OVERVIEW], error: null };
-    if (name !== "portal_announcements") throw new Error(`leitura inesperada: ${name}`);
-    const answer = db.announcements[String(args?.p_student_id)];
+    if (name !== "portal_announcements" && name !== "portal_student_messages")
+      throw new Error(`leitura inesperada: ${name}`);
+    const from = name === "portal_announcements" ? db.announcements : db.messages;
+    const answer = from[String(args?.p_student_id)];
     if (answer instanceof Error) return { data: null, error: { message: answer.message } };
     return { data: answer ?? [], error: null };
   });
@@ -106,7 +111,7 @@ describe("o recado, no Início e na página", () => {
 
   it.each([
     ["Início", home, "h3"],
-    ["página", board, "h2"],
+    ["página", board, "h3"],
   ] as const)("%s: o texto inteiro, com as quebras de linha", async (_, render, heading) => {
     db.announcements[LIA] = [
       announcement(1, { title: `Aviso <i>${"x".repeat(60)}</i>`, body: BODY }),
@@ -262,7 +267,7 @@ describe("página de Recados", () => {
     const html = await board();
     expect(metadata.title).toBe("Recados");
     expect(html).toMatch(/<h1[^>]*>Recados<\/h1>/);
-    expect([...html.matchAll(/>(Recado \d)<\/h2>/g)].map(([, title]) => title)).toEqual(
+    expect([...html.matchAll(/>(Recado \d)<\/h3>/g)].map(([, title]) => title)).toEqual(
       [5, 4, 3, 2, 1].map((n) => `Recado ${n}`),
     );
     expect(html).toContain("para as turmas de Lia Ramos (fictícia).");
@@ -283,6 +288,64 @@ describe("página de Recados", () => {
     await expect(board()).rejects.toThrow("Falha ao carregar os recados.");
     db.announcements[LIA] = new Error("not_found");
     await expect(board()).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
+  });
+});
+
+describe("recado escrito para o aluno (Sprint 20c)", () => {
+  const message = (n: number, next: Record<string, unknown> = {}) => ({
+    id: `44444444-0000-4000-8000-00000000000${n}`,
+    body: `Traga o quimono ${n}.`,
+    author_name: "Paulo Professor (fictício)",
+    created_at: new Date(Date.now() - n * 3_600_000).toISOString(),
+    ...next,
+  });
+  const old = message(9, { created_at: "2026-01-10T15:00:00Z" });
+
+  it("na página, antes do Mural, com quem escreveu, no lugar para onde o aviso leva", async () => {
+    db.messages[LIA] = [message(1), message(2)];
+    db.announcements[LIA] = [announcement(1)];
+    const html = await board();
+    expect(html).toContain('id="para-voce"');
+    expect(seen(html)).toContain("Para Lia");
+    expect(seen(html)).toMatch(/Traga o quimono 1\. +Paulo Professor \(fictício\)/);
+    expect(html.indexOf("Traga o quimono 2.")).toBeLessThan(html.indexOf("Mural</h2>"));
+
+    db.students = [child(LIA, "Lia Ramos (fictícia)", "self")];
+    expect(seen(await board())).toContain("Para você");
+  });
+
+  it("é texto simples, com as quebras de linha", async () => {
+    db.messages[LIA] = [message(1, { body: "Oi\n<b>x</b>" })];
+    const html = await board();
+    expect(html).toContain("Oi\n&lt;b&gt;x&lt;/b&gt;");
+    expect(html).toContain("whitespace-pre-line");
+  });
+
+  it("Início: o mais novo da semana, um cartão por filho, com o link do filho certo", async () => {
+    db.students = [child(DAVI, "Davi Ramos (fictício)"), child(LIA, "Lia Ramos (fictícia)")];
+    db.messages = {
+      [DAVI]: [message(1, { body: "Do Davi" }), message(2)],
+      [LIA]: [message(3, { body: "Da Lia" })],
+    };
+    const html = await home(LIA);
+    expect(seen(html)).toContain("Recado para Davi");
+    expect(seen(html)).toContain("Recado para Lia");
+    expect(html).not.toContain("Traga o quimono 2.");
+    expect(hrefOf(html, "Ver os 2 recados")).toBe(`/portal/demo/recados?aluno=${DAVI}#para-voce`);
+  });
+
+  it("Início: o de mais de 7 dias já não aparece, e continua na página", async () => {
+    db.messages[LIA] = [old];
+    expect(await home()).not.toMatch(/recado/i);
+    expect(await board()).toContain("Traga o quimono 9.");
+  });
+
+  it("Início: a falha é dita, sem derrubar o resto; na página é a tela de erro", async () => {
+    db.messages[LIA] = new Error("connection reset by peer");
+    const html = await home();
+    expect(seen(html)).toContain("Não foi possível carregar agora os recados escritos");
+    expect(seen(html)).toContain("Próximo treino");
+    await expect(board()).rejects.toThrow("Falha ao carregar os recados.");
   });
 });
 

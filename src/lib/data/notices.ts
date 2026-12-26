@@ -80,7 +80,7 @@ export async function noticeReach(academyId: string) {
 export async function listOverdue(
   academy: { id: string; name: string },
   templates: Record<TemplateKind, MessageTemplate>,
-): Promise<OverdueStudent[] | null> {
+): Promise<{ students: OverdueStudent[]; hasMore: boolean } | null> {
   const supabase = await createClient();
   const [{ data, error }, { timezone }] = await Promise.all([
     supabase.rpc("overdue_students", { p_academy_id: academy.id }),
@@ -88,11 +88,12 @@ export async function listOverdue(
   ]);
   if (error?.message === "forbidden") return null;
   if (error) throw new Error("Falha ao carregar quem atrasou.");
-  return groupOverdue(data ?? [], {
+  const students = groupOverdue(data ?? [], {
     today: todayIn(timezone),
     academyName: academy.name,
     template: templates.invoice_overdue,
   });
+  return { students, hasMore: data?.[0]?.has_more ?? false };
 }
 
 // ---------------------------------------------------------------- este aparelho

@@ -38,6 +38,7 @@ vi.mock("@/lib/data/portal", () => ({
   getPortalOverview: async () => ({}),
   listPortalAnnouncements: async () => [],
   getFamilyOpen: async () => null,
+  recentPortalMessages: async () => [],
 }));
 vi.mock("@/components/portal/home", async () => {
   const { portalGreeting } = await import("@/components/portal/view");

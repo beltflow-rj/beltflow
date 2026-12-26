@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 
 import { confirmSignOut, signOutQuestion } from "@/components/classes/leave-guard";
 import { rollStore } from "@/components/classes/roll-store";
-import { forgetDevice } from "@/components/notices/device-client";
+import { forgetDevice } from "@/components/notices/device-memory";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 

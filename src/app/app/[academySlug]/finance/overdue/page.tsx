@@ -69,11 +69,11 @@ export default async function OverduePage({
   const { role, permissions } = membership;
   if (!canRecordPayments(role, permissions)) notFound();
   const { slug } = academy;
-  const students = await listOverdue(academy, await getMessageTemplates(academy.id));
+  const overdue = await listOverdue(academy, await getMessageTemplates(academy.id));
   // A marca foi desligada no meio.
-  if (!students) notFound();
+  if (!overdue) notFound();
+  const { students, hasMore } = overdue;
   const teacher = seesReceive(role, permissions);
-  const invoices = students.reduce((sum, s) => sum + s.invoices.length, 0);
   return (
     <div className="grid min-w-0 gap-5 lg:gap-6">
       <PageHeader
@@ -111,10 +111,10 @@ export default async function OverduePage({
           ))}
         </ul>
       )}
-      {invoices >= OVERDUE_LIMIT ? (
+      {hasMore ? (
         <p className="text-muted-foreground flex items-start gap-2 text-sm">
           <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
-          Aqui cabem as {OVERDUE_LIMIT} mensalidades mais antigas. Pode haver outras.
+          Há mais mensalidades em atraso. Estas são as {OVERDUE_LIMIT} mais antigas.
         </p>
       ) : null}
     </div>

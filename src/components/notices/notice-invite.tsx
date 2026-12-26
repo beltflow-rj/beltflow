@@ -11,14 +11,8 @@ import { Button } from "@/components/ui/button";
 import type { ActionState } from "@/lib/forms";
 import type { DeviceState } from "@/lib/notices/device";
 
-import {
-  allowInvite,
-  inviteRefused,
-  readDevice,
-  refuseInvite,
-  turnOnDevice,
-  VAPID_PUBLIC_KEY,
-} from "./device-client";
+import { readDevice, turnOnDevice, VAPID_PUBLIC_KEY } from "./device-client";
+import { allowInvite, inviteRefused, refuseInvite } from "./device-memory";
 
 /**
  * O convite para ligar os avisos, no Início do portal e na Visão geral da equipe. Só no aplicativo instalado, e só com os

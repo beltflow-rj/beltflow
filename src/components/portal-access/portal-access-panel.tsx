@@ -228,8 +228,8 @@ export function PortalAccessPanel({
       {canInvite && inviteEmail ? (
         <p className="text-sm text-pretty">
           O convite só vale para o e-mail do cadastro:{" "}
-          <strong className="font-semibold wrap-anywhere">{inviteEmail}</strong>. O BeltFlow não
-          manda e-mail: depois de criar, copie o link e envie você mesmo.
+          <strong className="font-semibold wrap-anywhere">{inviteEmail}</strong>. O convite não vai
+          por e-mail sozinho: depois de criar, copie o link e envie você mesmo.
         </p>
       ) : null}
 

@@ -42,7 +42,7 @@ export const PORTAL_TERMS = {
         "Guardamos da sua conta o nome, o e-mail, a data do último acesso, a data do aceite e a versão destes textos. Não vendemos dados.",
         "Se você ligar os avisos, guardamos também um endereço que o navegador cria naquele aparelho, e quais avisos você quer. Ele não diz onde você está. Desligar ou sair da conta apaga o endereço.",
         "O aviso chega pelo serviço do seu aparelho: Apple, Google, Microsoft ou Mozilla. Ele vai fechado, e essas empresas não leem o texto. Na tela bloqueada não aparecem nome de aluno, valor nem o texto do recado. Guardamos por 60 dias que o aviso saiu, sem o texto.",
-        "Sem avisos ligados no celular, a mensalidade e o dia sem aula podem ir para o seu e-mail, enviados pela Resend, uma empresa dos Estados Unidos. Todo e-mail desses tem o link “Parar de receber”.",
+        "Sem avisos ligados no celular, a mensalidade e o dia sem aula podem ir para o seu e-mail, pela Resend, uma empresa dos Estados Unidos. Todo e-mail desses tem o link “Parar de receber”.",
         "Para pedir acesso, correção ou exclusão dos seus dados, fale com a academia.",
       ],
     },

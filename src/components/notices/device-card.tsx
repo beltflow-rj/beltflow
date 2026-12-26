@@ -10,14 +10,8 @@ import { Button } from "@/components/ui/button";
 import type { ActionState } from "@/lib/forms";
 import { type DeviceState, undoDenied } from "@/lib/notices/device";
 
-import {
-  allowInvite,
-  readDevice,
-  refuseInvite,
-  turnOffDevice,
-  turnOnDevice,
-  VAPID_PUBLIC_KEY,
-} from "./device-client";
+import { readDevice, turnOffDevice, turnOnDevice, VAPID_PUBLIC_KEY } from "./device-client";
+import { allowInvite, refuseInvite } from "./device-memory";
 
 function Status({
   icon,

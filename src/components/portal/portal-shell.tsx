@@ -99,16 +99,14 @@ export function PortalShell({
         {children}
       </main>
       <footer className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-6 px-4 pb-6 sm:px-6 lg:px-8">
-        <div className="flex flex-wrap gap-x-6">
-          {tabs && slug ? (
-            <Link href={portalNoticesPath(slug)} className={footerLinkClass}>
-              Avisos no celular
-            </Link>
-          ) : null}
-          <Link href={PORTAL_TERMS_PATH} className={footerLinkClass}>
-            Termos e privacidade
+        <Link href={PORTAL_TERMS_PATH} className={footerLinkClass}>
+          Termos e privacidade
+        </Link>
+        {tabs && slug ? (
+          <Link href={portalNoticesPath(slug)} className={footerLinkClass}>
+            Avisos no celular
           </Link>
-        </div>
+        ) : null}
         <p className="text-muted-foreground inline-flex min-h-11 items-center gap-2 text-sm">
           Feito com
           <Logo height={18} />

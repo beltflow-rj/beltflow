@@ -236,7 +236,7 @@ describe("aluno que passou a constar como menor, com a conta ligada", () => {
 describe("o convite do portal", () => {
   it("diz que só vale para o e-mail do cadastro e que a pessoa manda o link", () => {
     expect(text(panel({}))).toContain(
-      "O convite só vale para o e-mail do cadastro: ana@exemplo.test. O BeltFlow não manda e-mail: depois de criar, copie o link e envie você mesmo.",
+      "O convite só vale para o e-mail do cadastro: ana@exemplo.test. O convite não vai por e-mail sozinho: depois de criar, copie o link e envie você mesmo.",
     );
     expect(text(panel({}))).not.toContain("O convite vai para");
   });

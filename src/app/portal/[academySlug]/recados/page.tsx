@@ -64,7 +64,9 @@ export default async function PortalAnnouncementsPage({
             Mural
           </h2>
           <p className="text-muted-foreground text-[0.9375rem] text-pretty">
-            Para a academia toda e para as turmas. Cada um sai daqui quando deixa de valer.
+            Para a academia toda e para as{" "}
+            {forGuardian ? `turmas de ${portal.student.studentName}` : "suas turmas"}. Cada um sai
+            daqui quando deixa de valer.
           </p>
         </div>
         <PortalAnnouncements announcements={announcements} />

@@ -10,38 +10,12 @@ import {
 import { type ActionState, readAction, settleFormAction } from "@/lib/forms";
 import { type DeviceState, deviceState, keyBytes } from "@/lib/notices/device";
 
+import { remember, rememberedEndpoint } from "./device-memory";
+
 // Sprint 20b — a conversa com o navegador: permissão, registro de envio e o que o servidor sabe deste aparelho.
 
 /** Sem a chave, os avisos no celular estão desligados no servidor, e a tela não oferece o botão. */
 export const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() ?? "";
-
-/** O endereço deste aparelho, para desligar no Sair e para perceber que o navegador o trocou. Não identifica a pessoa. */
-const ENDPOINT_KEY = "beltflow.push-endpoint";
-
-function storage<T>(work: (store: Storage) => T): T | null {
-  try {
-    return work(window.localStorage);
-  } catch {
-    // Armazenamento bloqueado: sem ele, o aparelho vale até a sessão acabar.
-    return null;
-  }
-}
-export const rememberedEndpoint = () => storage((s) => s.getItem(ENDPOINT_KEY));
-const remember = (endpoint: string) => storage((s) => s.setItem(ENDPOINT_KEY, endpoint));
-
-/** Antes do Sair: devolve o endereço, para o servidor desligar, e desfaz o registro neste navegador. */
-export function forgetDevice(): string | null {
-  const endpoint = rememberedEndpoint();
-  if (!endpoint) return null;
-  storage((s) => s.removeItem(ENDPOINT_KEY));
-  // Sem esperar: se a página sair antes, o aparelho cai do mesmo jeito, com a sessão que o ligou.
-  void navigator.serviceWorker
-    ?.getRegistration("/")
-    .then((registration) => registration?.pushManager?.getSubscription())
-    .then((subscription) => subscription?.unsubscribe())
-    .catch(() => {});
-  return endpoint;
-}
 
 const supported = () =>
   "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -147,11 +121,3 @@ export async function turnOffDevice(slug: string, userId: string): Promise<TurnO
   const reply = await settleFormAction(() => removeDeviceAction(slug, userId, endpoint));
   return { device: reply.status === "success" ? "off" : "on", reply };
 }
-
-// ---------------------------------------------------------------- o convite do Início
-
-const inviteKey = (slug: string) => `beltflow.notice-invite.${slug}`;
-/** Quem disse "Agora não", ou desligou, não é convidado de novo neste aparelho. */
-export const inviteRefused = (slug: string) => storage((s) => s.getItem(inviteKey(slug))) !== null;
-export const refuseInvite = (slug: string) => storage((s) => s.setItem(inviteKey(slug), "1"));
-export const allowInvite = (slug: string) => storage((s) => s.removeItem(inviteKey(slug)));
