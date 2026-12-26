@@ -729,7 +729,7 @@ describe("formulários do financeiro", () => {
 
 describe("permissões do financeiro (D-S5-5)", () => {
   const roles: AcademyRole[] = ["owner", "admin", "instructor", "financial"];
-  it("dono, admin e financeiro veem; professor não vê dinheiro", () => {
+  it("dono, admin e financeiro veem o Financeiro; professor não, nem o que registra pagamentos", () => {
     expect(roles.filter((r) => can.seeFinance(r))).toEqual(["owner", "admin", "financial"]);
   });
   it("só dono e financeiro gravam; admin só consulta", () => {

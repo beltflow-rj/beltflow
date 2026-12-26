@@ -18,6 +18,7 @@ import { DismissOnboardingForm } from "@/components/onboarding/dismiss-form";
 import { OnboardingCard } from "@/components/onboarding/onboarding-card";
 import { PortalWaitingNotice } from "@/components/portal-access/waiting-notice";
 import { hasDashboard } from "@/components/finance/dashboard/model";
+import { ReceiveShortcut } from "@/components/finance/receive/home-shortcut";
 import { ToCompleteNotice } from "@/components/students/to-complete-notice";
 import { Button } from "@/components/ui/button";
 import {
@@ -56,7 +57,7 @@ import { countStudents, countToComplete, getAcademySettings } from "@/lib/data/s
 import { isAcademyReadOnly } from "@/lib/data/subscription";
 import { financePath } from "@/lib/finance/paths";
 import { graduationPath } from "@/lib/graduation/paths";
-import { type AcademyRole, can, canManageTeam } from "@/lib/permissions/roles";
+import { type AcademyRole, can, canManageTeam, seesReceive } from "@/lib/permissions/roles";
 import { loadSection } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 
@@ -445,6 +446,11 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
     </div>
   );
 
+  // Receber (19c): só o professor que o dono liberou. Depois do destaque: na hora da aula, a chamada vem antes.
+  const receive = seesReceive(role, membership.permissions) ? (
+    <ReceiveShortcut key="receive" slug={slug} />
+  ) : null;
+
   return (
     // Na hora da aula, no celular de menos de 360 px, menos espaço entre os blocos: folga para o botão da chamada.
     <div className={cn("grid gap-6 lg:gap-8", highlight.classTime && "max-[359px]:gap-4")}>
@@ -461,10 +467,10 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
           primeira tela. Com aula hoje, o dia vem antes dos "Primeiros passos"; sem aula, a lista é o mais útil. A ordem é a do documento, a
           mesma do teclado e do leitor de tela, e a chave guarda o que está na tela quando ela muda. */}
       {highlight.classTime || highlight.missedRoll
-        ? [momentCards, notices, firstSteps]
+        ? [momentCards, receive, notices, firstSteps]
         : lessons > 0
-          ? [notices, momentCards, firstSteps]
-          : [notices, firstSteps, momentCards]}
+          ? [notices, momentCards, receive, firstSteps]
+          : [notices, firstSteps, momentCards, receive]}
 
       {dashboard ? <AcademyDashboard academyId={academy.id} slug={slug} role={role} /> : null}
 

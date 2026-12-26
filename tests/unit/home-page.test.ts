@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   readOnly: false,
   fullName: "Rafael Dono",
   role: "owner",
+  permissions: [] as string[],
   open: [{}, {}],
   missed: vi.fn(),
   slots: [] as object[],
@@ -26,7 +27,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/data/academies", () => ({
   requireAcademy: async () => ({
     academy: { id: "a", name: "Academia A", slug: "academia-a" },
-    membership: { id: "m", role: mocks.role },
+    membership: { id: "m", role: mocks.role, permissions: mocks.permissions },
     user: { id: "u", email: "dono@beltflow.test", fullName: mocks.fullName },
   }),
   getTeam: async () => [],
@@ -107,6 +108,7 @@ const ASK = "2 chamadas de outros dias continuam abertas. Feche-as";
 
 beforeEach(() => {
   mocks.readOnly = false;
+  mocks.permissions = [];
   mocks.fullName = "Rafael Dono";
   mocks.role = "owner";
   mocks.open = [{}, {}];
@@ -402,6 +404,21 @@ describe("na hora da aula (Sprint 18)", () => {
     await render();
     expect(mocks.days).toEqual(["2027-02-16"]);
   });
+});
+
+it("o atalho Receber (19c): só para o professor que o dono liberou, e sem valor nenhum", async () => {
+  mocks.permissions = ["payments.record"];
+  for (const role of ["owner", "admin", "financial"]) {
+    mocks.role = role;
+    expect(await render(), role).not.toContain("/receive");
+  }
+  mocks.role = "instructor";
+  const html = await render();
+  expect(html).toContain('href="/app/academia-a/receive"');
+  expect(html).toContain('href="/app/academia-a/receive/received"');
+  expect(html).not.toContain("R$");
+  mocks.permissions = ["graduation.approve"];
+  expect(await render()).not.toContain("/receive");
 });
 
 describe("alunos para completar (Sprint 18)", () => {
