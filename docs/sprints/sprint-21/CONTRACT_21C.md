@@ -125,3 +125,6 @@ Onde o plano deixava dúvida e mexia em dinheiro, vale o mais seguro para o dono
 - O envio de ponta a ponta, com um Resend de mentira: `scripts/rehearsal/invoice-emails.mjs`.
 - Unitários `invoice-email.test.ts` e os novos em `billing-pilot-pages`, `billing-actions`, `billing-events` e `notices-routes`.
 - Navegador `platform-invoices.spec.ts`, no computador e no celular (360 px).
+
+## 7. O agendamento lido do banco (26/12/2026)
+`private.invoice_job_scheduled()` usa `query_to_xml`, porque o `db lint` do CI recusa a tabela `cron.job`, que só existe na nuvem, e um `execute` passaria por gravação no controle do catálogo. Provado no banco local com uma `cron.job` de mentira, dentro de uma transação desfeita: sem agendamento, ligado, parado e sem `pg_cron`.
