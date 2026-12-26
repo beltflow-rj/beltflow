@@ -39,6 +39,7 @@
 // segundos, se todas ainda se aplicam. Migration que recria uma função pode deixar uma sabotagem velha.
 // Saída 1 se alguma sabotagem não for pega, não se aplicar ou se o schema mudar. Arquivo de teste
 // que ainda não existe é avisado; a sabotagem que escapa sem ele fica PENDENTE (também saída 1).
+import { CONTAINER } from "./lib/local-db.mjs";
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -47,7 +48,6 @@ import { replaceInFunction, replaceInView } from "./lib/sabotage.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TESTS = path.join(ROOT, "supabase", "tests", "database");
-const CONTAINER = "supabase_db_beltflow";
 const APPLIED = "SABOTAGEM_APLICADA";
 // PGTAP_DB aponta para um clone do banco local no mesmo contêiner: dá para rodar grupos em paralelo.
 const DATABASE = process.env.PGTAP_DB ?? "postgres";

@@ -167,7 +167,7 @@ Só pagamento **manual**: não há intermediador de pagamento, cartão, boleto n
 | Para cada inclusão, alteração ou exclusão: quem fez, quando, tabela, código do registro e **a linha inteira antes e depois** | `audit_logs` (gatilhos `private.audit_row` e `private.audit_row_masked`) | Todos os titulares das tabelas auditadas | Rastreabilidade e segurança (art. 46) | **Ninguém lê as linhas inteiras pela API** (migration `20261225000100`). **Só o Dono** vê o "Histórico de alterações", pela função `audit_feed`, com os campos sensíveis escondidos. A Equipe BeltFlow vê só as linhas que não são de academia nenhuma | Legítimo interesse; exercício regular de direitos (art. 7º, VI e IX) | **Sem prazo e sem exclusão**: ninguém apaga pelo app | Ver a lista abaixo |
 
 - **O que entra:** 50 das 73 tabelas (coluna "Auditoria" da seção 4.17). Em 48 delas, a linha inteira, menos o código dos convites. Nas duas de interessados (`leads` e `lead_events`), o nome, os contatos, o primeiro nome da criança, a mensagem, as notas e o resultado do contato entram escondidos.
-- **O que não entra:** nome da conta (`profiles`), observações, histórico de situação, avisos e o histórico deles, mensagens de suporte, eventos da assinatura, relógio da chamada, contadores e preferências de tela.
+- **O que não entra:** nome da conta (`profiles`; só a troca dele entra), observações, histórico de situação, avisos e o histórico deles, mensagens de suporte, eventos da assinatura, relógio da chamada, contadores e preferências de tela.
 - **Certificados:** a linha inteira, com o nome do aluno, inclusive menor, entra na emissão e de novo no cancelamento.
 - **O Dono vê só como "alterado", sem o conteúdo:** nomes de pessoas, contatos, data de nascimento, foto, textos livres escritos pela equipe (menos os do próximo item), motivos, justificativas, referência de pagamento, cópia do certificado, assinaturas extras, conta ligada e contatos do site (menos o Instagram).
 - **O Dono vê com o valor:** situação, faixa, datas, valores, número de matrícula, parentesco, idade e período do interessado, divisão de idade e categoria de peso da inscrição em campeonato. Também estes textos: nome e cidade da academia, nome da turma, do plano e do campeonato, modelo do certificado (título, texto e linhagem), chamada, texto e Instagram do site e mensagens prontas. Do recado do Mural, o título aparece inteiro, para dizer de qual recado se trata (próximo item); o texto, só como "alterado".
@@ -402,7 +402,7 @@ As 73 tabelas do banco da BeltFlow, para o advogado ver que cada uma foi olhada.
 | `platform_subscription_events` | Autor, motivo livre | Só por função | Não | 4.10f |
 | `platform_subscriptions` | Observação interna livre, motivo da suspensão, autor | Só por função | Sim | 4.10f |
 | `portal_invitations` | E-mail do cadastro, conta que aceitou, versão dos termos, quem criou e quem revogou | Dono, Admin e Prof., sem o código do convite | Sim, sem o código | 4.10b |
-| `profiles` | Nome de quem tem conta | A própria pessoa e os colegas de equipe | Não | 4.1 |
+| `profiles` | Nome de quem tem conta | A própria pessoa e os colegas de equipe | Só a troca do nome (Sprint 19c) | 4.1 |
 | `public_rate_limits` | Código do IP do visitante | Ninguém | Não | 4.10c |
 | `push_devices` | Endereço do aparelho, chaves e sessão | Ninguém | Não | 4.10b |
 | `reported_baselines` | Quem informou, e a origem dos números em texto livre | Dono e Admin | Sim | 4.10g |

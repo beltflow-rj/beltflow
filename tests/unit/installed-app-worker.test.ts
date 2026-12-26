@@ -151,6 +151,7 @@ describe("os avisos do celular", () => {
     for (const path of [
       "/app/academia-demo/attendance/1",
       "/app/academia-demo/students/new",
+      "/portal/academia-demo/avisos",
       "/portal/outra-academia",
     ]) {
       const window = at(path);
