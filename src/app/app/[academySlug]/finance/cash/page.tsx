@@ -54,6 +54,7 @@ export default async function CashPage({
   const totals = cashTotals(cash.payments);
   const when = cashPeriodText(period);
   const custom = period.key === "custom";
+  const typed = period.asked ?? period;
 
   return (
     <div className="grid min-w-0 gap-6 lg:gap-8 print:gap-4">
@@ -104,7 +105,7 @@ export default async function CashPage({
           })}
         </nav>
         <Form
-          key={`${period.from} ${period.to}`}
+          key={`${typed.from} ${typed.to}`}
           action={cashPath(slug)}
           aria-label="Entre duas datas"
           className="flex min-w-0 flex-wrap items-end gap-2"
@@ -118,7 +119,7 @@ export default async function CashPage({
               type="date"
               required
               max={today}
-              defaultValue={period.from}
+              defaultValue={typed.from}
               aria-describedby="cash-range"
               className="bg-card h-11"
             />
@@ -131,7 +132,7 @@ export default async function CashPage({
               type="date"
               required
               max={today}
-              defaultValue={period.to}
+              defaultValue={typed.to}
               aria-describedby="cash-range"
               className="bg-card h-11"
             />

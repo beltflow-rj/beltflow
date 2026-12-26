@@ -60,6 +60,7 @@ vi.mock("@/lib/data/students", () => ({
   getAcademySettings: async () => ({ timezone: "America/Sao_Paulo" }),
 }));
 
+const { parseCashPeriod } = await import("@/lib/finance/cash");
 const { getCash } = await import("@/lib/data/cash");
 const { paymentReceiptAction } = await import("@/features/finance/receipt");
 const { POST } = await import("@/app/app/[academySlug]/finance/cash/download/route");
@@ -211,10 +212,27 @@ describe("baixar em planilha", () => {
     expect(mocks.queries).toEqual([]);
   });
 
-  it("período que não vale volta para a tela", async () => {
-    const response = await send({ from: "2026-12-22", to: "2020-01-01" });
-    expect(response.status).toBe(303);
-    expect(response.headers.get("Location")).toContain("/app/onda/finance/cash?period=custom");
+  it("período que não vale volta para a tela, com as datas pedidas e o motivo certo", async () => {
+    const back = async (from: string, to: string) => {
+      const response = await send({ from, to });
+      expect(response.status).toBe(303);
+      const url = new URL(response.headers.get("Location")!);
+      expect(`${url.origin}${url.pathname}`).toBe("http://app.test/app/onda/finance/cash");
+      return parseCashPeriod(Object.fromEntries(url.searchParams), "2026-12-26");
+    };
+    expect(await back("2026-12-22", "2020-01-01")).toMatchObject({
+      problem: "A primeira data tem de vir antes da segunda.",
+      asked: { from: "2026-12-22", to: "2020-01-01" },
+    });
+    expect((await back("2020-01-01", "2026-12-22")).problem).toBe(
+      "O período pode ter até 366 dias.",
+    );
+    // O que não é data não vai adiante, nem muda o endereço.
+    expect(await back("1&period=week#", "2026-12-22")).toMatchObject({
+      key: "custom",
+      problem: "Escolha as duas datas.",
+      asked: { from: "", to: "2026-12-22" },
+    });
     expect(mocks.queries.filter((q) => q.table === "payments")).toEqual([]);
   });
 });

@@ -26,7 +26,7 @@ export function cashHref(
 ): string {
   if (key === "today") return cashPath(slug);
   return key === "custom"
-    ? `${cashPath(slug)}?period=custom&from=${from}&to=${to}`
+    ? `${cashPath(slug)}?${new URLSearchParams({ period: "custom", from, to })}`
     : `${cashPath(slug)}?period=${key}`;
 }
 

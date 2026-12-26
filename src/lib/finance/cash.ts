@@ -26,6 +26,8 @@ export type CashPeriod = {
   to: string;
   /** As datas pedidas não valem: a tela diz por quê e mostra hoje. */
   problem: string | null;
+  /** Com `problem`: as datas que a pessoa pediu, para os campos continuarem com elas. A que não é data fica vazia. */
+  asked?: { from: string; to: string };
 };
 
 const one = (value: unknown): string => {
@@ -56,7 +58,9 @@ export function parseCashPeriod(
   if (key === "custom") {
     const [from, to] = [one(params.from), one(params.to)];
     const problem = customProblem(from, to, today);
-    return { key, ...(problem ? { from: today, to: today } : { from, to }), problem };
+    if (!problem) return { key, from, to, problem };
+    const kept = (day: string) => (isCalendarDate(day) ? day : "");
+    return { key, from: today, to: today, problem, asked: { from: kept(from), to: kept(to) } };
   }
   return { key: "today", from: today, to: today, problem: null };
 }

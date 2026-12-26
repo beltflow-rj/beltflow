@@ -293,6 +293,7 @@ test("o Caixa fecha o dia: total, formas, estorno de hoje e de ontem, recibo, pl
   await expect(page.getByRole("main").getByRole("alert")).toHaveText(
     "O período pode ter até 366 dias. Mostrando hoje.",
   );
+  await expect(page.getByLabel("De", { exact: true })).toHaveValue("2020-01-01");
   await expect(total(page)).toHaveText("R$ 460,00");
 });
 
