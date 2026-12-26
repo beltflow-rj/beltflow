@@ -2,6 +2,7 @@ import { isCalendarDate, WEEKDAY_LABELS, weekdayOf } from "@/lib/classes/domain"
 import { formatTimeRange } from "@/lib/classes/format";
 import { formatDateBR, phoneDigits } from "@/lib/students/domain";
 
+import { type NoClassPeriod, periodFor, rangeText } from "@/lib/days/domain";
 import type { TrialClassOption } from "./types";
 
 // Apresentação do CRM de interessados (Sprint 07b): rótulos, filtros, "há quanto tempo", próxima
@@ -251,6 +252,21 @@ export function offScheduleText(
   if (!option || !isCalendarDate(date) || trialTimes(option, date)) return null;
   const day = WEEKDAY_LABELS[weekdayOf(date)].toLocaleLowerCase("pt-BR");
   return `Esta turma não tem aula neste dia (${day}). Troque a data, ou siga se for uma aula extra.`;
+}
+
+/**
+ * O aviso (nunca bloqueia: pode haver treino mesmo assim) de aula experimental num dia sem aula registrado, com os dias e
+ * nunca o motivo.
+ */
+export function noClassTrialText(
+  classId: string,
+  date: string,
+  periods: readonly NoClassPeriod[],
+): string | null {
+  if (!classId || !isCalendarDate(date)) return null;
+  const off = periodFor(periods, classId, date);
+  if (!off) return null;
+  return `Esta turma está sem aula ${rangeText(off.startsOn, off.endsOn)}. Troque a data, ou siga se houver treino mesmo assim.`;
 }
 
 /** Link "Abrir WhatsApp" sem texto pronto (D-S7-12): só os dígitos, com o 55 do Brasil. */

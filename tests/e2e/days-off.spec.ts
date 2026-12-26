@@ -568,6 +568,7 @@ test("experimental: Interessados pede a turma, e a chamada do dia mostra o nome 
       p_message: none,
     }),
   );
+  await addDays(academy, TODAY, TODAY, { reason: "Torneio" });
   await loginAs(page, academy.ownerEmail, PASSWORD);
   await page.goto(`/app/${slug}/leads/${lead}`);
   const date = page.getByLabel("Data da aula");
@@ -584,6 +585,15 @@ test("experimental: Interessados pede a turma, e a chamada do dia mostra o nome 
   ).toBeVisible();
   await look(page, "interessado-turma");
   await page.getByLabel("Turma", { exact: true }).selectOption(grid.id);
+  // Num dia sem aula, avisa, sem o motivo e sem impedir; noutro dia, o aviso sai.
+  const warning = page.getByRole("status").filter({ hasText: "está sem aula" });
+  await expect(warning).toContainText(`Esta turma está sem aula em ${dm(TODAY)}.`);
+  await expect(page.getByRole("main")).not.toContainText("Torneio");
+  await date.fill(addDaysIso(TODAY, 7));
+  await expect(warning).toHaveCount(0);
+  await date.fill(TODAY);
+  await expect(warning).toBeVisible();
+  await look(page, "interessado-dia-sem-aula");
   await page.getByRole("button", { name: "Agendar aula" }).click();
   await expect(page.getByText("Aula experimental agendada.")).toBeVisible();
 

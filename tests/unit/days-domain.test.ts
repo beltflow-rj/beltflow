@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { eventText } from "@/components/actions/history";
 import { absentAllText, rateText, weekRanges } from "@/components/days/week-view";
+import { noClassTrialText } from "@/components/leads/view";
 import { noClassSchema, plannedAbsenceSchema } from "@/features/days/schemas";
 import {
   awayUntilOf,
@@ -271,4 +272,24 @@ it.each([
 ])("o histórico do aviso diz o fechamento %s", (closeReason, text) => {
   const event = { kind: "auto_close", closeReason, evidence: null } as AlertHistoryEntry;
   expect(eventText(event)).toBe(text);
+});
+
+describe("experimental num dia sem aula", () => {
+  const recess = { id: "p", startsOn: "2026-12-24", endsOn: "2027-01-01", reason: "Luto" };
+  const text = (classId: string, date: string, classIds: string[] | null = null) =>
+    noClassTrialText(classId, date, [{ ...recess, classIds }]);
+
+  it("avisa com os dias, sem o motivo", () => {
+    expect(text("t1", "2026-12-24")).toBe(
+      "Esta turma está sem aula de 24/12 a 01/01. Troque a data, ou siga se houver treino mesmo assim.",
+    );
+    expect(text("t1", "2027-01-01", ["t1"])).toContain("está sem aula");
+  });
+
+  it("noutro dia, noutra turma ou sem escolher, não avisa", () => {
+    expect(text("t1", "2027-01-02")).toBeNull();
+    expect(text("t2", "2026-12-24", ["t1"])).toBeNull();
+    expect(text("", "2026-12-24")).toBeNull();
+    expect(text("t1", "")).toBeNull();
+  });
 });
