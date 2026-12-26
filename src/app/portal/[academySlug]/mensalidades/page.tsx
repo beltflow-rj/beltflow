@@ -5,7 +5,7 @@ import { PortalInvoices } from "@/components/portal/invoice-list";
 import { PortalPageTitle } from "@/components/portal/page-title";
 import { readStudentParam } from "@/components/portal/view";
 import { requirePortal } from "@/lib/auth/portal";
-import { getFamilyOpen, listPortalInvoices } from "@/lib/data/portal";
+import { getFamilyOpen, getPortalOverview, listPortalInvoices } from "@/lib/data/portal";
 import { loadSection } from "@/lib/sections";
 
 export const metadata: Metadata = { title: "Mensalidades" };
@@ -18,9 +18,11 @@ export default async function PortalInvoicesPage({
   const { academySlug } = await params;
   const sp = await searchParams;
   const portal = await requirePortal(academySlug, readStudentParam(sp.aluno));
-  const [invoices, family] = await Promise.all([
+  const [invoices, family, overview] = await Promise.all([
     listPortalInvoices(portal),
     loadSection(getFamilyOpen(portal)),
+    // Só pelo telefone da academia: falha sozinho, e ele não aparece.
+    loadSection(getPortalOverview(portal)),
   ]);
   return (
     <>
@@ -31,7 +33,10 @@ export default async function PortalInvoicesPage({
         forGuardian={portal.student.relation === "guardian"}
       />
       <FamilyOpenLine family={family} className="bg-brand-soft mb-4 rounded-2xl px-4 py-3" />
-      <PortalInvoices invoices={invoices} />
+      <PortalInvoices
+        invoices={invoices}
+        phone={overview.ok ? overview.value.academyPhone : null}
+      />
     </>
   );
 }

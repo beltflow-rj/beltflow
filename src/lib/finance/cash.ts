@@ -26,6 +26,8 @@ export type CashPeriod = {
   to: string;
   /** As datas pedidas não valem: a tela diz por quê e mostra hoje. */
   problem: string | null;
+  /** Com `problem`: as datas que a pessoa pediu, para os campos continuarem com elas. A que não é data fica vazia. */
+  asked?: { from: string; to: string };
 };
 
 const one = (value: unknown): string => {
@@ -56,7 +58,9 @@ export function parseCashPeriod(
   if (key === "custom") {
     const [from, to] = [one(params.from), one(params.to)];
     const problem = customProblem(from, to, today);
-    return { key, ...(problem ? { from: today, to: today } : { from, to }), problem };
+    if (!problem) return { key, from, to, problem };
+    const kept = (day: string) => (isCalendarDate(day) ? day : "");
+    return { key, from: today, to: today, problem, asked: { from: kept(from), to: kept(to) } };
   }
   return { key: "today", from: today, to: today, problem: null };
 }
@@ -83,13 +87,29 @@ export type CashPayment = {
   reversal: { on: string; byName: string | null } | null;
 };
 
-export type Cash = {
+export type Cash<T = CashPayment> = {
   /** Os que somam, do dia mais novo ao mais antigo. */
-  payments: CashPayment[];
+  payments: T[];
   /** Entraram no período e foram estornados: não somam. */
-  reversed: CashPayment[];
+  reversed: T[];
   /** Estornados neste período, de um dia antes dele: mudaram o total daquele dia, e não o deste período. */
-  reversedFromBefore: CashPayment[];
+  reversedFromBefore: T[];
+};
+
+/** Quantas linhas de cada lista a tela mostra. Os totais são do período inteiro, e a planilha traz todas. */
+export const CASH_LIST_MAX = 200;
+
+/** Uma lista da tela: as mais recentes, e quantas são ao todo. */
+export type CashListed = { shown: CashPayment[]; count: number };
+
+/** O Caixa da tela. */
+export type CashView = {
+  totals: CashTotals;
+  /** O total de cada pessoa que registrou, do período inteiro. */
+  people: (PersonTotal & { name: string | null })[];
+  payments: CashListed;
+  reversed: CashListed;
+  reversedFromBefore: CashListed;
 };
 
 /** A ordem das formas na tela, no papel e na planilha. */
@@ -116,24 +136,22 @@ export function cashTotals(
   };
 }
 
-export type PersonTotal = CashTotals & { id: string; name: string | null };
+export type PersonTotal = CashTotals & { id: string };
 
 /** O total de cada pessoa que registrou, para o acerto com ela (Sprint 19c): quem recebeu mais primeiro. */
-export function cashByPerson(payments: readonly CashPayment[]): PersonTotal[] {
-  return [...new Map(payments.map((p) => [p.recordedBy, p.recordedByName]))]
-    .map(([id, name]) => ({
-      id,
-      name,
-      ...cashTotals(payments.filter((p) => p.recordedBy === id)),
-    }))
-    .sort((a, b) => b.cents - a.cents || (a.name ?? "").localeCompare(b.name ?? "", "pt-BR"));
+export function cashByPerson(
+  payments: readonly Pick<CashPayment, "method" | "amountCents" | "recordedBy">[],
+): PersonTotal[] {
+  return [...new Set(payments.map((p) => p.recordedBy))]
+    .map((id) => ({ id, ...cashTotals(payments.filter((p) => p.recordedBy === id)) }))
+    .sort((a, b) => b.cents - a.cents || a.id.localeCompare(b.id));
 }
 
 /** Separa os pagamentos lidos (os do período e os estornados nele) nos três grupos da tela. */
-export function groupCash(
-  all: readonly CashPayment[],
+export function groupCash<T extends { paidOn: string; reversal: { on: string } | null }>(
+  all: readonly T[],
   { from, to }: Pick<CashPeriod, "from" | "to">,
-): Cash {
+): Cash<T> {
   const inside = (day: string) => day >= from && day <= to;
   const paid = all.filter((p) => inside(p.paidOn));
   return {

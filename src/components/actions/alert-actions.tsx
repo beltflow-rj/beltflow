@@ -2,6 +2,7 @@
 
 import {
   BellOff,
+  CalendarCheck2,
   CalendarClock,
   History,
   MessageCircle,
@@ -13,6 +14,7 @@ import {
 import Link from "next/link";
 import { DropdownMenu } from "radix-ui";
 import {
+  type ComponentProps,
   type ReactNode,
   useActionState,
   useEffect,
@@ -24,6 +26,7 @@ import {
 import { flushSync } from "react-dom";
 
 import { CancelButton, FormMessage, focusReply, SubmitButton } from "@/components/forms/form-parts";
+import { type PlannedAbsenceAction, PlannedAbsenceForm } from "@/components/days/planned-absence";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { ChoicePills } from "@/components/leads/choice-pills";
 import type { FormAction } from "@/components/leads/types";
@@ -70,7 +73,7 @@ export type AlertReplyAction = (
   formData: FormData,
 ) => Promise<ActionState<AlertReply>>;
 
-type Mode = "idle" | "sent" | "contact" | "snooze" | "dismiss";
+type Mode = "idle" | "sent" | "contact" | "away" | "snooze" | "dismiss";
 
 // ------------------------------------------------------------- "Mandou a mensagem?" pendente
 // Quem abriu o WhatsApp e não respondeu "Mandou a mensagem?" vê a pergunta de novo se a aba
@@ -130,6 +133,11 @@ export type AlertActionsProps = {
   act: AlertReplyAction | null;
   snooze: AlertReplyAction | null;
   dismiss: FormAction | null;
+  /**
+   * "Avisou quando volta" (Sprint 19b): só no aviso de sumiço, para quem combina ausência. O aviso fecha na hora.
+   * `today`: o dia da academia.
+   */
+  away?: { action: PlannedAbsenceAction; today: string } | null;
   snoozeOptions: SnoozeOption[];
   snoozeRange: { min: string; max: string };
 };
@@ -147,7 +155,7 @@ export type AlertActionsProps = {
  */
 export function AlertActions(props: AlertActionsProps) {
   const { alertId, who, contactKind, whatsappHref, telHref, link, historyHref } = props;
-  const { dismiss } = props;
+  const { dismiss, away } = props;
   const report = useReportAlert();
   const reported =
     (action: AlertReplyAction, onDone?: () => void): AlertReplyAction =>
@@ -203,6 +211,17 @@ export function AlertActions(props: AlertActionsProps) {
       />
     );
   }
+  if (mode === "away" && away) {
+    return (
+      <AwayForm
+        id={`away-${alertId}`}
+        who={who}
+        action={reported(away.action)}
+        today={away.today}
+        onCancel={back}
+      />
+    );
+  }
   if (mode === "dismiss" && dismiss) {
     return <DismissForm who={who} action={dismiss} onCancel={back} />;
   }
@@ -213,7 +232,7 @@ export function AlertActions(props: AlertActionsProps) {
   const callInMenu = contactKind && whatsapp && telHref ? telHref : null;
   const linkPrimary = !contactKind && link ? link : null;
   const linkInMenu = contactKind && link ? link : null;
-  const hasMenu = !!(callInMenu || linkInMenu || historyHref || snooze || dismiss);
+  const hasMenu = !!(callInMenu || linkInMenu || historyHref || away || snooze || dismiss);
 
   const choose = (next: Mode) => {
     picked.current = true;
@@ -303,6 +322,12 @@ export function AlertActions(props: AlertActionsProps) {
                       <UserRound aria-hidden />
                       {linkInMenu.label}
                     </Link>
+                  </DropdownMenu.Item>
+                ) : null}
+                {away ? (
+                  <DropdownMenu.Item className={menuItem} onSelect={() => choose("away")}>
+                    <CalendarCheck2 aria-hidden />
+                    Avisou quando volta
                   </DropdownMenu.Item>
                 ) : null}
                 {snooze ? (
@@ -608,6 +633,16 @@ export function SnoozeForm({
         </CancelButton>
       </div>
     </form>
+  );
+}
+
+/** "Avisou quando volta" (Sprint 19b): a ausência combinada, sem sair do aviso. */
+function AwayForm(props: ComponentProps<typeof PlannedAbsenceForm>) {
+  const ref = useFocusFirst<HTMLDivElement>();
+  return (
+    <div ref={ref} className="bg-muted/50 rounded-2xl p-4">
+      <PlannedAbsenceForm {...props} />
+    </div>
   );
 }
 

@@ -238,6 +238,14 @@ export function fillTemplate(body: string, values: MessageValues): string {
 }
 
 /**
+ * Os dias que a mensagem diz: sem os que não tiveram aula. "Já são 7 dias" num recesso de 7 cobraria do aluno treino que
+ * não houve. A tela da equipe continua com os dias corridos.
+ */
+function trainingDays({ days, noClassDays = 0 }: AlertItem["details"]): number | null {
+  return days === null ? null : Math.max(days - noClassDays, 1);
+}
+
+/**
  * Os valores do aviso para o modelo: {nome} é quem recebe (o responsável legal, quando o banco
  * mandou o contato dele; senão o próprio assunto), {aluno} é o assunto, e os números do `details`.
  */
@@ -247,7 +255,7 @@ export function messageValuesFor(alert: AlertItem, academyName: string): Message
     nome: toGuardian ? alert.contact!.name : alert.subjectName,
     aluno: alert.subjectName,
     academia: academyName,
-    dias: alert.details.days,
+    dias: trainingDays(alert.details),
     valorCents: alert.details.amountCents,
     vencimento: alert.details.dueOn,
   };
@@ -304,6 +312,17 @@ export function contactOffer(
   const kind = templateKindFor(alert.kind);
   const contact: AlertContact | null = alert.contact;
   if (!kind || !contact) return NO_OFFER;
+  return offerTo(
+    contact,
+    fillTemplate(
+      templateBodyFor(templates[kind], contact.target),
+      messageValuesFor(alert, academyName),
+    ),
+  );
+}
+
+/** Os links que o telefone de quem recebe permite, com o texto pronto; ou por que não há nenhum. */
+function offerTo(contact: AlertContact, message: string): ContactOffer {
   const blocked: ContactBlockedReason | null =
     contact.blockedReason ?? (contact.whatsappAllowed ? null : "opt_out");
   const base = { target: contact.target, name: contact.name };
@@ -315,10 +334,6 @@ export function contactOffer(
       blockedText: CONTACT_BLOCKED_LABELS[blocked],
     };
   }
-  const message = fillTemplate(
-    templateBodyFor(templates[kind], contact.target),
-    messageValuesFor(alert, academyName),
-  );
   const wa = whatsappMessageHref(contact.phone, message);
   const tel = telHref(contact.phone);
   if (!wa && !tel) {
@@ -337,4 +352,44 @@ export function contactOffer(
     blockedReason: null,
     blockedText: null,
   };
+}
+
+// ---------------------------------------------------------------- fora dos avisos (Sprint 19b)
+
+/**
+ * Mensagens que não vêm de um aviso: "Ainda não vieram" (Ações) e quem faltou a todas (Sua semana). Texto do app,
+ * editável no WhatsApp antes de enviar; não entram em Prazos e mensagens, que só guarda os tipos de aviso.
+ */
+export const LIST_MESSAGES = {
+  never_came: {
+    student:
+      "Oi, {nome}! Aqui é da {academia}. A sua matrícula já está pronta, mas ainda não vimos você no tatame. Quer combinar o primeiro treino? É só responder com o melhor dia e horário.",
+    guardian:
+      "Oi, {nome}! Aqui é da {academia}. A matrícula de {aluno} já está pronta, mas o primeiro treino ainda não aconteceu. Quer combinar? É só responder com o melhor dia e horário.",
+  },
+  missed_week: {
+    student:
+      "Oi, {nome}! Aqui é da {academia}. Sentimos a sua falta nos treinos desta semana. Está tudo bem? Se precisar de algo, é só responder esta mensagem.",
+    guardian:
+      "Oi, {nome}! Aqui é da {academia}. Sentimos falta de {aluno} nos treinos desta semana. Está tudo bem? Se precisar de algo, é só responder esta mensagem.",
+  },
+} as const;
+
+/** O contato de um aluno numa dessas listas, com as mesmas regras do aviso (responsável do menor, "não quer mensagens"). */
+export function listOffer(
+  list: keyof typeof LIST_MESSAGES,
+  student: { fullName: string; contact: AlertContact | null | undefined },
+  academyName: string,
+): ContactOffer {
+  const { contact, fullName } = student;
+  if (!contact) return NO_OFFER;
+  const guardian = contact.target === "guardian";
+  return offerTo(
+    contact,
+    fillTemplate(LIST_MESSAGES[list][guardian ? "guardian" : "student"], {
+      nome: guardian ? contact.name : fullName,
+      aluno: fullName,
+      academia: academyName,
+    }),
+  );
 }

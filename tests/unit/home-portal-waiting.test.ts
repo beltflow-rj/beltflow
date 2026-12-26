@@ -41,7 +41,7 @@ vi.mock("@/lib/data/actions", () => ({
 }));
 vi.mock("@/lib/data/attendance", async (original) => ({
   ...(await original<object>()),
-  listDaySlots: async () => ({ slots: [] }),
+  listDaySlots: async () => ({ slots: [], off: [], offPeriods: [] }),
   listOpenSessionsBefore: async () => [],
 }));
 vi.mock("@/lib/data/leads", () => ({ getLeadsSummary: async () => ({ spamCount: 0 }) }));

@@ -52,7 +52,7 @@ Plano: `docs/sprints/SPRINT_03_PLAN.md`, seção 11.
 | D-S3-1 | O professor continua vendo todos os alunos na lista geral; a chamada mostra só a turma | Só os alunos das turmas dele | O professor cobre colegas e recebe alunos novos no tatame | Mantém D-S2-1; reavaliar no piloto |
 | D-S3-2 | O professor matricula e desmatricula alunos na turma, assim como o dono e o admin | Só dono e admin | É o professor quem conhece a turma | Matriz em SQL e em `can.*`, com testes |
 | D-S3-3 | A falta justificada sai do denominador da frequência | Contar como falta | Não pesar contra o aluno | Frequência = presenças ÷ (aulas realizadas em que estava matriculado − justificadas) |
-| D-S3-4 | O professor corrige a chamada até 48 h depois da aula; depois disso, só dono ou admin, com auditoria | Sem limite, ou só no dia | Corrige esquecimentos sem deixar o registro aberto para sempre | Regra no banco, testada no pgTAP |
+| D-S3-4 | O professor corrige a chamada até 48 h depois da aula (72 h desde a T6, em 26/12/2026); depois disso, só dono ou admin, com auditoria | Sem limite, ou só no dia | Corrige esquecimentos sem deixar o registro aberto para sempre | Regra no banco, testada no pgTAP |
 | D-S3-5 | A aula é criada na hora, ao tocar em "Abrir chamada", e há "aula extra" manual | Rotina agendada que cria as aulas da grade | Sem rotina de servidor e sem aulas vazias | Abertura idempotente: tocar de novo devolve a mesma aula |
 | D-S3-6 | A faixa etária da turma só gera aviso na matrícula | Bloquear a matrícula | Academias pequenas misturam idades | Aviso na tela; o banco não bloqueia |
 | D-S3-7 | Sem check-in do próprio aluno (QR) nesta fase | Fazer agora | Fora do MVP (PRD) | Portal do aluno na Sprint 07 |
@@ -574,7 +574,7 @@ O fundador autorizou seguir sem perguntar ("siga todo o trabalho! sem me pedir p
 **Detalhes de R1 a R8 que o mestre pode notar:**
 - **R1:** a aula com a chamada aberta sai dos percentuais até alguém fechar, inclusive nos meses passados. No Início do dono e do administrador, chamadas abertas de outros dias (últimos 7) vêm antes do aviso mais urgente das Ações; a de hoje vem primeiro.
 - **R2:** quem ficou sem turma no meio do período passa a valer por qualquer aula da academia a partir do dia seguinte, porque pela turma antiga nunca mais teria aviso. A aula só existe para o aviso quando alguém abre a chamada dela. Desarquivar recomeça a contagem. O aviso dispensado só volta aos 15 dias se o aluno perdeu aula.
-- **R3:** o professor reabre até 48 horas depois do fim da aula; dono e administrador, sempre. Aula com a chamada fechada continua sem poder ser cancelada.
+- **R3:** o professor reabre até 48 horas depois do fim da aula (72 desde a T6, em 26/12/2026); dono e administrador, sempre. Aula com a chamada fechada continua sem poder ser cancelada.
 - **R4:** "Desfazer marcações" vale também na chamada fechada que ainda pode ser corrigida; ela continua fechada, e quem fica sem marcação não leva falta.
 - **R6:** "Gerar de novo" vale para todos os que tiveram a mensalidade do mês cancelada, com os nomes na tela; não dá para escolher um só. Vale só para as que a tela mostrou: se outra foi cancelada nesse meio-tempo, nada é gerado e a lista se atualiza.
 - **Pagamento enviado de novo** depois de uma resposta perdida diz que já estava registrado e não grava outro. Se o valor mudou ou o primeiro foi estornado, é recusado; fechar e abrir o formulário permite registrar outro.
@@ -958,9 +958,25 @@ T1 a T6 já estão aprovadas (`docs/sprints/SPRINT_19_PLAN.md`). Estas são as q
 | Z3 | Registrar um recesso depois fecha os avisos que não cabem mais e devolve "Possível abandono" para "Sem treinar" | No ensaio, 15 de 16 "sumidos" tinham perdido uma aula só |
 | Z4 | Depois da ausência combinada, o prazo começa do último dia fora, e não da última presença | Senão o aviso apareceria no dia seguinte à volta |
 | Z5 | O motivo do dia sem aula é só da equipe. A família vê de quando a quando não há aula | O motivo pode falar de alguém |
-| Z6 | A ficha arquivada sem presença nem pagamento também não conta como **saída**, menos a que veio da planilha | A repetida não é saída de ninguém. O aluno antigo importado que saiu sem treinar aqui é gente de verdade |
+| Z6 | A ficha arquivada sem presença nem pagamento só sai de Novas matrículas e das saídas se foi arquivada em **até 7 dias depois do cadastro** (mudou na revisão de 26/12; antes, valia a qualquer tempo) | Repetida e engano se percebem logo. Quem se matriculou, nunca veio e foi arquivado depois é saída de verdade, e o mês em que contou não pode mudar sozinho |
 | Z7 | A experimental sem turma escolhida não aparece para o professor | Não dá para saber em qual chamada mostrar. A tela de Interessados deve pedir a turma |
 | Z8 | A experimental aparece de hoje a 3 dias atrás | É o prazo da chamada. O professor não precisa de mais |
+
+## Os dias da academia nas telas (26/12/2026, Sprint 19b, tomadas sem o fundador; **a confirmar**)
+| # | Decisão | Por quê |
+|---|---|---|
+| Z9 | A tela pergunta quando o aluno **volta**, e guarda a véspera como último dia fora | É assim que a pessoa avisa: "volto dia 6" |
+| Z10 | A ausência combinada também se registra no aviso de sumiço, em **Mais → Avisou quando volta** | O aviso costuma ser a hora em que a pessoa responde. **Custo:** está no menu, e não à vista |
+| Z11 | Abrir chamada num dia sem aula pede um segundo toque, **Abrir mesmo assim**, que vale só para aquela turma e aquele dia. Se não der para conferir, a chamada abre | A chamada não pode parar por causa do aviso |
+| Z12 | O recado do Mural vem escrito, sem o motivo, e vale até o último dia sem aula. Nada é publicado sozinho, e o que já passou não oferece recado | O motivo é só da equipe (Z5) |
+| Z13 | **Sua semana** são os últimos 7 dias, com hoje, e os 7 antes deles, e não de segunda a domingo | A conversa pode cair em qualquer dia |
+| Z14 | O professor vê só as aulas que ele deu. Em "Faltaram a todas", quem levou falta numa aula dele. Sem o cadastro ligado ao acesso, a tela diz o que falta | O substituto conta para quem deu a aula |
+| Z15 | Quem tem ausência combinada fica no fim de "Faltaram a todas", marcado e sem o botão do WhatsApp | Ele já avisou |
+| Z16 | Duas mensagens novas do app: "Ainda não vieram" e "Faltaram a todas". Mudam no próprio WhatsApp, antes de enviar, e não entram em Prazos e mensagens | O banco só guarda modelo de aviso. **Custo:** o dono não troca o texto padrão. O advogado ainda não leu as duas |
+| Z17 | Escrever para quem não veio, ou para quem faltou a todas, não fica registrado como contato | Essas listas não são avisos, e o registro é do aviso |
+| Z18 | Com a conta errada, o convite não mostra termos nem **Aceitar convite**, só a saída | O banco recusaria o aceite |
+| Z19 | Aula experimental sem turma não é mais agendada. A turma de interesse já vem escolhida | Sem ela, o professor não vê quem vem (Z7) |
+| Z20 | O telefone da academia aparece no portal só com mensalidade em aberto. O WhatsApp, só se for celular com DDD do Brasil | No fixo, o botão abriria uma conversa que não existe |
 
 ## Pagamentos: professor que dá baixa (Sprint 19c)
 Pedido do fundador em 26/12/2026: "dono, financeiro e também os professores que o dono liberar". Muda a D-S5-5, em que o professor não vê dinheiro nenhum. PG1 a PG3 são dele, na seção abaixo. As outras foram tomadas ao construir o banco (até PG10) e as telas (de PG11 em diante), sem ele; **a confirmar**:
@@ -989,4 +1005,22 @@ Pedido do fundador em 26/12/2026: "dono, financeiro e também os professores que
 |---|---|---|
 | PG1 | **A BeltFlow não é meio de pagamento dos alunos.** O dinheiro vai direto para a academia, e a equipe dela dá baixa no app | Sai de cogitação o pagamento de aluno pelo portal. O app não guarda chave Pix para cobrar nem repassa dinheiro |
 | PG2 | **A assinatura das academias será cobrada pela Stripe** (Sprint 09b, depois do piloto). Fecha a D-S9-10 | Conta da Stripe só da BeltFlow, criada pelo fundador. A Stripe entra na lista de suboperadores do contrato. **Conferido em 26/12/2026 na documentação dela:** conta brasileira aceita Pix só avulso, e o Pix Automático não está disponível. Assinatura que se renova sozinha é no cartão; no Pix, a academia paga cada mês. Taxas a conferir na contratação |
+| PG0 | **Personalização do aplicativo: R$ 100, uma vez só,** no plano de R$ 79,90. Grátis nos de R$ 149,90 e R$ 299,90. Quem não quer pagar usa o ícone e o nome da BeltFlow, com os mesmos avisos | Primeira fatura de R$ 179,90 e as outras de R$ 79,90. Pede cobrança avulsa na assinatura (Sprint 20) |
 | PG3 | **Quem dá baixa:** o dono, o financeiro **e os professores que o dono liberar** | Muda a regra da Sprint 05 só para o professor liberado. Entra na Sprint 19c: ele registra e vê o que ele mesmo recebeu, sem totais, caixa nem estorno |
+
+## Data do piloto, meta mais cedo (26/12/2026)
+**Decisão do fundador:** "15 de fevereiro é muito tempo (...) quero botar lá para rodar o mais rápido possível". Troca as datas de 24/12/2026. As decisões antigas que citam 05/02, 15/02 ou 22/02 (D-S15-1, S7 e V2, por exemplo) continuam valendo, com 08/01, 18/01 e 25/01 no lugar.
+
+| # | Decisão | Por quê |
+|---|---|---|
+| PC0 | **Do fundador:** subida em 08/01/2027 e primeiro dia em 18/01/2027, com 15/02 como limite. Depende do domínio até 29/12, da conversa com o mestre até 08/01 e do termo assinado até 11/01; se um atrasar, a data anda uma semana. A Sprint 20 não atrasa o primeiro dia: se não estiver pronta, entra na semana seguinte. Ele paga o Supabase, a Vercel e o domínio | Começar o mais rápido possível |
+
+**Tomadas para caber na data; a confirmar:**
+
+| # | Decisão | Por quê |
+|---|---|---|
+| PC1 | O dia da subida usa só dados fictícios. A academia do mestre nasce depois, com o termo assinado e o repositório privado | O termo pode chegar três dias depois da subida, e o e-mail do mestre já é dado real |
+| PC2 | GitHub Pro e repositório privado em 11/01, e não antes da subida | Público, os testes são de graça, e a publicação roda a suíte inteira. **Custo:** sobra uma semana, já depois da subida, para ver se os testes funcionam no privado |
+| PC3 | Se a data andar, 08/02 fica de fora: de 01/02 vai para 15/02 | É a semana do Carnaval |
+| PC4 | Entre a subida e a primeira aula só entram textos do advogado e correções | Novidade nesses dias não teria tempo de teste |
+| PC5 | O pedido ao advogado vai em duas partes: até 07/01, o que trava o primeiro aluno; até 15/01, os textos do portal | São 8 dias úteis com o Ano-Novo no meio, e o portal pode abrir depois |

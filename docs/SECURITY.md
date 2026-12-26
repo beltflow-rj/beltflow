@@ -118,7 +118,7 @@ LGPD: mapear finalidades, bases legais, minimização, retenção, direitos de t
 - **Resultado:** 1 achado médio e 5 baixos ou informativos. Nenhum acesso entre academias, nenhuma escalada de papel.
   - **Médio:** pelo resumo de frequência, o financeiro remontava a chamada dia a dia (janelas de um dia, ou a diferença entre janelas que deslizam). Corrigido: ele só pede os últimos 30 dias até hoje.
   - **Baixos e informativos:** trocar o fuso criava uma segunda aula para o mesmo horário; a hora 24:00 era aceita; datas infinitas ou absurdas eram aceitas; a falta errada de um aluno que saiu ficava presa na frequência; um avulso com falta era possível por SQL direto.
-- **Firmes nos testes do revisor:** grants (nenhuma função executável por `anon` ou `PUBLIC`), isolamento com ids misturados entre academias, janela de 48 h em todas as RPCs da chamada, corrida real de duas conexões no `open_session`, `search_path` vazio em todas as funções e auditoria.
+- **Firmes nos testes do revisor:** grants (nenhuma função executável por `anon` ou `PUBLIC`), isolamento com ids misturados entre academias, janela do professor (48 h na época, 72 h desde a Sprint 19b) em todas as RPCs da chamada, corrida real de duas conexões no `open_session`, `search_path` vazio em todas as funções e auditoria.
 
 **Risco aceito:** quem consulta o percentual de 30 dias todo dia percebe as variações ao longo do tempo. Isso é inerente a mostrar um percentual.
 

@@ -792,8 +792,8 @@ export const suggestedStart = (today: string, lastEndedOn: string | null): strin
   firstMonthDates(today, lastEndedOn).next ?? firstStartDate(today, lastEndedOn);
 
 /**
- * O que começar em `startsOn` quer dizer, numa linha: o primeiro mês cobrado, o valor e o vencimento. `amountCents` null:
- * o plano ainda não foi escolhido.
+ * O que começar em `startsOn` quer dizer, numa linha: o primeiro mês cobrado, o valor e o vencimento e, quando o plano de
+ * antes já acabou, que o mês de hoje fica sem cobrança. `amountCents` null: o plano ainda não foi escolhido.
  */
 export function firstChargeText({
   startsOn,
@@ -819,7 +819,13 @@ export function firstChargeText({
   const competence = lastEndedOn !== null && lastEndedOn >= month ? addMonths(month, 1) : month;
   const { dueOn, moved } = generatedDueOn({ competence, dueDay: day, startsOn }, today);
   const amount = amountCents === null ? "" : `, ${formatBRL(amountCents)}`;
-  return `${competenceTitle(competence)}${amount}, vence em ${formatDateBR(dueOn)}${moved ? " se for gerada hoje" : ""}.`;
+  const thisMonth = competenceOf(today);
+  // Acabou antes deste mês, e o novo só entra no que vem: ninguém cobra este.
+  const skipped =
+    lastEndedOn !== null && lastEndedOn < thisMonth && competence === addMonths(thisMonth, 1)
+      ? ` ${competenceTitle(thisMonth).split(" ")[0]} não é cobrado.`
+      : "";
+  return `${competenceTitle(competence)}${amount}, vence em ${formatDateBR(dueOn)}${moved ? " se for gerada hoje" : ""}.${skipped}`;
 }
 
 /**

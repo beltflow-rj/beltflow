@@ -2,6 +2,7 @@ import {
   Activity,
   ArrowLeft,
   Award,
+  CalendarCheck2,
   CalendarDays,
   FileCheck2,
   HandCoins,
@@ -33,6 +34,8 @@ import { toStudentCertificates } from "@/components/certificates/view";
 import { rollMarkOf } from "@/components/classes/class-view";
 import { ReceivePanel } from "@/components/finance/receive/receive-panel";
 import { planBrief, statusNotice } from "@/components/finance/student/view";
+import { PlannedAbsencePanel } from "@/components/days/planned-absence";
+import { PlannedAbsenceBadge } from "@/components/days/planned-absence-badge";
 import { BeltChip } from "@/components/students/belt-chip";
 import {
   ActiveNotice,
@@ -44,6 +47,7 @@ import { StudentStatusBadge } from "@/components/students/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { setContactOptOutAction } from "@/features/actions/actions";
+import { clearPlannedAbsenceAction, setPlannedAbsenceAction } from "@/features/days/actions";
 import { actionsPath } from "@/lib/actions/domain";
 import { championshipPath, championshipsPath } from "@/lib/championships/domain";
 import { addDaysIso, enrollmentStartRange } from "@/lib/classes/domain";
@@ -60,9 +64,11 @@ import {
 import { getStudentAttendance, openRollsOn } from "@/lib/data/attendance";
 import {
   countJoinedClasses,
+  ELIGIBLE_STUDENT_STATUSES,
   listEnrollableClasses,
   listStudentEnrollments,
 } from "@/lib/data/classes";
+import { getPlannedAbsence } from "@/lib/data/days";
 import { getStudentFinance, listPlans } from "@/lib/data/finance";
 import { STOP_PARAM } from "@/lib/finance/paths";
 import {
@@ -103,6 +109,7 @@ import {
   isMinor,
   minorCanActivate,
   STUDENT_STATUS_LABELS,
+  type StudentStatus,
   todayIn,
 } from "@/lib/students/domain";
 import { readEnrollmentQuery } from "@/lib/students/enrollment";
@@ -262,6 +269,7 @@ export default async function StudentPage({
     alerts,
     optOut,
     competitions,
+    planned,
   ] = await Promise.all([
     getAcademySettings(academy.id),
     getStudent(academy.id, id.data, {
@@ -316,11 +324,28 @@ export default async function StudentPage({
     can.seeChampionships(role)
       ? loadSection(studentCompetitions(academy.id, id.data))
       : emptySection(null),
+    // Ausência combinada (Sprint 19b): o financeiro não vê. Falha sozinha.
+    can.managePlannedAbsence(role)
+      ? loadSection(
+          getAcademySettings(academy.id).then(({ timezone }) =>
+            getPlannedAbsence(academy.id, id.data, todayIn(timezone)),
+          ),
+        )
+      : null,
   ]);
   if (!student) notFound();
 
   const timeZone = settings.timezone;
   const today = todayIn(timeZone);
+  // Quem saiu ou foi arquivado não combina ausência, e a que ficou de antes não diz mais nada.
+  const canPlanAbsence =
+    planned !== null &&
+    !student.archived &&
+    (ELIGIBLE_STUDENT_STATUSES as readonly StudentStatus[]).includes(student.status);
+  const absence = canPlanAbsence && planned.ok ? planned.value : null;
+  // Quem treinou depois de combinar já voltou: a ausência acabou, e a ficha diz quando.
+  const returnedOn = absence?.returnedOn ?? null;
+  const awayUntil = returnedOn ? null : (absence?.awayUntil ?? null);
   // Aviso de sumiço com aula da turma sem chamada: o cartão diz. Sem aviso de sumiço, nada é lido.
   const missedRolls = await loadSection(
     missedRollsOfAlerts(academy.id, (alerts.ok && alerts.value?.[0]) || [], today, { role }),
@@ -466,6 +491,7 @@ export default async function StudentPage({
     ...(showFinance ? [{ id: "mensalidades", label: "Mensalidades" }] : []),
     ...(showReceive ? [{ id: "receber", label: "Receber" }] : []),
     { id: "status", label: "Status" },
+    ...(canPlanAbsence ? [{ id: "ausencia", label: "Ausência combinada" }] : []),
     ...(showNotes ? [{ id: "observacoes", label: "Observações" }] : []),
   ];
 
@@ -514,6 +540,7 @@ export default async function StudentPage({
                   declaredDegree={student.declaredDegree}
                 />
                 <StudentStatusBadge status={student.status} />
+                {awayUntil ? <PlannedAbsenceBadge awayUntil={awayUntil} /> : null}
               </div>
             </div>
           </div>
@@ -567,6 +594,7 @@ export default async function StudentPage({
               timeZone,
               withLink: false,
               missedRolls: missedRolls.ok ? missedRolls.value.get(alert.id) : undefined,
+              canPlanAbsence: can.managePlannedAbsence(role),
             }),
           )}
         />
@@ -901,6 +929,26 @@ export default async function StudentPage({
               </p>
             ) : null}
           </SectionCard>
+
+          {canPlanAbsence ? (
+            <SectionCard id="ausencia" title="Ausência combinada" icon={<CalendarCheck2 />}>
+              {planned.ok ? (
+                <PlannedAbsencePanel
+                  who={student.fullName}
+                  awayUntil={awayUntil}
+                  returnedOn={returnedOn}
+                  today={today}
+                  save={setPlannedAbsenceAction.bind(null, academy.slug, student.id)}
+                  clear={clearPlannedAbsenceAction.bind(null, academy.slug, student.id)}
+                />
+              ) : (
+                <SectionUnavailable>
+                  Não foi possível carregar a ausência combinada agora. Recarregue a página para
+                  tentar de novo.
+                </SectionUnavailable>
+              )}
+            </SectionCard>
+          ) : null}
 
           {student.notes !== null ? (
             <SectionCard

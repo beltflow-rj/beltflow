@@ -1262,7 +1262,7 @@ test.describe("do lado da família", () => {
   }) => {
     const id = uniqueSuffix();
     const academy = await createInviteAcademy(id);
-    // As mesmas duas letras e o mesmo provedor: a máscara é igual, e a tela não tem como avisar antes.
+    // As mesmas duas letras e o mesmo provedor: a máscara é igual, e quem sabe que a conta é outra é o banco.
     const [right, wrong] = [`marina.costa-${id}@beltflow.test`, `marcos.costa-${id}@beltflow.test`];
     const { guardian, token: old } = await invited(academy, "Marina Costa", right, {
       verified: ["Theo Costa"],
@@ -1280,11 +1280,24 @@ test.describe("do lado da família", () => {
     await confirmedAccount(right, "Marina Costa");
 
     if (isMobile) await page.setViewportSize({ width: 320, height: 640 });
+    // Com a conta errada desde o começo, a tela diz antes, e não oferece aceitar (Sprint 19b).
     await loginAs(page, wrong, PASSWORD);
+    await page.goto(`/invite/portal/${token}`);
+    await expect(page.getByText("Este convite é para outro e-mail")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Aceitar convite" })).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Sair e entrar com o e-mail do convite" }),
+    ).toHaveCount(1);
+
+    // A tela aberta com a conta certa, e a outra que entrou depois, noutra aba: aí quem recusa é o aceite.
+    await loginAs(page, right, PASSWORD);
     await page.goto(`/invite/portal/${token}`);
     const exit = page.getByRole("button", { name: "Sair e entrar com outra conta" });
     await expect(page.getByText("Este convite é para outro e-mail")).toHaveCount(0);
     await expect(exit).toHaveCount(1);
+    const tab = await page.context().newPage();
+    await loginAs(tab, wrong, PASSWORD);
+    await tab.close();
     await expectTapTarget(exit);
     // Sem sinal, o aviso cabe no cartão, que corta o que sobra, e chama o botão pelo nome dele.
     await waitForHydration(exit);
@@ -1417,7 +1430,7 @@ test.describe("do lado da família", () => {
       await expect(page.getByText("Este convite é para outro e-mail.")).toBeVisible();
       expect(await cutText(page), path).toEqual([]);
       // Sem sinal, o aviso também não passa da beira.
-      const exit = page.getByRole("button", { name: "Sair e entrar com outra conta" });
+      const exit = page.getByRole("button", { name: "Sair e entrar com o e-mail do convite" });
       await waitForHydration(exit);
       await page.context().setOffline(true);
       await exit.click();

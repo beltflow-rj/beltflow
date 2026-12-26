@@ -1,4 +1,5 @@
 import { TriangleAlert, UserRound } from "lucide-react";
+import Link from "next/link";
 
 import { WritableOnly } from "@/components/app/academy-read-only";
 import { RowResults } from "@/components/app/row-results";
@@ -11,6 +12,7 @@ import { formatDayHeading, formatTimeRange } from "@/lib/classes/format";
 import { MISSED_ROLLS_ANCHOR } from "@/lib/classes/paths";
 import { MISSED_ROLLS_DAYS } from "@/lib/classes/slots";
 import type { MissedRoll } from "@/lib/data/attendance";
+import { noClassPath } from "@/lib/days/domain";
 import type { SectionResult } from "@/lib/sections";
 
 function MissedRollRow({ slug, item, today }: { slug: string; item: MissedRoll; today: string }) {
@@ -66,10 +68,13 @@ export function MissedRolls({
   slug,
   today,
   result,
+  canRegisterOff = false,
 }: {
   slug: string;
   today: string;
   result: SectionResult<MissedRoll[]>;
+  /** Quem vê registra dias sem aula (can.manageNoClassDays): recesso e feriado saem de uma vez. */
+  canRegisterOff?: boolean;
 }) {
   const items = result.ok ? result.value : [];
 
@@ -124,6 +129,19 @@ export function MissedRolls({
                 </span>
               </p>
             )}
+            {canRegisterOff && items.length > 1 ? (
+              <WritableOnly>
+                <p className="mt-1 text-sm text-pretty">
+                  Foi feriado ou recesso?{" "}
+                  <Link
+                    href={noClassPath(slug)}
+                    className="text-action-ink focus-visible:ring-ring/50 -my-3 inline-flex min-h-11 items-center rounded-full font-bold underline underline-offset-4 outline-none focus-visible:ring-3"
+                  >
+                    Registre os dias sem aula de uma vez
+                  </Link>
+                </p>
+              </WritableOnly>
+            ) : null}
           </section>
         ) : null}
       </RowResults>

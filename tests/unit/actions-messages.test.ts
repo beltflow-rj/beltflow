@@ -13,6 +13,7 @@ import {
   DEFAULT_MESSAGE_TEMPLATES,
   fillTemplate,
   firstName,
+  listOffer,
   MESSAGE_FIELDS,
   messageValuesFor,
   resolveTemplates,
@@ -390,5 +391,39 @@ describe("contactOffer (A7)", () => {
     expect(contactOffer(alert("invoice_overdue"), custom, ACADEMY).message).toBe(
       "Bruno: R$ 180,00",
     );
+  });
+});
+
+describe("os dias da academia (Sprint 19b)", () => {
+  const away = (over: Partial<AlertItem["details"]>) =>
+    alert("absence_short", { details: { ...alert("absence_short").details, ...over } });
+
+  it("a mensagem não cobra os dias que não tiveram aula", () => {
+    expect(messageValuesFor(away({ days: 12, noClassDays: 9 }), ACADEMY).dias).toBe(3);
+    expect(messageValuesFor(away({ days: 12 }), ACADEMY).dias).toBe(12);
+    // A conta do banco é da última conferência: nunca "0 dias".
+    expect(messageValuesFor(away({ days: 9, noClassDays: 9 }), ACADEMY).dias).toBe(1);
+    expect(messageValuesFor(away({ days: null, noClassDays: 9 }), ACADEMY).dias).toBeNull();
+  });
+
+  it("quem faltou a todas: o texto da semana, para ele ou para o responsável", () => {
+    const contact = {
+      ...{ target: "student" as const, name: "Bruno Souza", phone: "21988887777" },
+      ...{ whatsappAllowed: true, blockedReason: null },
+    };
+    const own = listOffer("missed_week", { fullName: "Bruno Souza", contact }, ACADEMY);
+    expect(own.message).toMatch(/^Oi, Bruno! Aqui é da Academia Demo\. Sentimos a sua falta/);
+    expect(own.whatsappHref).toContain("https://wa.me/5521988887777?text=Oi%2C%20Bruno!");
+    const guardian = listOffer(
+      "missed_week",
+      { fullName: "Bia Lopes", contact: { ...contact, target: "guardian", name: "Carla Lopes" } },
+      ACADEMY,
+    );
+    expect(guardian.message).toMatch(/^Oi, Carla! .*Sentimos falta de Bia nos treinos/);
+    expect(listOffer("missed_week", { fullName: "Bia", contact: null }, ACADEMY)).toMatchObject({
+      whatsappHref: null,
+      telHref: null,
+      blockedText: null,
+    });
   });
 });

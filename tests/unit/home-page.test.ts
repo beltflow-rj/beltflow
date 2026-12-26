@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   open: [{}, {}],
   missed: vi.fn(),
   slots: [] as object[],
+  off: [] as object[],
+  offPeriods: [] as object[],
   yesterday: [] as object[],
   days: [] as string[],
   toComplete: vi.fn(),
@@ -21,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   profile: vi.fn(),
   counts: {} as Record<string, number>,
   listed: [] as unknown[],
+  week: [] as object[],
 }));
 
 vi.mock("server-only", () => ({}));
@@ -47,7 +50,11 @@ vi.mock("@/lib/data/actions", () => ({
 vi.mock("@/lib/data/attendance", () => ({
   listDaySlots: async (_academy: string, _zone: string, day: string) => {
     mocks.days.push(day);
-    return { slots: mocks.days.length > 1 ? mocks.yesterday : mocks.slots };
+    return {
+      slots: mocks.days.length > 1 ? mocks.yesterday : mocks.slots,
+      off: mocks.off,
+      offPeriods: mocks.offPeriods,
+    };
   },
   listOpenSessionsBefore: async () => mocks.open,
   listMissedRolls: async () => mocks.missed(),
@@ -88,6 +95,11 @@ vi.mock("@/components/leads/home-card", () => ({
   LeadsSpamNotice: () => null,
 }));
 vi.mock("@/components/finance/dashboard/dashboard-cards", () => ({ AcademyDashboard: () => null }));
+// "Sua semana" (Sprint 19b) tem o próprio teste: week.test.ts.
+vi.mock("@/components/days/week-home-card", () => ({
+  WeekHomeCard: (props: object) => (mocks.week.push(props), createElement("i", { id: "week" })),
+  WeekHomeCardLoading: () => null,
+}));
 vi.mock("@/app/app/[academySlug]/graduation/home-card", () => ({
   GraduationHomeCard: () => null,
   GraduationHomeCardLoading: () => null,
@@ -123,6 +135,9 @@ beforeEach(() => {
   mocks.profile.mockResolvedValue(null);
   mocks.counts = {};
   mocks.listed = [];
+  mocks.off = [];
+  mocks.offPeriods = [];
+  mocks.week = [];
 });
 
 describe("prontos para avaliação na Visão geral", () => {
@@ -450,5 +465,50 @@ describe("alunos para completar (Sprint 18)", () => {
     expect(html).toContain("Não foi possível ver agora se há alunos para completar.");
     expect(html).toContain(ASK);
     error.mockRestore();
+  });
+});
+
+describe("os dias da academia (Sprint 19b)", () => {
+  const RECESS = {
+    ...{ id: "p", startsOn: "2026-12-24", endsOn: "2027-01-01", classIds: null },
+    reason: "Recesso",
+  };
+  const slot = { classId: "c", className: "Kids", date: "2026-12-24" };
+  const TEXT = "Sem aula de 24/12 a 01/01, para toda a academia. Motivo: Recesso.";
+  const times = (html: string) => html.split(TEXT).length - 1;
+
+  it("o dia todo sem aula: o destaque diz, uma vez só, e a agenda não fala em grade vazia", async () => {
+    mocks.open = [];
+    mocks.off = [slot];
+    mocks.offPeriods = [RECESS];
+    const html = await render();
+    expect(times(html)).toBe(1);
+    expect(html).toContain("Hoje não tem aula.");
+    expect(html).not.toContain("Nenhuma aula na grade para hoje.");
+  });
+
+  it("com outra coisa no destaque, quem diz é a agenda", async () => {
+    mocks.off = [slot];
+    mocks.offPeriods = [RECESS];
+    const html = await render();
+    expect(html).toContain(ASK);
+    expect(times(html)).toBe(1);
+  });
+
+  it("Sua semana: dono e administrador com dinheiro; o professor, só as aulas dele e sem dinheiro", async () => {
+    const card = async (role: string, profile: string | null) => {
+      Object.assign(mocks, { role, week: [] });
+      mocks.profile.mockResolvedValue(profile);
+      await render();
+      return mocks.week;
+    };
+    expect(await card("owner", "ficha")).toMatchObject([{ instructorId: null, money: true }]);
+    expect(await card("admin", null)).toMatchObject([{ instructorId: null, money: true }]);
+    expect(await card("instructor", "ficha")).toMatchObject([
+      { instructorId: "ficha", money: false },
+    ]);
+    // Sem a ficha ligada, o app não sabe quais aulas são dele. O financeiro tem o Caixa.
+    expect(await card("instructor", null)).toEqual([]);
+    expect(await card("financial", null)).toEqual([]);
   });
 });

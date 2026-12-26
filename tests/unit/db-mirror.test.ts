@@ -1598,6 +1598,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     remove_no_class_days: "manageNoClassDays",
     set_planned_absence: "managePlannedAbsence",
     clear_planned_absence: "managePlannedAbsence",
+    planned_absences_on: "managePlannedAbsence",
     never_came_students: "seeNeverCame",
     class_day_trials: "seeDayTrials",
     absent_all_sessions: "seeAbsentAll",

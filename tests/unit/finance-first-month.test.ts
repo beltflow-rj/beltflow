@@ -73,6 +73,18 @@ describe("o que cada escolha quer dizer", () => {
     expect(text("2027-04-01", "2027-03-31", { defaultDueDay: 31 })).toContain("30/04/2027.");
   });
 
+  it("mês que vem, com o plano de antes já acabado: diz que este mês fica sem cobrança", () => {
+    const next = "Janeiro de 2027, R$ 180,00, vence em 10/01/2027.";
+    const after = (lastEndedOn: string | null, startsOn = "2027-01-01") =>
+      text(startsOn, "2026-12-26", { lastEndedOn });
+    expect(after("2026-11-30")).toBe(`${next} Dezembro não é cobrado.`);
+    // Acabou neste mês: quem o cobra é ele. Sem plano antes, ninguém espera cobrança.
+    expect(after("2026-12-05")).toBe(next);
+    expect(after(null)).toBe(next);
+    // Cobrando este mês, não há o que dizer.
+    expect(after("2026-11-30", "2026-12-26")).not.toContain("não é cobrado");
+  });
+
   it("vencimento que não vale conta o da academia, e sem plano escolhido não há valor", () => {
     expect(text("2027-01-01", "2026-12-26", { dueDay: "45" })).toContain("10/01/2027");
     expect(text("2027-01-01", "2026-12-26", { amountCents: null })).toBe(

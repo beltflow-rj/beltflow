@@ -142,6 +142,7 @@ export function PlanFields({
       name="startsOn"
       type="date"
       label="Começa em"
+      required
       value={values.startsOn}
       onChange={(e) => onChange({ startsOn: e.target.value })}
       errors={errors?.startsOn}

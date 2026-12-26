@@ -293,6 +293,7 @@ test("o Caixa fecha o dia: total, formas, estorno de hoje e de ontem, recibo, pl
   await expect(page.getByRole("main").getByRole("alert")).toHaveText(
     "O período pode ter até 366 dias. Mostrando hoje.",
   );
+  await expect(page.getByLabel("De", { exact: true })).toHaveValue("2020-01-01");
   await expect(total(page)).toHaveText("R$ 460,00");
 });
 
@@ -314,7 +315,9 @@ test("o Caixa é de quem vê o Financeiro: o administrador vê, o professor não
   expect(await file.text()).toBe("");
 });
 
-test("mais de 1.000 pagamentos no período: o total e a lista vêm inteiros", async ({ page }) => {
+test("mais de 1.000 pagamentos no período: o total conta todos, e a lista mostra os 200 mais recentes", async ({
+  page,
+}) => {
   test.setTimeout(150_000);
   const id = uniqueSuffix();
   const academy = await createEnrollAcademy(id);
@@ -335,8 +338,25 @@ test("mais de 1.000 pagamentos no período: o total e a lista vêm inteiros", as
   await expect(total(page)).toHaveText("R$ 9.068,75");
   await expect(page.getByText("1250 pagamentos", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("list", { name: "Quem pagou" }).getByRole("listitem")).toHaveCount(
-    1250,
+    200,
   );
+  await expect(
+    page.getByText(
+      "Aqui estão os 200 mais recentes, de 1250. O total conta todos, e a lista completa está na planilha.",
+    ),
+  ).toBeVisible();
+  // A planilha traz as 1.250, e a soma é a da tela.
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Baixar em planilha" }).click(),
+  ]);
+  const lines = readFileSync(await download.path(), "utf8")
+    .trimEnd()
+    .split("\r\n")
+    .slice(1);
+  expect(lines).toHaveLength(1250);
+  const cents = lines.map((line) => /;"(\d+),(\d\d)";;/.exec(line)!);
+  expect(cents.reduce((sum, m) => sum + Number(m[1]! + m[2]!), 0)).toBe(906875);
 });
 
 test("Vence em breve: quem vence em 7 dias, de qualquer mês, com a conversa pronta para cada um", async ({
@@ -461,6 +481,15 @@ test("o primeiro mês: vem o mês que vem, este mês cobra cheio, e a data exata
   await page.getByLabel("Plano", { exact: true }).selectOption({ index: 1 });
   const next = page.getByRole("radio", { name: /^Mês que vem/ });
   await expect(next).toBeChecked();
+  // Outra data, em branco: recusa, em vez de cobrar este mês calada.
+  await page.getByRole("radio", { name: /^Outra data/ }).check();
+  await page.getByLabel("Começa em").fill("");
+  await page.getByLabel(/Confirmo que o aluno/).check();
+  await submit.click();
+  await expect(page.getByText("Informe a data de início.")).toBeVisible();
+  await expect(page.getByLabel("Começa em")).toHaveAttribute("aria-invalid", "true");
+  await next.check();
+  await expect(page.getByText("Informe a data de início.")).toHaveCount(0);
   const nextText = `${formatCompetence(nextMonth)}, R$ 180,00, vence em ${formatDateBR(`${nextMonth.slice(0, 8)}10`)}.`;
   await expect(page.locator("label").filter({ has: next })).toContainText(nextText, {
     ignoreCase: true,
@@ -470,7 +499,6 @@ test("o primeiro mês: vem o mês que vem, este mês cobra cheio, e a data exata
     { ignoreCase: true },
   );
   await expectNoHorizontalScroll(page);
-  await page.getByLabel(/Confirmo que o aluno/).check();
   await submit.click();
   await page.waitForURL(/\/students\/[0-9a-f-]{36}/);
   const igor = /students\/([0-9a-f-]{36})/.exec(page.url())![1]!;
@@ -489,9 +517,17 @@ test("o primeiro mês: vem o mês que vem, este mês cobra cheio, e a data exata
   await expect(form.getByRole("radio", { name: /^Mês que vem/ })).toBeChecked();
   await expect(form.getByLabel("Começa em")).toHaveCount(0);
   await form.getByRole("radio", { name: /^Outra data/ }).check();
-  await expect(form.getByLabel("Começa em")).toHaveValue(nextMonth);
-  await form.getByRole("radio", { name: /^Este mês/ }).check();
+  const starts = form.getByLabel("Começa em");
+  await expect(starts).toHaveValue(nextMonth);
   await form.getByLabel("Plano", { exact: true }).selectOption({ index: 1 });
+  await starts.fill("");
+  await form.getByRole("button", { name: "Ligar ao plano" }).click();
+  await expect(form.getByText("Informe a data de início.")).toBeVisible();
+  await expect(starts).toHaveAttribute("aria-invalid", "true");
+  expect(
+    psql(`select count(*) from public.student_subscriptions where student_id = '${nora}'`),
+  ).toBe("0");
+  await form.getByRole("radio", { name: /^Este mês/ }).check();
   await expectNoHorizontalScroll(page);
   await form.getByRole("button", { name: "Ligar ao plano" }).click();
   await expect(section.getByRole("status")).toHaveText("Plano do aluno salvo.");

@@ -7,6 +7,7 @@ import { InitialsAvatar, SIGN_OUT_PATH } from "@/components/app/app-shell";
 import { SignOutForm } from "@/components/app/sign-out-form";
 import { AuthFrame, AuthTitle } from "@/components/auth/auth-frame";
 import {
+  INVITED_ACCOUNT,
   OTHER_ACCOUNT,
   OtherAccountExit,
   OtherAccountNotice,
@@ -163,24 +164,35 @@ export default async function PortalInvitePage({ params }: PageProps<"/invite/po
             {KIND_TEXT[preview.kind] ?? "acompanhar os treinos"} na BeltFlow. O convite foi feito
             para {preview.email_hint}; você está conectado como {user.email}.
           </CardDescription>
-          {otherAccount ? (
-            <OtherAccountNotice emailHint={preview.email_hint} next={nextPath} />
+          {preview.wrong_account ? (
+            // O banco sabe que a conta é outra, e recusaria o aceite: a saída vem no lugar dos termos e do botão.
+            <OtherAccountNotice
+              emailHint={preview.email_hint}
+              next={nextPath}
+              label={INVITED_ACCOUNT}
+            />
           ) : (
-            <OtherAccountExit next={nextPath} />
-          )}
-          <PortalTermsPanel />
-          <AcceptPortalInvitationForm
-            token={parsed.data}
-            signOut={
-              <SignOutForm
-                action={SIGN_OUT_PATH}
-                next={nextPath}
-                label={OTHER_ACCOUNT}
-                className="mb-3 [&_button]:h-auto [&_button]:min-h-11 [&_button]:justify-center [&_button]:rounded-full [&_button]:py-2 [&_button]:whitespace-normal"
+            <>
+              {otherAccount ? (
+                <OtherAccountNotice emailHint={preview.email_hint} next={nextPath} />
+              ) : (
+                <OtherAccountExit next={nextPath} />
+              )}
+              <PortalTermsPanel />
+              <AcceptPortalInvitationForm
+                token={parsed.data}
+                signOut={
+                  <SignOutForm
+                    action={SIGN_OUT_PATH}
+                    next={nextPath}
+                    label={OTHER_ACCOUNT}
+                    className="mb-3 [&_button]:h-auto [&_button]:min-h-11 [&_button]:justify-center [&_button]:rounded-full [&_button]:py-2 [&_button]:whitespace-normal"
+                  />
+                }
+                needsName={!user.fullName && !otherAccount}
               />
-            }
-            needsName={!user.fullName && !otherAccount}
-          />
+            </>
+          )}
         </div>
       );
     }

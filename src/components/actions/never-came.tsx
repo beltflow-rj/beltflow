@@ -6,12 +6,14 @@ import { InitialsAvatar } from "@/components/app/app-shell";
 import { LinkPending } from "@/components/app/link-pending";
 import { Button } from "@/components/ui/button";
 import { actionsPath } from "@/lib/actions/domain";
+import { listOffer } from "@/lib/actions/messages";
 import { daysBetween } from "@/lib/billing/domain";
 import { NEVER_CAME_DAYS, type NeverCameStudent } from "@/lib/data/never-came";
 import type { SectionResult } from "@/lib/sections";
 import { formatDateBR } from "@/lib/students/domain";
 
 import { ActionsEmptyState } from "./empty-state";
+import { ListContact } from "./list-contact";
 
 /** O nome da lista: na pílula, no título e na tela vazia. */
 export const NEVER_CAME_LABEL = "Ainda não vieram";
@@ -32,11 +34,13 @@ export function neverCamePath(slug: string): string {
  */
 export function NeverCameSection({
   slug,
+  academyName,
   result,
   today,
   whole,
 }: {
   slug: string;
+  academyName: string;
   result: SectionResult<NeverCameStudent[]>;
   today: string;
   whole: boolean;
@@ -79,12 +83,13 @@ export function NeverCameSection({
               {" "}
               Quem parou de vez, mude o status na ficha; quem vai voltar fica aqui até o primeiro
               treino.
-            </WritableOnly>
+            </WritableOnly>{" "}
+            A mensagem abre pronta no WhatsApp: mude o que quiser antes de enviar.
           </p>
           <ul className="bg-card shadow-card ring-foreground/[0.06] divide-border/70 min-w-0 divide-y overflow-hidden rounded-2xl ring-1">
-            {/* O canto da primeira e da última linha acompanha o cartão: sem isso, ele cortava o contorno do foco. */}
+            {/* O canto da primeira linha acompanha o cartão: sem isso, ele cortava o contorno do foco. */}
             {shown.map((s) => (
-              <li key={s.id} className="first:[&>a]:rounded-t-2xl last:[&>a]:rounded-b-2xl">
+              <li key={s.id} className="first:[&>a]:rounded-t-2xl">
                 <Link
                   href={`/app/${slug}/students/${s.id}`}
                   className="group/row hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:ring-ring/50 grid grid-cols-[2.75rem_minmax(0,1fr)_1.25rem] items-center gap-x-3 gap-y-1 px-4 py-3.5 transition-colors duration-150 outline-none focus-visible:ring-3 focus-visible:ring-inset sm:px-5 md:grid-cols-[2.75rem_minmax(0,1fr)_auto_1.25rem] md:gap-x-4"
@@ -110,6 +115,11 @@ export function NeverCameSection({
                   />
                   <LinkPending />
                 </Link>
+                <ListContact
+                  who={s.fullName}
+                  offer={listOffer("never_came", s, academyName)}
+                  className="px-4 pb-3.5 pl-[4.5rem] sm:px-5 sm:pl-[4.75rem] md:pl-20"
+                />
               </li>
             ))}
           </ul>

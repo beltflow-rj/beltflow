@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const ACADEMY = { id: "11111111-0000-4000-8000-000000000001", name: "Onda", slug: "onda" };
 const STAFF = "22222222-0000-4000-8000-000000000001";
+const TEACHER = "22222222-0000-4000-8000-000000000002";
 const PAYMENT = "88888888-0000-4000-8000-000000000001";
 
 type Row = Record<string, unknown>;
@@ -12,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   role: "financial" as string,
   /** Por tabela, na ordem das consultas: as linhas, já como o banco as filtraria. */
   answers: {} as Record<string, Record<string, unknown>[][]>,
+  /** Quantas linhas o servidor devolve por vez. */
+  maxRows: 1000,
   queries: [] as { table: string; calls: [string, ...unknown[]][] }[],
 }));
 
@@ -21,15 +24,19 @@ function query(table: string) {
   mocks.queries.push({ table, calls });
   const rows = (): Row[] => {
     const before = calls.some(([name, column]) => name === "lt" && column === "paid_on");
-    return mocks.answers[table]?.[before ? 1 : 0] ?? [];
+    const all = mocks.answers[table]?.[before ? 1 : 0] ?? [];
+    const ids = calls.find(([name, column]) => name === "in" && column === "id")?.[2];
+    if (table === "payments" && Array.isArray(ids)) return all.filter((r) => ids.includes(r.id));
+    // A página seguinte continua depois do último lido: o cursor diz qual foi.
+    const last = calls.find(([name]) => name === "or")?.[1] as string | undefined;
+    return last ? all.slice(all.findIndex((r) => last.endsWith(`,id.gt.${r.id}`)) + 1) : all;
   };
   const proxy: Record<string, unknown> = new Proxy(
     {},
     {
       get(_t, prop: string) {
         if (prop === "then") {
-          const [, from, to] = calls.find(([name]) => name === "range") ?? ["range", 0, 999];
-          const data = rows().slice(from as number, (to as number) + 1);
+          const data = rows().slice(0, mocks.maxRows);
           return (resolve: (v: unknown) => void) =>
             resolve({ data, error: null, count: rows().length });
         }
@@ -60,7 +67,8 @@ vi.mock("@/lib/data/students", () => ({
   getAcademySettings: async () => ({ timezone: "America/Sao_Paulo" }),
 }));
 
-const { getCash } = await import("@/lib/data/cash");
+const { parseCashPeriod } = await import("@/lib/finance/cash");
+const { getCash, getCashView } = await import("@/lib/data/cash");
 const { paymentReceiptAction } = await import("@/features/finance/receipt");
 const { POST } = await import("@/app/app/[academySlug]/finance/cash/download/route");
 
@@ -96,6 +104,7 @@ const profiles = [[{ id: STAFF, full_name: "Bete" }]];
 beforeEach(() => {
   mocks.role = "financial";
   mocks.queries.length = 0;
+  mocks.maxRows = 1000;
   mocks.answers = { payments: [[row()], []], profiles };
 });
 
@@ -113,6 +122,19 @@ describe("getCash", () => {
     // Três páginas dos do período e uma dos estornados de antes.
     expect(reads).toHaveLength(4);
     for (const { calls } of reads) expect(calls).toContainEqual(["eq", "academy_id", ACADEMY.id]);
+    // Continua do último lido, e não por posição; o total só é contado na primeira.
+    const [first, , , second] = reads;
+    expect(second!.calls).toContainEqual(["or", "paid_on.gt.2026-12-22,id.gt.p1999"]);
+    expect(second!.calls).toContainEqual(["gte", "paid_on", "2026-12-22"]);
+    expect(first!.calls[0]![2]).toEqual({ count: "exact" });
+    expect(second!.calls[0]![2]).toBeUndefined();
+    for (const { calls } of reads) expect(calls.some(([name]) => name === "range")).toBe(false);
+  });
+
+  it("o servidor que devolve menos por vez não corta a soma", async () => {
+    mocks.maxRows = 100;
+    mocks.answers.payments = [Array.from({ length: 300 }, (_, i) => row({ id: `p${i}` })), []];
+    expect((await getCash(ACADEMY.id, day, "America/Sao_Paulo")).payments).toHaveLength(300);
   });
 
   it("o dia do registro e o do estorno são os da academia, e não os de Londres", async () => {
@@ -137,6 +159,63 @@ describe("getCash", () => {
     ]);
     expect(cash.reversed[0]!.reversal!.byName).toBeNull();
     expect(cash.reversedFromBefore.map((p) => p.id)).toEqual(["dentro"]);
+  });
+});
+
+describe("getCashView: a tela", () => {
+  it("soma o período inteiro lendo só o que conta, e traz as 200 linhas mais recentes", async () => {
+    const at = (n: number) =>
+      `2026-12-22T${String(10 + Math.floor(n / 600)).padStart(2, "0")}:00:00Z`;
+    const many = Array.from({ length: 2345 }, (_, i) =>
+      row({
+        id: `p${i}`,
+        amount_cents: 100 + i,
+        method: i % 2 ? "cash" : "pix",
+        // O professor só registrou os 100 primeiros, que ficam fora das linhas mostradas.
+        recorded_by: i < 100 ? TEACHER : STAFF,
+        recorded_at: at(i),
+      }),
+    );
+    const gone = Array.from({ length: 201 }, (_, i) =>
+      row({ id: `r${i}`, reversed_at: "2026-12-22T16:00:00Z", reversed_by: STAFF }),
+    );
+    mocks.answers.payments = [[...many, ...gone], []];
+    const view = await getCashView(ACADEMY.id, day, "America/Sao_Paulo");
+    // A mesma soma da planilha, sem os estornados. Pares: 100 + 102 + … + 2444, 1173 × 1272.
+    expect(view.totals).toMatchObject({ cents: 2982840, count: 2345 });
+    expect(view.totals.byMethod.find((m) => m.method === "pix")).toMatchObject({
+      cents: 1492056,
+      count: 1173,
+    });
+    // Por pessoa também é o período inteiro, e não as linhas mostradas: 100 + 101 + … + 199.
+    expect(view.people.map((p) => [p.id, p.cents, p.count])).toEqual([
+      [STAFF, 2982840 - 14950, 2245],
+      [TEACHER, 14950, 100],
+    ]);
+    expect(view.payments.count).toBe(2345);
+    expect(view.payments.shown).toHaveLength(200);
+    expect(view.payments.shown[0]).toMatchObject({ id: "p1800", studentName: "Ana Fictícia" });
+    expect(view.reversed.count).toBe(201);
+    expect(view.reversed.shown).toHaveLength(200);
+    const reads = mocks.queries.filter((q) => q.table === "payments");
+    for (const { calls } of reads) {
+      expect(calls).toContainEqual(["eq", "academy_id", ACADEMY.id]);
+      // O nome do aluno só vem nas linhas mostradas.
+      const byId = calls.some(([name]) => name === "in");
+      expect(String(calls[0]![1]).includes("students")).toBe(byId);
+    }
+  });
+
+  it("cabe inteiro: tudo na lista, e o período vazio não lê linha nenhuma", async () => {
+    expect((await getCashView(ACADEMY.id, day, "America/Sao_Paulo")).payments).toMatchObject({
+      count: 1,
+      shown: [{ id: PAYMENT }],
+    });
+    mocks.queries.length = 0;
+    mocks.answers.payments = [[], []];
+    const empty = await getCashView(ACADEMY.id, day, "America/Sao_Paulo");
+    expect(empty.totals).toMatchObject({ cents: 0, count: 0 });
+    expect(mocks.queries.filter((q) => q.table === "payments")).toHaveLength(2);
   });
 });
 
@@ -211,10 +290,27 @@ describe("baixar em planilha", () => {
     expect(mocks.queries).toEqual([]);
   });
 
-  it("período que não vale volta para a tela", async () => {
-    const response = await send({ from: "2026-12-22", to: "2020-01-01" });
-    expect(response.status).toBe(303);
-    expect(response.headers.get("Location")).toContain("/app/onda/finance/cash?period=custom");
+  it("período que não vale volta para a tela, com as datas pedidas e o motivo certo", async () => {
+    const back = async (from: string, to: string) => {
+      const response = await send({ from, to });
+      expect(response.status).toBe(303);
+      const url = new URL(response.headers.get("Location")!);
+      expect(`${url.origin}${url.pathname}`).toBe("http://app.test/app/onda/finance/cash");
+      return parseCashPeriod(Object.fromEntries(url.searchParams), "2026-12-26");
+    };
+    expect(await back("2026-12-22", "2020-01-01")).toMatchObject({
+      problem: "A primeira data tem de vir antes da segunda.",
+      asked: { from: "2026-12-22", to: "2020-01-01" },
+    });
+    expect((await back("2020-01-01", "2026-12-22")).problem).toBe(
+      "O período pode ter até 366 dias.",
+    );
+    // O que não é data não vai adiante, nem muda o endereço.
+    expect(await back("1&period=week#", "2026-12-22")).toMatchObject({
+      key: "custom",
+      problem: "Escolha as duas datas.",
+      asked: { from: "", to: "2026-12-22" },
+    });
     expect(mocks.queries.filter((q) => q.table === "payments")).toEqual([]);
   });
 });

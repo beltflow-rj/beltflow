@@ -4,12 +4,22 @@ import { SIGN_OUT_PATH } from "@/components/app/app-shell";
 import { SignOutForm } from "@/components/app/sign-out-form";
 
 export const OTHER_ACCOUNT = "Sair e entrar com outra conta";
+/** Quando o banco diz que a conta é outra (wrong_account), o botão diz com qual entrar. */
+export const INVITED_ACCOUNT = "Sair e entrar com o e-mail do convite";
 
 /**
  * O convite foi feito para outro e-mail, e o banco só aceita com o e-mail dele: avisa antes do
  * aceite e oferece sair e entrar com a conta certa. O login volta para o convite.
  */
-export function OtherAccountNotice({ emailHint, next }: { emailHint: string; next: string }) {
+export function OtherAccountNotice({
+  emailHint,
+  next,
+  label = OTHER_ACCOUNT,
+}: {
+  emailHint: string;
+  next: string;
+  label?: string;
+}) {
   return (
     <div className="bg-warning-soft grid gap-3 rounded-2xl px-4 py-3 text-sm">
       <p className="flex items-start gap-2 text-pretty">
@@ -22,7 +32,7 @@ export function OtherAccountNotice({ emailHint, next }: { emailHint: string; nex
       <SignOutForm
         action={SIGN_OUT_PATH}
         next={next}
-        label={OTHER_ACCOUNT}
+        label={label}
         // Em 320 px o texto quebra a linha: numa linha só, o botão alargava a tela, e o cartão cortava os termos.
         className="w-full sm:w-fit [&_button]:h-auto [&_button]:min-h-11 [&_button]:justify-center [&_button]:rounded-full [&_button]:px-5 [&_button]:py-2 [&_button]:whitespace-normal"
       />

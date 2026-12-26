@@ -113,11 +113,11 @@ describe("o total de cada pessoa no Caixa", () => {
       paid({ recordedBy: "p2", recordedByName: "Paulo", amountCents: 500 }),
       paid({ recordedBy: "saiu", recordedByName: null, amountCents: 100 }),
     ]);
-    expect(people.map((p) => [p.name, p.cents, p.count])).toEqual([
-      ["Paulo", 15000, 2],
-      ["Bete", 10000, 1],
-      ["Paulo", 500, 1],
-      [null, 100, 1],
+    expect(people.map((p) => [p.id, p.cents, p.count])).toEqual([
+      ["p1", 15000, 2],
+      ["bete", 10000, 1],
+      ["p2", 500, 1],
+      ["saiu", 100, 1],
     ]);
     expect(people[0]!.byMethod.filter((m) => m.count > 0)).toEqual([
       { method: "cash", cents: 9000, count: 1 },

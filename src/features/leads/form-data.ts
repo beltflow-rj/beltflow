@@ -178,6 +178,13 @@ export const stageSchema = z
         path: ["trialOn"],
         message: "Escolha a data da aula experimental.",
       });
+    // Sem a turma, o professor não fica sabendo de quem vem (class_day_trials).
+    if (d.stage === "trial_scheduled" && d.trialClassId === null)
+      ctx.addIssue({
+        code: "custom",
+        path: ["trialClassId"],
+        message: "Escolha a turma: é nela que o professor vê quem vem.",
+      });
     if (d.stage === "lost" && d.lostReason === null)
       ctx.addIssue({ code: "custom", path: ["lostReason"], message: "Escolha o motivo da perda." });
   });

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useActionState, useEffect, useRef } from "react";
 
 import { FormMessage, focusReply } from "@/components/forms/form-parts";
+import { PlannedAbsenceBadge } from "@/components/days/planned-absence-badge";
 import { StudentStatusBadge } from "@/components/students/status-badge";
 import { unenrollStudentAction } from "@/features/classes/actions";
 import { studentPath } from "@/lib/classes/paths";
@@ -92,6 +93,7 @@ export function EnrollList({ slug, classId, enrollments, canRemove, ageWarning }
               <span className="flex flex-wrap items-center gap-2">
                 <StudentStatusBadge status={e.studentStatus} />
                 {e.archived ? <ArchivedBadge /> : null}
+                {e.awayUntil ? <PlannedAbsenceBadge awayUntil={e.awayUntil} /> : null}
               </span>
               {canRemove ? (
                 <ConfirmStep

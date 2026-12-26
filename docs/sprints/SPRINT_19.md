@@ -1,6 +1,6 @@
 # Sprint 19 — O dinheiro do dia e os dias sem aula
 
-> Plano em `docs/sprints/SPRINT_19_PLAN.md`, aprovado pelo fundador em 25/12/2026 ("Aprovo com todas"). Partes: a 19a e a 19c, abaixo, e a 19b (dias da academia), que entra nesta mesma página quando terminar.
+> Plano: `docs/sprints/SPRINT_19_PLAN.md`, aprovado pelo fundador em 25/12/2026 ("Aprovo com todas"; T1 a T6). Contrato do banco da 19b: `docs/sprints/sprint-19/CONTRACT.md`. Três partes, nesta página: **19a**, o dinheiro do dia, **19b**, os dias da academia, e **19c**, o professor que registra pagamentos.
 
 ## 19a — O dinheiro do dia
 > 26/12/2026. Sem migration. Escolhas T7 a T16 em `docs/DECISIONS.md`, **a confirmar**.
@@ -36,7 +36,7 @@
 ### Provas
 - **Unitários completos:** 7.589 passaram e 4 foram pulados, como antes. Tipos, eslint, prettier do que mudou e build limpos.
 - **No navegador, no Supabase local:** o novo `cash.spec.ts` (5 testes) no computador e no celular em 320 px. Também passaram as specs das telas tocadas: financeiro, busca, vários pagamentos, conferência, primeira semana, aluno novo, interessados, cadastro feito pela BeltFlow, larguras e áreas de toque.
-- **Mais de 1.000 pagamentos:** 1.250 num dia só, com total de R$ 9.068,75 e as 1.250 linhas na lista. Nos unitários, 2.345, em três páginas de leitura.
+- **Mais de 1.000 pagamentos:** 1.250 num dia só, com total de R$ 9.068,75, os 200 mais recentes na tela e as 1.250 linhas na planilha, com a mesma soma. Nos unitários, 2.345, em três páginas de leitura.
 - **Cinco sabotagens,** uma por vez: somar o estornado, usar o dia de Londres, mandar para quem não é responsável legal, deixar o professor tirar recibo e oferecer "Este mês" com o plano de antes ainda valendo. Os testes acusaram as cinco.
 - **Capturas olhadas** em 320, 390 e 1280 px, no Claro e no Escuro, e a folha impressa em PDF A4. Delas saíram três ajustes: o valor ao lado do nome no celular, as duas datas numa linha em 320 px e as letras cortadas no canto do papel.
 - **Dois testes antigos mudaram de valor esperado** por causa da T3: a cobrança do aluno novo e a data sugerida ao ligar um plano eram de hoje, e agora são do mês que vem.
@@ -44,13 +44,87 @@
 
 - **Depois de juntar a `feature/pilot-week-joined`** (26/12/2026): 7.608 unitários, build, e no computador e no celular `cash`, `finance`, `finance-mobile`, `finance-search`, `new-student`, `invoice-review`, `pilot-week`, `pilot-week-finance` e `own-account`, sem falha.
 
+### Depois da revisão independente (26/12/2026)
+- **Data de início em branco:** "Outra data" sem a data cobrava este mês sem avisar. Agora Ligar a um plano, Novo aluno, Virou aluno e trocar de plano recusam com "Informe a data de início.", também no toque dado antes de a página terminar de carregar. A importação tem a própria regra e não mudou.
+- **Caixa de um ano:** os totais são somados no servidor, só com as colunas que contam, continuando do último pagamento lido. A tela traz os 200 mais recentes de cada lista e diz quantos são ao todo. A planilha continua completa.
+- **"Mês que vem" com o plano de antes já acabado:** a frase diz "Dezembro não é cobrado."
+- **Planilha com período recusado:** a tela volta com as datas digitadas e o motivo certo.
+
+| Caixa de 366 dias, no banco local | Antes, 6.000 pagamentos | Antes, 12.000 | Agora, 12.000 |
+|---|---|---|---|
+| O total aparece em | 12,6 s | a aba caía | 1,0 a 1,1 s |
+| Tamanho da página | 29,6 MB | não medido | 0,79 MB |
+| Planilha | 4,1 s | não medido | 2,8 s, 12.000 linhas, mesma soma |
+| Abrir um recibo | 3,2 s | não medido | 0,2 s |
+
+As medidas de antes são da revisão.
+
 ### Limites
+- **O Caixa mostra até 200 linhas por lista,** também no papel. Com mais de 200 estornos no mesmo período, a página passa de 1 MB.
 - **O texto de Vence em breve não se edita** em Prazos e mensagens: um modelo a mais pede mudar o banco.
 - **Um dia já fechado pode mudar,** se alguém estornar ou registrar depois com a data dele. A linha diz quando foi registrado. Não há "fechar o dia" que trave.
 - **Dinheiro devolvido** não aparece como saída no dia do estorno. A tela lembra de contar.
 - **Quem baixou a planilha** não fica anotado.
 - **Vence em breve** só mostra mensalidade já gerada, e a tela diz isso.
 - **Não provado:** impressora de papel, Excel de verdade, iPhone, WhatsApp de verdade e leitor de tela.
+
+## 19b — Os dias da academia (telas, 26/12/2026)
+O banco entrou antes, com as migrations `20270101002200` a `20270101002500`. Esta parte é só tela: **sem migration e sem dependência nova**. As escolhas Z1 a Z20 esperam a confirmação do fundador (`docs/DECISIONS.md`).
+
+### O que existe
+| # | O quê | Onde |
+|---|---|---|
+| 1 | **Dias sem aula:** de um dia a outro, a academia toda ou algumas turmas, motivo só da equipe, lista e desfazer. Antes de gravar, diz quantas aulas saem e quantas já têm chamada. Depois, oferece o recado do Mural já escrito | `/classes/no-class-days`, a partir de Turmas, Frequência e Aulas sem chamada |
+| 2 | O dia sai da Agenda, do destaque, da Frequência, de Aulas sem chamada e do aviso de sumiço que fala delas. Abrir uma chamada nesse dia avisa antes e pede confirmação | Visão geral, Frequência e aula extra |
+| 3 | **Ausência combinada:** "Volta em tal dia", trocar e tirar | Ficha; no aviso, **Mais → Avisou quando volta**. Aparece na turma, na chamada e na semana |
+| 4 | **Sua semana:** aulas dadas, presença, quem faltou a todas, quanto entrou e o pendente, com a semana anterior. O professor vê só as aulas dele, sem dinheiro | Cartão na Visão geral e `/week` |
+| 5 | **Ainda não vieram** usa a conta do banco e ganhou Abrir WhatsApp | Ações |
+| 6 | **Experimental hoje**, com nome e idade. Interessados pede a turma e diz por quê | Chamada e Interessados |
+| 7 | **Portal:** a parada, o próximo treino de verdade e o telefone da academia | Início, Horários e Mensalidades |
+| 8 | **Convite:** com a conta errada, a tela diz e oferece sair, no lugar do botão de aceitar | Convite da equipe e do portal |
+| 9 | Fechamentos novos no histórico, e a mensagem de sumiço sem os dias que não tiveram aula | Ações |
+| 10 | Guias do mestre, do professor e do portal, com o mesmo número de páginas, e `docs/PILOT_TRAINING.md` | `docs/guides/` |
+
+### Toques medidos
+Um recesso de 14 aulas, de Frequência até "Registrado", com o motivo: **5 toques** no contador dos testes, que conta cada campo como um. No celular, o calendário do aparelho pede mais dois por data: são **9**, ou **8** sem o motivo. No ensaio, 13 aulas custaram 31 toques e 13 motivos escritos.
+
+### Segurança
+- A academia vem sempre de `requireAcademy`. O registro e o aluno do `bind` são conferidos na ação e de novo no banco.
+- O financeiro não recebe a ausência combinada nem a semana. O professor não recebe dinheiro. O portal não recebe o motivo. A chamada não recebe o contato do interessado. Os quatro foram conferidos no HTML que o servidor manda.
+- "Não quer mensagens" e menor sem responsável legal: sem link, e o telefone não sai da leitura.
+
+### Provas da 19b
+Tudo no Supabase do ensaio, com academias criadas pelos próprios testes e dados fictícios. A Tatame Azul não foi mudada.
+
+- **Unitários:** 7.624 passaram e 4 são pulados. Novos: `days-domain`, `days-actions` e `week`. Os de `never-came` deixaram de conferir a consulta antiga, porque a conta agora é do banco (pgTAP), e passaram a conferir o pedido, o contato e a mensagem.
+- **Navegador, no build de produção:** `tests/e2e/days-off.spec.ts`, com 7 cenários, no computador e no celular. Com ele, os das telas tocadas: aulas sem chamada, ainda não vieram, dia a dia, Mural, convites do portal, portal, Interessados, Ações, turmas, chamada no celular, alunos, graduação, primeira semana, cadastros, telas estreitas e áreas de toque.
+- **O que os testes antigos pegaram, e foi corrigido:** o link de Dias sem aula empurrava o botão da chamada para fora da primeira tela e entrava antes dele no teclado. Os dois links desceram para depois das listas.
+- **O que as capturas pegaram:** em 320 px, o selo da ausência cortava a data. Agora o texto quebra a linha, com teste.
+- **Capturas olhadas** em 390 e 320 px, no Claro e no Escuro.
+
+### Depois da revisão independente (26/12/2026)
+Corrigido nas próprias migrations, que ainda não saíram daqui. No banco, cada item tem teste que foi visto falhar antes da correção, e sabotagem. Nas telas, o teste entrou junto com a correção.
+- **Ausência combinada de quem voltou antes:** o treino depois do dia em que ela foi combinada acaba com ela. Se ele sumir de novo, o aviso volta a nascer. A ficha diz "Voltou em tal dia", e a turma e a chamada tiram o selo. Nada é apagado: corrigida a presença, ela volta a valer.
+- **Ficha arquivada sem uso:** só sai de Novas matrículas e das saídas se foi arquivada em até 7 dias depois do cadastro (Z6). Arquivar uma ficha antiga não muda mais um mês que já passou. **Ainda muda** o mês de quem foi cadastrado no fim dele e arquivado em até 7 dias.
+- **Desfazer dias sem aula** diz quais continuam parados por outro registro.
+- **Portal com recessos seguidos:** acha o próximo treino depois do último, até 18 semanas à frente.
+- **Tirar uma ausência já vencida** fecha o aviso contado da volta. Antes ficavam dois do mesmo aluno.
+- **Registrado o recesso,** o foco vai para a resposta, no alto.
+- **Experimental em dia sem aula:** a tela avisa, sem impedir e sem o motivo.
+- **Dinheiro da semana:** vem da mesma leitura do Caixa.
+
+**Provas, com a 19a já junta:**
+- **Banco:** 75 arquivos pgTAP, 5.201 asserções, sem falha, também com o relógio em 31/12 às 23:30, 01/01 às 00:30 e 28/02 às 23:30. As 1.338 sabotagens se aplicam. Rodadas inteiras: 19b-dias, 19b-leituras e revisao-matricula, todas pegas.
+- **Migration 2600 (19c):** aplicada por cima destas numa cópia, sem mudar nada. Os testes dela e os destas passam.
+- **App:** 7.703 unitários passaram e 4 são pulados; 306 mutações do espelho do banco pegas; tipos, build, SQL de produção, compatibilidade e segredos limpos.
+- **Navegador, no computador e no celular:** 357 passaram e 2 falharam na rodada grande, com a máquina cheia: um tempo de busca acima de 5 s e um elemento redesenhado na hora do clique. Os dois passaram na repetição, junto com `days-off` inteiro.
+- **Ensaio:** as funções corrigidas foram reaplicadas. Dezembro da Tatame Azul continua com 5 matrículas novas.
+
+### Não provado
+- iPhone (motor do Safari), leitor de tela e o WhatsApp abrindo de verdade.
+- Academia com mais de 90 alunos em Sua semana.
+- As duas mensagens novas ainda não passaram pelo advogado.
+- Em Horários, no portal, a parada vem de uma segunda leitura do Início. Se ela falhar, a grade aparece sem o aviso.
 
 ## 19c — O professor que registra pagamentos
 > 26/12/2026. Pedida pelo fundador: "dono, financeiro e também os professores que o dono liberar". Banco: `docs/sprints/sprint-19/CONTRACT_19C.md` (migration `20270101002600`). As telas não mudam o banco. Escolhas PG4 a PG19 em `docs/DECISIONS.md`, **a confirmar**.
