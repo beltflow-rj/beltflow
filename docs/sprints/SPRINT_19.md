@@ -174,7 +174,12 @@ Corrigido na própria migration `2600`, que ainda não saiu daqui. Escolhas PG20
 - **Total por pessoa, no Caixa:** soma o período inteiro no servidor, e não as 200 linhas mostradas.
 - **Os outros limites do projeto** (convites, exportação, importação, Fale com a BeltFlow) têm a mesma fraqueza, provada pela API. Não foram mudados: o que a função faria também se desfaz, e ninguém vê por aí o que já não podia ver. Está em `docs/SECURITY.md`.
 
-@PROVAS@
+**Provas, com a 19b junta:**
+- **Banco:** 76 arquivos pgTAP, 5.387 asserções, sem falha, também com o relógio em 31/12 às 23:30, 01/01 às 00:30 e 28/02 às 23:30. As 1.404 sabotagens se aplicam. Rodadas inteiras, todas pegas: `19c-receber` (66), 05, revisao-dinheiro, 06b e 04.
+- **Pela API,** `tests/e2e/receive-rules.spec.ts`: 16 jeitos de fazer a busca falhar ou se desfazer, a fila com a marca tirada no meio e a troca do e-mail da ficha e da conta. A fila e a troca do e-mail da conta foram vistas falhar sem a correção.
+- **App:** 7.780 unitários passaram e 4 são pulados; 311 mutações do espelho do banco pegas; tipos, eslint, build, SQL de produção, compatibilidade e segredos limpos.
+- **Navegador, no computador e no celular:** receber, Caixa, financeiro, própria conta, dias da academia, graduação, convites do portal e as outras telas tocadas. Um teste dos convites do portal caiu com a máquina cheia e passou nas duas repetições.
+- **SQL de exclusão de aluno:** parava com o nome da conta no Histórico. Corrigido, e a conferência passou.
 
 ### Limites
 - **O recibo do professor não diz quanto falta** da mensalidade. A tela diz a ele.
