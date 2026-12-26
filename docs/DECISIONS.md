@@ -898,3 +898,18 @@ O teto de gasto é dele: `docs/FOUNDER_CHECKLIST.md`, item 8c.
 | V2 | Mudança que quebra a versão antiga sai em duas publicações, com 7 dias entre elas: primeiro acrescenta, depois tira o velho | Sete dias é a idade máxima da Skew Protection (passo 4.2b do roteiro), contada da criação da versão, e não da troca. **Custo:** na primeira correção do piloto (subida em 05/02, aula em 15/02) ela já terá vencido, e a tela aberta pode falhar até recarregar. **Alternativa:** aumentar a idade na Vercel, e esta espera junto |
 | V3 | Valor novo numa lista e segundo vínculo entre duas tabelas não barram: o teste manda conferir. Vínculo que some, troca de nome ou vira um para um **barra** | Os dois primeiros só quebram se a versão antiga ler aquilo, e o arquivo de tipos não diz se lê. O vínculo perdido é como a coluna perdida: quebra quem o usa |
 | V4 | A migration da correção urgente leva um número entre o da última da produção e o da primeira pendente do `develop`, e sai com um teste pgTAP. No mesmo dia, a correção vai também para dentro da pendente que refaz a mesma função. Na produção, `--include-all` nunca | Ensaiado em 25/12/2026: com o número depois, o CLI recusa a do `develop`, e o `--include-all` roda a antiga por cima da correção, sem o CI perceber. E a pendente que refaz a função apaga a correção na publicação seguinte: só o teste pgTAP acusa |
+
+## Os dias da academia no banco (26/12/2026, Sprint 19b, tomadas sem o fundador; **a confirmar**)
+T1 a T6 já estão aprovadas (`docs/sprints/SPRINT_19_PLAN.md`). Estas são as que faltavam para construir.
+
+| # | Decisão | Por quê |
+|---|---|---|
+| Z1 | O dia só sai do prazo quando **todas** as turmas do aluno estão sem aula. Quem não tem turma só para com a academia toda | Com uma turma funcionando, ele podia ter ido |
+| Z2 | Chamada aberta ou fechada num dia sem aula vale mais que o registro: o dia volta a contar para aquela turma. Dá para abrir uma chamada nesse dia | A aula aconteceu, e nada dela pode sumir |
+| Z3 | Registrar um recesso depois fecha os avisos que não cabem mais e devolve "Possível abandono" para "Sem treinar" | No ensaio, 15 de 16 "sumidos" tinham perdido uma aula só |
+| Z4 | Depois da ausência combinada, o prazo começa do último dia fora, e não da última presença | Senão o aviso apareceria no dia seguinte à volta |
+| Z5 | O motivo do dia sem aula é só da equipe. A família vê de quando a quando não há aula | O motivo pode falar de alguém |
+| Z6 | A ficha arquivada sem presença nem pagamento também não conta como **saída**, menos a que veio da planilha | A repetida não é saída de ninguém. O aluno antigo importado que saiu sem treinar aqui é gente de verdade |
+| Z7 | A experimental sem turma escolhida não aparece para o professor | Não dá para saber em qual chamada mostrar. A tela de Interessados deve pedir a turma |
+| Z8 | A experimental aparece de hoje a 3 dias atrás | É o prazo da chamada. O professor não precisa de mais |
+

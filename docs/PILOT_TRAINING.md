@@ -46,7 +46,7 @@ O cartão **Primeiros passos**, na Visão geral, acompanha essa lista. O passo d
 ## 2. Professor
 1. Entrar pelo convite. O e-mail de confirmação pode ser aberto em qualquer aparelho e pede um toque no botão "Confirmar e-mail". Se o link vencer (1 hora), usar "Esqueci minha senha": chega outro link, que confirma o e-mail e pede uma senha nova. No fim, "Voltar ao convite" leva de volta ao aceite; se ele não aparecer, é só abrir o link do convite de novo.
 2. **Chamada pelo celular:** aulas do dia, marcar presença com um toque e aula extra. **Sem internet:** continue marcando e deixe a chamada aberta na tela. O que faltou sai sozinho quando ela voltar. Se outra pessoa mudou o mesmo aluno nesse meio tempo, vale o que está no sistema, e a tela pergunta. Ensaiem uma vez com o celular em modo avião.
-3. **Fechar a chamada no fim da aula.** Só aula com a chamada fechada conta na frequência, e quem ficou sem marcação recebe falta. Marcou na turma errada: "Desfazer marcações". Cancelou por engano: "Reabrir aula" (o professor, até 48 horas depois da aula). Esqueceu de abrir: **Aulas sem chamada**, em Frequência, mostra as dos últimos 7 dias, para fazer agora ou dizer que não houve. A Visão geral do dono avisa das duas.
+3. **Fechar a chamada no fim da aula.** Só aula com a chamada fechada conta na frequência, e quem ficou sem marcação recebe falta. Marcou na turma errada: "Desfazer marcações". Cancelou por engano: "Reabrir aula" (o professor, até 72 horas depois da aula). Esqueceu de abrir: **Aulas sem chamada**, em Frequência, mostra as dos últimos 7 dias, para fazer agora ou dizer que não houve. A Visão geral do dono avisa das duas.
 4. Ficha do aluno: turmas e frequência.
 5. Fale com a BeltFlow.
 

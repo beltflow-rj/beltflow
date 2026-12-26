@@ -125,7 +125,9 @@ A fila de marcações da chamada, que fica no navegador, está em 4.13.
 | Turma, público, idades, horários e professor padrão | `classes`, `class_schedules` | Professor | Organizar aulas | Todos os membros. **Público** quando a turma é marcada para o site, sem o professor | Legítimo interesse | Arquivar; sem exclusão | O nome da turma é texto livre e pode ficar público |
 | Matrícula em turma (início, fim, quem matriculou e quem encerrou) | `class_enrollments` | Aluno | Saber quem deve estar na chamada | Todos os membros | Execução de contrato | Sem exclusão; desmatricular grava a data de fim | Auditado |
 | Aula: data, professor, quem abriu, fechou ou cancelou, motivo do cancelamento (texto livre, 3 a 300) | `class_sessions` | Professor | Registro da aula | Todos os membros | Legítimo interesse | Sem exclusão. Reabrir a aula limpa o motivo; a cópia fica na auditoria | Auditado. O campo do motivo não avisa para não escrever dado de saúde |
-| Presença, falta ou falta justificada; avulso; quem marcou e quando | `attendance` | Aluno | Frequência, base da graduação | Dono, Admin e Prof. **Fin. vê só o percentual** dos últimos 30 dias (`student_attendance_summary`, `academy_attendance_rate`). No portal, o aluno adulto e o responsável veem as do próprio aluno, dos últimos 91 dias | Execução de contrato / legítimo interesse | Desmarcar apaga a linha (Prof. até 48 h depois da aula; Dono e Admin sem prazo); **a cópia fica na auditoria** | "Justificada" não guarda o motivo |
+| Presença, falta ou falta justificada; avulso; quem marcou e quando | `attendance` | Aluno | Frequência, base da graduação | Dono, Admin e Prof. **Fin. vê só o percentual** dos últimos 30 dias (`student_attendance_summary`, `academy_attendance_rate`). No portal, o aluno adulto e o responsável veem as do próprio aluno, dos últimos 91 dias | Execução de contrato / legítimo interesse | Desmarcar apaga a linha (Prof. até 72 h depois da aula; Dono e Admin sem prazo); **a cópia fica na auditoria** | "Justificada" não guarda o motivo |
+| Dias sem aula: datas, turmas e motivo (texto livre opcional, 3 a 80) | `no_class_periods`, `no_class_period_classes` | Ninguém em especial; quem o motivo citar | Tirar o dia da agenda e do prazo dos avisos | Todos os membros. No portal, o aluno e o responsável veem só de quando a quando não há aula, sem o motivo | Legítimo interesse | Dono e Admin desfazem, e a linha sai; a cópia fica na auditoria | O motivo pode citar uma pessoa ("luto por…"): a exclusão a pedido e a lista do titular procuram o nome nele |
+| Ausência combinada: até quando o aluno avisou que fica fora, e quem registrou | `student_planned_absences` | Aluno | Não tratar como sumido quem avisou | Dono, Admin e Prof.; **Fin. não lê**, e o portal não mostra | Legítimo interesse | Uma por aluno: a nova substitui a antiga. Quem registra também tira. Sai na exclusão do aluno. A que já passou fica até alguém trocar ou tirar | **Sem campo de texto, de propósito**, para ninguém escrever saúde. Auditada |
 | Relógio técnico da chamada: código do aluno, da aba e de quem marcou, e número de ordem | `attendance_mark_clock` | Aluno; equipe | Evitar inversão de marcações | Ninguém pela API (`20261222000100_attendance_ordering.sql`) | Legítimo interesse (segurança e integridade) | Sem limpeza; sai junto com a aula ou com o aluno | Dado técnico, sem nome |
 
 ### 4.7 Graduação
@@ -324,7 +326,7 @@ Dois caminhos não passam pelas regras de leitura:
 
 ### 4.17 Conferência tabela por tabela
 
-As 62 tabelas do banco da BeltFlow, para o advogado ver que cada uma foi olhada. "Quem lê direto" é quem consegue ler a linha pela API. "Só por função" quer dizer que a tabela é fechada e uma função mostra a parte que cabe a cada papel. Nas tabelas com autor, ele é o código da conta (4.1). Ficaram de fora só os códigos internos que não apontam para pessoa, como o que evita gravar o mesmo pagamento duas vezes.
+As 65 tabelas do banco da BeltFlow, para o advogado ver que cada uma foi olhada. "Quem lê direto" é quem consegue ler a linha pela API. "Só por função" quer dizer que a tabela é fechada e uma função mostra a parte que cabe a cada papel. Nas tabelas com autor, ele é o código da conta (4.1). Ficaram de fora só os códigos internos que não apontam para pessoa, como o que evita gravar o mesmo pagamento duas vezes.
 
 | Tabela | O que tem de pessoal | Quem lê direto | Auditoria | Seção |
 |---|---|---|---|---|
@@ -363,6 +365,8 @@ As 62 tabelas do banco da BeltFlow, para o advogado ver que cada uma foi olhada.
 | `leads` | Nome, contatos, mensagem livre, primeiro nome e idade da criança, aceite, autor | Dono e Admin | Sim, com nome, contatos e mensagem escondidos | 4.10c |
 | `membership_plans` | Descrição livre, autor | Dono, Admin e Fin. | Sim | 4.8 |
 | `message_templates` | Texto livre, autor | Membros | Sim | 4.10d |
+| `no_class_period_classes` | Sem dado pessoal (as turmas de cada registro) | Membros | Sim | 4.6 |
+| `no_class_periods` | Motivo livre, quem registrou | Membros | Sim | 4.6 |
 | `onboarding_dismissals` | Código da conta | A própria pessoa | Não | 4.10g |
 | `payments` | Pagamento do aluno, referência livre, motivo do estorno, quem registrou e quem estornou | Dono, Admin e Fin. | Sim | 4.8 |
 | `platform_admins` | Código da conta da Equipe BeltFlow | Ninguém | Sim | 4.2 |
@@ -380,6 +384,7 @@ As 62 tabelas do banco da BeltFlow, para o advogado ver que cada uma foi olhada.
 | `student_declared_belt_dates` | Datas da faixa e do grau declarados, autor | Dono, Admin e Prof. | Sim | 4.4 |
 | `student_imports` | Quem importou, com as contagens | Dono e Admin | Sim | 4.10g |
 | `student_notes` | Observação livre sobre o aluno, autor | Dono, Admin e Prof. | Não | 4.4 |
+| `student_planned_absences` | Até quando o aluno fica fora, autor | Dono, Admin e Prof. | Sim | 4.6 |
 | `student_ranks` | Faixa e grau atuais do aluno | Dono, Admin e Prof. | Sim | 4.7 |
 | `student_status_events` | Situação do aluno, motivo livre, autor | Membros, sem o motivo | Não | 4.4 |
 | `student_subscriptions` | Plano do aluno, desconto ou bolsa, observação e motivo livres, autores | Dono, Admin e Fin. | Sim | 4.8 |

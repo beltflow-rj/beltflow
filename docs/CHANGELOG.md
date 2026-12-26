@@ -1,5 +1,19 @@
 # Changelog
 
+## Não lançado — Sprint 19b: os dias da academia (banco)
+> 26/12/2026. Contrato: `docs/sprints/sprint-19/CONTRACT.md`. Migrations `20270101002200` a `20270101002400`. As telas vêm depois.
+### Adicionado
+- **Dias sem aula** e **ausência combinada**, com as funções, as permissões e o Histórico.
+- **Aula experimental do dia** para o professor: só o nome e a idade.
+- **Quem faltou a todas** as aulas do período e **Ainda não vieram** por função.
+- Dois arquivos na exportação: `dias-sem-aula.csv` e `ausencias-combinadas.csv`.
+### Mudou
+- **O professor mexe na chamada até 72 horas** depois do fim da aula (eram 48).
+- **O aviso de sumiço** não conta os dias sem aula nem os da ausência combinada.
+- **O portal** não anuncia treino em dia sem aula.
+- **Novas matrículas** não conta ficha repetida arquivada nem quem saiu e voltou no mesmo dia; a retenção também não conta a repetida como saída.
+- **Scripts do banco:** cada branch pode ter o seu molde (`BF_TEMPLATE`, `node scripts/db-clones.mjs branch-template`).
+
 ## Não lançado — Consertos do ensaio do cadastro
 > 25/12/2026. Escolhas Y1 a Y7 em `docs/DECISIONS.md`. Sem migration.
 ### Mudou

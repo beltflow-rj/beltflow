@@ -16,7 +16,7 @@
 | Próximo passo | **10b-2, o dia da subida:** `docs/CLOUD_RUNBOOK.md`. Só com o fundador, em **05/02/2027**. Primeiro dia do piloto: **15/02/2027**, **data limite** escolhida por ele em 24/12 ("se conseguirmos lançar antes vamos pra cima"); falta o mestre confirmar (`docs/PILOT_CALENDAR.md`) |
 | O que trava | A lista do fundador: `docs/FOUNDER_CHECKLIST.md` (domínio, Resend, advogado, mestre, data, Supabase Pro, Vercel Pro, repositório privado). Domínio e advogado são os que mais demoram |
 | Decisões para confirmar | As de 24 e 25/12/2026, numa lista só e em linguagem simples: `docs/PENDING_DECISIONS.md` (N, M, F, G, K, L, V, Q, P e S de `docs/DECISIONS.md`). As anteriores, até E6, ele já confirmou |
-| Sprint em andamento | Nenhuma. A última foi a **Sprint 18** (o primeiro mês sem atrito), PR #68, merge `a228d98`: `docs/sprints/SPRINT_18.md`, escolhas S1 a S13 a confirmar |
+| Sprint em andamento | **Sprint 19** (o dinheiro do dia e os dias sem aula), aprovada em 25/12/2026: `docs/sprints/SPRINT_19_PLAN.md`. **19b, a parte do banco, pronta na branch `feature/sprint-19b-days`** (migrations `20270101002200` a `002400`, sem push nem nuvem): dias sem aula, ausência combinada, prazo de 72 horas, experimental do dia e contas de Resultados. Contrato para as telas em `docs/sprints/sprint-19/CONTRACT.md`; escolhas Z1 a Z8 a confirmar. A última integrada foi a **Sprint 18** (o primeiro mês sem atrito), PR #68, merge `a228d98`: `docs/sprints/SPRINT_18.md`, escolhas S1 a S13 a confirmar |
 | Próxima sprint | Nenhuma escolhida. A fila está em `docs/sprints/sprint-17/STUDY.md` (19b, 19c, 19e e 19j a 19n), tudo raro |
 | Lacunas que sobraram | Em `docs/research/PILOT_GAPS_24_12_2026.md`; dias de treino na ficha de cada aluno, só se o mestre disser que há muitas combinações |
 | Em stand-by | **WhatsApp automático:** ele está resolvendo. Não propor de novo; a pesquisa está em `docs/WHATSAPP_STANDBY.md` |
@@ -329,7 +329,7 @@
   - `class_sessions`: aula criada ao abrir a chamada (D-S3-5); única por turma e início **e** por horário da grade e data local; status `open`, `closed`, `cancelled` (motivo obrigatório).
   - `attendance`: um registro por aluno e aula (chave primária); `drop_in` (avulso) calculado pelo banco e só "presente". **O financeiro não lê esta tabela** (D-S3-10).
 - **RPCs da Sprint 03 (10):** `save_class` (turma + grade numa transação), `set_class_archived`, `enroll_student`, `unenroll_student`, `open_session` (idempotente), `record_attendance` (lista JSON estrita; `null` apaga), `close_session` (lança falta de quem ficou sem marcação, menos trancados), `cancel_session` (só sem marcações), `set_session_instructor`, `student_attendance_summary` (contagens; o financeiro só pede os últimos 30 dias até hoje).
-- **Janela do professor (D-S3-4):** até 48 h depois do fim da aula (`private.session_window_open`, espelhada em `canEditSession`). Dono e admin sem janela.
+- **Janela do professor (D-S3-4; T6):** até 72 h depois do fim da aula (`private.session_window_open`, espelhada em `canEditSession`). Dono e admin sem janela.
 - **Storage:** bucket **privado** `student-photos` (2 MB no bucket; o app aceita 900 KB e grava sempre JPEG de até 800 px, sem metadados).
   - Sem policy de UPDATE (não há sobrescrita).
   - INSERT só no padrão de aluno existente.
@@ -422,7 +422,7 @@
 
 ### Feito (commitado)
 - **Banco:** migration `20261220000100_classes_attendance.sql` (seção 6), seed, tipos regenerados, `docs/DATABASE.md`.
-- **TypeScript:** `src/lib/classes/domain.ts` (rótulos, dia da semana com 0 = domingo, `attendanceRate`, janela de 48 h, `ATTENDANCE_RATE_DAYS = 30`, datas e horas no fuso), `src/lib/validations/classes.ts` (Zod; `MIN_SESSION_DATE`), `can.manageClasses`, `manageEnrollments`, `takeAttendance`, `seeAttendanceDetails`, `seeAttendanceRate`, `canEditSession`, `canChooseAttendancePeriod`, e 17 mensagens de erro novas.
+- **TypeScript:** `src/lib/classes/domain.ts` (rótulos, dia da semana com 0 = domingo, `attendanceRate`, janela de 72 h, `ATTENDANCE_RATE_DAYS = 30`, datas e horas no fuso), `src/lib/validations/classes.ts` (Zod; `MIN_SESSION_DATE`), `can.manageClasses`, `manageEnrollments`, `takeAttendance`, `seeAttendanceDetails`, `seeAttendanceRate`, `canEditSession`, `canChooseAttendancePeriod`, e 17 mensagens de erro novas.
 - **Testes:** 518 pgTAP; 853 unitários (inclui `db-mirror` ampliado para a Sprint 03).
 - **Revisão adversarial do banco:** 1 achado médio (financeiro remontava a chamada pelo resumo) e 5 baixos ou informativos, todos corrigidos com teste que falhava antes.
 - **App (commits `510b64a` a `1100853`):** acesso a dados, ações, telas, E2E e as correções das revisões (veja abaixo).
@@ -476,7 +476,7 @@
 - **PostgREST:** `classes?select=students(...)` não funciona (as FKs compostas incluem `academy_id`); use `class_enrollments(students(...))`.
 - **Aula da grade** se identifica por horário + data local, não pelo instante (`starts_at`): é isso que sobrevive a uma troca de fuso.
 - **Financeiro e resumo de frequência:** só a janela `lastNDaysRange(todayIn(tz), 30)`; outra janela dá `forbidden`. As contagens vêm nulas para ele (os tipos gerados dizem `number`: trate o nulo).
-- **Professor fora da janela de 48 h:** `open_session` recusa mesmo se a aula já existe; a tela não deve oferecer "Abrir chamada".
+- **Professor fora da janela de 72 h:** `open_session` recusa mesmo se a aula já existe; a tela não deve oferecer "Abrir chamada".
 - **Falha sem resposta não quer dizer que nada foi gravado:** só a recusa do banco, com a chave do erro, garante isso. A fila da chamada trata as duas de jeitos diferentes (linha em dúvida).
 - **`useActionState` relança a ação que rejeitou** para o error boundary mais próximo. Formulário que pode ficar sem rede usa `settleFormAction`; a academia tem o próprio `error.tsx` (no Next 16 a prop é `retry`, não `reset`).
 - **Navegar libera a fila de Server Actions do Next, mas não a fila da chamada** (que mora na memória da aba). E uma Server Action travada segura a próxima da mesma visita: o "Sair" é um Route Handler por isso.
