@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { FamilyOpenLine } from "@/components/portal/family-open";
-import { PortalInvoices } from "@/components/portal/invoice-list";
+import { hasOpenInvoice, PortalInvoices } from "@/components/portal/invoice-list";
 import { PortalPageTitle } from "@/components/portal/page-title";
 import { readStudentParam } from "@/components/portal/view";
 import { requirePortal } from "@/lib/auth/portal";
@@ -24,6 +24,7 @@ export default async function PortalInvoicesPage({
     // Só pelo telefone da academia: falha sozinho, e ele não aparece.
     loadSection(getPortalOverview(portal)),
   ]);
+  const phone = overview.ok ? overview.value.academyPhone : null;
   return (
     <>
       <PortalPageTitle
@@ -32,11 +33,12 @@ export default async function PortalInvoicesPage({
         studentName={portal.student.studentName}
         forGuardian={portal.student.relation === "guardian"}
       />
-      <FamilyOpenLine family={family} className="bg-brand-soft mb-4 rounded-2xl px-4 py-3" />
-      <PortalInvoices
-        invoices={invoices}
-        phone={overview.ok ? overview.value.academyPhone : null}
+      <FamilyOpenLine
+        family={family}
+        phone={hasOpenInvoice(invoices) ? null : phone}
+        className="bg-brand-soft mb-4 rounded-2xl px-4 py-3"
       />
+      <PortalInvoices invoices={invoices} phone={phone} />
     </>
   );
 }

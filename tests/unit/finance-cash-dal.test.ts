@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const ACADEMY = { id: "11111111-0000-4000-8000-000000000001", name: "Onda", slug: "onda" };
 const STAFF = "22222222-0000-4000-8000-000000000001";
+const TEACHER = "22222222-0000-4000-8000-000000000002";
 const PAYMENT = "88888888-0000-4000-8000-000000000001";
 
 type Row = Record<string, unknown>;
@@ -58,7 +59,15 @@ vi.mock("next/navigation", () => ({
   },
   unstable_rethrow: () => {},
 }));
-vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ from: query }) }));
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: async () => ({
+    from: query,
+    rpc: async (fn: string, args: unknown) => (
+      mocks.queries.push({ table: `rpc:${fn}`, calls: [["rpc", args]] }),
+      { data: people, error: null }
+    ),
+  }),
+}));
 vi.mock("@/lib/data/academies", () => ({
   requireAcademy: async () => ({ academy: ACADEMY, membership: { role: mocks.role } }),
 }));
@@ -67,7 +76,7 @@ vi.mock("@/lib/data/students", () => ({
 }));
 
 const { parseCashPeriod } = await import("@/lib/finance/cash");
-const { getCash, getCashView } = await import("@/lib/data/cash");
+const { getCash, getCashView, getRecordedLate } = await import("@/lib/data/cash");
 const { paymentReceiptAction } = await import("@/features/finance/receipt");
 const { POST } = await import("@/app/app/[academySlug]/finance/cash/download/route");
 
@@ -98,13 +107,16 @@ const row = (over: Row = {}): Row => ({
   ...over,
 });
 const day = { from: "2026-12-22", to: "2026-12-22" };
-const profiles = [[{ id: STAFF, full_name: "Bete" }]];
+const people = [
+  { user_id: STAFF, full_name: "Bete", role: "financial", removed: false, email: null },
+  { user_id: TEACHER, full_name: "Paulo", role: "instructor", removed: true, email: null },
+];
 
 beforeEach(() => {
   mocks.role = "financial";
   mocks.queries.length = 0;
   mocks.maxRows = 1000;
-  mocks.answers = { payments: [[row()], []], profiles };
+  mocks.answers = { payments: [[row()], []] };
 });
 
 describe("getCash", () => {
@@ -154,7 +166,11 @@ describe("getCash", () => {
     const cash = await getCash(ACADEMY.id, day, "America/Sao_Paulo");
     expect(cash.payments).toEqual([]);
     expect(cash.reversed).toMatchObject([
-      { recordedOn: "2026-12-22", recordedByName: "Bete", reversal: { on: "2026-12-22" } },
+      {
+        recordedOn: "2026-12-22",
+        recordedByName: "Bete (financeiro)",
+        reversal: { on: "2026-12-22" },
+      },
     ]);
     expect(cash.reversed[0]!.reversal!.byName).toBeNull();
     expect(cash.reversedFromBefore.map((p) => p.id)).toEqual(["dentro"]);
@@ -170,6 +186,8 @@ describe("getCashView: a tela", () => {
         id: `p${i}`,
         amount_cents: 100 + i,
         method: i % 2 ? "cash" : "pix",
+        // O professor só registrou os 100 primeiros, que ficam fora das linhas mostradas.
+        recorded_by: i < 100 ? TEACHER : STAFF,
         recorded_at: at(i),
       }),
     );
@@ -184,6 +202,11 @@ describe("getCashView: a tela", () => {
       cents: 1492056,
       count: 1173,
     });
+    // Por pessoa também é o período inteiro, e não as linhas mostradas: 100 + 101 + … + 199.
+    expect(view.people.map((p) => [p.name, p.cents, p.count])).toEqual([
+      ["Bete (financeiro)", 2982840 - 14950, 2245],
+      ["Paulo (professor, saiu da equipe)", 14950, 100],
+    ]);
     expect(view.payments.count).toBe(2345);
     expect(view.payments.shown).toHaveLength(200);
     expect(view.payments.shown[0]).toMatchObject({ id: "p1800", studentName: "Ana Fictícia" });
@@ -208,6 +231,30 @@ describe("getCashView: a tela", () => {
     const empty = await getCashView(ACADEMY.id, day, "America/Sao_Paulo");
     expect(empty.totals).toMatchObject({ cents: 0, count: 0 });
     expect(mocks.queries.filter((q) => q.table === "payments")).toHaveLength(2);
+  });
+});
+
+describe("getRecordedLate: registrados hoje com data de outro dia", () => {
+  it("soma por dia, no fuso da academia, sem estornado nem outra academia", async () => {
+    mocks.answers.payments = [
+      [],
+      [
+        // 01h30 de 23/12 em UTC ainda é 22/12 em São Paulo; 02h de 22/12 em UTC ainda é 21/12.
+        row({ id: "a", paid_on: "2026-12-21", recorded_at: "2026-12-23T01:30:00+00:00" }),
+        row({ id: "b", paid_on: "2026-12-21", recorded_at: "2026-12-22T15:00:00+00:00" }),
+        row({ id: "c", paid_on: "2026-12-10", recorded_at: "2026-12-22T15:00:00+00:00" }),
+        row({ id: "ontem", paid_on: "2026-12-20", recorded_at: "2026-12-22T02:00:00+00:00" }),
+        row({ id: "amanha", paid_on: "2026-12-20", recorded_at: "2026-12-23T03:30:00+00:00" }),
+      ],
+    ];
+    expect(await getRecordedLate(ACADEMY.id, "2026-12-22", "America/Sao_Paulo")).toEqual([
+      { day: "2026-12-21", cents: 36000 },
+      { day: "2026-12-10", cents: 18000 },
+    ]);
+    const { calls } = mocks.queries[0]!;
+    expect(calls).toContainEqual(["eq", "academy_id", ACADEMY.id]);
+    expect(calls).toContainEqual(["is", "reversed_at", null]);
+    expect(calls).toContainEqual(["lt", "paid_on", "2026-12-22"]);
   });
 });
 

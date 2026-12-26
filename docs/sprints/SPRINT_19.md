@@ -1,6 +1,6 @@
 # Sprint 19 — O dinheiro do dia e os dias sem aula
 
-> Plano: `docs/sprints/SPRINT_19_PLAN.md`, aprovado pelo fundador em 25/12/2026 ("Aprovo com todas"; T1 a T6). Contrato do banco da 19b: `docs/sprints/sprint-19/CONTRACT.md`. Duas partes, nesta página: **19a**, o dinheiro do dia, e **19b**, os dias da academia.
+> Plano: `docs/sprints/SPRINT_19_PLAN.md`, aprovado pelo fundador em 25/12/2026 ("Aprovo com todas"; T1 a T6). Contrato do banco da 19b: `docs/sprints/sprint-19/CONTRACT.md`. Três partes, nesta página: **19a**, o dinheiro do dia, **19b**, os dias da academia, e **19c**, o professor que registra pagamentos.
 
 ## 19a — O dinheiro do dia
 > 26/12/2026. Sem migration. Escolhas T7 a T16 em `docs/DECISIONS.md`, **a confirmar**.
@@ -125,3 +125,107 @@ Corrigido nas próprias migrations, que ainda não saíram daqui. No banco, cada
 - Academia com mais de 90 alunos em Sua semana.
 - As duas mensagens novas ainda não passaram pelo advogado.
 - Em Horários, no portal, a parada vem de uma segunda leitura do Início. Se ela falhar, a grade aparece sem o aviso.
+
+## 19c — O professor que registra pagamentos
+> 26/12/2026. Pedida pelo fundador: "dono, financeiro e também os professores que o dono liberar". Banco: `docs/sprints/sprint-19/CONTRACT_19C.md` (migration `20270101002600`). As telas não mudam o banco. Escolhas PG4 a PG19 em `docs/DECISIONS.md`, **a confirmar**.
+
+### O que entrou
+- **Equipe → Quem registra pagamentos:** só o dono vê e liga, professor por professor. Antes de ligar, a tela diz o que ele passa a ver e o que não vê. Na lista da equipe, quem está liberado tem o selo "Registra pagamentos".
+- **Receber:** no menu, num atalho da Visão geral e na ficha do aluno, só para o professor liberado. Ele busca pelo aluno, pelo responsável ou pela matrícula, vê o mês, quanto falta e o vencimento, escolhe a forma e registra. O valor já vem, e dá para receber só uma parte. A data é hoje ou ontem.
+- **Recibo** logo depois, para copiar ou abrir no WhatsApp, e **Registrar outro.**
+- **Recebi hoje:** o que ele mesmo registrou, com o total de cada forma, até 7 dias atrás. O estornado fica à parte.
+- **Caixa → Quem registrou:** o total de cada pessoa, com as formas, quando foi mais de uma.
+- **Guias** do professor e do mestre, treinamento e roteiro de testes.
+
+### Regras
+- **Sem a marca, nada:** as telas dão "página não encontrada", o menu não mostra o item, e nenhum valor vai ao navegador.
+- **Com a marca, só o que ele busca:** nada de plano, desconto, total da academia, Caixa ou lista de quem deve.
+- **A conferência é na mesma tela:** a frase em cima do botão repete nome, mês, valor, forma e dia, e o botão diz quanto entra.
+- **Internet caiu no meio:** a busca e os campos param, e só o mesmo envio sai de novo. Não entra em dobro.
+- **O dono desligou com a tela aberta:** os valores somem e a tela avisa. Se havia um envio sem resposta, manda conferir com o dono.
+- **Errou?** Ele não estorna: pede ao dono ou ao financeiro.
+
+### Toques
+Da Visão geral ao pagamento registrado: **6** (Receber, campo, Buscar, Receber no mês, forma, Registrar). Pela ficha, já aberta: **4**.
+
+### Provas
+- **Unitários completos:** 7.696 passaram e 4 foram pulados, como antes. Tipos, eslint, prettier do que mudou e build limpos.
+- **Oito sabotagens,** uma por vez, todas acusadas: abrir a tela sem a marca, registrar sem a marca, soltar a tela sem resposta, trocar o número do envio, escolher a conversa entre dois alunos de mesmo nome, recibo de outra academia, somar por nome em vez de por conta e deixar outro papel ligar a marca.
+- **No navegador, com o banco de verdade:** `receive-payments.spec.ts` (6 testes) no computador e no celular em 320 px. Um deles lê todo o HTML e o payload que chegam ao professor, com e sem a marca.
+- **Specs das telas tocadas:** no computador, `own-account`, `cash`, `finance`, `finance-search`, `batch-payments`, `home-day`, `graduation`, `photo-and-signature` e `new-student`; no celular, `own-account`, `cash`, `finance-mobile`, `finance-search`, `responsive`, `tap-targets`, `home-day`, `pilot-week` e `pilot-week-finance`.
+- **Rodadas repetidas:** com duas rodadas ao mesmo tempo e a máquina cheia, 12 testes caíram: oito quando o servidor de teste morreu no meio, um pela conta da Academia Demo, que as duas rodadas mudavam, e três por demora da máquina. Com uma rodada por vez, os 12 passaram. Não se achou por que o servidor morreu.
+- **Capturas olhadas** em 390 e 320 px, no Claro e no Escuro. Delas saiu um ajuste: em 320 px o botão encostava na borda do formulário.
+- **O teste "professor não vê dinheiro"** continua, para o professor sem a marca, e ganhou o par do liberado.
+
+### Depois da revisão de segurança (26/12/2026)
+Corrigido na própria migration `2600`, que ainda não saiu daqui. Escolhas PG20 a PG27, **a confirmar**.
+
+| # | O que estava errado | Como ficou |
+|---|---|---|
+| 1 | O limite de buscas não valia pela API: a requisição que falha depois da resposta não contava, e o erro mostrava o dado. Trocar as colunas por um jsonb só não bastou, porque a API aceita filtro e conversão nele também | A busca são dois pedidos: o primeiro conta e dá uma senha, sem dado nenhum. O segundo só responde com ela. Quem chega a 120 aparece no Histórico |
+| 2 | O professor trocava o e-mail da própria ficha e dava baixa na própria mensalidade, aprovava a própria faixa ou emitia o próprio certificado | Ele não troca o e-mail de ficha dele nem de filho dele. **Achado a mais:** dava para fazer o mesmo trocando o e-mail da conta pela API. Também fechado |
+| 3 | Com o nome trocado, o professor parecia o dono no Caixa | A troca fica no Histórico. O Financeiro mostra o papel e, com nomes iguais, o e-mail |
+| 4 | Quem saiu da equipe virava "conta removida" | O nome fica, com "saiu da equipe" |
+| 5 | O saldo depois de registrar era a conta da tela | Vem do banco |
+| 6 | "Hoje" gravava com a data de ontem na tela aberta de um dia para o outro | A tela se atualiza na volta, e o servidor recusa o envio com o dia que já passou |
+| 7 | O Caixa de hoje não dizia o que foi registrado com outra data | Uma linha com o valor e o link de cada dia |
+| 8 | A marca desligada com o envio na fila ainda gravava | É conferida de novo depois da fila |
+
+- **Total por pessoa, no Caixa:** soma o período inteiro no servidor, e não as 200 linhas mostradas.
+- **Os outros limites do projeto** (convites, exportação, importação, Fale com a BeltFlow) têm a mesma fraqueza, provada pela API. Não foram mudados: o que a função faria também se desfaz, e ninguém vê por aí o que já não podia ver. Está em `docs/SECURITY.md`.
+
+**Provas, com a 19b junta:**
+- **Banco:** 76 arquivos pgTAP, 5.387 asserções, sem falha, também com o relógio em 31/12 às 23:30, 01/01 às 00:30 e 28/02 às 23:30. As 1.404 sabotagens se aplicam. Rodadas inteiras, todas pegas: `19c-receber` (66), 05, revisao-dinheiro, 06b e 04.
+- **Pela API,** `tests/e2e/receive-rules.spec.ts`: 16 jeitos de fazer a busca falhar ou se desfazer, a fila com a marca tirada no meio e a troca do e-mail da ficha e da conta. A fila e a troca do e-mail da conta foram vistas falhar sem a correção.
+- **App:** 7.780 unitários passaram e 4 são pulados; 311 mutações do espelho do banco pegas; tipos, eslint, build, SQL de produção, compatibilidade e segredos limpos.
+- **Navegador, no computador e no celular:** receber, Caixa, financeiro, própria conta, dias da academia, graduação, convites do portal e as outras telas tocadas. Um teste dos convites do portal caiu com a máquina cheia e passou nas duas repetições.
+- **SQL de exclusão de aluno:** parava com o nome da conta no Histórico. Corrigido, e a conferência passou.
+
+### Limites
+- **O recibo do professor não diz quanto falta** da mensalidade. A tela diz a ele.
+- **Quem chega a 120 buscas** aparece no Histórico; quem para em 119, não.
+- **"ana" não acha "Mariana":** a busca vale pelo começo do nome ou do sobrenome.
+- **Recarregar a página com um envio sem resposta** perde a trava. "Recebi hoje" mostra se entrou.
+- **Dinheiro recebido e não registrado** o app não vê. A família confere no portal.
+- **Não provado:** iPhone e Safari, WhatsApp de verdade, leitor de tela, impressora, e um professor de verdade no tatame.
+
+## O segundo ensaio (26/12/2026)
+> A mesma academia fictícia do primeiro, com a 19a, a 19b e a 19c juntas, no dia 01/01/2027. Mestre, professores, financeiro e famílias.
+
+### O que ele conferiu
+- **Dias sem aula:** um recesso de 14 aulas em **5 toques**. No primeiro ensaio, 13 aulas deram 31 toques.
+- **Caixa:** o dia, dezembro e o estorno bateram com a conta à mão e com o banco. Por pessoa também: R$ 400,00 de um professor e R$ 240,00 do financeiro.
+- **Recibo e Receber:** o professor liberado registrou em 6 toques, deu o recibo e só viu o que devia.
+- **Portal:** o próximo treino depois do recesso, certo nas 9 fichas.
+
+### O que ele achou, e como ficou
+| # | O que estava errado | Como ficou |
+|---|---|---|
+| 1 | Em Ainda não vieram, o aluno de 2022 era convidado para "o primeiro treino" | Mais de 30 dias de matrícula, ou vindo da planilha: "Sentimos a sua falta nos treinos". O convite é só para o novo. Para o responsável, igual |
+| 2 | Registrar pagamento em A receber, Vence em breve ou Vencidas fazia a linha sumir sem resposta | "Pagamento registrado", com nome, mês e valor, no lugar da linha, com o foco |
+| 3 | Depois de abrir o WhatsApp, nada mudava na lista | "Aberto hoje às 10:32", por 24 horas, só naquele aparelho. Não diz "enviada", porque o app não sabe. Guarda só códigos e a hora, e "Sair" apaga |
+| 4 | Em Receber, "100.5" dava "Informe um valor maior que zero" | A frase dos outros campos de dinheiro, com o exemplo. O valor nunca virou 1005 |
+| 5 | Não dava para saber como tirar só alguns dias de um recesso | Desfazer explica, e as datas, as turmas e o motivo voltam ao formulário |
+| 6 | Quem teve uma aula só pesava igual a quem faltou a três | "Faltou à única aula da semana" ou "Faltou às 3 aulas da semana". Os de uma aula vêm depois |
+| 7 | Sua semana não explicava a queda com aula cancelada uma a uma | "3 aulas foram canceladas.", junto dos dias sem aula |
+| 8 | Filha paga e irmã em aberto: o total vinha sem telefone | O telefone da academia vem com o total, sem repetir |
+| 9 | O estorno muda um mês já entregue ao contador | O guia do financeiro manda baixar a planilha de novo |
+
+### Regras
+- **Texto de quem já é aluno:** não diz "desta semana", como o de Sua semana. Ele pode estar na lista há semanas, ou num recesso.
+- **Sem saber quem é novo** (a leitura falhou), vai o texto que serve para os dois.
+- **Com uma falta justificada no meio,** Sua semana diz só "Faltou a 2 aulas", sem dizer que eram todas.
+
+### Provas
+- **Cada conserto de código** tem teste que falha sem ele. O do guia foi conferido no PDF: 2 páginas, mesma letra.
+- **App:** 7.808 unitários passaram e 4 são pulados. Tipos, eslint e build sem erro.
+- **Navegador, no computador e no celular,** com o banco do ensaio: 212 passaram, 16 pulados por não serem daquele tamanho de tela, nenhuma falha. São as telas tocadas e as vizinhas: Ações, Financeiro, Caixa, Receber, Vários pagamentos, dias sem aula, Sua semana e portal.
+- **Capturas olhadas,** em 320 px: Ainda não vieram, Vence em breve depois de pagar, Dias sem aula depois de desfazer (no Escuro), Sua semana e o Início do portal.
+- **O banco não mudou:** sem migration, e os pgTAP não foram rodados de novo.
+### Limites
+- **A hora é daquele aparelho:** quem abriu a conversa no computador não vê no celular, nem outra pessoa da equipe.
+- **Sua semana** não marca a hora em que a conversa foi aberta.
+- **Depois de desfazer,** cada pedaço que continua sem aula é um registro.
+- **O texto novo** de Ainda não vieram ainda não passou pelo advogado.
+- **Ficou para o fundador decidir:** ausência combinada continua contando falta, se o professor não marcar Justificada.
+- **Não provado:** iPhone, leitor de tela e o WhatsApp abrindo de verdade.

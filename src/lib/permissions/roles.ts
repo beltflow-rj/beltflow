@@ -86,6 +86,13 @@ export const can = {
   // Sprint 05 (mensalidades): RPCs e RLS no bloco do fim do arquivo.
   seeFinance: (r: AcademyRole) => FINANCE_READERS.includes(r),
   manageFinance: (r: AcademyRole) => FINANCE_WRITERS.includes(r),
+  // Sprint 19c: ligar e desligar "Registra pagamentos" de um professor (set_payment_recorder).
+  grantPaymentRecording: (r: AcademyRole) => r === "owner",
+  /**
+   * Só o PORTÃO DO PAPEL de quem recebe pagamento. Nunca decide sozinho: o professor precisa da marca
+   * "payments.record". Use canRecordPayments.
+   */
+  paymentRecorderRole: (r: AcademyRole) => FINANCE_WRITERS.includes(r) || r === "instructor",
   // Sprint 06a (certificados): RPCs, RLS e Storage no bloco do fim do arquivo.
   seeCertificates: (r: AcademyRole) => STAFF_WRITERS.includes(r),
   seeCertificateSettings: (r: AcademyRole) => MANAGERS.includes(r),
@@ -219,8 +226,10 @@ export function canChooseAttendancePeriod(role: AcademyRole): boolean {
 
 /** Permissão extra do vínculo que dá poder de aprovar graduação (academy_memberships.permissions). */
 export const GRADUATION_APPROVE = "graduation.approve";
+/** Permissão extra do vínculo que deixa o professor dar baixa em pagamentos (academy_memberships.permissions). */
+export const PAYMENTS_RECORD = "payments.record";
 /** Todas as permissões extras aceitas pelo CHECK de academy_memberships.permissions. */
-export const MEMBER_PERMISSIONS = [GRADUATION_APPROVE] as const;
+export const MEMBER_PERMISSIONS = [GRADUATION_APPROVE, PAYMENTS_RECORD] as const;
 
 /** O vínculo pode confirmar faixa e aprovar graduação? Dono, ou professor com a marca. */
 export function canApproveGraduation(role: AcademyRole, permissions: readonly string[]): boolean {
@@ -251,9 +260,29 @@ export function canVoidGraduation(
 //   manageFinance  update_finance_settings, save_membership_plan,
 //                  set_plan_archived, subscribe_student, end_subscription,
 //                  void_subscription (20270101000300), generate_invoices,
-//                  cancel_invoice, record_payment, reverse_payment           dono, financeiro
-// O professor não vê dinheiro.
+//                  cancel_invoice, reverse_payment                           dono, financeiro
+// O professor não vê dinheiro, menos o que o dono liberou para receber (Sprint 19c,
+// supabase/migrations/20270101002600_payment_recorders.sql):
+//   grantPaymentRecording  set_payment_recorder                                dono
+//   paymentRecorderRole    record_payment, find_open_invoices,
+//                          my_received_payments, my_payment_receipt
+//                          (portão do papel)                                   dono, financeiro; o professor
+//                          só com a marca (canRecordPayments)
 // ---------------------------------------------------------------------------
+
+/** O vínculo pode registrar pagamento? Dono, financeiro, ou professor com a marca. */
+export function canRecordPayments(role: AcademyRole, permissions: readonly string[]): boolean {
+  if (!can.paymentRecorderRole(role)) return false;
+  return role !== "instructor" || permissions.includes(PAYMENTS_RECORD);
+}
+
+/**
+ * As telas "Receber" e "Recebi hoje" (Sprint 19c): só o professor com a marca. Dono e financeiro registram no
+ * Financeiro, que mostra mais.
+ */
+export function seesReceive(role: AcademyRole, permissions: readonly string[]): boolean {
+  return role === "instructor" && canRecordPayments(role, permissions);
+}
 
 // ---------------------------------------------------------------------------
 // Sprint 06a — certificados de graduação. Espelho das RPCs, da RLS e do Storage

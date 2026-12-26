@@ -106,8 +106,8 @@ export type Receipt = {
   amountCents: number;
   method: PaymentMethod;
   paidOn: string;
-  /** O que ainda falta da mensalidade agora. Zero: quitada. */
-  balanceCents: number;
+  /** O que ainda falta da mensalidade agora. Zero: quitada. null: quem pediu não sabe (o professor), e a linha não sai. */
+  balanceCents: number | null;
   /** Quem registrou. null: a pessoa não é mais visível, e a linha não sai. */
   receivedBy: string | null;
 };
@@ -123,7 +123,7 @@ export function receiptText(receipt: Receipt): string {
     `Valor pago: ${formatBRL(receipt.amountCents)}`,
     `Forma: ${PAYMENT_METHOD_LABELS[receipt.method]}`,
     `Data: ${formatDateBR(receipt.paidOn)}`,
-    ...(receipt.balanceCents > 0
+    ...(receipt.balanceCents
       ? [`Falta desta mensalidade: ${formatBRL(receipt.balanceCents)}`]
       : []),
     ...(receipt.receivedBy ? [`Recebido por: ${plainName(receipt.receivedBy)}`] : []),

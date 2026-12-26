@@ -6,7 +6,7 @@
 -- (nada das 4 tabelas, só student_belts); a marca chega ao audit_logs.
 -- Cada usuário, ficha de professor e aluno nasce aqui; nada depende do seed.
 begin;
-select plan(98);
+select plan(100);
 
 -- Cenário (superusuário) -------------------------------------------------------------------
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'papel.dono@beltflow.test');
@@ -451,6 +451,15 @@ select throws_ok(
   'P0001', 'cannot_graduate_self', 'Autograduação: a aprovadora não aprova o próprio grau');
 select throws_ok($$ select public.void_graduation((select id from ids where name = 'self_start'), 'Motivo sintético de teste') $$,
   'P0001', 'cannot_graduate_self', 'Autograduação: a aprovadora não anula a própria graduação');
+-- Trocar o e-mail da ficha desligava a conta, e a ficha deixava de ser dela (revisão da Sprint 19c).
+select throws_ok(
+  $$ select public.update_student(s.id, s.full_name, s.birth_date, 'outro.email@beltflow.test', s.phone, s.enrolled_on, s.declared_belt, s.declared_degree)
+     from public.students s where s.id = (select id from ids where name = 's_self') $$,
+  'P0001', 'own_record_email', 'Autograduação: a aprovadora não troca o e-mail da própria ficha');
+select throws_ok(
+  $$ select public.approve_graduation((select id from ids where name = 's_self'), (select id from ids where name = 'white'),
+       1::smallint, '2024-01-10', null, null, 'Justificativa sintética de teste') $$,
+  'P0001', 'cannot_graduate_self', 'Autograduação: e continua sem aprovar o próprio grau');
 
 -- Resultado final do histórico (superusuário): só aprovadores válidos gravaram -----------------------------
 reset role;

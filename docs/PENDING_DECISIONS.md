@@ -84,6 +84,14 @@
 | 86 | **Ficha arquivada em até 7 dias do cadastro, sem uso, não conta** como matrícula nem saída (Z6) | É a repetida. Quem saiu de verdade continua contando |
 | 87 | **Aula experimental pede a turma,** e o professor vê nome e idade no dia (Z7 e Z8) | Sem a turma, não dá para saber em qual chamada mostrar |
 | 88 | **"Sua semana" são os últimos 7 dias,** e as mensagens novas têm texto fixo, que se muda no WhatsApp (Z13, Z16 e Z17) | Serve para a conversa em qualquer dia |
+| 89 | **Professor que recebe procura um aluno por vez:** com mais de 10 alunos no mesmo nome, a tela pede o sobrenome, e são até 120 buscas por hora. Quem chega ao limite aparece no seu Histórico (PG4, PG5 e PG20) | Sem isso, ele montaria a lista de quem deve |
+| 90 | **O professor não dá baixa na mensalidade dele nem na do filho,** e não troca o e-mail dessas fichas. Quem faz é você ou o financeiro; o e-mail, você ou o administrador (PG6 e PG21) | Trocando o e-mail, ele escapava da regra. Vale também para a faixa e o certificado |
+| 91 | **Desligou a permissão, ele deixa de ver também o que já recebeu.** No Caixa, você continua vendo, com o nome dele, mesmo depois que ele sair da equipe (PG8 e PG24) | Você precisa saber com quem acertar |
+| 92 | **Quem muda o próprio nome aparece no Histórico,** e o Financeiro mostra o papel junto. Com dois nomes iguais, mostra também o e-mail (PG22 e PG23) | Um professor podia pôr o seu nome e parecer você no Caixa |
+| 93 | **O professor escolhe a forma de pagamento e confere tudo na mesma tela,** sem um segundo "Confirmar". Só hoje ou ontem (PG11 e PG12) | Menos toques na troca de turma. Custo: um toque a menos para se arrepender |
+| 94 | **O recibo dele não diz quanto falta.** A tela diz a ele, na hora (PG13 e PG25) | Ele avisa quem pagou |
+| 95 | **O Caixa separa quanto cada pessoa recebeu,** por forma, e o de hoje avisa o que entrou com data de outro dia (PG7, PG19 e PG27) | É a conta do acerto |
+| 96 | **O administrador continua sem registrar pagamento,** e o selo de quem registra aparece para toda a equipe (PG10 e PG16) | Já era assim, e todos sabem a quem se pode pagar |
 
 ## Como os dados reais são cuidados
 

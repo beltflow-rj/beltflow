@@ -11,6 +11,7 @@ import {
   SubmitButton,
   useFormError,
 } from "@/components/forms/form-parts";
+import { NO_CLASS_START_ID, useUndonePeriod } from "@/components/days/no-class-desk";
 import { Button } from "@/components/ui/button";
 import type { NoClassReply } from "@/features/days/actions";
 import {
@@ -48,20 +49,7 @@ type Values = ReturnType<typeof readValues>;
 
 const BLANK: Values = { startsOn: "", endsOn: "", audience: "all", reason: "", classIds: "" };
 
-/**
- * Registrar dias sem aula: de um dia a outro, a academia toda ou algumas turmas, e o motivo. Antes de gravar, diz
- * quantas aulas da grade saem e quantas chamadas desses dias continuam valendo. Registrado, oferece o recado no Mural
- * já escrito, sem obrigar.
- */
-export function NoClassForm({
-  action,
-  classes,
-  bounds,
-  today,
-  grid,
-  held,
-  periods,
-}: {
+type FormProps = {
   action: (
     prev: ActionState<NoClassReply>,
     formData: FormData,
@@ -73,13 +61,47 @@ export function NoClassForm({
   held: { classId: string; date: string }[];
   /** Os registros que já existem: a aula que eles tiraram não conta de novo. */
   periods: NoClassPeriod[];
-}) {
+};
+
+/**
+ * Registrar dias sem aula: de um dia a outro, a academia toda ou algumas turmas, e o motivo. Antes de gravar, diz
+ * quantas aulas da grade saem e quantas chamadas desses dias continuam valendo. Registrado, oferece o recado no Mural
+ * já escrito, sem obrigar.
+ */
+export function NoClassForm(props: FormProps) {
+  const undone = useUndonePeriod();
+  const start: Values = undone
+    ? {
+        startsOn: undone.startsOn,
+        endsOn: undone.endsOn,
+        audience: undone.classIds === null ? "all" : "classes",
+        // A turma arquivada depois não tem caixa para marcar.
+        classIds: props.classes
+          .filter((c) => undone.classIds?.includes(c.id))
+          .map((c) => c.id)
+          .join(","),
+        reason: undone.reason ?? "",
+      }
+    : { ...BLANK, startsOn: props.today };
+  // Desfeito um registro, o formulário recomeça com as datas dele.
+  return <NoClassFields key={undone?.id ?? "new"} {...props} start={start} />;
+}
+
+function NoClassFields({
+  action,
+  classes,
+  bounds,
+  grid,
+  held,
+  periods,
+  start,
+}: FormProps & { start: Values }) {
   const [state, formAction] = useActionState<ActionState<NoClassReply>, FormData>(
     (prev, formData) => settleFormAction(() => action(prev, formData), readValues(formData)),
     initialActionState,
   );
   // Registrado, a data não volta para hoje: um toque a mais no botão tiraria também as aulas de hoje.
-  const defaults: Values = { ...BLANK, startsOn: state.status === "success" ? "" : today };
+  const defaults = state.status === "success" ? BLANK : start;
   const values = state.status === "error" ? { ...defaults, ...state.values } : defaults;
   const [draft, setDraft] = useState(values);
   // A prévia segue os campos também quando eles mudam sem onChange: o que se marcou antes de a página carregar inteira,
@@ -143,6 +165,7 @@ export function NoClassForm({
         {message}
         <div className="grid items-start gap-4 min-[22rem]:grid-cols-2">
           <Field
+            id={NO_CLASS_START_ID}
             name="startsOn"
             type="date"
             label="Primeiro dia"

@@ -23,6 +23,17 @@ No ensaio, o app fez bem a chamada, o cadastro e as mensalidades. Faltou o que a
 
 A 19a deve sair sem mudar o banco (a conferir no começo). A 19b precisa de migration, sem apagar nada.
 
+## 19c — Professor que dá baixa (pedida pelo fundador em 26/12/2026)
+> "dono, financeiro e também os professores que o dono liberar". Muda a regra da Sprint 05, em que o professor não vê dinheiro nenhum, **só para quem o dono liberar**.
+
+| # | O quê | Pronto quando |
+|---|---|---|
+| 9 | **Registra pagamentos:** o dono liga e desliga por professor, em Equipe, como "Aprova graduações". Começa desligado | Desligado, o professor não recebe valor nenhum, nem pelo HTML, nem pela API |
+| 10 | **Receber:** o professor liberado busca o aluno ou o responsável, vê as mensalidades em aberto dele, registra o pagamento e dá o recibo | Não vê totais da academia, caixa, planos, descontos, inadimplência nem quem mais deve sem buscar |
+| 11 | **Recebi hoje:** a lista e o total só do que ele mesmo registrou | Dá para acertar com a academia no fim do dia. No Caixa, o dono vê quem recebeu |
+
+Estorno, cancelamento, geração e planos continuam só com o dono e o financeiro.
+
 ## Escolhas para você
 | | Pergunta | Recomendo |
 |---|---|---|

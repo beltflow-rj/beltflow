@@ -556,7 +556,7 @@ describe("a mensalidade na lista do mês", () => {
     );
     return renderToStaticMarkup(
       createElement(InvoiceCard, {
-        ...{ slug: "academia-a", invoice, monthLabel: "dezembro de 2026" },
+        ...{ slug: "academia-a", academyId: "a", invoice, monthLabel: "dezembro de 2026" },
         ...{ canManage: false, today: "2026-12-25" },
       }),
     );

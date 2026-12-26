@@ -82,6 +82,7 @@ export type CashPayment = {
   paidOn: string;
   /** Quem registrou e em que dia, no fuso da academia. null: a pessoa não é mais visível (saiu da academia). */
   recordedByName: string | null;
+  recordedBy: string;
   recordedOn: string;
   reversal: { on: string; byName: string | null } | null;
 };
@@ -104,6 +105,8 @@ export type CashListed = { shown: CashPayment[]; count: number };
 /** O Caixa da tela. */
 export type CashView = {
   totals: CashTotals;
+  /** O total de cada pessoa que registrou, do período inteiro. */
+  people: (PersonTotal & { name: string | null })[];
   payments: CashListed;
   reversed: CashListed;
   reversedFromBefore: CashListed;
@@ -131,6 +134,31 @@ export function cashTotals(
     count: payments.length,
     byMethod,
   };
+}
+
+export type PersonTotal = CashTotals & { id: string };
+
+/** O total de cada pessoa que registrou, para o acerto com ela (Sprint 19c): quem recebeu mais primeiro. */
+export function cashByPerson(
+  payments: readonly Pick<CashPayment, "method" | "amountCents" | "recordedBy">[],
+): PersonTotal[] {
+  return [...new Set(payments.map((p) => p.recordedBy))]
+    .map((id) => ({ id, ...cashTotals(payments.filter((p) => p.recordedBy === id)) }))
+    .sort((a, b) => b.cents - a.cents || a.id.localeCompare(b.id));
+}
+
+/** Quanto foi registrado hoje com a data daquele dia. */
+export type LateDay = { day: string; cents: number };
+
+/** Por dia do pagamento, do mais novo ao mais antigo. */
+export function lateDays(
+  payments: readonly Pick<CashPayment, "paidOn" | "amountCents">[],
+): LateDay[] {
+  const cents = new Map<string, number>();
+  for (const p of payments) cents.set(p.paidOn, (cents.get(p.paidOn) ?? 0) + p.amountCents);
+  return [...cents]
+    .map(([day, sum]) => ({ day, cents: sum }))
+    .sort((a, b) => b.day.localeCompare(a.day));
 }
 
 /** Separa os pagamentos lidos (os do período e os estornados nele) nos três grupos da tela. */

@@ -3,9 +3,11 @@
 import { revalidatePath } from "next/cache";
 
 import { requireAcademy } from "@/lib/data/academies";
+import { membershipInAcademy } from "@/lib/data/graduation";
 import { siteUrl } from "@/lib/env";
-import { dbErrorKey, translateDbError } from "@/lib/errors";
+import { dbErrorKey, GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, validationError } from "@/lib/forms";
+import { can } from "@/lib/permissions/roles";
 import { createClient } from "@/lib/supabase/server";
 import { invitableRoleSchema, inviteMemberSchema, uuidSchema } from "@/lib/validations/schemas";
 
@@ -121,4 +123,41 @@ export async function removeMemberAction(
 
   revalidatePath(`/app/${academy.slug}/team`);
   return { status: "success", message: "Membro removido. O acesso foi encerrado imediatamente." };
+}
+
+/** Liga ou desliga "Registra pagamentos" de um professor (set_payment_recorder), só o dono. Bind: (slug, membershipId, allowed). */
+export async function setPaymentRecorderAction(
+  slug: string,
+  membershipId: string,
+  allowed: boolean,
+  _prev: ActionState,
+): Promise<ActionState> {
+  const { academy, membership } = await requireAcademy(slug);
+  if (!can.grantPaymentRecording(membership.role))
+    return { status: "error", message: translateDbError({ message: "forbidden" }) };
+  const notFound: ActionState = {
+    status: "error",
+    message: translateDbError({ message: "not_found" }),
+  };
+  const id = uuidSchema.safeParse(membershipId);
+  if (!id.success || typeof allowed !== "boolean") return notFound;
+  try {
+    if (!(await membershipInAcademy(academy.id, id.data))) return notFound;
+  } catch {
+    return { status: "error", message: GENERIC_ERROR };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_payment_recorder", {
+    p_membership_id: id.data,
+    p_allowed: allowed,
+  });
+  if (error) return { status: "error", message: translateDbError(error) };
+  revalidatePath(`/app/${academy.slug}/team`);
+  return {
+    status: "success",
+    message: allowed
+      ? "Agora este professor registra pagamentos. O item Receber aparece no menu dele."
+      : "Este professor não registra mais pagamentos.",
+  };
 }

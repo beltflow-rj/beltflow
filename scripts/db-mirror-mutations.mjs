@@ -79,6 +79,7 @@ const MIGRATIONS = [
   "supabase/migrations/20270101002200_no_class_days.sql",
   "supabase/migrations/20270101002300_absence_rules.sql",
   "supabase/migrations/20270101002400_days_reads.sql",
+  "supabase/migrations/20270101002600_payment_recorders.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -137,6 +138,7 @@ const MIGRATIONS = [
 // SQLMURAL (Sprint 14) cria o Mural (N04 a N12).
 // SQLDAYS, SQLABS e SQLREADS (Sprint 19b): dias sem aula, ausência combinada e as leituras (N13 a N19); a exportação
 // (M73), o portal (P10) e o prazo do professor (S01, S02) mutam a versão em vigor, nelas.
+// SQLRECV (Sprint 19c): o professor que dá baixa (N20 a N23); recria set_graduation_approver (G06) e record_payment (F01).
 const [
   SQL,
   SQL04,
@@ -189,6 +191,7 @@ const [
   SQLDAYS,
   SQLABS,
   SQLREADS,
+  SQLRECV,
 ] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
@@ -423,9 +426,9 @@ const MUTATIONS = [
   ],
   [
     "G06 admin liga a marca",
-    SQL04,
-    "perform private.require_role(v_m.academy_id, array['owner']::public.academy_role[]);",
-    "perform private.require_role(v_m.academy_id, array['owner', 'admin']::public.academy_role[]);",
+    SQLRECV,
+    "perform private.require_role(v_m.academy_id, array['owner']::public.academy_role[]);\n  select * into v_m from public.academy_memberships m where m.id = p_membership_id for update;\n  if v_m.status <> 'active' or v_m.role <> 'instructor' then raise",
+    "perform private.require_role(v_m.academy_id, array['owner', 'admin']::public.academy_role[]);\n  select * into v_m from public.academy_memberships m where m.id = p_membership_id for update;\n  if v_m.status <> 'active' or v_m.role <> 'instructor' then raise",
   ],
   [
     "G07 admin aprova graduação",
@@ -934,8 +937,8 @@ const MUTATIONS = [
   [
     "U06 permissão extra nova no TypeScript",
     ROLES,
-    "export const MEMBER_PERMISSIONS = [GRADUATION_APPROVE] as const;",
-    'export const MEMBER_PERMISSIONS = [GRADUATION_APPROVE, "graduation.void"] as const;',
+    "export const MEMBER_PERMISSIONS = [GRADUATION_APPROVE, PAYMENTS_RECORD] as const;",
+    'export const MEMBER_PERMISSIONS = [GRADUATION_APPROVE, PAYMENTS_RECORD, "graduation.void"] as const;',
   ],
   [
     "U07 marrom a partir dos 17 no TypeScript",
@@ -976,9 +979,9 @@ const MUTATIONS = [
   // Sprint 05: papéis das RPCs (versão em vigor) e RLS das quatro tabelas.
   [
     "F01 registrar pagamento aceita o admin",
-    SQLINV,
-    "perform private.require_role(v_inv.academy_id, array['owner', 'financial']::public.academy_role[]);\n  -- Trava a mensalidade",
-    "perform private.require_role(v_inv.academy_id, array['owner', 'admin', 'financial']::public.academy_role[]);\n  -- Trava a mensalidade",
+    SQLRECV,
+    "end if;\n  v_role := private.require_role(v_inv.academy_id, array['owner', 'financial', 'instructor']::public.academy_role[]);",
+    "end if;\n  v_role := private.require_role(v_inv.academy_id, array['owner', 'admin', 'financial', 'instructor']::public.academy_role[]);",
   ],
   [
     "F02 gerar mensalidades aceita o professor",
@@ -1976,6 +1979,31 @@ const MUTATIONS = [
     SQLREADS,
     "perform private.require_read_role(v_academy, array['owner', 'admin', 'instructor']::public.academy_role[]);",
     "perform private.require_read_role(v_academy, array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);",
+  ],
+  // Sprint 19c: o professor que dá baixa em pagamentos.
+  [
+    "N20 registrar não confere a marca",
+    SQLRECV,
+    "  perform private.require_payment_mark(v_inv.academy_id, v_role);\n  -- Trava a mensalidade: dois registros ao mesmo tempo entram em fila e o segundo vê o saldo novo.\n  select * into v_inv from public.invoices i where i.id = p_invoice_id for no key update;\n  -- A espera na fila pode ser longa: o papel e a marca valem os de agora, e não os de quando ele enviou.\n  v_role := private.require_role(v_inv.academy_id, array['owner', 'financial', 'instructor']::public.academy_role[]);\n  perform private.require_payment_mark(v_inv.academy_id, v_role);\n",
+    "  -- Trava a mensalidade: dois registros ao mesmo tempo entram em fila e o segundo vê o saldo novo.\n  select * into v_inv from public.invoices i where i.id = p_invoice_id for no key update;\n  -- A espera na fila pode ser longa: o papel e a marca valem os de agora, e não os de quando ele enviou.\n  v_role := private.require_role(v_inv.academy_id, array['owner', 'financial', 'instructor']::public.academy_role[]);\n",
+  ],
+  [
+    "N21 a marca errada abre o recebimento",
+    SQLRECV,
+    "private.has_permission(p_academy_id, 'payments.record')",
+    "private.has_permission(p_academy_id, 'graduation.approve')",
+  ],
+  [
+    "N22 a tela deixa todo professor receber",
+    ROLES,
+    'return role !== "instructor" || permissions.includes(PAYMENTS_RECORD);',
+    "return true;",
+  ],
+  [
+    "N23 o administrador libera o professor",
+    SQLRECV,
+    "perform private.require_role(v_m.academy_id, array['owner']::public.academy_role[]);\n  select * into v_m from public.academy_memberships m where m.id = p_membership_id for update;\n  if v_m.status <> 'active' or v_m.role <> 'instructor' or p_allowed",
+    "perform private.require_role(v_m.academy_id, array['owner', 'admin']::public.academy_role[]);\n  select * into v_m from public.academy_memberships m where m.id = p_membership_id for update;\n  if v_m.status <> 'active' or v_m.role <> 'instructor' or p_allowed",
   ],
   [
     "N19 a tela mostra o dia sem aula para o professor editar",

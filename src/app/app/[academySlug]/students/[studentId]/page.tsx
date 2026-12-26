@@ -5,6 +5,7 @@ import {
   CalendarCheck2,
   CalendarDays,
   FileCheck2,
+  HandCoins,
   History,
   IdCard,
   Info,
@@ -31,6 +32,7 @@ import { PortalAccessSection } from "@/components/portal-access/portal-access-se
 import { portalInviteBlock } from "@/components/portal-access/view";
 import { toStudentCertificates } from "@/components/certificates/view";
 import { rollMarkOf } from "@/components/classes/class-view";
+import { ReceivePanel } from "@/components/finance/receive/receive-panel";
 import { planBrief, statusNotice } from "@/components/finance/student/view";
 import { PlannedAbsencePanel } from "@/components/days/planned-absence";
 import { PlannedAbsenceBadge } from "@/components/days/planned-absence-badge";
@@ -48,7 +50,7 @@ import { setContactOptOutAction } from "@/features/actions/actions";
 import { clearPlannedAbsenceAction, setPlannedAbsenceAction } from "@/features/days/actions";
 import { actionsPath } from "@/lib/actions/domain";
 import { championshipPath, championshipsPath } from "@/lib/championships/domain";
-import { enrollmentStartRange } from "@/lib/classes/domain";
+import { addDaysIso, enrollmentStartRange } from "@/lib/classes/domain";
 import { requireAcademy } from "@/lib/data/academies";
 import { studentCompetitions } from "@/lib/data/championships";
 import { getMessageTemplates, studentAlerts } from "@/lib/data/actions";
@@ -94,6 +96,7 @@ import {
   can,
   canApproveGraduation,
   canVoidGraduation,
+  seesReceive,
 } from "@/lib/permissions/roles";
 import {
   ageOn,
@@ -289,7 +292,7 @@ export default async function StudentPage({
         )
       : emptySection(null),
     // Mensalidades (Sprint 05): só dono, admin e financeiro; o professor não vê dinheiro e a
-    // página nem busca. Os planos (seletor) só para quem grava (dono e financeiro).
+    // página nem busca (o que o dono liberou pede em Receber, por uma ação). Os planos (seletor) só para quem grava (dono e financeiro).
     can.seeFinance(role)
       ? loadSection(
           Promise.all([
@@ -469,6 +472,8 @@ export default async function StudentPage({
   const showAttendance = !attendance.ok || attendance.value !== null;
   const showGraduation = !(graduation.ok && graduation.value === null);
   const showFinance = !(finance.ok && finance.value === null);
+  // Receber (19c): o professor que o dono liberou. A ficha não traz valor nenhum: ele pede.
+  const showReceive = seesReceive(role, membership.permissions);
   const showNotes = student.notes !== null;
   const showPortal = can.seePortalAccess(role);
   const managePortal = can.managePortalAccess(role);
@@ -484,6 +489,7 @@ export default async function StudentPage({
     ...(showAttendance ? [{ id: "frequencia", label: "Frequência" }] : []),
     ...(showGraduation ? [{ id: "graduacao", label: "Graduação" }] : []),
     ...(showFinance ? [{ id: "mensalidades", label: "Mensalidades" }] : []),
+    ...(showReceive ? [{ id: "receber", label: "Receber" }] : []),
     { id: "status", label: "Status" },
     ...(canPlanAbsence ? [{ id: "ausencia", label: "Ausência combinada" }] : []),
     ...(showNotes ? [{ id: "observacoes", label: "Observações" }] : []),
@@ -873,6 +879,24 @@ export default async function StudentPage({
                   de novo.
                 </SectionUnavailable>
               )}
+            </SectionCard>
+          ) : null}
+
+          {showReceive ? (
+            <SectionCard
+              id="receber"
+              title="Receber"
+              icon={<HandCoins />}
+              tone="orange"
+              description="Registre a mensalidade que este aluno, ou o responsável, pagou a você."
+            >
+              <ReceivePanel
+                slug={academy.slug}
+                today={today}
+                yesterday={addDaysIso(today, -1)}
+                timezone={timeZone}
+                studentId={student.id}
+              />
             </SectionCard>
           ) : null}
         </div>

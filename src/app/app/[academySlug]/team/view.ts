@@ -17,10 +17,16 @@ export function roleChangeNote(change: {
   to: AcademyRole;
   /** Tem hoje a marca "Aprova graduações" (só professor tem). */
   approves: boolean;
+  /** Tem hoje a marca "Registra pagamentos" (só professor tem). */
+  recordsPayments?: boolean;
 }): string | null {
   if (change.to === change.from) return null;
-  if (change.approves)
-    return "Ao salvar, a marca “Aprova graduações” é desligada. Se a pessoa voltar a ser professor, o dono precisa ligar de novo.";
+  const marks = [
+    ...(change.approves ? ["“Aprova graduações”"] : []),
+    ...(change.recordsPayments ? ["“Registra pagamentos”"] : []),
+  ];
+  if (marks.length > 0)
+    return `Ao salvar, ${marks.length === 1 ? `a marca ${marks[0]} é desligada` : `as marcas ${marks.join(" e ")} são desligadas`}. Se a pessoa voltar a ser professor, o dono precisa ligar de novo.`;
   if (canManageTeam(change.from) && !canManageTeam(change.to))
     return "Ao salvar, os convites da equipe que a pessoa criou e ninguém aceitou deixam de valer.";
   return null;

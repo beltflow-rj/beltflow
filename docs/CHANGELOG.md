@@ -1,5 +1,53 @@
 # Changelog
 
+## Não lançado — Sprint 19: consertos do segundo ensaio
+> 26/12/2026. Relatório: `docs/sprints/SPRINT_19.md`. Sem migration.
+### Corrigido
+- **Ainda não vieram:** quem veio da planilha, ou tem mais de 30 dias de matrícula, recebe "Sentimos a sua falta", e não o convite do primeiro treino.
+- **Registrar pagamento numa lista filtrada:** a linha sumia sem aviso. Agora fica no lugar dela "Pagamento registrado", com o nome, o mês e o valor.
+- **Receber:** "100.5" dizia "maior que zero". Agora diz como escrever o valor.
+- **Portal:** com um filho em dia e o irmão em aberto, o total vem com o telefone da academia.
+### Adicionado
+- **Vence em breve e Ainda não vieram:** "Aberto hoje às 10:32" depois de abrir o WhatsApp, só naquele aparelho, por 24 horas.
+- **Dias sem aula:** desfazer explica como voltar só alguns dias, e as datas antigas voltam ao formulário.
+- **Sua semana:** diz a quantas aulas cada um faltou, e as aulas canceladas uma a uma aparecem.
+### Documentos
+- Guia do financeiro: depois de estornar num mês fechado, baixar a planilha de novo.
+
+## Não lançado — Sprint 19c: correções da revisão de segurança
+> 26/12/2026. Escolhas PG20 a PG27 em `docs/DECISIONS.md`. Na própria migration `20270101002600`, que ainda não saiu daqui.
+### Corrigido
+- **Limite de buscas:** valia só pela tela. Pela API, dava para ver quanto alguém deve sem contar.
+- **A própria mensalidade:** o professor trocava o e-mail da ficha e dava baixa. Valia também para a faixa e o certificado.
+- **Nome trocado:** o professor aparecia como o dono no Caixa. Agora vem o papel, e a troca fica no Histórico.
+- **Quem saiu da equipe** continua com nome no Caixa, na planilha, na ficha e no recibo.
+- **Quanto falta,** depois de registrar, vem do banco.
+- **Tela aberta de um dia para o outro:** "Hoje" não grava mais com a data de ontem.
+- **Marca desligada** com o envio na fila: não entra.
+### Adicionado
+- **Caixa de hoje:** o que foi registrado hoje com data de outro dia, com o link.
+- **Histórico:** quem chegou ao limite de buscas e quem mudou o próprio nome.
+
+## Não lançado — Sprint 19c: professor que dá baixa em pagamentos (telas)
+> 26/12/2026. Relatório: `docs/sprints/SPRINT_19.md`. Escolhas PG11 a PG19 em `docs/DECISIONS.md`. Sem migration nova.
+### Adicionado
+- **Equipe → Quem registra pagamentos:** o dono liga e desliga por professor, e lê antes o que ele passa a ver e o que não vê. A lista da equipe mostra quem está liberado.
+- **Receber,** no menu, na Visão geral e na ficha do aluno, só para o professor liberado: busca, confere, registra e dá o recibo.
+- **Recebi hoje:** o que ele mesmo registrou, com o total de cada forma, até 7 dias atrás.
+- **Caixa:** o total de cada pessoa que registrou, quando foi mais de uma.
+### Mudou
+- **Trocar o papel** de um professor liberado avisa que a marca é desligada.
+### Documentos
+- Guias do professor e do mestre, treinamento e roteiro de testes.
+
+## Não lançado — Sprint 19c: professor que dá baixa em pagamentos (banco)
+> 26/12/2026. Contrato: `docs/sprints/sprint-19/CONTRACT_19C.md`. Migration `20270101002600`.
+### Adicionado
+- **Registra pagamentos:** o dono libera por professor. Ele busca o aluno, vê o que falta pagar, registra e dá o recibo.
+- **Recebi hoje:** só o que a própria pessoa registrou, com o estornado à parte.
+### Mudou
+- **Aprova graduações** e **Registra pagamentos** são independentes: ligar uma não mexe na outra.
+
 ## Não lançado — Sprint 19b: os dias da academia (telas)
 > 26/12/2026. Relatório: `docs/sprints/SPRINT_19.md`. Escolhas Z9 a Z20 em `docs/DECISIONS.md`. Sem migration.
 ### Adicionado

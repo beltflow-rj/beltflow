@@ -21,6 +21,7 @@ import {
 } from "./never-came-helpers";
 import { reactivateIfSuspended, suspendAcademy } from "./pilot-helpers";
 import { loginAs } from "./portal-helpers";
+import { importStudents } from "./portal-invites-helpers";
 import { psql } from "./site-helpers";
 
 // Sprint 15 — "Ainda não vieram", nas Ações: o aluno ativo que levou falta e nunca treinou. Só dono e administrador.
@@ -293,4 +294,66 @@ test.describe("Ainda não vieram: no celular", () => {
         .toBe(true);
     }
   });
+});
+
+test("a conversa certa para o novo e para quem veio da planilha, e a hora em que cada uma foi aberta", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const id = uniqueSuffix();
+  const academy = await createNeverCameAcademy(id);
+  const night = await addClass(academy, "Adulto Noite");
+  const fresh = await addStudent(academy, `Nilo Novo ${id}`, [night]);
+  const old = await addStudent(academy, `Olga Antiga ${id}`, [night]);
+  const [sheet] = (await importStudents({ ...academy, classes: { kids: night, adults: night } }, [
+    { full_name: `Paulo Planilha ${id}`, birth_date: "1995-05-20", phone: "21977776666" },
+  ])) as [string];
+  // Só pelo banco: a matrícula antiga, e a turma do importado desde antes da falta.
+  psql(`
+    update public.students set phone = '21988887777' where id in ('${fresh}', '${old}');
+    update public.students set enrolled_on = '2022-03-01' where id = '${old}';
+    update public.students set enrolled_on = '${daysAgo(20)}' where id = '${sheet}'`);
+  const { error } = await academy.owner.rpc("enroll_student", {
+    p_class_id: night,
+    p_student_id: sheet,
+    p_starts_on: daysAgo(20),
+  });
+  expect(error, error?.message).toBeNull();
+  await addRoll(academy, night, 10, { [fresh]: "absent", [old]: "absent", [sheet]: "absent" });
+
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  await page.goto(neverCameUrl(academy.slug));
+  await expect(rows(page)).toHaveCount(3);
+  const row = (name: string) => rows(page).filter({ hasText: name });
+  const chat = (name: string) => row(name).getByRole("link", { name: /^Abrir WhatsApp/ });
+  const text = async (name: string) =>
+    decodeURIComponent((await chat(name).getAttribute("href")) ?? "");
+  expect(await text("Nilo Novo")).toContain("Quer combinar o primeiro treino?");
+  for (const name of ["Olga Antiga", "Paulo Planilha"]) {
+    expect(await text(name)).toContain("Sentimos a sua falta nos treinos. Está tudo bem?");
+    expect(await text(name)).not.toContain("primeiro treino");
+  }
+
+  await page.context().route("https://wa.me/**", (route) => route.fulfill({ body: "ok" }));
+  await waitForHydration(chat("Olga Antiga"));
+  const [popup] = await Promise.all([page.waitForEvent("popup"), chat("Olga Antiga").click()]);
+  await popup.close();
+  const OPENED = /Aberto hoje às \d{2}:\d{2}/;
+  await expect(row("Olga Antiga")).toContainText(OPENED);
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.reload();
+  await expect(row("Olga Antiga")).toContainText(OPENED);
+  await expect(row("Nilo Novo")).not.toContainText(OPENED);
+  await expectNoHorizontalScroll(page);
+  const kept = () =>
+    page.evaluate(() => Object.entries(localStorage).filter(([key]) => /whatsapp/.test(key)));
+  const [saved] = await kept();
+  expect(Object.keys(JSON.parse(saved![1]) as object)).toEqual([old]);
+
+  // "Sair" apaga.
+  const menu = page.getByRole("button", { name: "Abrir menu" });
+  if (await menu.isVisible()) await menu.click();
+  await page.getByRole("button", { name: "Sair" }).filter({ visible: true }).first().click();
+  await expect(page).toHaveURL(/\/login/);
+  expect(await kept()).toEqual([]);
 });

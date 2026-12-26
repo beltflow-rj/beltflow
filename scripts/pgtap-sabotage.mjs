@@ -329,7 +329,7 @@ const FINANCE = [
     replaceInFunction(
       "S32",
       RP,
-      "perform private.require_role(v_inv.academy_id, array['owner', 'financial']::public.academy_role[]);",
+      "v_role := private.require_role(v_inv.academy_id, array['owner', 'financial', 'instructor']::public.academy_role[]);",
       "",
     ),
   ],

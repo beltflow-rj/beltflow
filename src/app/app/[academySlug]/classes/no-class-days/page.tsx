@@ -5,8 +5,8 @@ import Link from "next/link";
 import { WritableOnly } from "@/components/app/academy-read-only";
 import { LinkPending } from "@/components/app/link-pending";
 import { PageHeader } from "@/components/app/page-header";
-import { RowResults } from "@/components/app/row-results";
 import { SectionCard } from "@/components/app/section-card";
+import { NoClassDesk, NoClassRows } from "@/components/days/no-class-desk";
 import { NoClassForm } from "@/components/days/no-class-form";
 import { UndoNoClass } from "@/components/days/undo-no-class";
 import { addNoClassDaysAction, removeNoClassDaysAction } from "@/features/days/actions";
@@ -21,7 +21,6 @@ import {
   NO_CLASS_PAST_DAYS,
   noClassBounds,
   type NoClassPeriod,
-  rangeText,
 } from "@/lib/days/domain";
 import { can } from "@/lib/permissions/roles";
 
@@ -70,9 +69,8 @@ function PeriodRow({
       {canManage ? (
         <WritableOnly>
           <UndoNoClass
-            rowId={period.id}
+            period={period}
             action={removeNoClassDaysAction.bind(null, slug, period.id)}
-            when={rangeText(period.startsOn, period.endsOn)}
           />
         </WritableOnly>
       ) : null}
@@ -127,46 +125,48 @@ export default async function NoClassDaysPage({
         description="Feriado, recesso ou viagem. Esses dias saem da agenda, das aulas sem chamada e do próximo treino no portal, e não contam no aviso de sumiço."
       />
 
-      <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        {preview ? (
-          <SectionCard icon={<CalendarOff />} title="Registrar">
-            <NoClassForm
-              action={addNoClassDaysAction.bind(null, slug)}
-              classes={classes}
-              bounds={noClassBounds(today)}
-              today={today}
-              grid={preview.grid}
-              held={preview.held}
-              periods={periods}
-            />
-          </SectionCard>
-        ) : null}
+      <NoClassDesk>
+        <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          {preview ? (
+            <SectionCard icon={<CalendarOff />} title="Registrar">
+              <NoClassForm
+                action={addNoClassDaysAction.bind(null, slug)}
+                classes={classes}
+                bounds={noClassBounds(today)}
+                today={today}
+                grid={preview.grid}
+                held={preview.held}
+                periods={periods}
+              />
+            </SectionCard>
+          ) : null}
 
-        <SectionCard icon={<CalendarOff />} tone="green" title="Registrados">
-          <RowResults present={periods.map((period) => period.id)}>
-            {ahead.length === 0 ? (
-              <p className="text-muted-foreground text-sm text-pretty">
-                Nenhum dia sem aula daqui para a frente.
-                {canManage ? null : " Quem registra é o dono ou um administrador."}
-              </p>
-            ) : (
-              <ul className="divide-border/70 min-w-0 divide-y">{ahead.map(row)}</ul>
-            )}
-            {past.length > 0 ? (
-              <details className="group/past border-border/70 mt-4 border-t pt-1">
-                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-sm font-bold [&::-webkit-details-marker]:hidden">
-                  {`Já passaram (${past.length})`}
-                  <ChevronDown
-                    className="text-muted-foreground size-5 shrink-0 transition-transform duration-200 group-open/past:rotate-180 motion-reduce:transition-none"
-                    aria-hidden
-                  />
-                </summary>
-                <ul className="divide-border/70 min-w-0 divide-y pt-3">{past.map(row)}</ul>
-              </details>
-            ) : null}
-          </RowResults>
-        </SectionCard>
-      </div>
+          <SectionCard icon={<CalendarOff />} tone="green" title="Registrados">
+            <NoClassRows present={periods.map((period) => period.id)}>
+              {ahead.length === 0 ? (
+                <p className="text-muted-foreground text-sm text-pretty">
+                  Nenhum dia sem aula daqui para a frente.
+                  {canManage ? null : " Quem registra é o dono ou um administrador."}
+                </p>
+              ) : (
+                <ul className="divide-border/70 min-w-0 divide-y">{ahead.map(row)}</ul>
+              )}
+              {past.length > 0 ? (
+                <details className="group/past border-border/70 mt-4 border-t pt-1">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-sm font-bold [&::-webkit-details-marker]:hidden">
+                    {`Já passaram (${past.length})`}
+                    <ChevronDown
+                      className="text-muted-foreground size-5 shrink-0 transition-transform duration-200 group-open/past:rotate-180 motion-reduce:transition-none"
+                      aria-hidden
+                    />
+                  </summary>
+                  <ul className="divide-border/70 min-w-0 divide-y pt-3">{past.map(row)}</ul>
+                </details>
+              ) : null}
+            </NoClassRows>
+          </SectionCard>
+        </div>
+      </NoClassDesk>
     </div>
   );
 }

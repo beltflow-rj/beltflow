@@ -110,7 +110,7 @@ test.describe("Sprint 05 — papéis no financeiro (F4)", () => {
     await expect(nav(page).getByRole("link", { name: "Financeiro" })).toHaveCount(0);
   });
 
-  test("o professor não vê dinheiro: 404 no financeiro e nada de R$ no início nem na ficha", async ({
+  test("o professor sem a marca não vê dinheiro (o liberado: receive-payments.spec.ts): 404 no financeiro e nada de R$ no início nem na ficha", async ({
     page,
   }) => {
     const owner = await supabaseAs(DEMO.owner);

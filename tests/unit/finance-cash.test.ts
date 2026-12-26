@@ -22,6 +22,7 @@ const payment = (over: Partial<CashPayment> = {}): CashPayment => ({
   amountCents: 18000,
   method: "pix",
   paidOn: "2026-12-30",
+  recordedBy: "bete",
   recordedByName: "Bete",
   recordedOn: "2026-12-30",
   reversal: null,

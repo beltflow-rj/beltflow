@@ -121,6 +121,18 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   invoice_has_payments:
     "Esta mensalidade tem pagamento registrado. Estorne o pagamento antes de cancelar.",
   invoice_paid: "Esta mensalidade já está paga.",
+  // Sprint 19c: o professor que registra pagamentos (20270101002600_payment_recorders.sql)
+  recorder_must_be_instructor:
+    "Só professores ativos podem ser liberados para registrar pagamentos.",
+  invoice_search_short: "Escreva pelo menos 3 letras do nome, ou o número da matrícula.",
+  invoice_search_broad: "Há mais de 10 alunos com esse nome. Escreva também o sobrenome.",
+  invoice_search_expired: "A busca demorou demais. Busque de novo.",
+  payment_date_window:
+    "Você registra pagamentos de hoje ou de ontem. Para outra data, peça ao dono ou ao financeiro.",
+  own_record_email:
+    "Esta ficha é sua ou do seu filho. Para trocar o e-mail, peça ao dono ou a um administrador.",
+  payment_own_student:
+    "Você não pode dar baixa na sua mensalidade nem na do seu filho. Peça ao dono ou ao financeiro.",
   payment_exceeds_balance: "O valor passa do que falta pagar nesta mensalidade.",
   invalid_payment_date:
     "Revise a data do pagamento: não pode estar no futuro nem mais de um ano antes do mês da mensalidade.",

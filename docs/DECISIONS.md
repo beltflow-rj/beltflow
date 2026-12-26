@@ -978,6 +978,41 @@ T1 a T6 já estão aprovadas (`docs/sprints/SPRINT_19_PLAN.md`). Estas são as q
 | Z19 | Aula experimental sem turma não é mais agendada. A turma de interesse já vem escolhida | Sem ela, o professor não vê quem vem (Z7) |
 | Z20 | O telefone da academia aparece no portal só com mensalidade em aberto. O WhatsApp, só se for celular com DDD do Brasil | No fixo, o botão abriria uma conversa que não existe |
 
+## Pagamentos: professor que dá baixa (Sprint 19c)
+Pedido do fundador em 26/12/2026: "dono, financeiro e também os professores que o dono liberar". Muda a D-S5-5, em que o professor não vê dinheiro nenhum. PG1 a PG3 são dele, na seção abaixo. As outras foram tomadas ao construir o banco (até PG10) e as telas (de PG11 em diante), sem ele; **a confirmar**:
+
+| # | Decisão | Por quê |
+|---|---|---|
+| PG4 | A busca que serve para mais de 10 alunos não mostra nenhum e pede o sobrenome | Mostrar os dez primeiros deixaria montar a lista de quem deve, de pedaço em pedaço |
+| PG5 | A busca vale pelo começo da palavra e tem limite de 120 por hora, por professor | Dá mais de uma por minuto na troca de turma. **Custo:** "ana" não acha "Mariana" |
+| PG6 | O professor não dá baixa na própria mensalidade nem na de filho dele | É a regra da graduação e do certificado. Quem faz é o dono ou o financeiro |
+| PG7 | "Recebi hoje" é pela data do pagamento, e não pela hora do registro | É a conta do Caixa: os dois batem |
+| PG8 | Desligada a marca, ele deixa de ver também o que já tinha recebido | Desligado é sem valor nenhum. O dono vê no Caixa |
+| PG9 | Quem saiu e ainda deve aparece na busca | É de quem mais se recebe atrasado |
+| PG10 | O administrador continua sem registrar | Já era assim, e o pedido não fala dele |
+| PG11 | A forma de pagamento não vem marcada: o professor escolhe | É ela que faz o acerto do dia bater. Com Pix já marcado, o dinheiro vivo sairia como Pix |
+| PG12 | A conferência fica na mesma tela, em cima do botão, que diz o valor. Não há um segundo "Confirmar" | A frase repete nome, mês, valor, forma e dia. Com mais um passo, seriam 7 toques. **Custo:** um toque a menos para se arrepender |
+| PG13 | O recibo do professor não diz quanto falta da mensalidade | A função dele não devolve. A tela diz a ele, logo depois de registrar uma parte |
+| PG14 | Em "Recebi hoje", dois alunos com o mesmo nome completo: o recibo só se copia | O recibo de um não pode ir para a conversa do outro |
+| PG15 | Dono e financeiro não têm "Receber" | O Financeiro já faz isso e mostra mais |
+| PG16 | O selo "Registra pagamentos" na lista da equipe aparece para todos. Ligar e desligar, só para o dono | Todos sabem a quem se pode pagar |
+| PG17 | Desligada a marca com a tela aberta, ela apaga os valores, avisa e mostra "Voltar ao início" | Voltar sozinha esconderia o aviso |
+| PG18 | Pagamento sem resposta trava a busca: só o mesmo envio sai de novo. "Ver em Recebi hoje" fica à mão | Registrar de novo por outro caminho entraria em dobro |
+| PG19 | No Caixa, o total por pessoa separa as formas e só aparece com mais de uma pessoa | É a conta do acerto: quanto cada um entrega em dinheiro |
+
+**Depois da revisão de segurança (26/12/2026), também a confirmar:**
+
+| # | Decisão | Por quê |
+|---|---|---|
+| PG20 | A busca são dois pedidos: o primeiro conta e dá uma senha de 2 minutos; o segundo mostra. Toda busca conta, também a que não acha. A de número 120 vai para o Histórico, sem o que foi procurado | Num pedido só, quem soubesse mexer na API fazia a resposta falhar, via o dado no erro e a busca não contava. **Custo:** uma ida a mais ao servidor |
+| PG21 | O professor não troca o e-mail da própria ficha nem da de filho dele. Nem o e-mail da conta, enquanto a ficha só for reconhecida por ele. O dono e o administrador trocam o da ficha | Ele trocava, dava baixa na própria mensalidade e devolvia o e-mail. Vale também para a faixa e o certificado |
+| PG22 | Quem muda o próprio nome aparece no Histórico, com o nome de antes e o novo, em toda academia em que está ou já esteve na equipe | O Caixa continua mostrando o nome de quem saiu. Na exclusão dos dados da pessoa, essas linhas saem |
+| PG23 | O Financeiro mostra o papel junto do nome. Com dois nomes iguais na equipe, mostra também o e-mail da conta dos dois | O nome cada um escolhe; o papel e o e-mail, não. **Custo:** nesse caso, o financeiro vê o e-mail do colega |
+| PG24 | Quem saiu da equipe continua com nome no Financeiro, com "saiu da equipe" | O dono precisa saber com quem acertar. A PG8 continua: quem saiu não vê mais nada |
+| PG25 | Logo depois de registrar, a tela diz quanto falta pelo banco. A leitura vale por uma hora | Outra pessoa pode ter recebido uma parte com a tela aberta |
+| PG26 | Tela aberta de um dia para o outro: ela se atualiza na volta, e o envio com o dia de ontem é recusado. O envio que ficou sem resposta sai de novo com a data de antes | "Hoje" gravava com a data de ontem. O repetido é o mesmo pagamento, e não um novo |
+| PG27 | O Caixa de hoje avisa o que foi registrado hoje com data de outro dia, com o link para cada dia | Já somava no dia certo, mas quem só olha hoje não via |
+
 ## Pagamentos (26/12/2026, **decisão do fundador**)
 | # | Decisão | O que muda |
 |---|---|---|

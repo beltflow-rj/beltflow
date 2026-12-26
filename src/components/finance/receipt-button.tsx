@@ -20,15 +20,17 @@ export function ReceiptButton({
   slug,
   paymentId,
   label,
+  action = paymentReceiptAction,
 }: {
   slug: string;
   paymentId: string;
   /** "R$ 180,00 de Bruno Lima", para o nome acessível do botão. */
   label: string;
+  /** De onde vem o recibo. O professor que registra pagamentos usa a dele (myPaymentReceiptAction). */
+  action?: (slug: string, paymentId: string) => Promise<ActionState<ReceiptView>>;
 }) {
   const [state, load, pending] = useActionState<ActionState<ReceiptView>>(
-    () =>
-      settleFormAction(() => paymentReceiptAction(slug, paymentId), undefined, { saves: false }),
+    () => settleFormAction(() => action(slug, paymentId), undefined, { saves: false }),
     initialActionState,
   );
   const [open, setOpen] = useState(false);

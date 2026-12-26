@@ -234,6 +234,20 @@ test.describe("dias sem aula", () => {
     await page.getByRole("button", { name: "Desfazer", exact: true }).click();
     await expect(page.getByRole("status").filter({ hasText: "Desfeito." })).toBeVisible();
     await expect(list).not.toContainText("Recesso de fim de ano");
+    // Só alguns dias voltam: as datas antigas já estão no formulário, e a pessoa registra o pedaço que continua.
+    await expect(page.getByLabel("Primeiro dia")).toHaveValue(from);
+    await expect(page.getByLabel("Último dia")).toHaveValue(to);
+    await expect(page.getByLabel("Motivo (opcional)")).toHaveValue("Recesso de fim de ano");
+    await expect(preview(page)).toContainText("Saem 14 aulas da grade.");
+    await look(page, "dias-sem-aula-desfeito");
+    await page.getByRole("button", { name: "Mudar as datas" }).click();
+    await expect(page.getByLabel("Primeiro dia")).toBeFocused();
+    await expect(page.getByLabel("Primeiro dia")).toBeInViewport();
+    const piece = addDaysIso(from, 2);
+    await page.getByLabel("Último dia").fill(piece);
+    await registerButton(page).click();
+    await expect(done).toContainText(`de ${dm(from)} a ${dm(piece)}, para toda a academia.`);
+    await expect(list.getByRole("button", { name: /^Desfazer/ })).toHaveCount(2);
   });
 
   test("a semana que passou sai de Aulas sem chamada, e a chamada feita continua valendo", async ({
@@ -419,7 +433,7 @@ test.describe("Sua semana", () => {
       { 1: "07:00", 2: "07:00" },
       { instructorName: "Lia Professora (fictícia)" },
     );
-    const other = await gridClass(academy, "Adulto manhã", { 3: "07:00" });
+    const other = await gridClass(academy, "Adulto manhã", { 3: "07:00", 4: "07:00" });
     const names = ["Ana Presente", "Beto Sumido", "Caio Viajante", "Duda Adulta"];
     const [ana, beto, caio, duda] = (await Promise.all(
       names.map((name) => addStudent(academy, `${name} (fictícia)`)),
@@ -449,6 +463,14 @@ test.describe("Sua semana", () => {
     await roll(mine, 1, [ana]);
     await roll(mine, 2, [ana]);
     await roll(other, 3, []);
+    ok(
+      await owner
+        .rpc("cancel_session", {
+          p_session_id: await openRoll(owner, other, 4),
+          p_reason: "Professor doente",
+        })
+        .then(({ error }) => ({ data: true, error })),
+    );
     // A matrícula de hoje não punha o aluno na chamada de um dia que já passou.
     ok(
       await owner
@@ -501,11 +523,12 @@ test.describe("Sua semana", () => {
         has: page.getByRole("heading", { name: label, exact: true }),
       });
     await expect(stat("Aulas dadas")).toContainText("3Semana anterior: 0");
+    await expect(page.getByRole("main")).toContainText("1 aula foi cancelada.");
     await expect(stat("Presença")).toContainText("29%Semana anterior: Sem dados");
     await expect(stat("Entrou")).toContainText(/120,00.*anterior:.*70,00/);
     const absent = card(page, "Faltaram a todas");
     const row = (name: string): Locator => absent.getByRole("listitem").filter({ hasText: name });
-    await expect(row("Beto Sumido")).toContainText("2 faltas, Kids tarde");
+    await expect(row("Beto Sumido")).toContainText("Faltou às 2 aulas da semana, Kids tarde");
     const whatsapp = row("Beto Sumido").getByRole("link", { name: /^Abrir WhatsApp/ });
     await expect(whatsapp).toHaveAttribute(
       "href",
@@ -518,6 +541,10 @@ test.describe("Sua semana", () => {
     await expect(row("Caio Viajante").getByRole("link", { name: /WhatsApp/ })).toHaveCount(0);
     await expect(absent.getByRole("listitem").last()).toContainText("Caio Viajante");
     await expect(absent).not.toContainText("Ana Presente");
+    // Quem só teve uma aula vem depois de quem faltou a duas.
+    await expect(absent.getByRole("listitem").nth(1)).toContainText(
+      "Faltou à única aula da semana, Adulto manhã",
+    );
     await look(page, "sua-semana");
 
     // O professor: só as aulas dele, sem dinheiro em lugar nenhum do que o servidor manda.

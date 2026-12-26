@@ -6,6 +6,7 @@ import { addDaysIso, todayIn } from "@/lib/classes/domain";
 import { statusOn } from "@/lib/classes/roll";
 import { studentSearchTerm } from "@/lib/classes/search";
 import { byPtName, isUuid } from "@/lib/data/classes";
+import { getPaymentPeople } from "@/lib/data/payment-people";
 import { getAcademySettings } from "@/lib/data/students";
 import {
   type DayPayment,
@@ -42,7 +43,7 @@ import {
   type ContactStudent,
   type Receipt,
 } from "@/lib/finance/reminders";
-import { fetchAllRows, PAGE_ROWS } from "@/lib/paging";
+import { fetchAllRows } from "@/lib/paging";
 import { nameKey, type StudentStatus } from "@/lib/students/domain";
 import { createClient } from "@/lib/supabase/server";
 
@@ -1051,12 +1052,8 @@ export async function getStudentFinance(
     InvoiceDbRow,
     "student_id" | "students" | "payments"
   > & { subscription_id: string; generated_at: string; payments: PaymentDbRow[] | null })[];
-  const names = await profileNames([
-    ...subs.map((s) => s.voided_by),
-    ...invoiceRows.flatMap((i) =>
-      (i.payments ?? []).flatMap((p) => [p.recorded_by, p.reversed_by]),
-    ),
-  ]);
+  const people = await getPaymentPeople(academyId);
+  const names = new Map([...people].map(([id, person]) => [id, person.label]));
 
   let pendingCents = 0;
   let overdueCents = 0;
@@ -1126,28 +1123,6 @@ export async function getStudentFinance(
     pendingCents,
     overdueCents,
   };
-}
-
-/**
- * Nomes de quem registrou e estornou (payments.recorded_by/reversed_by não têm FK: o histórico
- * sobrevive à conta) e de quem anulou a ligação (voided_by, nulo se a conta for apagada). O RLS de
- * profiles só mostra quem divide academia com o usuário; quem saiu fica fora do mapa (a tela
- * mostra "conta removida" ou similar). Conta que ainda não tem nome não é conta removida.
- */
-export async function profileNames(
-  ids: readonly (string | null)[],
-  unnamed = "Pessoa sem nome",
-): Promise<Map<string, string>> {
-  const unique = [...new Set(ids.filter((id): id is string => id !== null && isUuid(id)))];
-  if (unique.length === 0) return new Map();
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("id, full_name")
-    .in("id", unique)
-    .limit(PAGE_ROWS);
-  if (error) throw new Error(STUDENT_ERROR);
-  return new Map((data ?? []).map((p) => [p.id, p.full_name || unnamed]));
 }
 
 // ---------------------------------------------------------------- prévia da geração
@@ -1438,7 +1413,7 @@ export async function getPaymentReceipt(
   if (!data) return null;
   if (data.reversed_at !== null) return "reversed";
   const invoice = data.invoices;
-  const names = await profileNames([data.recorded_by], "");
+  const people = await getPaymentPeople(academyId);
   return {
     receipt: {
       studentName: invoice.students.full_name,
@@ -1447,7 +1422,7 @@ export async function getPaymentReceipt(
       method: data.method,
       paidOn: data.paid_on,
       balanceCents: balanceCents(invoice.status, invoice.amount_cents, invoice.paid_cents),
-      receivedBy: names.get(data.recorded_by) || null,
+      receivedBy: people.get(data.recorded_by)?.name ?? null,
     },
     contact: contactFor(invoice.students, todayIn(timezone)),
   };
