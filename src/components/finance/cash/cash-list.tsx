@@ -9,7 +9,7 @@ import { formatBRL } from "@/lib/finance/money";
 import { formatDateBR } from "@/lib/students/domain";
 import { cn } from "@/lib/utils";
 
-const REMOVED = "conta removida";
+export const REMOVED = "conta removida";
 
 /** "Registrado por Bete", com o dia quando não foi o do pagamento: o total daquele dia mudou depois. */
 function recordedText({ recordedByName, recordedOn, paidOn }: CashPayment): string {

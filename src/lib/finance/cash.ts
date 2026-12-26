@@ -78,6 +78,7 @@ export type CashPayment = {
   paidOn: string;
   /** Quem registrou e em que dia, no fuso da academia. null: a pessoa não é mais visível (saiu da academia). */
   recordedByName: string | null;
+  recordedBy: string;
   recordedOn: string;
   reversal: { on: string; byName: string | null } | null;
 };
@@ -101,7 +102,9 @@ export type CashTotals = {
 };
 
 /** O total do período e o de cada forma, também as que não tiveram nada. */
-export function cashTotals(payments: readonly CashPayment[]): CashTotals {
+export function cashTotals(
+  payments: readonly Pick<CashPayment, "method" | "amountCents">[],
+): CashTotals {
   const byMethod = CASH_METHODS.map((method) => {
     const own = payments.filter((p) => p.method === method);
     return { method, cents: own.reduce((sum, p) => sum + p.amountCents, 0), count: own.length };
@@ -111,6 +114,19 @@ export function cashTotals(payments: readonly CashPayment[]): CashTotals {
     count: payments.length,
     byMethod,
   };
+}
+
+export type PersonTotal = CashTotals & { id: string; name: string | null };
+
+/** O total de cada pessoa que registrou, para o acerto com ela (Sprint 19c): quem recebeu mais primeiro. */
+export function cashByPerson(payments: readonly CashPayment[]): PersonTotal[] {
+  return [...new Map(payments.map((p) => [p.recordedBy, p.recordedByName]))]
+    .map(([id, name]) => ({
+      id,
+      name,
+      ...cashTotals(payments.filter((p) => p.recordedBy === id)),
+    }))
+    .sort((a, b) => b.cents - a.cents || (a.name ?? "").localeCompare(b.name ?? "", "pt-BR"));
 }
 
 /** Separa os pagamentos lidos (os do período e os estornados nele) nos três grupos da tela. */

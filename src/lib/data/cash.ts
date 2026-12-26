@@ -65,6 +65,7 @@ export async function getCash(
       amountCents: p.amount_cents,
       method: p.method,
       paidOn: p.paid_on,
+      recordedBy: p.recorded_by,
       recordedByName: names.get(p.recorded_by) ?? null,
       recordedOn: dayOf(p.recorded_at),
       reversal: p.reversed_at
