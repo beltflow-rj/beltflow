@@ -367,7 +367,7 @@ declare
   v_academy uuid;
 begin
   select s.academy_id into v_academy from public.students s where s.id = p_student_id;
-  if not found then raise exception 'not_found'; end if;
+  if not found or not private.is_academy_member(v_academy) then raise exception 'not_found'; end if;
   perform private.require_read_role(v_academy, array['owner', 'admin', 'instructor']::public.academy_role[]);
   return query
     select r.reader_name, r.relation, exists (select 1 from private.live_devices(v_academy) d where d.user_id = r.user_id)

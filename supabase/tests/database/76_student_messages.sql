@@ -2,7 +2,7 @@
 --   A. grants; B. quem escreve; C. regras do texto e da quantidade; D. quem lê; E. retirar; F. observação nunca vaza;
 --   G. outra academia; H. Histórico; I. suspensa; J. a regra de quem lê é a do portal.
 begin;
-select plan(59);
+select plan(62);
 
 create function pg_temp.u(p integer) returns uuid language sql immutable as $$ select ('00000000-0000-4000-8000-0000000000' || lpad(p::text, 2, '0'))::uuid $$;
 create function pg_temp.a() returns uuid language sql immutable as $$ select 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid $$;
@@ -61,7 +61,7 @@ select throws_ok($$ select public.send_student_message(pg_temp.s(1), 'Oi') $$, '
 select throws_ok($$ select * from public.student_message_readers(pg_temp.s(1)) $$, 'P0001', 'forbidden', 'B5: nem vê quem leria');
 select is((select count(*)::int from public.student_messages), 0, 'B6: nem lê os recados');
 select pg_temp.as_user(10);
-select throws_ok($$ select public.send_student_message(pg_temp.s(1), 'Resposta do aluno') $$, 'P0001', 'forbidden', 'B7: o aluno não escreve por aqui');
+select throws_ok($$ select public.send_student_message(pg_temp.s(1), 'Resposta do aluno') $$, 'P0001', 'not_found', 'B7: o aluno não escreve por aqui');
 select is((select count(*)::int from public.student_messages), 0, 'B8: nem lê a tabela');
 
 -- C. O texto e a quantidade ------------------------------------------------------------------
@@ -117,10 +117,12 @@ select is((select count(*)::int from public.student_notes), 0, 'F2: nem pela tab
 
 -- G. Outra academia ----------------------------------------------------------------------------------
 select pg_temp.as_user(6);
-select throws_ok($$ select public.send_student_message(pg_temp.s(1), 'Oi') $$, 'P0001', 'forbidden', 'G1: o dono da B não escreve a aluno da A');
-select throws_ok($$ select public.withdraw_student_message(pg_temp.id('prof')) $$, 'P0001', 'forbidden', 'G2: nem retira');
-select throws_ok($$ select * from public.student_message_readers(pg_temp.s(1)) $$, 'P0001', 'forbidden', 'G3: nem vê quem lê');
+select throws_ok($$ select public.send_student_message(pg_temp.s(1), 'Oi') $$, 'P0001', 'not_found', 'G1: o dono da B não escreve a aluno da A');
+select throws_ok($$ select public.withdraw_student_message(pg_temp.id('prof')) $$, 'P0001', 'not_found', 'G2: nem retira');
+select throws_ok($$ select * from public.student_message_readers(pg_temp.s(1)) $$, 'P0001', 'not_found', 'G3: nem vê quem lê');
 select is((select count(*)::int from public.student_messages), 0, 'G4: nem lê');
+select throws_ok(c, 'P0001', 'not_found', 'G5: a mesma resposta do que não existe: ' || c) from unnest(array[
+  $$ select public.send_student_message(gen_random_uuid(), 'Oi') $$, $$ select public.withdraw_student_message(gen_random_uuid()) $$, $$ select * from public.student_message_readers(gen_random_uuid()) $$]) c;
 
 -- H. Histórico -----------------------------------------------------------------------------------------
 reset role;
