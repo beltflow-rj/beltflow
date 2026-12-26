@@ -233,7 +233,7 @@ Só depois de encerrado o contrato, e só a pedido ou no prazo do termo. **Não 
 8. **Passo 4: conferir.** Tudo tem de dar 0. Se "registros" não der, alguém gravou durante a exclusão: repita o passo 2.
 9. **Responder** à academia o que saiu, o que ficou e até quando existem as cópias de segurança (30 dias as do computador, 7 dias as do Supabase). Se uma cópia for restaurada, apague de novo; se ela for de antes do encerramento, encerre o contrato outra vez primeiro.
 
-**O que fica:** o nome e o endereço da academia no sistema, e a assinatura dela com a BeltFlow (faturas, pagamentos e o histórico do contrato). O endereço não pode ser usado por outra academia.
+**O que fica:** o nome e o endereço da academia no sistema, e a assinatura dela com a BeltFlow (faturas, pagamentos, o histórico do contrato e o aceite dele, sem o nome e o e-mail de quem aceitou). O endereço não pode ser usado por outra academia.
 
 **O que a função não alcança:** o nome da academia ou de alguém dela escrito nas anotações da assinatura; o que já foi baixado, impresso ou mandado por WhatsApp; e os registros técnicos do Supabase, da Vercel e do Resend, que vencem sozinhos.
 

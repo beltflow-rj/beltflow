@@ -850,6 +850,12 @@ Contrato: `docs/sprints/sprint-10d/CONTRACT_10D.md`. Não destrutiva.
   - **Bucket público `app-icons`** (1 MB, só PNG): `<academy_id>/<icon_set>/{source,192,512,maskable-512,apple-180}.png`. Só a equipe BeltFlow lista, envia e apaga; o ícone em uso não sai.
   - A `private.erase_academy` ganhou a tabela por troca no corpo em vigor, e não por cópia: não desfaz as listas das migrations 2200 a 2600.
   - pgTAP `78_academy_app.sql` (66 asserções) e sabotagens S1400 a S1427.
+- **Contrato da assinatura (Sprint 21b, `20270101003000_subscription_contract.sql`; contrato `docs/sprints/sprint-21/CONTRACT_21B.md`):**
+  - **`platform_contract_versions`:** `version` (chave, crescente), `title` (3 a 120), `body` (200 a 100.000), `change_summary` (até 1.000; nulo só na 1), `sha256` (do `body`, por gatilho), `published_by/at`. Em vigor: a de maior número. **`platform_contract_acceptances`:** uma por academia e versão, com `sha256`, `accepted_by`, nome e e-mail copiados na hora e `accepted_at`; chave estrangeira por (`version`, `sha256`). As duas imutáveis (sem UPDATE, DELETE nem TRUNCATE), sem grant para ninguém; só o autor vira nulo com a conta apagada.
+  - **Equipe BeltFlow:** `publish_platform_contract(versão, título, texto, o que mudou)`, `list_platform_contract_versions()`, `platform_contract_overview()`.
+  - **Dono:** `my_contract_status(academia)`, `my_contract(academia, versão?)`, `my_contract_acceptances(academia)` e `accept_platform_contract(academia, versão, sha256)`. O aceite é recusado no piloto, na suspensa e quando a versão mudou.
+  - Na `private.erase_academy`, o aceite fica (como as faturas) e perde o nome e o e-mail. Auditadas (`settings`) com nome, e-mail e texto ocultos.
+  - pgTAP `79_subscription_contract.sql` (124 asserções) e sabotagens S1600 a S1636.
 
 ## Planejamento original (proposta para as próximas sprints)
 Já implementadas na Sprint 02, com os nomes e colunas acima: `academy_settings`, `students`, `guardians`, `student_guardians` e `instructors`. Na Sprint 03: `classes`, `class_schedules`, `class_enrollments` (no plano, `enrollments`), `class_sessions` e `attendance`. O `branch_id` das turmas ficou de fora, porque múltiplas unidades estão fora do MVP.
