@@ -22,6 +22,7 @@ import {
   statusNotice,
   type StudentPlans,
   subscriptionDefaults,
+  SWITCH_REASON,
   switchPlanForm,
   voidBlockedText,
   voidNotice,
@@ -124,6 +125,7 @@ describe("linkToRedo", () => {
     discountValue: null,
     createdAt: "2026-12-01T10:00:00Z",
     voidedAt: "2026-12-10T10:00:00Z",
+    voidReason: "Faltou o desconto" as string | null,
     ...over,
   });
   const ended = (startsOn: string, endsOn: string) =>
@@ -156,9 +158,50 @@ describe("linkToRedo", () => {
     });
     expect(redo([voided(), ended("2026-06-01", "2027-01-31")])).toMatchObject({
       startsOn: "2027-02-01",
-      note: "O plano e o vencimento (dia 15) vieram da ligação anulada. Mude o que precisar.",
+      note: "O plano e o vencimento (dia 15) vieram da ligação anulada. A data de início mudou, de 01/01/2027 para 01/02/2027, porque o plano Kids vale até 31/01/2027. Mude o que precisar.",
     });
     expect(redo([voided(), ended("2026-06-01", "2026-12-31")])?.startsOn).toBe("2027-01-01");
+  });
+
+  it("an old link voided after a later one ended: never a past date, and the note says where each part came from", () => {
+    const old = voided({ startsOn: "2026-02-01", endsOn: "2026-05-31" });
+    const back = redo([old, ended("2026-06-01", "2026-08-31")]);
+    expect(back).toMatchObject({
+      startsOn: "2026-12-10",
+      note: "O plano e o vencimento (dia 15) vieram da ligação anulada. A data de início mudou, de 01/02/2026 para hoje, porque o plano Kids foi até 31/08/2026. Mude o que precisar.",
+    });
+    expect(back?.switchNote).toContain(
+      "O vencimento (dia 15) é o de antes. A data de início mudou, de 01/02/2026 para hoje",
+    );
+    // Its own date, even in the past, is still the one that was agreed.
+    const own = redo([voided({ startsOn: "2026-12-01" }), ended("2026-06-01", "2026-11-30")]);
+    expect(own?.startsOn).toBe("2026-12-01");
+    // The other plan still runs, and its last day was moved back on purpose: the day after it.
+    expect(redo([voided(), ended("2026-06-01", "2026-12-20")])).toMatchObject({
+      startsOn: "2026-12-21",
+      note: expect.stringContaining(
+        "mudou, de 01/01/2027 para 21/12/2026, porque o plano Kids vale até 20/12/2026.",
+      ),
+    });
+  });
+
+  it("a switch left halfway: the old plan does not come chosen, and the note says which one it was", () => {
+    for (const voidReason of [
+      SWITCH_REASON,
+      `${SWITCH_REASON} Vai para o Família`,
+      "troca de plano",
+    ])
+      expect(
+        redo([voided({ voidReason, discountKind: "percent", discountValue: 20 })]),
+      ).toMatchObject({
+        planId: "",
+        startsOn: "2027-01-01",
+        dueDay: 15,
+        note: "A troca de plano parou no meio: a ligação com o plano Mensal adulto foi anulada, e o aluno está sem plano. Escolha o plano novo. O início, 01/01/2027, e o vencimento (dia 15) são os de antes. Ela tinha 20% de desconto: escolha o desconto de novo.",
+      });
+    // Any other reason: it was to link the same plan again.
+    for (const voidReason of ["Ligado errado na troca de plano", null])
+      expect(redo([voided({ voidReason })])?.planId).toBe("p1");
   });
 
   it("only the last one voided, and only while nothing came after it", () => {
@@ -397,6 +440,39 @@ describe("openPlanWarning", () => {
     const voided = plans({ endsOn: "2027-01-15" });
     const history = voided.history.map((p) => ({ ...p, voidedAt: "2026-12-02T10:00:00Z" }));
     expect(openPlanWarning({ ...voided, history }, true)).toBeNull();
+  });
+
+  it("what he already owes comes before the plan: ending it does not take that invoice out", () => {
+    const owed = (cases: PlanCase, { canManage = true, status = "open" } = {}) => {
+      const student = plans(
+        { paid: ["2026-10-01", NOV], ...cases },
+        { studentStatus: "cancelled" },
+      );
+      const invoices = student.invoices.map((i) =>
+        i.status === "open" ? { ...i, status: status as "open" | "partial" } : i,
+      );
+      return plain(openPlanWarning({ ...student, invoices }, canManage)!.owed);
+    };
+    expect(owed({})).toBe(
+      "A mensalidade de dezembro de 2026 está em aberto: se ele não vai pagar nem essa, cancele-a antes.",
+    );
+    // The months before are from when he trained: the totals show them, and the notice does not ask to cancel them.
+    expect(owed({ paid: [] })).toBe(owed({}));
+    expect(owed({ paid: [], billed: [] })).toBeNull();
+    // The month has its link.
+    const { owed: text } = openPlanWarning(plans(), true)!;
+    expect(text!.filter((part) => typeof part !== "string")).toEqual([{ month: DEC }]);
+    // Part paid cannot be cancelled, who only reads does not cancel, and next month's goes first.
+    expect(owed({}, { status: "partial" })).toBe(
+      "A mensalidade de dezembro de 2026 foi paga só em parte, e o resto está em aberto.",
+    );
+    expect(owed({}, { canManage: false })).toBe(
+      "A mensalidade de dezembro de 2026 está em aberto.",
+    );
+    expect(owed({ billed: [DEC, JAN] })).toBe("A mensalidade de dezembro de 2026 está em aberto.");
+    // Paid, or not billed yet: nothing.
+    expect(owed({ paid: ["2026-10-01", NOV, DEC] })).toBeNull();
+    expect(owed({ billed: [] })).toBeNull();
   });
 
   it("a wrong year does not hang the page", () => {
@@ -1243,6 +1319,15 @@ describe("voidNotice", () => {
     ];
     expect(notice(middle, [middle, ...others], { current: null }).next).toMatch(
       /ligue o aluno de novo a partir de 01\/04\/2027\. O vencimento já vem preenchido\. Para uma data anterior, corrija primeiro o último dia do plano Livre,/,
+    );
+  });
+
+  it("voiding an old plan after a later one ended: the date comes as today, never in the past", () => {
+    const old = { ...wrong, startsOn: "2026-02-01", endsOn: "2026-05-31" };
+    expect(
+      notice(old, [old, full("Kids", "2026-06-01", "2026-08-31")], { current: null }).next,
+    ).toBe(
+      "Depois de anular, ligue o aluno de novo. A data de início vem com o dia de hoje, e o vencimento já vem preenchido. Para uma data até 31/08/2026, corrija primeiro o último dia do plano Kids, em Planos anteriores.",
     );
   });
 

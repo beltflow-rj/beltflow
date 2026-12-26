@@ -686,18 +686,23 @@ export function slotAction(
 type HomeSlot = Pick<MergedSlot, "startsAt" | "durationMinutes" | "session"> &
   Partial<Pick<ScreenSlot, "sameAs">>;
 
-/** Prioridade no card "Chamadas de hoje": 0 aberta, 1 acontecendo ou por vir, 2 já passou, 3 sameAs. */
+/**
+ * Prioridade no card "Chamadas de hoje": 0 pede ação já (aberta, acontecendo ou esquecida, que acabou sem chamada),
+ * 1 por vir, 2 já feita, 3 sameAs, 4 cancelada.
+ */
 function homeRank(slot: HomeSlot, now: Date): number {
+  if (slot.session?.status === "cancelled") return 4;
   if (slot.session?.status === "open") return 0;
   if (slot.sameAs) return 3;
-  const endsAt = new Date(slot.startsAt).getTime() + slot.durationMinutes * 60_000;
-  return endsAt >= now.getTime() ? 1 : 2;
+  const startsAt = new Date(slot.startsAt).getTime();
+  if (startsAt > now.getTime()) return 1;
+  return !slot.session || startsAt + slot.durationMinutes * 60_000 >= now.getTime() ? 0 : 2;
 }
 
 /**
- * Aulas do card "Chamadas de hoje" do início (no máximo `limit`): primeiro as chamadas abertas,
- * depois as aulas acontecendo ou por vir, e só então as que já passaram. A hora nova de uma aula já
- * respondida (sameAs) não tira o lugar de nenhuma. As escolhidas aparecem na ordem do dia (a mesma de
+ * Aulas do card "Chamadas de hoje" do início (`limit`, ou mais se todas pedem ação já): primeiro as chamadas
+ * abertas, as aulas acontecendo e as esquecidas, que nunca ficam escondidas; depois as por vir e, só então, as já
+ * feitas. A hora nova de uma aula já respondida (sameAs) e a cancelada não tiram o lugar de nenhuma. As escolhidas aparecem na ordem do dia (a mesma de
  * `slots`, por horário); as demais ficam no "Ver todas".
  */
 export function pickHomeSlots<T extends HomeSlot>(
@@ -705,10 +710,12 @@ export function pickHomeSlots<T extends HomeSlot>(
   now: Date,
   limit: number,
 ): T[] {
-  return slots
-    .map((slot, index) => ({ slot, index, rank: homeRank(slot, now) }))
+  if (limit <= 0) return [];
+  const ranked = slots.map((slot, index) => ({ slot, index, rank: homeRank(slot, now) }));
+  const urgent = ranked.filter(({ rank }) => rank === 0).length;
+  return ranked
     .sort((a, b) => a.rank - b.rank || a.index - b.index)
-    .slice(0, Math.max(0, limit))
+    .slice(0, Math.max(limit, urgent))
     .sort((a, b) => a.index - b.index)
     .map(({ slot }) => slot);
 }

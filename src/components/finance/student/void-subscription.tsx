@@ -33,7 +33,7 @@ export function VoidSubscriptionForm({
   notice,
   intro,
   reason = "",
-  reasonNote,
+  cancelReason = null,
   submitLabel = "Confirmar anulação",
   error,
   message,
@@ -52,8 +52,8 @@ export function VoidSubscriptionForm({
   intro?: string;
   /** O motivo que já vem escrito. */
   reason?: string;
-  /** De onde ele veio. */
-  reasonNote?: string;
+  /** O do cancelamento da mensalidade (lastCancelReason): já vem escrito, e a dica diz de onde veio. */
+  cancelReason?: string | null;
   submitLabel?: string;
   error: ActionState<undefined> | null;
   message: ReactNode;
@@ -75,11 +75,11 @@ export function VoidSubscriptionForm({
           id={reasonId}
           name="reason"
           label="Motivo da anulação"
-          hint={`${reasonNote ? `${reasonNote} ` : ""}De ${L.voidReasonMin} a ${L.voidReasonMax} caracteres. Não registre dados de saúde.`}
+          hint={`${cancelReason ? "É o motivo do cancelamento da mensalidade: mude se precisar. " : ""}De ${L.voidReasonMin} a ${L.voidReasonMax} caracteres. Não registre dados de saúde.`}
           minLength={L.voidReasonMin}
           maxLength={L.voidReasonMax}
           rows={2}
-          defaultValue={(sent ?? error?.values)?.reason ?? reason}
+          defaultValue={(sent ?? error?.values)?.reason ?? cancelReason ?? reason}
           errors={error?.fieldErrors?.reason}
         />
       </FormFields>
@@ -132,6 +132,7 @@ export function VoidPastSubscription({
   notice,
   billedCompetences,
   voided,
+  cancelReason = null,
 }: {
   slug: string;
   subscriptionId: string;
@@ -141,6 +142,8 @@ export function VoidPastSubscription({
   /** Meses com mensalidade não cancelada: com algum, a frase entra no lugar do botão. */
   billedCompetences: readonly string[];
   voided: boolean;
+  /** O motivo com que a mensalidade desta ligação foi cancelada, de quem parou (lastCancelReason). */
+  cancelReason?: string | null;
 }) {
   const [state, formAction, pending, sent] = useAttemptAction(
     voidSubscriptionAction.bind(null, slug, subscriptionId, useOpenedBy()),
@@ -167,6 +170,7 @@ export function VoidPastSubscription({
           reasonId={reasonId}
           label={`Anular ligação: ${label}`}
           notice={notice}
+          cancelReason={cancelReason}
           error={error}
           message={message}
           onCancel={() => {

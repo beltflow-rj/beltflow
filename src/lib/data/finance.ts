@@ -211,7 +211,7 @@ export type InvoiceList = {
   competence: string;
   today: string;
   items: InvoiceListItem[];
-  /** Quem parou e ainda deve no mês (stoppedOwing), sem depender da busca; null se o filtro deixou alguém de fora. */
+  /** Quem parou e ainda deve no mês (stoppedOwing), sem depender da busca; null se a lista não leu todos (listReadsStopped). */
   stopped: StoppedOwing[] | null;
 };
 
@@ -303,8 +303,7 @@ export async function listInvoices(
   const filter = query.filter ?? "all";
   const search = query.q ? payerMatcher(query.q) : null;
   // Busca de uma letra só (ou só símbolos) não filtra nada: devolve vazio em vez de tudo.
-  if (query.q && query.q.trim() !== "" && !studentSearchTerm(query.q))
-    return { competence, today, items: [], stopped: null };
+  if (tooShort(query.q)) return { competence, today, items: [], stopped: null };
 
   const supabase = await createClient();
   const rows = await fetchAllRows<InvoiceDbRow>((from, to) => {
@@ -356,16 +355,66 @@ export async function listInvoices(
         byPtName(a.studentName, b.studentName) ||
         a.registrationNumber - b.registrationNumber,
     );
-  const complete = filter === "all" || filter === "pending";
-  const stopped = complete ? stoppedOwing(all.map(({ item }) => item)) : null;
+  const stopped = listReadsStopped(query) ? stoppedOwing(all.map(({ item }) => item)) : null;
   return { competence, today, items, stopped };
+}
+
+/** Uma letra só, ou só símbolos: a busca não consulta nada. */
+const tooShort = (q: string | undefined) => Boolean(q?.trim()) && !studentSearchTerm(q!);
+
+/** A leitura da lista já traz quem parou e ainda deve? Num filtro mais estreito, ou na busca curta, não. */
+export const listReadsStopped = ({ filter = "all", q }: Pick<InvoiceListQuery, "filter" | "q">) =>
+  (filter === "all" || filter === "pending") && !tooShort(q);
+
+/**
+ * Quem parou e ainda deve no mês, quando a lista não os leu (listReadsStopped): só as mensalidades deles, e só o que o
+ * cartão mostra. É a mesma regra de stoppedOwing, com o corte no banco. Como a lista, só para quem vê o financeiro.
+ */
+export async function listStoppedOwing(
+  academyId: string,
+  competence: string,
+): Promise<StoppedOwing[]> {
+  if (!isCompetence(competence)) return [];
+  const supabase = await createClient();
+  const rows = await fetchAllRows(
+    (from, to) =>
+      supabase
+        .from("invoices")
+        .select(
+          "id, status, amount_cents, paid_cents, students!inner(id, full_name, status, archived_at)",
+          { count: "exact" },
+        )
+        .eq("academy_id", academyId)
+        .eq("competence", competence)
+        .in("status", ["open", "partial"])
+        .or(`status.in.(${AWAY_STATUSES.join(",")}),archived_at.not.is.null`, {
+          referencedTable: "students",
+        })
+        .order("id")
+        .range(from, to),
+    INVOICES_ERROR,
+  );
+  return stoppedOwing(
+    rows.map((r) => ({
+      studentId: r.students.id,
+      studentName: r.students.full_name,
+      studentStatus: r.students.status,
+      studentArchived: r.students.archived_at !== null,
+      balanceCents: balanceCents(r.status, r.amount_cents, r.paid_cents),
+    })),
+  );
 }
 
 /**
  * Quem parou (afastado, inativo, cancelado ou arquivado) e ainda deve a mensalidade do mês, por nome, das linhas que a
- * lista já leu, antes da busca. Outra leitura ao mesmo tempo levava segundos numa academia recém-importada.
+ * lista já leu, antes da busca. Outra leitura da lista ao mesmo tempo levava segundos numa academia recém-importada.
  */
-export function stoppedOwing(items: readonly InvoiceListItem[]): StoppedOwing[] {
+export function stoppedOwing(
+  items: readonly Pick<
+    InvoiceListItem,
+    "studentId" | "studentName" | "studentStatus" | "studentArchived" | "balanceCents"
+  >[],
+): StoppedOwing[] {
   return items
     .filter((i) => i.balanceCents > 0 && (i.studentArchived || isAway(i.studentStatus)))
     .map((i) => ({

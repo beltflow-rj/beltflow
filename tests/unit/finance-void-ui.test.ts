@@ -814,6 +814,29 @@ describe("vindo de cancelar a mensalidade de quem parou", () => {
     expect(reason(render(stopped({ studentStatus: "active" })))?.trim()).toBe("");
   });
 
+  it("pela ficha, com o plano já encerrado: a anulação em Planos anteriores também traz o motivo", () => {
+    opened.inline = true;
+    const ended = { current: null, history: [plan({ endsOn: "2026-12-31" })] };
+    expect(reason(render(stopped(ended)))?.trim()).toBe("Mudou de cidade");
+    expect(reason(render(stopped({ ...ended, studentStatus: "active" })))?.trim()).toBe("");
+    // O cancelamento era de outra ligação.
+    const other = [plan({ id: "66666666-0000-4000-8000-000000000009", endsOn: "2026-12-31" })];
+    expect(reason(render(stopped({ ...ended, history: other })))?.trim()).toBe("");
+  });
+
+  it("a ficha de quem parou diz a mensalidade em aberto, com o link do mês, antes de encerrar o plano", () => {
+    const html = render({
+      studentStatus: "cancelled",
+      current: plan({ billedCompetences: ["2026-12-01"] }),
+      invoices: [{ ...partialInvoice, status: "open", payments: [], paidCents: 0 }],
+    });
+    const warning = /<div role="status"[^>]*>.*?<p[^>]*>(.*?)<\/p>/.exec(html)![1]!;
+    expect(text(warning).trim()).toBe(
+      "Aluno cancelado com plano aberto. O plano não se encerra sozinho e as mensalidades continuam sendo geradas. A mensalidade de dezembro de 2026 está em aberto: se ele não vai pagar nem essa, cancele-a antes. Se ele não vai mais pagar, encerre o plano abaixo.",
+    );
+    expect(warning).toContain('href="/app/academia-demo/finance?month=2026-12"');
+  });
+
   it("com mensalidade que fica, abre Encerrar plano, com o último dia que para a cobrança", () => {
     const current = plan({
       startsOn: "2026-10-01",

@@ -238,6 +238,8 @@ function readPage(world: World) {
     student,
     current,
     history,
+    // O que ele já deve não muda os passos: vai à parte, entre o fato e eles.
+    owed: warning?.owed ? plain(warning.owed) : null,
     reading: warning && { fact: warning.fact, next: next!, ...readNext(next!) },
     planNow: current ? null : (endingPlanText(student, texts) ?? NO_PLAN),
     correct: last && limits && { id: last.id, ...limits },
@@ -892,7 +894,7 @@ describe("quem segue o texto ao pé da letra, relendo a tela a cada passo", () =
         .replace(/\s+/g, " ")
         .trim();
     for (const world of WORLDS.filter((_, i) => i % 50 === 0)) {
-      const { student, current, history, reading, planNow, correct } = page(world);
+      const { student, current, history, reading, owed, planNow, correct } = page(world);
       const html = renderToStaticMarkup(
         createElement(FinanceSection, {
           slug: "academia-demo",
@@ -915,7 +917,7 @@ describe("quem segue o texto ao pé da letra, relendo a tela a cada passo", () =
       )?.[1];
       const name = describeWorld(world);
       expect(warning ? text(warning) : null, name).toBe(
-        reading && `${reading.fact} ${reading.next}`,
+        reading && `${reading.fact} ${owed ? `${owed} ` : ""}${reading.next}`,
       );
       if (planNow) expect(text(html), name).toContain(planNow);
       const buttons = [...html.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map(

@@ -132,17 +132,20 @@ describe("homeHighlight", () => {
     );
   });
 
-  it("todas as aulas já passaram: leva à frequência", () => {
+  it("todas as aulas já passaram: com uma só, leva à chamada dela; com mais, à frequência", () => {
     const closed = slot("Manhã", "2026-12-19T10:00:00Z", "07:00", {
       action: "review",
       session: { id: "s1", status: "closed", cancelReason: null },
     });
     const view = run("owner", [closed]);
-    expect(view.action).toEqual({
-      kind: "link",
-      href: paths.attendance,
-      label: "Ver a frequência",
-    });
+    expect(view.action).toEqual({ kind: "link", href: paths.roll("s1"), label: "Ver a chamada" });
+    const attendance = { kind: "link", href: paths.attendance, label: "Ver a frequência" };
+    expect(run("owner", [closed, closed]).action).toEqual(attendance);
+    // Quem não pode ver a chamada, ou a que ninguém pode mais fazer: a lista do dia.
+    expect(run("owner", [{ ...closed, action: "none" }]).action).toEqual(attendance);
+    expect(run("instructor", [{ ...closed, action: "expired", session: null }]).action).toEqual(
+      attendance,
+    );
     expect(view.description).toBe("A aula de hoje já passou. Confira como ficou a chamada.");
   });
 
@@ -172,7 +175,7 @@ describe("homeHighlight", () => {
     ).toBe("A aula de Kids das 09:00 ficou sem chamada.");
   });
 
-  it("aula que terminou sem chamada: o destaque diz qual, e leva à frequência", () => {
+  it("aula que terminou sem chamada: o destaque diz qual, e abre a chamada dela", () => {
     const missed = slot("Kids", "2026-12-19T12:00:00Z", "09:00");
     const night = slot("Noite", "2026-12-19T22:00:00Z", "19:00", {
       action: "review",
@@ -182,7 +185,7 @@ describe("homeHighlight", () => {
     expect(view.description).toBe(
       "A aula de Kids das 09:00 ficou sem chamada. Abra a chamada para registrar quem treinou.",
     );
-    expect(view.action).toMatchObject({ kind: "link", href: paths.attendance });
+    expect(view.action).toEqual({ kind: "open", slot: missed });
     const other = slot("Manhã", "2026-12-19T10:00:00Z", "07:00");
     expect(run("owner", [other, missed]).description).toBe(
       "2 aulas de hoje ficaram sem chamada. Abra as chamadas para registrar quem treinou.",
@@ -214,7 +217,7 @@ describe("homeHighlight", () => {
     it("o professor vê só as dele, com o aviso no link ao lado", () => {
       expect(view()).toMatchObject({
         description: `${MINE} Abra a chamada para registrar quem treinou.`,
-        action: { kind: "link", href: paths.attendance },
+        action: { kind: "open", slot: seven },
         secondary: SEE_ALERT,
       });
       expect(view({ slots: [nine, night] }).action).toMatchObject({ label: "Ver o aviso" });
@@ -333,6 +336,26 @@ describe("homeHighlight", () => {
         slots: [done, doubt],
       });
       expect(readOnly.description).toBe(which);
+    });
+
+    it("a esquecida, quando é uma só e sem dúvida, abre dali; com mais, ou somente leitura, a lista do dia", () => {
+      const missed = slot("Kids", "2026-12-19T12:00:00Z", "09:00");
+      const early = slot("Livre", "2026-12-19T10:00:00Z", "07:00");
+      expect(run("instructor", [done, missed]).action).toEqual({ kind: "open", slot: missed });
+      const attendance = { kind: "link", href: paths.attendance, label: "Ver a frequência" };
+      expect(run("owner", [done, early, missed]).action).toEqual(attendance);
+      const his = { ...missed, instructor: { id: "eu", fullName: "Lia", active: true } };
+      const view = (input: object) =>
+        homeHighlight({
+          ...{ role: "owner" as const, fullName: "", now: NOW, paths, instructorId: "eu" },
+          ...{ slots: [early, his], ...input },
+        });
+      // A dele abre dali, e a frase conta a outra.
+      expect(view({})).toMatchObject({
+        action: { kind: "open", slot: his },
+        description: expect.stringContaining("Mais 1 aula de hoje também ficou sem chamada."),
+      });
+      expect(view({ readOnly: true }).action).toEqual(attendance);
     });
 
     it("na dúvida, a aula de agora e a próxima também não têm botão: o destaque leva à frequência", () => {
@@ -729,8 +752,13 @@ describe("homeHighlight", () => {
             expect(view([other, mine], { role })).toMatchObject({
               description: "Adulto começa às 19:00.",
               action: { kind: "open", slot: mine },
-              note: "A de Kids das 18:00 está na Agenda de hoje.",
+              note: "A de Kids das 18:00, com lia, está na Agenda de hoje.",
             });
+          // Acabou com a chamada aberta: também diz de quem é.
+          const later = { role, now: new Date("2026-12-19T22:05:00Z"), alerts: null };
+          expect(view([going(six), mine], later).note).toBe(
+            "A chamada de Kids das 18:00, com lia, continua aberta.",
+          );
           expect(view([six], { role })).toMatchObject({
             description: "Kids, com lia, está acontecendo agora, até as 19:00.",
             action: { kind: "open", slot: six },

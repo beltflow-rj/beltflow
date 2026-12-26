@@ -1349,9 +1349,11 @@ test.describe("Sprint 05 — Mensalidades na ficha do aluno", () => {
     await expect(
       section.getByRole("status").filter({
         hasText:
-          "Aluno inativo com plano aberto. O plano não se encerra sozinho e as mensalidades continuam sendo geradas. Se ele não vai mais pagar, encerre o plano abaixo.",
+          "Aluno inativo com plano aberto. O plano não se encerra sozinho e as mensalidades continuam sendo geradas. A mensalidade de ",
       }),
-    ).toBeVisible();
+    ).toContainText(
+      " está em aberto: se ele não vai pagar nem essa, cancele-a antes. Se ele não vai mais pagar, encerre o plano abaixo.",
+    );
     await expect(
       section.getByText("Aluno arquivado, inativo ou cancelado não recebe plano novo."),
     ).toBeVisible();

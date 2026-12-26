@@ -61,6 +61,13 @@ function pilotTerms() {
     .replace(" (`docs/legal/DATA_INVENTORY.md`, seção 7, item 3)", " (anexo 3, seção 7, item 3)");
 }
 
+/** Os três textos em papel e o que vem aí, sem o título do arquivo e um nível abaixo. */
+function paperNotices() {
+  return doc("NOTICES_DRAFT.md")
+    .replace(/^# .*\n/, "")
+    .replace(/^## /gm, "### ");
+}
+
 function appTexts() {
   const current = terms.PORTAL_TERMS[terms.PORTAL_TERMS_VERSION];
   const paragraphs = (list) => list.map((text) => `${text}\n`).join("\n");
@@ -134,10 +141,9 @@ ${notice.map((s) => `#### ${s.title}\n\n${paragraphs(s.paragraphs)}`).join("\n")
 
 No convite, a academia não muda o texto. Ele não cita os termos: a pessoa os lê antes de entrar (parte 1). O e-mail vai com as letras escondidas, porque a mensagem pode ser encaminhada, e não há nome de aluno.
 
-## 5. O que ainda não existe e precisa de texto
+## 5. Avisos e autorizações em papel
 
-- **Termo para a equipe da academia** (dono, administração, professores e financeiro), que hoje cria a conta sem ver nada. No piloto, pode ser em papel.
-- **Autorização de uso da foto do aluno**, com a versão para o responsável do menor.
+${paperNotices()}
 `;
 }
 

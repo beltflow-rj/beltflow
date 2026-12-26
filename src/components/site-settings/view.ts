@@ -86,12 +86,14 @@ export function normalizeWhatsapp(value: string): string {
 
 /**
  * O número guardado, no campo de edição: o daqui como nas outras telas, porque o 55 volta sozinho ao salvar. O resto
- * vai com o "+", para salvar de novo não mexer no DDI.
+ * vai com o "+", para salvar de novo não mexer no DDI. Daqui é só o que tem o 55 gravado: 12125551234 é de Nova York, e
+ * tem os 11 dígitos de um celular do DDD 12.
  */
 export function whatsappField(value: string | null | undefined): string {
   if (!value || !/^\d+$/.test(value)) return value ?? "";
   const local = formatPhoneBR(value);
-  return local.startsWith("(") && normalizeWhatsapp(local) === value ? local : `+${value}`;
+  const ours = /^55\d{10,11}$/.test(value) && normalizeWhatsapp(local) === value;
+  return ours ? local : `+${value}`;
 }
 
 /** Instagram: só o usuário, sem @ nem endereço (aceita colar o link do perfil). */

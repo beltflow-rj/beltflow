@@ -84,6 +84,12 @@ describe("normalização do editor", () => {
       ["5555999990000", "(55) 99999-0000"],
       // Com um dígito a mais, sem o + o 55 se perderia.
       ["5521333344442", "+5521333344442"],
+      // De fora, com o tamanho de um número daqui: sem o + parecia o DDD 12.
+      ["12125551234", "+12125551234"],
+      ["34912345678", "+34912345678"],
+      ["4930123456", "+4930123456"],
+      // Tem o 55 e não é número daqui: o celular começa com 9.
+      ["5512125551234", "+5512125551234"],
     ] as const) {
       expect(whatsappField(stored)).toBe(shown);
       expect(normalizeWhatsapp(shown)).toBe(stored);

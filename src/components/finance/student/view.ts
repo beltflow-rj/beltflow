@@ -537,14 +537,42 @@ function stopText(
 }
 
 /**
+ * A mensalidade deste mês, ainda em aberto, antes de como parar o que vem: encerrar o plano não tira a que já saiu, e a
+ * pessoa parava ali. Cancelá-la vem primeiro, porque muda o último dia do plano. Só conta, sem mandar, a paga em parte,
+ * que não se cancela, e a de quem tem outra para cancelar antes (cancelFirst). As dos meses de antes são de quando ele
+ * treinava, e estão nos totais. null: a deste mês não saiu, ou já se resolveu.
+ */
+function owedText(
+  { today, invoices }: StudentPlans,
+  { cancelFirst }: PlanStop,
+  canManage: boolean,
+): NoticeText | null {
+  const month = competenceOf(today);
+  const owed = invoices.find(
+    (i) => i.competence === month && (i.status === "open" || i.status === "partial"),
+  );
+  if (!owed || cancelFirst.includes(month)) return null;
+  // Um link por vez (invoicesToCancel).
+  const which = cancelFirst.length > 0 ? formatCompetence(month) : { month };
+  if (owed.status === "partial")
+    return ["A mensalidade de ", which, " foi paga só em parte, e o resto está em aberto."];
+  const asks = canManage && cancelFirst.length === 0;
+  return [
+    "A mensalidade de ",
+    which,
+    ` está em aberto${asks ? ": se ele não vai pagar nem essa, cancele-a antes" : ""}.`,
+  ];
+}
+
+/**
  * Aviso da regra 9, no alto da seção Mensalidades: aluno afastado, fora de atividade ou arquivado com plano que
  * ainda cobra ou que continua aberto (nada se encerra sozinho). `next` é a saída, que só vale na academia que
- * grava. null: quem treina continua pagando, e quem parou já não tem o que parar.
+ * grava, e `owed`, o que já saiu e ele deve (owedText). null: quem treina continua pagando, e quem parou já não tem o que parar.
  */
 export function openPlanWarning(
   student: StudentPlans,
   canManage: boolean,
-): { fact: string; next: NoticeText } | null {
+): { fact: string; owed: NoticeText | null; next: NoticeText } | null {
   const { studentStatus: status, studentArchived: archived } = student;
   const stop = isAway(status) || archived ? planStop(student) : null;
   if (!stop) return null;
@@ -552,6 +580,7 @@ export function openPlanWarning(
   const open = stop.plan.endsOn === null ? " com plano aberto" : "";
   return {
     fact: `Aluno ${situation}${open}. ${planFact(stop)}`,
+    owed: owedText(student, stop, canManage),
     next: stopText(stop, status, { canManage, open: IN_SECTION }),
   };
 }
@@ -575,26 +604,30 @@ export function stopShortcut(student: StudentPlans): StopShortcut | null {
   return { mode: step.exit, until: step.until };
 }
 
-/** O motivo do último cancelamento de mensalidade do plano aberto de quem parou: já vem escrito ao anular a ligação. */
-export function lastCancelReason({
-  current,
-  studentStatus,
-  studentArchived,
-  invoices,
-}: {
-  current: { id: string } | null;
-  studentStatus: StudentStatus;
-  studentArchived: boolean;
-  invoices: readonly {
-    subscriptionId: string;
-    cancelledAt: string | null;
-    cancelReason: string | null;
-  }[];
-}): string | null {
-  if (!current || !(isAway(studentStatus) || studentArchived)) return null;
+/**
+ * O motivo do último cancelamento de mensalidade da ligação `subscriptionId`, de quem parou: já vem escrito ao anulá-la,
+ * a do plano aberto e a de Planos anteriores.
+ */
+export function lastCancelReason(
+  {
+    studentStatus,
+    studentArchived,
+    invoices,
+  }: {
+    studentStatus: StudentStatus;
+    studentArchived: boolean;
+    invoices: readonly {
+      subscriptionId: string;
+      cancelledAt: string | null;
+      cancelReason: string | null;
+    }[];
+  },
+  subscriptionId: string | undefined,
+): string | null {
+  if (!subscriptionId || !(isAway(studentStatus) || studentArchived)) return null;
   const at = (instant: string | null) => Date.parse(instant ?? "") || 0;
   const [last] = invoices
-    .filter((i) => i.cancelledAt && i.subscriptionId === current.id)
+    .filter((i) => i.cancelledAt && i.subscriptionId === subscriptionId)
     .toSorted((a, b) => at(b.cancelledAt) - at(a.cancelledAt));
   return last?.cancelReason ?? null;
 }
@@ -761,6 +794,9 @@ export function switchPlanForm(
 /** O motivo que já vem escrito quando se anula só para trocar de plano. Dá para mudar. */
 export const SWITCH_REASON = "Troca de plano antes do primeiro mês.";
 
+/** Anulou para trocar de plano? O banco só guarda o motivo: vale o que já vem escrito, também com algo a mais no fim. */
+const voidedToSwitch = (reason: string | null) => /^\s*troca de plano\b/i.test(reason ?? "");
+
 /** Os dias que "Corrigir último dia" aceita, iguais aos do banco (end_subscription). */
 export type LastDayLimits = {
   earliest: string;
@@ -903,12 +939,16 @@ type RedoLink = PlanLink & {
   discountKind: DiscountKind;
   discountValue: number | null;
   createdAt: string;
+  voidReason: string | null;
 };
 
 /**
  * Quem anula para dar o desconto liga de novo com o mesmo plano, a mesma data e o mesmo vencimento, e em branco eles
  * mudavam sem aviso (ensaio do piloto). Vale para a última anulada, há até uma semana e sem outra ligação feita depois.
- * O desconto não vem: é ele que se quer mudar. A data não vem se outro plano ainda vale ou já ocupa aquele dia.
+ * O desconto não vem: é ele que se quer mudar. A data não vem se outro plano ainda vale ou já ocupa aquele dia: aí vale a de sempre
+ * (firstStartDate), que nunca fica no passado. O dia seguinte ao fim dele podia ser de meses atrás, e a academia
+ * cobraria os meses que o aluno passou sem plano. Anulada para trocar de plano, e a troca parou no meio: o plano também
+ * não vem, porque salvar sem olhar a desfazia.
  */
 export function linkToRedo(
   student: {
@@ -928,16 +968,23 @@ export function linkToRedo(
   if (todayIn(timeZone, new Date(link.voidedAt)) < addDaysIso(today, -REDO_DAYS)) return null;
 
   const last = lastEndedPlan(history);
-  const taken = last !== null && (last.endsOn >= today || last.endsOn >= link.startsOn);
-  const startsOn = (taken && neighborDay(last.endsOn, 1)) || link.startsOn;
-  const hasPlan = plans.some((p) => p.id === link.planId);
+  const taken = last && (last.endsOn >= today || last.endsOn >= link.startsOn) ? last : null;
+  const startsOn = taken ? firstStartDate(today, taken.endsOn) : link.startsOn;
+  const moved =
+    taken && startsOn !== link.startsOn
+      ? [
+          `A data de início mudou, de ${formatDateBR(link.startsOn)} para ${startsOn === today ? "hoje" : formatDateBR(startsOn)}, porque o plano ${taken.planName} ${taken.endsOn < today ? "foi" : "vale"} até ${formatDateBR(taken.endsOn)}.`,
+        ]
+      : [];
+  const switching = voidedToSwitch(link.voidReason);
+  const hasPlan = !switching && plans.some((p) => p.id === link.planId);
   const due =
     link.dueDay === null
       ? `o vencimento (o padrão da academia, dia ${student.defaultDueDay})`
       : `o vencimento (dia ${link.dueDay})`;
   const came = [
     ...(hasPlan ? ["o plano"] : []),
-    ...(startsOn === link.startsOn ? ["a data de início"] : []),
+    ...(moved.length === 0 ? ["a data de início"] : []),
     due,
   ];
   const list = new Intl.ListFormat("pt-BR").format(came);
@@ -945,17 +992,29 @@ export function linkToRedo(
     link.discountKind === "none"
       ? []
       : [`Ela tinha ${redoDiscountText(link)}: escolha o desconto de novo.`];
-  const note = [
+  const dates = [
+    ...(moved.length === 0
+      ? [`O início, ${formatDateBR(startsOn)}, e ${due} são os de antes.`]
+      : [sentence(`${due} é o de antes`), ...moved]),
+    ...discount,
+  ];
+  const cameNote = [
     `${list.charAt(0).toUpperCase()}${list.slice(1)} ${came.length > 1 ? "vieram" : "veio"} da ligação anulada.`,
+    ...moved,
     ...(hasPlan ? [] : ["O plano dela foi arquivado: escolha outro."]),
     "Mude o que precisar.",
     ...discount,
   ].join(" ");
   const switchNote = [
     `Passo 2 de 2: escolha o plano novo. A ligação com o plano ${link.planName} foi anulada, e o aluno fica sem plano até você salvar.`,
-    `O início, ${formatDateBR(startsOn)}, e ${due} são os de antes.`,
-    ...discount,
+    ...dates,
   ].join(" ");
+  const note = switching
+    ? [
+        `A troca de plano parou no meio: a ligação com o plano ${link.planName} foi anulada, e o aluno está sem plano. Escolha o plano novo.`,
+        ...dates,
+      ].join(" ")
+    : cameNote;
   return { planId: hasPlan ? link.planId : "", startsOn, dueDay: link.dueDay, note, switchNote };
 }
 
@@ -1006,8 +1065,13 @@ function linkAgainText(
   const next = last ? neighborDay(last.endsOn, 1) : null;
   if (!last || !next || (next < link.startsOn && last.endsOn < today))
     return "Depois de anular, ligue o aluno de novo. A data de início e o vencimento já vêm preenchidos.";
-  const again = `Depois de anular, ligue o aluno de novo a partir de ${formatDateBR(next)}. O vencimento já vem preenchido.`;
+  // A data sugerida é a de hoje, e daí para trás só os dias do outro plano pedem correção.
+  const past = next > link.startsOn && next < today;
+  const again = past
+    ? "Depois de anular, ligue o aluno de novo. A data de início vem com o dia de hoje, e o vencimento já vem preenchido."
+    : `Depois de anular, ligue o aluno de novo a partir de ${formatDateBR(next)}. O vencimento já vem preenchido.`;
+  const before = past ? `uma data até ${formatDateBR(last.endsOn)}` : "uma data anterior";
   return lastDayLimits(last)
-    ? `${again} Para uma data anterior, corrija primeiro o último dia do plano ${last.planName}, em Planos anteriores.`
+    ? `${again} Para ${before}, corrija primeiro o último dia do plano ${last.planName}, em Planos anteriores.`
     : again;
 }

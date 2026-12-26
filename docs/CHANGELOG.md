@@ -23,6 +23,28 @@
 - **O portal** não anuncia treino em dia sem aula.
 - **Novas matrículas** não conta ficha repetida arquivada nem quem saiu e voltou no mesmo dia; a retenção também não conta a repetida como saída.
 - **Scripts do banco:** cada branch pode ter o seu molde (`BF_TEMPLATE`, `node scripts/db-clones.mjs branch-template`).
+## Não lançado — Calendário do piloto com meta mais cedo
+> 26/12/2026. Só documentos. Decisões PC0 a PC5 em `docs/DECISIONS.md`.
+### Mudou
+- **Meta:** subida em 08/01/2027 e primeiro dia em 18/01/2027. 15/02 continua como data limite.
+- **`docs/PILOT_CALENDAR.md`** refeito: a lista do que é do fundador, o que foi apertado, o que acontece se atrasar e quando pagar cada coisa.
+- **Repositório privado e academia do mestre** passam para depois da subida, em 11/01, com o termo assinado.
+
+## Não lançado — Revisão dos consertos do ensaio
+> 26/12/2026. Escolhas W16 a W19 em `docs/DECISIONS.md`. Sem migration.
+### Mudou
+- **Link do e-mail já usado, com uma conta aberta no aparelho:** a tela diz qual é a conta, com Continuar e Sair.
+- **O destaque da Visão geral** abre a chamada esquecida, ou a única do dia, em vez da lista.
+- **Ações:** o título conta só o que pede ação, o mesmo número do menu, e diz os prontos para avaliação à parte.
+- **Ficha de quem parou** diz a mensalidade em aberto antes de mandar encerrar o plano.
+### Corrigido
+- **Ligar de novo depois de anular um plano antigo** não sugere mais uma data que já passou.
+- **Troca de plano parada no meio:** o plano antigo não vem mais escolhido.
+- **Fechar a chamada** espera a troca de professor, e a falha dela fica à vista.
+- **Criar conta e Esqueci minha senha** respondem no mesmo tempo para quem tem conta e para quem não tem.
+- **Agenda de hoje** não esconde mais a aula esquecida nem a que está acontecendo.
+- **WhatsApp de fora do Brasil,** no site, não aparece mais como número daqui.
+- **Quem parou e ainda deve** aparece também com a busca de uma letra.
 
 ## Não lançado — Consertos do ensaio da primeira semana
 > 25/12/2026. Relatório: `docs/sprints/PILOT_WEEK_REHEARSAL.md`. Escolhas W1 a W15 em `docs/DECISIONS.md`. Sem migration.

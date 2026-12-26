@@ -155,8 +155,8 @@ async function todaySlots(
       missed !== 0 ||
       [...slots, ...overnight].some(({ action }) => action === "open" || action === "continue")) &&
     (await isAcademyReadOnly(academyId));
-  // No card, primeiro o que pede ação agora (chamada aberta, aula acontecendo ou por vir); as
-  // aulas que já passaram ficam para o "Ver todas" quando não cabem.
+  // No card, primeiro o que pede ação agora (chamada aberta, aula acontecendo ou esquecida) e o que
+  // está por vir; as já feitas e as canceladas ficam para o "Ver todas" quando não cabem.
   return {
     date,
     slots,
