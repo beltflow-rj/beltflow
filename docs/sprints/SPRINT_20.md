@@ -1,6 +1,6 @@
 # Sprint 20a: o aplicativo da academia
 
-> 26/12/2026. Plano em `docs/sprints/SPRINT_20_PLAN.md`, contrato com as fontes em `docs/sprints/sprint-20/CONTRACT.md`. Uma migration, `20270101002700`. **As escolhas A10 a A17 esperam a confirmação do fundador** (`docs/DECISIONS.md`). As partes 20b (notificações) e 20c (recado) não foram feitas.
+> 26/12/2026. Plano em `docs/sprints/SPRINT_20_PLAN.md`, contrato com as fontes em `docs/sprints/sprint-20/CONTRACT.md`. Uma migration, `20270101002700`. **As escolhas A10 a A17 esperam a confirmação do fundador** (`docs/DECISIONS.md`). As partes 20b e 20c estão no fim deste arquivo.
 
 ## O que entrou
 - **Um aplicativo por academia,** instalado pelo navegador, com o nome, o ícone e a cor dela. Sem aparência própria, vale a da BeltFlow, com tudo igual.
@@ -63,3 +63,38 @@ O Next monta os metadados a cada link que aparece na tela. Agora eles só têm e
 - **Junção com a Sprint 19:** ela não cita `public_app`. Se alguma migration de número maior que 2700 tirar as funções do `anon` em massa, devolve as duas. A `erase_academy` é trocada no corpo em vigor e aceita as tabelas da 19.
 - `CLAUDE.md` precisa dizer que o `anon` agora executa `public_site` **e** `public_app` (não alterado aqui, como pedido).
 - A cobrança única de R$ 100 (4c) está descrita no contrato, seção 7, e não foi construída.
+
+# Sprints 20b e 20c: avisos no celular e recado para o aluno
+
+> 26/12/2026. Contrato: `docs/sprints/sprint-20/CONTRACT_20B.md`. O banco e o envio já estavam prontos; aqui entraram as telas, **sem migration nova**. **As escolhas A36 a A44 esperam a confirmação do fundador** (`docs/DECISIONS.md`). Nenhum aviso de verdade foi enviado.
+
+## O que existe
+| Tela | Quem | O que faz |
+|---|---|---|
+| Início do portal e Visão geral | Aluno, responsável e quem dá baixa, no aplicativo instalado | Convite **Ligar os avisos**. A pergunta do celular só vem depois do toque. "Agora não" vale para sempre naquele aparelho |
+| **Avisos no celular** (`/portal/<academia>/avisos` e `/app/<academia>/notices`) | A própria pessoa | Este aparelho (ligado, desligado, recusado com os passos do aparelho dela, sem aplicativo, iPhone velho, navegador sem avisos, sem resposta) e quais avisos quer, inclusive o e-mail |
+| **Configurações, Avisos no celular** | Dono e administrador | Liga e desliga cada aviso, com o que aparece na tela bloqueada. **Mensalidade em atraso** vem desligada e pede confirmação. Quantos alunos têm alguém que recebe, quem falta e o caminho para o link ou o convite |
+| **Quem atrasou** (`/app/<academia>/finance/overdue`) | Dono, financeiro e professor liberado | Um cartão por aluno: mês, quanto falta, há quantos dias, **Abrir WhatsApp** para a pessoa certa e **Receber** |
+| **Recado para o aluno**, na ficha | Dono, administrador e professor | Quem vai ler, escrever, os enviados e retirar. Separado de **Observações da equipe** |
+| Recados e Início do portal | Aluno e responsável | Os recados de cada filho, com a marca **Novo** |
+| Parar de receber e-mail | Quem recebeu o e-mail | Um botão, sem login, e onde religar |
+
+`public/sw.js` mostra sempre o aviso, reaproveita a janela aberta só em telas de leitura, abre só endereços do próprio site e conta ao servidor quando o navegador troca o endereço. A tela "Sem internet" não mudou.
+
+## Toques medidos
+Do aviso à mensagem pronta no WhatsApp: **2** (o aviso e **Abrir WhatsApp**). O terceiro é o de enviar.
+
+## O que falta
+- **A lista dos outros aparelhos da pessoa** (pedida no item 2): o banco não a devolve, e fazer isso pede uma função nova. A tela mostra só este aparelho e diz a saída para um celular perdido: trocar a senha. Conferido: a troca encerra as outras sessões.
+- **Saber se o recado foi lido:** o banco não guarda.
+
+## Quem já aceitou os termos
+A versão passou para `2026-12-portal-provisorio-5`. Quem aceitou outra não é chamado de novo, e o registro continua com a versão que leu. Um convite aberto antes da publicação pede para recarregar a página. **Para o advogado:** os avisos pedem o toque da pessoa, mas o e-mail de reserva, não.
+
+## Provas
+@@PROVAS@@
+
+Capturas em `docs/sprints/sprint-20/captures-20b/`.
+
+## Só o aparelho de verdade prova
+Os passos novos de `docs/sprints/sprint-20/PHONE_TEST.md`: a pergunta do iPhone e do Android, o aviso com o celular bloqueado, o ícone e o nome, o som do segundo aviso, onde o toque abre, e o silêncio depois de Sair. No teste do navegador, a permissão e o registro no Google são de mentira.
