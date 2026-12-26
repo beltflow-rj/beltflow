@@ -46,9 +46,9 @@ Vou começar um piloto gratuito com uma academia, em 18/01/2027, com cerca de [n
 1. **Termo do piloto (anexo 1).** Quem assina enquanto a empresa não tem CNPJ, limite de responsabilidade num serviço gratuito em teste, foro e se a assinatura eletrônica basta.
 2. **Papéis na LGPD.** A divisão acima está certa? O próprio termo basta como acordo de tratamento de dados, ou preciso de outro documento?
 3. **Dados de menores.** Qual a base legal, o que a academia precisa colher do responsável e o que precisa ficar registrado. Hoje o sistema só guarda que a equipe declarou ter informado o responsável.
-4. **Foto.** O texto da autorização, inclusive para menores, como a pessoa volta atrás e quando a foto sai.
+4. **Foto.** O texto da autorização, inclusive para menores, como a pessoa volta atrás e quando a foto sai. O rascunho também está no anexo 2, parte 5.
 5. **Textos do aplicativo (anexo 2).** Termos e privacidade do portal, ciência no cadastro, aviso do site e mensagens prontas. Pode corrigir direto no arquivo.
-6. **Equipe da academia.** Hoje o dono, a administração, os professores e o financeiro criam a conta sem ver termo nenhum. Preciso de um texto curto, que no piloto pode ser assinado em papel.
+6. **Equipe da academia.** Hoje o dono, a administração, os professores e o financeiro criam a conta sem ver termo nenhum. Preciso de um texto curto, que no piloto pode ser assinado em papel. O rascunho está no anexo 2, parte 5, junto com o aviso que a academia manda aos alunos e responsáveis. Pode corrigir.
 7. **Cadastro inicial feito por mim.** Vou receber e digitar dados de alunos, inclusive de menores e fotos, em nome da academia. A autorização no termo basta? O que a academia precisa me confirmar por escrito antes de mandar? Propus apagar tudo em até 7 dias depois que ela conferir; no Drive, cada um apaga os arquivos que enviou. A conta gratuita do Google serve, ou preciso da versão para empresas, que tem contrato de tratamento de dados?
 8. **Exclusão e prazos.** O que apagar quando a pessoa pede, o que pode ficar sem o nome, o que a lei manda guardar (pagamentos, por exemplo) e por quanto tempo. O termo tem prazos em branco para você preencher.
 9. **Vazamento ou acesso indevido.** Quem avisa quem, e em quanto tempo.

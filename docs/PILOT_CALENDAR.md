@@ -42,7 +42,7 @@ A data depende de três coisas:
 | Cadastro inicial | Seis dias, com folga | Três dias, de 12 a 14/01 |
 
 - **O que não sei:** se o advogado consegue em 8 dias úteis. Para ajudar, o pedido vai em duas partes: primeiro o que trava o primeiro aluno, e depois os textos do portal, que só abre depois do primeiro dia.
-- **O que ainda falta escrever:** o aviso que o mestre manda aos alunos e responsáveis. Não há rascunho no projeto, e o advogado precisa dele até 28/12 ou escreve do zero.
+- **O aviso que o mestre manda aos alunos e responsáveis,** o termo da equipe e a autorização de foto têm rascunho em `docs/legal/NOTICES_DRAFT.md` e vão no anexo 2 do advogado
 - **O que não se corta para ganhar tempo:** nenhum dado real entra antes do termo assinado e das quatro condições da seção 9 do `docs/CLOUD_RUNBOOK.md`. O aviso aos alunos também não se corta.
 - **Janeiro é mês de férias:** a primeira semana pode ter pouca gente, e isso pesa na comparação com os números de antes. Anote na conversa com o mestre quanto cai a frequência em janeiro.
 
