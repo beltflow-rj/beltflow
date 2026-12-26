@@ -112,7 +112,7 @@ export default async function AccountPage() {
         </Card>
 
         {notices.length > 0 ? (
-          <Card className="lg:col-span-2">
+          <Card id="avisos" className="scroll-mt-6 lg:col-span-2">
             <CardHeader>
               <CardTitle>
                 <h2 className="text-xl font-extrabold tracking-[-0.02em]">Avisos</h2>

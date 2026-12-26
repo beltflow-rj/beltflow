@@ -80,6 +80,8 @@ type Reply = { status: number; headers?: Record<string, string> } | "silence" | 
  */
 export async function fakePushService(
   reply: (request: Received) => Reply = () => ({ status: 201 }),
+  /** Zero: qualquer porta livre. */
+  listenOn = 0,
 ) {
   const received: Received[] = [];
   const server = createServer((request, response) => {
@@ -99,7 +101,7 @@ export async function fakePushService(
       response.writeHead(answer.status, answer.headers).end();
     });
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => server.listen(listenOn, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
   const send: typeof fetch = (input, init) => {
     const url = new URL(String(input));

@@ -44,7 +44,7 @@ function OverdueCard({ student, receiveHref }: { student: OverdueStudent; receiv
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         <WhatsappLink offer={offer} about={studentName} />
         <WritableOnly>
-          <Button asChild variant="ghost" className="h-11 rounded-full px-4">
+          <Button asChild variant="outline" className="bg-card h-11 rounded-full px-4">
             <Link href={receiveHref} prefetch={false}>
               <HandCoins aria-hidden />
               Receber

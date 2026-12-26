@@ -15,7 +15,7 @@ const page = (title: string, content: string, status = 200) =>
 <meta name="robots" content="noindex"><title>${title}</title><style>
 body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#fff;color:#1a2230;font:1rem/1.5 system-ui,sans-serif}
 main{max-width:22rem;padding:2rem 1.5rem;text-align:center}h1{margin:0 0 .5rem;font-size:1.75rem;line-height:1.15}p{margin:0 0 1.5rem}
-button{min-height:3rem;padding:0 1.5rem;border:0;border-radius:999px;background:#1b3a6b;color:#fff;font:inherit;font-weight:700;cursor:pointer}
+button{min-height:3rem;padding:0 1.5rem;border:0;border-radius:999px;background:#1b3a6b;color:#fff;font:inherit;font-weight:700;cursor:pointer}a{color:inherit;font-weight:700}
 @media(prefers-color-scheme:dark){body{background:#17181b;color:#f3f4f6}button{background:#8fb3ee;color:#101828}}
 </style></head><body><main><h1>${title}</h1>${content}</main></body></html>`,
     {
@@ -56,5 +56,8 @@ export async function POST(request: NextRequest) {
     console.error("notices: unsubscribe unavailable");
     return failed();
   }
-  return page("Pronto", "<p>Você não vai mais receber estes e-mails.</p>");
+  return page(
+    "Pronto",
+    '<p>Você não vai mais receber estes e-mails.</p><p>Mudou de ideia? Religue em <a href="/account#avisos">Minha conta, Avisos</a>.</p>',
+  );
 }
