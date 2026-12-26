@@ -72,3 +72,6 @@ RLS ligada, sem policy e sem nenhum grant, nem para a chave de serviço. Tudo po
 - pgTAP `79_subscription_contract.sql` (159) e as linhas novas em `40`, `59` e `64`. Sabotagens S1600 a S1652 (grupo `21b-contrato`).
 - Unitários `contract-domain.test.ts`, `contract-actions.test.ts` e `e2e-groups.test.ts`.
 - Navegador `contract.spec.ts`, no computador e no celular (360 px). Ele publica no banco local, o que vale para toda academia fora do piloto, e tira as versões dele no fim: não rode ao mesmo tempo que outro spec no mesmo banco. O `scripts/e2e-groups.mjs` o roda sozinho, depois dos dois grupos; no GitHub, cada parte tem o próprio banco e roda um spec por vez.
+
+## Prova de concorrência (26/12/2026)
+Com duas conexões no banco local: o preço da academia muda enquanto o dono aceita. O aceite espera a outra conexão. Se a mudança é confirmada, ele é recusado (`contract_terms_changed`); se é desfeita, ele vale.
