@@ -74,6 +74,9 @@ vi.mock("next/navigation", async (importOriginal) => ({
   useRouter: () => ({ refresh: () => {} }),
 }));
 vi.mock("@/lib/data/finance", () => ({ STUDENT_INVOICES_LIMIT: 12 }));
+vi.mock("@/features/finance/receipt", () => ({
+  paymentReceiptAction: async () => ({ status: "idle" }),
+}));
 vi.mock("@/features/finance/actions", () => {
   const action = async () => ({ status: "idle" });
   return {

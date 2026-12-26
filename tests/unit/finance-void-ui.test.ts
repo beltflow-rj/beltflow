@@ -49,6 +49,9 @@ vi.mock("@/components/forms/form-parts", async (importOriginal) => {
   };
   return { ...parts, useFormError };
 });
+vi.mock("@/features/finance/receipt", () => ({
+  paymentReceiptAction: async () => ({ status: "idle" }),
+}));
 vi.mock("@/features/finance/actions", () => {
   const action = async () => ({ status: "idle" });
   return {
@@ -711,7 +714,10 @@ describe("ligar de novo depois de anular", () => {
     // Sem ligação anulada, nada vem de lugar nenhum.
     const fresh = formOf(render({ history: [past()] }), "Ligar a um plano");
     expect(text(fresh)).not.toContain("vieram da ligação anulada");
-    expect(fresh).toMatch(/<input(?=[^>]*name="startsOn")(?=[^>]*value="2026-12-10")/);
+    expect(fresh).toMatch(/<input(?=[^>]*name="startsOn")(?=[^>]*value="2027-01-01")/);
+    // A pergunta do primeiro mês é só da ligação nova: refazer continua com a data de lá.
+    expect(text(fresh)).toContain("Primeira mensalidade");
+    expect(text(form)).not.toContain("Primeira mensalidade");
   });
 });
 
@@ -739,12 +745,13 @@ describe("a regra de datas mostra a saída", () => {
     }
   });
 
-  it("a data já vem no primeiro dia aceito: hoje, ou o seguinte ao fim do plano que ainda vale", () => {
+  it("a data já vem no mês que vem ou, se o plano de antes ainda vale nele, no dia seguinte ao fim", () => {
     opened.current = "subscribe";
     const startsOn = (finance: Partial<StudentFinance>) =>
       render(finance).match(/<input[^>]*name="startsOn"[^>]*>/)?.[0];
-    expect(startsOn({ history: [past()] })).toContain('value="2026-12-10"');
+    expect(startsOn({ history: [past()] })).toContain('value="2027-01-01"');
     expect(startsOn({ history: [past({ endsOn: "2026-12-31" })] })).toContain('value="2027-01-01"');
+    expect(startsOn({ history: [past({ endsOn: "2027-01-15" })] })).toContain('value="2027-01-16"');
     expect(startsOn({ current: plan(), history: [past()] })).toContain('value="2026-12-10"');
   });
 });
