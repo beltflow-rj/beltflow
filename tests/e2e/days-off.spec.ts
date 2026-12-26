@@ -335,6 +335,12 @@ test.describe("ausência combinada", () => {
     await expect(page.getByText(badge)).toBeVisible();
     await expect(page.getByRole("button", { name: "Justificada", pressed: true })).toHaveCount(0);
     await look(page, "chamada-ausencia");
+    // Em 320 px, a data do selo não pode sair cortada.
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: 320, height: 844 });
+    const cut = await page.getByText(badge).evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(cut).toBeLessThanOrEqual(0);
+    await page.setViewportSize(size);
 
     // Na ficha: trocar a data e tirar.
     await page.goto(url.student(academy.slug, bruno));
