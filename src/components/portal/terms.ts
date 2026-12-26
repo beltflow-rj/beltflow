@@ -20,6 +20,33 @@ export type PortalTerms = {
 
 /** Todas as versões, da mais nova para a mais antiga. */
 export const PORTAL_TERMS = {
+  "2026-12-portal-provisorio-5": {
+    label: "Versão provisória de 26 de dezembro de 2026",
+    notice:
+      "Estes termos são provisórios e podem mudar. A versão em vigor fica em “Termos e privacidade”, no portal.",
+    termsOfUse: {
+      title: "Termos de uso do portal",
+      paragraphs: [
+        "O portal mostra os seus treinos na academia (ou os do seu filho, se você é o responsável legal): faixa e graus, frequência, mensalidades, certificados, campeonatos e horários. Mostra também os recados que a academia escreve: para todos, para uma turma ou só para você. Ele só mostra; quem registra, escreve e corrige é a academia.",
+        "No aplicativo da academia, você pode ligar avisos no celular, como mensalidade perto de vencer, dia sem aula e recado novo. É opcional. Você escolhe quais quer e desliga quando quiser, em “Avisos no celular”.",
+        "A conta é pessoal. Não compartilhe a sua senha. Se alguém entrar com ela, avise a academia.",
+        "A graduação é decidida pelo mestre da academia. O portal não aprova nem sugere promoção.",
+        "A academia pode encerrar o seu acesso a qualquer momento, por exemplo quando a matrícula é cancelada. O responsável deixa de ver os dados do aluno quando ele completa 18 anos.",
+      ],
+    },
+    privacyPolicy: {
+      title: "Política de privacidade",
+      paragraphs: [
+        'Os dados são da academia: é ela quem decide como usar os seus dados (na lei, ela é a "controladora"). A BeltFlow guarda e mostra esses dados em nome dela.',
+        "No portal você vê só o mínimo: nada do cadastro de outros alunos, de quem marcou a presença ou de anotações internas da equipe. O texto dos recados é da academia.",
+        "Guardamos da sua conta o nome, o e-mail, a data do último acesso, a data do aceite e a versão destes textos. Não vendemos dados.",
+        "Se você ligar os avisos, guardamos também um endereço que o navegador cria naquele aparelho, e quais avisos você quer. Ele não diz onde você está. Desligar ou sair da conta apaga o endereço.",
+        "O aviso chega pelo serviço do seu aparelho: Apple, Google, Microsoft ou Mozilla. Ele vai fechado, e essas empresas não leem o texto. Na tela bloqueada não aparecem nome de aluno, valor nem o texto do recado. Guardamos por 60 dias que o aviso saiu, sem o texto.",
+        "Sem avisos ligados no celular, a mensalidade e o dia sem aula podem ir para o seu e-mail, enviados pela Resend, uma empresa dos Estados Unidos. Todo e-mail desses tem o link “Parar de receber”.",
+        "Para pedir acesso, correção ou exclusão dos seus dados, fale com a academia.",
+      ],
+    },
+  },
   "2026-12-portal-provisorio-4": {
     label: "Versão provisória de 24 de dezembro de 2026",
     notice:
@@ -93,7 +120,7 @@ export const PORTAL_TERMS = {
 export type PortalTermsVersion = keyof typeof PORTAL_TERMS;
 
 /** A versão em vigor: a que o convite mostra e que o aceite grava. */
-export const PORTAL_TERMS_VERSION = "2026-12-portal-provisorio-4" satisfies PortalTermsVersion;
+export const PORTAL_TERMS_VERSION = "2026-12-portal-provisorio-5" satisfies PortalTermsVersion;
 
 export const PORTAL_TERMS_VERSION_LABEL = PORTAL_TERMS[PORTAL_TERMS_VERSION].label;
 
