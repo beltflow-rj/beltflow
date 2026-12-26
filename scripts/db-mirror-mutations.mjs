@@ -129,14 +129,14 @@ const MIGRATIONS = [
 // recria de novo com a trava: M80 e M81 mutam a versão em vigor, nela. M82 e M83: o app.
 // SQLACC (revisão antes do piloto) recria accept_invitation, create_invitation e verify_guardian_link:
 // M42, M43 e P03 mutam a versão em vigor, nela. SQLROLL recria
-// portal_overview, student_attendance_summary e academy_attendance_rate: P10, S04, S26, S37 e F06. SQL10DI
+// portal_overview, student_attendance_summary e academy_attendance_rate: S04, S26, S37 e F06. SQL10DI
 // recria import_students (M62, M68, M77 a M79); SQLINV, os RPCs da mensalidade (F01, F02); SQLPRIV, os
 // conversão (L04); SQLGRAD, step_criteria (G32). SQLPHOTO recria
 // certificate_candidates (C12). SQLERASE recria os guardas (G20). SQLARCH recria set_student_photo (C25).
 // SQLBASE (Sprint 12) cria os números de antes (N01 a N03).
 // SQLMURAL (Sprint 14) cria o Mural (N04 a N12).
 // SQLDAYS, SQLABS e SQLREADS (Sprint 19b): dias sem aula, ausência combinada e as leituras (N13 a N19); a exportação
-// (M73) e o prazo do professor (S01, S02) mutam a versão em vigor, nelas.
+// (M73), o portal (P10) e o prazo do professor (S01, S02) mutam a versão em vigor, nelas.
 const [
   SQL,
   SQL04,
@@ -1137,7 +1137,7 @@ const MUTATIONS = [
   ],
   [
     "P10 portal_overview chama require_role (matriz da equipe)",
-    SQLROLL,
+    SQLABS,
     "  v_academy uuid := private.portal_resolve(p_academy_slug, p_student_id);\n  v_today date := private.today_in(v_academy);\n  v_now timestamp",
     "  v_academy uuid := private.portal_resolve(p_academy_slug, p_student_id);\n  v_role public.academy_role := private.require_role(v_academy, array['owner']::public.academy_role[]);\n  v_today date := private.today_in(v_academy);\n  v_now timestamp",
   ],
