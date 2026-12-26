@@ -54,6 +54,7 @@ const isAction = (request: { method(): string; headers(): Record<string, string>
 test("o dono libera em Equipe, e o professor recebe em até 6 toques, com recibo e Recebi hoje", async ({
   page,
   browser,
+  browserName,
   baseURL,
   isMobile,
 }) => {
@@ -80,7 +81,8 @@ test("o dono libera em Equipe, e o professor recebe em até 6 toques, com recibo
     baseURL,
     locale: "pt-BR",
     timezoneId: "America/Sao_Paulo",
-    permissions: ["clipboard-read", "clipboard-write"],
+    // O motor do Safari não conhece estas permissões.
+    ...(browserName === "webkit" ? {} : { permissions: ["clipboard-read", "clipboard-write"] }),
     viewport: isMobile ? { width: 320, height: 720 } : { width: 1280, height: 800 },
   });
   const mat = await phone.newPage();
@@ -117,7 +119,8 @@ test("o dono libera em Equipe, e o professor recebe em até 6 toques, com recibo
   await button(mat, /^Recibo de/).click();
   await mat.getByRole("button", { name: "Copiar" }).click();
   await expect(mat.getByText("Recibo copiado.")).toBeVisible();
-  expect(await mat.evaluate(() => navigator.clipboard.readText())).toContain("R$ 110,00");
+  if (browserName !== "webkit")
+    expect(await mat.evaluate(() => navigator.clipboard.readText())).toContain("R$ 110,00");
   await expect(mat.getByRole("link", { name: /^Abrir WhatsApp/ })).toHaveAttribute(
     "href",
     /wa\.me\/5521977776666/,
@@ -380,10 +383,9 @@ test("a tela ficou aberta de ontem para hoje: Hoje é o dia de agora, e nada ent
   await loginAs(page, teacher, PASSWORD);
   // A página como o servidor a mandou ontem.
   const yesterday = addDaysIso(today, -1);
-  let served = 0;
+  // Toda abertura da página, também a repetida pelo Safari. A tela que se atualiza pede outro endereço (?_rsc=).
   await page.route("**/receive", async (route) => {
-    if (route.request().method() !== "GET" || served > 0) return route.fallback();
-    served += 1;
+    if (route.request().method() !== "GET") return route.fallback();
     const response = await route.fetch();
     const body = (await response.text())
       .replaceAll(yesterday, "@@")
@@ -416,7 +418,6 @@ test("a tela ficou aberta de ontem para hoje: Hoje é o dia de agora, e nada ent
   expect((await payments(made)).map((p) => p.paid_on)).toEqual([today]);
 
   // Voltando para a aba: atualiza sozinha.
-  served = 0;
   await page.goto(receiveUrl(academy.slug));
   await search(page, "bruno");
   await button(page, `Receber ${formatCompetence(month)}`).click();
