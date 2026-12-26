@@ -203,14 +203,14 @@ export function missedRollWarning(
   };
 }
 
+/** Os avisos de sumiço: "Sem treinar" e "Possível abandono". */
+export function isAbsenceKind(kind: AlertKind): boolean {
+  return kind === "absence_short" || kind === "absence_long";
+}
+
 /** Tipos cuja ação é falar com a pessoa (mensagem e registro de contato). */
 export function isContactKind(kind: AlertKind): boolean {
-  return (
-    kind === "absence_short" ||
-    kind === "absence_long" ||
-    kind === "invoice_overdue" ||
-    kind === "lead_unattended"
-  );
+  return isAbsenceKind(kind) || kind === "invoice_overdue" || kind === "lead_unattended";
 }
 
 export type AlertLink = { href: string; label: string };

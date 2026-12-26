@@ -41,14 +41,20 @@ A ordem importa: cada passo usa o anterior.
     - **Ver:** a BeltFlow devolve uma lista, com uma mensagem que diz como abrir e o que tirar. É a academia que confere antes de entregar, porque a lista pode trazer dado de outra pessoa. O prazo é de 15 dias desde o pedido (o advogado ainda confirma): mande no mesmo dia.
     - **Apagar:** no app, o dono só consegue arquivar.
 
+14. **Os dias da academia:**
+    - **Feriado e recesso:** em **Frequência → Dias sem aula**, registrem juntos o próximo, de um dia a outro, para a academia toda ou algumas turmas. A tela diz quantas aulas saem antes de gravar. O motivo é só da equipe. Depois, ela oferece o recado do Mural já escrito.
+    - **Aluno que avisou:** na ficha, **Ausência combinada**, ou no próprio aviso "Sem treinar", em **Mais → Avisou quando volta**. Segura o aviso até a volta. Não muda a situação, as faltas nem a cobrança, e não é lugar para motivo de saúde.
+    - **Aula experimental:** em Interessados, escolham a turma ao agendar. É por ela que o professor vê "Experimental hoje", com o nome e a idade.
+
 O cartão **Primeiros passos**, na Visão geral, acompanha essa lista. O passo da equipe só fica feito quando alguém aceita o convite. O link do convite aparece uma vez, e o BeltFlow não manda e-mail: copie e envie. Perdeu o link? Equipe → Convites pendentes → Revogar, e crie outro.
 
 ## 2. Professor
 1. Entrar pelo convite. O e-mail de confirmação pode ser aberto em qualquer aparelho e pede um toque no botão "Confirmar e-mail". Se o link vencer (1 hora), usar "Esqueci minha senha": chega outro link, que confirma o e-mail e pede uma senha nova. No fim, "Voltar ao convite" leva de volta ao aceite; se ele não aparecer, é só abrir o link do convite de novo.
 2. **Chamada pelo celular:** aulas do dia, marcar presença com um toque e aula extra. **Sem internet:** continue marcando e deixe a chamada aberta na tela. O que faltou sai sozinho quando ela voltar. Se outra pessoa mudou o mesmo aluno nesse meio tempo, vale o que está no sistema, e a tela pergunta. Ensaiem uma vez com o celular em modo avião.
-3. **Fechar a chamada no fim da aula.** Só aula com a chamada fechada conta na frequência, e quem ficou sem marcação recebe falta. Marcou na turma errada: "Desfazer marcações". Cancelou por engano: "Reabrir aula" (o professor, até 48 horas depois da aula). Esqueceu de abrir: **Aulas sem chamada**, em Frequência, mostra as dos últimos 7 dias, para fazer agora ou dizer que não houve. A Visão geral do dono avisa das duas.
-4. Ficha do aluno: turmas e frequência.
-5. Fale com a BeltFlow.
+3. **Fechar a chamada no fim da aula.** Só aula com a chamada fechada conta na frequência, e quem ficou sem marcação recebe falta. Marcou na turma errada: "Desfazer marcações". Cancelou por engano: "Reabrir aula" (o professor, até 72 horas depois da aula). Esqueceu de abrir: **Aulas sem chamada**, em Frequência, mostra as dos últimos 7 dias, para fazer agora ou dizer que não houve. A Visão geral do dono avisa das duas.
+4. Ficha do aluno: turmas, frequência e **Ausência combinada**, para quem avisou que volta em tal dia. Na chamada, ela aparece ao lado do nome e não marca nada sozinha.
+5. **Experimental hoje**, no alto da chamada: o nome e a idade de quem vem conhecer. O contato fica com o mestre.
+6. Fale com a BeltFlow.
 
 ## 3. Financeiro
 1. Mensalidades: planos, gerar as do mês (antes de confirmar, o total, os **Afastados que serão cobrados**, os **Ativos sem plano** e os **Experimentais sem plano**, que talvez já tenham se matriculado; depois, **Falta cancelar a mensalidade**, se aparecer), registrar pagamento, **Registrar vários pagamentos** com o extrato na mão, pendências.
@@ -58,11 +64,12 @@ O cartão **Primeiros passos**, na Visão geral, acompanha essa lista. O passo d
 ## 4. Aluno e responsável (portal)
 1. **Alunos → Convidar para o portal**, turma por turma. A tela separa **Falta conferir**, **Falta convidar** e **Precisa de acerto** (sem e-mail, por exemplo), cria o link e abre o WhatsApp com o texto pronto. O BeltFlow não manda nada: quem envia é o mestre. São até 30 convites por hora, e cada link vale 30 dias, uma vez só.
 2. O que o aluno vê: os recados do Mural, frequência, faixa, certificados, mensalidades, campeonatos e horários.
+   - Em feriado ou recesso, "Sem aula de tal a tal dia" e o próximo treino de verdade. Junto da mensalidade em aberto, o telefone da academia, se ele estiver em **Configurações**: confira que é o número em que as famílias devem ligar.
 3. **Responsável: conferir primeiro.** Na porta do treino, o mestre pergunta quem é responsável por quem e confere na mesma tela. Tocou na pessoa errada? **Conferiu por engano? Desfazer**, no próprio cartão. Quem é conferido antes do convite entra e já vê o filho. Quem entrou sem conferência não vê nada, e a Visão geral avisa o mestre.
 4. O e-mail que confirma a conta é do BeltFlow e tem limite: no plano gratuito do Resend, 100 por dia. Mais um motivo para convidar por turma.
 
 ## Acompanhamento
-- Conversa semanal com o mestre; ler as mensagens em **Plataforma → Mensagens** antes de cada conversa.
+- Conversa semanal com o mestre, com a tela **Sua semana** aberta (Visão geral → **Ver a semana**): aulas dadas, presença, quem faltou a todas, quanto entrou e o que ficou pendente, com a semana anterior ao lado. Ler as mensagens em **Plataforma → Mensagens** antes de cada conversa.
 - Na primeira semana, conferir com ele os avisos "Sem treinar" (depois de **Sim, mandei**, o aviso sai da lista e volta em 3 dias se nada mudar): os prazos (7 e 15 dias) se ajustam em Ações → Prazos e mensagens. O aviso só abre para quem perdeu aula, e a aula só conta quando alguém abre a chamada dela.
 - Bugs que impedem o uso vêm antes de qualquer recurso novo.
 - Comparar os números com os de antes no fim do piloto, sem atribuir à BeltFlow o que ela não causou.

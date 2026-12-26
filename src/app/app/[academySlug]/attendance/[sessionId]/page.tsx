@@ -18,6 +18,8 @@ import { isAttendanceDateAllowed } from "@/lib/classes/slots";
 import { requireAcademy } from "@/lib/data/academies";
 import { linkedInstructorId } from "@/lib/data/actions";
 import { getSessionRoll, type SessionRoll } from "@/lib/data/attendance";
+import { listDayTrials, listPlannedAbsences } from "@/lib/data/days";
+import { trialText } from "@/lib/days/domain";
 import { type AcademyRole, can } from "@/lib/permissions/roles";
 import { loadSection } from "@/lib/sections";
 
@@ -47,7 +49,7 @@ function ReadOnlyNotice({ roll, role }: { roll: SessionRoll; role: AcademyRole }
           {/* O professor fora do prazo não tem o "Reabrir aula": diz a quem pedir. */}
           {can.takeAttendance(role) && !roll.canReopen ? (
             <RollNotice tone="info">
-              O prazo de 48 horas para o professor terminou. O dono ou um administrador ainda podem
+              O prazo de 72 horas para o professor terminou. O dono ou um administrador ainda podem
               reabrir a aula.
             </RollNotice>
           ) : null}
@@ -57,7 +59,7 @@ function ReadOnlyNotice({ roll, role }: { roll: SessionRoll; role: AcademyRole }
     case "correction_window_expired":
       return (
         <RollNotice tone="warning">
-          O prazo de 48 horas para o professor terminou. O dono ou um administrador ainda podem
+          O prazo de 72 horas para o professor terminou. O dono ou um administrador ainda podem
           corrigir.
         </RollNotice>
       );
@@ -80,7 +82,7 @@ function ReadOnlyNotice({ roll, role }: { roll: SessionRoll; role: AcademyRole }
 function EditNotice({ roll, role }: { roll: SessionRoll; role: AcademyRole }) {
   if (roll.readOnlyReason !== null) return null;
   const deadline = formatWindowDeadline(roll.correctionWindowEndsAt, roll.timezone);
-  // Professor: prazo de 48 h depois do fim da aula; dono e admin, sem prazo.
+  // Professor: prazo de 72 h depois do fim da aula; dono e admin, sem prazo.
   const instructor = role === "instructor";
   if (roll.session.status === "closed") {
     return (
@@ -117,6 +119,22 @@ export default async function RollPage({
 
   const slug = academy.slug;
   const { session } = roll;
+  // Ausência combinada e experimental do dia (Sprint 19b): as duas falham sozinhas, e a chamada segue sem elas.
+  const [planned, trials] = await Promise.all([
+    can.managePlannedAbsence(role)
+      ? loadSection(
+          listPlannedAbsences(
+            academy.id,
+            session.sessionDate,
+            [...roll.main, ...roll.onLeave].map((s) => s.studentId),
+          ),
+        )
+      : null,
+    can.seeDayTrials(role) && session.status !== "cancelled"
+      ? loadSection(listDayTrials(roll.class.id, session.sessionDate))
+      : null,
+  ]);
+  const trialNames = trials?.ok ? trials.value.map(trialText) : [];
   // Volta para o dia da aula na tela Frequência (ou para hoje, se a aula é de antes da janela).
   const backHref = isAttendanceDateAllowed(session.sessionDate, roll.today)
     ? attendanceDayHref(slug, session.sessionDate, roll.today)
@@ -161,6 +179,15 @@ export default async function RollPage({
         />
       </header>
       <ReadOnlyNotice roll={roll} role={role} />
+      {trialNames.length > 0 ? (
+        <RollNotice tone="info">
+          <span className="font-bold">
+            {session.sessionDate === roll.today ? "Experimental hoje" : "Experimental neste dia"}:{" "}
+            {trialNames.join("; ")}.
+          </span>{" "}
+          Ainda sem cadastro, por isso não está na lista.
+        </RollNotice>
+      ) : null}
     </>
   );
 
@@ -217,6 +244,7 @@ export default async function RollPage({
         }
         notice={<EditNotice roll={roll} role={role} />}
         registerHref={can.editStudents(role) ? newTrialStudentPath(slug) : null}
+        awayUntil={planned?.ok ? Object.fromEntries(planned.value) : {}}
         closeQuestion={
           self ? (
             <RollCloseTeacher

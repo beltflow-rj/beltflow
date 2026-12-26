@@ -12,7 +12,7 @@
 -- 3. Baixe em Export, Download CSV. O resultado tem dado real: não mande a nenhuma IA.
 --
 -- O que não entra, porque o banco não sabe de quem fala ou porque não se entrega a ninguém:
---   - o apelido, ou só um pedaço do nome, escrito num recado, numa aula cancelada, num campeonato, num plano ou no site
+--   - o apelido, ou só um pedaço do nome, escrito num recado, numa aula cancelada, em dias sem aula, num campeonato, num plano ou no site
 --     (entram o nome inteiro e o primeiro com o último), e qualquer nome escrito na ficha de outro aluno;
 --   - na lista do aluno, as entradas, o aparelho e o IP da conta do responsável: só saem na lista dele;
 --   - o que a pessoa fez como equipe da academia, porque fala de outros alunos (a lista diz só quantas vezes);
@@ -161,7 +161,7 @@ with request as (
     "storage.objects": {"uploaded_by": ["Enviada por"]},
     "profiles": {"full_name": ["Nome na conta"], "created_at": ["Conta criada em"]},
     "alerts": {"kind": ["Aviso", "enum", "alert"], "status": ["Situação", "enum", "alert_status"],
-      "last_present_on": ["Último treino"], "since": ["Desde"], "escalated_on": ["Agravou em"],
+      "last_present_on": ["Último treino"], "since": ["Desde"], "no_class_days": ["Dias sem aula"], "escalated_on": ["Agravou em"],
       "episode_ended_on": ["Terminou em"], "competence": ["Mês", "month"], "due_on": ["Vencimento"],
       "amount_cents": ["Valor", "money"], "graduated_on": ["Data da graduação"],
       "belt": ["Faixa", "enum", "belt_color"], "degree": ["Grau"], "source": ["Origem", "enum", "lead_source"],
@@ -191,7 +191,8 @@ with request as (
       "lead_stage": "O interessado foi atendido", "lead_removed": "O interessado saiu",
       "graduated": "Graduação registrada", "not_eligible": "Deixou de cumprir os critérios",
       "certificate_issued": "Certificado emitido", "graduation_voided": "Graduação anulada",
-      "not_certifiable": "A graduação não pede certificado"},
+      "not_certifiable": "A graduação não pede certificado", "planned_absence": "Ausência combinada",
+      "no_class_days": "Não houve aula nesses dias"},
     "contact": {"reached": "Conversamos", "no_answer": "Não atendeu", "left_message": "Deixei recado",
       "message_sent": "Mensagem enviada"},
     "exception": {"world_champion": "Campeão mundial adulto na faixa", "prior_kids_green": "Foi faixa verde no infantil",
@@ -267,6 +268,9 @@ with request as (
   union all
   select 7, p.who, e.starts_on::timestamp at time zone p.tz, 'class_enrollments', e.id::text, null, to_jsonb(e), null
   from person p join public.class_enrollments e on e.student_id = p.id
+  union all
+  select 7, p.who, a.created_at, 'student_planned_absences', a.id::text, null, to_jsonb(a), null
+  from person p join public.student_planned_absences a on a.student_id = p.id
   union all
   select 8, p.who, s.starts_at, 'attendance', t.id::text, null,
          to_jsonb(t) || jsonb_build_object('Chamada', v.label), null
@@ -405,11 +409,11 @@ with request as (
     from public.audit_logs l
     join (values ('announcements', 'de um recado do Mural'), ('class_sessions', 'de uma aula cancelada'),
                  ('championships', 'de um campeonato'), ('membership_plans', 'de um plano da academia'),
-                 ('academy_sites', 'do site da academia')) e (entity, place) on e.entity = l.entity
+                 ('academy_sites', 'do site da academia'), ('no_class_periods', 'de dias sem aula')) e (entity, place) on e.entity = l.entity
     cross join lateral (
       select string_agg(l.old_data ->> k.key, ' | ' order by k.n) as body,
              bool_or(l.old_data ->> k.key is distinct from l.new_data ->> k.key) as changed
-      from unnest('{title,body,cancel_reason,name,notes,description,headline,about}'::text[]) with ordinality k (key, n)
+      from unnest('{title,body,cancel_reason,name,notes,description,headline,about,reason}'::text[]) with ordinality k (key, n)
     ) o
     where l.academy_id = a.id and o.changed
     union all
@@ -427,6 +431,9 @@ with request as (
     union all
     select m.created_at, 'support_messages', m.id::text, 'Mensagem da equipe para a BeltFlow', m.body
     from public.support_messages m where m.academy_id = a.id
+    union all
+    select d.created_at, 'no_class_periods', d.id::text, 'Motivo de dias sem aula', d.reason
+    from public.no_class_periods d where d.academy_id = a.id and d.reason is not null
   ) x (at, source, code, place, body)
   cross join lateral (
     select ' ' || regexp_replace(private.normalize_search(x.body), '[^a-z0-9]+', ' ', 'g') || ' ') t (body)

@@ -24,6 +24,8 @@ export const EXPORT_SUBJECTS = [
   "leads",
   "reported_baselines",
   "announcements",
+  "no_class_periods",
+  "student_planned_absences",
 ] as const;
 export type ExportSubject = (typeof EXPORT_SUBJECTS)[number];
 
@@ -61,6 +63,14 @@ export const EXPORT_FILES: Record<ExportSubject, { file: string; description: st
   announcements: {
     file: "recados.csv",
     description: "Os recados do mural, inclusive os vencidos e os tirados.",
+  },
+  no_class_periods: {
+    file: "dias-sem-aula.csv",
+    description: "Os dias sem aula que a academia registrou, com as turmas e o motivo.",
+  },
+  student_planned_absences: {
+    file: "ausencias-combinadas.csv",
+    description: "Até quando cada aluno avisou que fica fora.",
   },
 };
 
@@ -244,6 +254,10 @@ export const EXPORT_COLUMN_LABELS: Record<string, string> = {
   published_at: "Publicado em",
   edited_at: "Editado em",
   withdrawn_at: "Tirado do mural em",
+  starts_on: "Primeiro dia",
+  ends_on: "Último dia",
+  reason: "Motivo",
+  away_until: "Fora até",
 };
 
 /**
@@ -372,6 +386,16 @@ export const EXPORT_SUBJECT_COLUMNS: Record<ExportSubject, readonly string[]> = 
     "withdrawn_at",
     "id",
   ],
+  no_class_periods: [
+    "starts_on",
+    "ends_on",
+    "audience",
+    "class_names",
+    "reason",
+    "created_at",
+    "id",
+  ],
+  student_planned_absences: ["student_name", "away_until", "created_at", "student_id"],
   certificates: [
     "student_name",
     "number",

@@ -216,7 +216,7 @@ function dayDoneText(slots: readonly DaySlot[], nowMs: number): string {
  * aviso das Ações vira o link ao lado. Fora dela, primeiro uma chamada aberta de hoje (continuar, é trabalho começado);
  * depois a aula de hoje que acabou sem chamada (para o professor, só as dele, e também as de outro dia ainda no prazo
  * dele); para o dono e o administrador, depois as chamadas de outros
- * dias que ninguém fechou (sem fechar, a falta não nasce, e passadas 48 h o professor não fecha
+ * dias que ninguém fechou (sem fechar, a falta não nasce, e passadas 72 h o professor não fecha
  * mais); depois o aviso mais urgente das Ações (Sprint 08a), para todos os papéis; depois a próxima
  * aula de hoje (ou a que está acontecendo) para abrir, ou para conferir, se a turma já tem uma
  * chamada que pode ser a dela; sem aula por abrir, a frequência do
@@ -235,6 +235,7 @@ export function homeHighlight({
   readOnly = false,
   instructorId = null,
   missedBefore = [],
+  offToday = null,
 }: {
   role: AcademyRole;
   fullName: string;
@@ -256,6 +257,8 @@ export function homeHighlight({
   instructorId?: string | null;
   /** Só para o professor: as aulas dele de outros dias, sem chamada, que ele ainda pode fazer (a de prazo mais curto antes). */
   missedBefore?: readonly MissedBefore[];
+  /** Hoje é dia sem aula (Sprint 19b), já em palavras; null: não é. */
+  offToday?: string | null;
 }): HomeHighlight {
   const title = homeGreeting(role, fullName);
   // A hora nova de uma aula já respondida não é outra aula.
@@ -492,7 +495,7 @@ export function homeHighlight({
 
   return {
     title,
-    description: "Nenhuma aula na grade para hoje.",
+    description: offToday ?? "Nenhuma aula na grade para hoje.",
     action: can.manageClasses(role)
       ? { kind: "link", href: paths.classes, label: "Ver turmas" }
       : { kind: "link", href: paths.students, label: "Ver alunos" },

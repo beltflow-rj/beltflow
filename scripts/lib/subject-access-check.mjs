@@ -43,6 +43,9 @@ update public.membership_plans set description = 'Qzmarca Menor, plano ${where}'
 update public.membership_plans set amount_cents = 200 where description = 'Qzmarca Menor, plano ${where}';
 insert into public.academy_sites (academy_id, headline, about, privacy_text_version) values ('${academy}', 'Jiu-Jitsu', 'Qzmarca Menor, site antigo ${where}', 'v1');
 update public.academy_sites set about = 'Qzmarca Menor, site ${where}' where about = 'Qzmarca Menor, site antigo ${where}';
+insert into public.no_class_periods (academy_id, starts_on, ends_on, audience, reason) values ('${academy}', current_date, current_date, 'all', 'Qzmarca Menor, dias sem aula ${where}'),
+  ('${academy}', current_date, current_date, 'all', 'Qzmarca Menor, dias antigos ${where}');
+delete from public.no_class_periods where reason like '%dias antigos%';
 insert into public.support_messages (academy_id, kind, body) values ('${academy}', 'question', 'Qzmarca Menor, mensagem ${where}');
 insert into public.leads (academy_id, full_name, phone, source, message)
 values ('${academy}', 'Qzmarca Mae', '21911110002', 'walk_in', 'qzmarca pergunta o horário ${where}');`;
@@ -424,14 +427,14 @@ export function checkSubjectAccess(check, database) {
     "o nome num recado do Mural aparece, com ou sem maiúsculas, mesmo já corrigido, e o nome só parecido, não",
   );
   check(
-    ["aula", "copa", "plano", "site", "mensagem", "o horário"].every((place) =>
+    ["aula", "copa", "plano", "site", "mensagem", "o horário", "dias sem aula"].every((place) =>
       all.includes(`${place} daqui`),
     ) &&
       // O que a academia já corrigiu só está no Histórico.
-      ["aula antiga", "copa antiga", "plano antigo", "site antigo"].every(
+      ["aula antiga", "copa antiga", "plano antigo", "site antigo", "dias antigos"].every(
         (place) => like(new RegExp(`^Texto antigo d.*Qzmarca Menor, ${place} daqui$`)).length === 1,
       ) &&
-      like(/^Texto antigo /).length === 5 &&
+      like(/^Texto antigo /).length === 6 &&
       rows
         .filter((row) => row.assunto.startsWith("17."))
         .every((row) => /O nome aparece neste texto/.test(row.confira_antes_de_entregar)) &&

@@ -84,7 +84,7 @@ LGPD: mapear finalidades, bases legais, minimização, retenção, direitos de t
 | Vínculo impossível entre academias, mesmo por SQL direto: turma e professor, grade e turma, matrícula e aluno ou turma, aula e turma, horário ou professor, presença e aula ou aluno | FKs compostas `(academy_id, ...)` | `15_classes_constraints.sql` (10 violações, cada uma pelo nome da restrição) |
 | Matriz de papéis: dono e admin gerenciam turmas e grade; dono, admin e professor matriculam e fazem a chamada; o financeiro só consulta | `require_role` nas RPCs + `can.*` | `13_classes_roles.sql` (10 RPCs × 4 papéis), unit `classes-permissions` e `db-mirror` |
 | O financeiro não lê o detalhe das presenças (D-S3-10): não lê `attendance`, só pede o resumo dos últimos 30 dias até hoje e recebe **só o percentual** (as contagens vêm nulas para ele) | policy `attendance_select` + `student_attendance_summary` + `private.attendance_rate` | `13_classes_roles.sql`, `14_attendance_rules.sql` e `db-mirror` (sabotagens: abrir a policy e devolver as contagens ao financeiro são pegas) |
-| Janela de 48 h do professor depois do fim da aula; dono e admin sem janela | `private.session_window_open` (fora do alcance do `authenticated`), espelhada em `canEditSession` | `14_attendance_rules.sql` (no limite exato vale; 1 segundo depois, não), unit `classes-permissions` |
+| Janela de 72 h do professor depois do fim da aula (48 até a Sprint 19b); dono e admin sem janela | `private.session_window_open` (fora do alcance do `authenticated`), espelhada em `canEditSession` | `14_attendance_rules.sql` (no limite exato vale; 1 segundo depois, não), unit `classes-permissions` |
 | Um registro por aluno e aula; uma aula por turma e início, e por horário da grade e data local, inclusive com gravações simultâneas | chave primária, unicidades, `FOR UPDATE` e `on conflict` | `14` e `15`, mais um teste com duas conexões reais |
 | Sem chamada em aula cancelada ou futura; aula só de 2000-01-01 até hoje; hora 24:00 recusada | RPCs + CHECK `class_schedules_starts_before_midnight` | `14_attendance_rules.sql` |
 | O banco decide quem é avulso, e o avulso só pode estar presente; o cliente não envia `drop_in` | `record_attendance` + CHECK `attendance_drop_in_present` | `14` e `15` |
@@ -118,7 +118,7 @@ LGPD: mapear finalidades, bases legais, minimização, retenção, direitos de t
 - **Resultado:** 1 achado médio e 5 baixos ou informativos. Nenhum acesso entre academias, nenhuma escalada de papel.
   - **Médio:** pelo resumo de frequência, o financeiro remontava a chamada dia a dia (janelas de um dia, ou a diferença entre janelas que deslizam). Corrigido: ele só pede os últimos 30 dias até hoje.
   - **Baixos e informativos:** trocar o fuso criava uma segunda aula para o mesmo horário; a hora 24:00 era aceita; datas infinitas ou absurdas eram aceitas; a falta errada de um aluno que saiu ficava presa na frequência; um avulso com falta era possível por SQL direto.
-- **Firmes nos testes do revisor:** grants (nenhuma função executável por `anon` ou `PUBLIC`), isolamento com ids misturados entre academias, janela de 48 h em todas as RPCs da chamada, corrida real de duas conexões no `open_session`, `search_path` vazio em todas as funções e auditoria.
+- **Firmes nos testes do revisor:** grants (nenhuma função executável por `anon` ou `PUBLIC`), isolamento com ids misturados entre academias, janela do professor (48 h na época, 72 h desde a Sprint 19b) em todas as RPCs da chamada, corrida real de duas conexões no `open_session`, `search_path` vazio em todas as funções e auditoria.
 
 **Risco aceito:** quem consulta o percentual de 30 dias todo dia percebe as variações ao longo do tempo. Isso é inerente a mostrar um percentual.
 
@@ -270,6 +270,13 @@ Nenhum achado alto ou médio. Corrigidos: o nome de um ex-integrante da equipe B
 - **Datas de faixa** ficam fora de `students`, porque o financeiro lê a ficha e não vê data de faixa (D-S4-13).
 - **Ninguém confirma o próprio registro nem o de um filho**, também no lote; `private.graduations_approver_guard` é a segunda barreira.
 - **Planos na importação:** a lista de planos só é lida para quem pode ligá-los. Os ids que voltam do navegador são conferidos na prévia contra as listas da academia da URL e, na gravação, pelo banco. O administrador que manda plano é recusado nos dois lugares.
+
+## Controles implementados (Sprint 19b — dias da academia)
+- **Ausência combinada:** sem campo de texto, para ninguém escrever saúde. O financeiro não lê nem grava (RLS e porta de papel). O aluno define a academia; ela nunca vem do cliente.
+- **Dias sem aula:** o motivo é da equipe. O portal recebe só de quando a quando a parada de todas as turmas do aluno vai, sem o motivo nem as outras turmas (teste 73, B13 e B14). No Histórico, o motivo aparece só como alterado.
+- **Experimental do dia:** o professor continua sem ler os interessados (D-S7-11). `class_day_trials` devolve o nome e a idade, só da turma e do dia pedidos, de hoje a 3 dias atrás. Do menor, o primeiro nome dele, nunca o do responsável. O financeiro não chama.
+- **Quem faltou a todas:** nenhum valor em dinheiro; `payments` e `invoices` continuam fechadas ao professor.
+- **Titular:** a ausência combinada sai na exclusão do aluno e aparece na lista de quem pede para ver os dados (`supabase/production/06`). O nome escrito no motivo de um dia sem aula entra no passo 8 da exclusão (`03`) e na parte 17 da lista.
 
 ## Riscos e pendências de segurança
 - **Repositório público (D11):** nunca commitar segredos, dados reais ou e-mails reais. Tornar privado antes do piloto. Num repositório privado de conta pessoal o "Secret scanning" do GitHub não existe: quem procura segredo é um passo do CI, que só avisa **depois** do push. Por isso, **chave que entrou num commit tem de ser trocada**, mesmo que o commit seguinte a apague (`docs/OPERATIONS.md`, "Se uma chave vazar").

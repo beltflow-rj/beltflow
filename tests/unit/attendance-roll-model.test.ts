@@ -108,7 +108,7 @@ const CONFIGS: ModelConfig[] = [
   // Rede limpa (a conexão cai antes de a requisição chegar ou depois de o servidor processar),
   // servidor na ordem de chegada, navegação, voltar do navegador, aula cancelada, avulsos.
   { name: "núcleo", external: false, steps: 60, firstSeed: 1, seeds: 600 },
-  // O mesmo com outro aparelho (marca, arquiva, fecha a chamada) e o prazo de 48 h do professor.
+  // O mesmo com outro aparelho (marca, arquiva, fecha a chamada) e o prazo de 72 h do professor.
   { name: "outro aparelho", external: true, steps: 60, firstSeed: 10_001, seeds: 350 },
   // Os dois na mesma chamada com o sinal ruim: toques que se perdem, páginas que recarregam e o outro
   // aparelho marcando os mesmos alunos. É onde o envio sozinho poderia passar por cima (a trava).

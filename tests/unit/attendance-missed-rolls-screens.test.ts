@@ -23,6 +23,8 @@ const mocks = vi.hoisted(() => ({
   openFails: false,
   day: vi.fn(),
   slots: [] as unknown[],
+  off: [] as unknown[],
+  offPeriods: [] as unknown[],
   classes: [] as unknown[],
   answer: { status: "idle" } as object,
 }));
@@ -50,7 +52,13 @@ vi.mock("@/lib/data/academies", () => ({
 vi.mock("@/lib/data/attendance", () => ({
   listDaySlots: async (...args: unknown[]) => {
     mocks.day(...args);
-    return { slots: mocks.slots, emptyReason: mocks.slots.length === 0 ? "no_schedule" : null };
+    return {
+      slots: mocks.slots,
+      off: mocks.off,
+      offPeriods: mocks.offPeriods,
+      emptyReason:
+        mocks.slots.length > 0 ? null : mocks.off.length > 0 ? "no_class" : "no_schedule",
+    };
   },
   listOpenSessionsBefore: async () => {
     if (mocks.openFails) throw new Error("Falha ao carregar as chamadas em aberto.");
@@ -150,7 +158,7 @@ describe("a seção", () => {
     expect(textOf(html(many(7)))).toContain("Mais 1 aula Turma 7 ");
   });
 
-  it("professor depois das 48 horas: a aula fica na lista, sem botão, com a quem pedir", () => {
+  it("professor depois das 72 horas: a aula fica na lista, sem botão, com a quem pedir", () => {
     const markup = html([item(), item({ key: "velha", className: "Adulto", action: "expired" })]);
     expect(markup.match(/type="submit"/g)).toHaveLength(1);
     expect(textOf(markup)).toContain(
@@ -613,7 +621,7 @@ describe("a página da Frequência", () => {
     mocks.role = "instructor";
     const text = textOf(await page());
     expect(text).toContain(
-      "Hoje ou até 48 horas depois do fim da aula. Passou disso, peça ao dono ou a um administrador.",
+      "Hoje ou até 72 horas depois do fim da aula. Passou disso, peça ao dono ou a um administrador.",
     );
     expect(text).not.toContain("30 dias atrás");
   });

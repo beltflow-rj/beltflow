@@ -8,6 +8,7 @@ import {
   type CashListed,
   type CashPayment,
   type CashPeriod,
+  type CashTotals,
   cashTotals,
   type CashView,
   groupCash,
@@ -55,6 +56,7 @@ async function readPeriod<Row extends TotalRow>(
   academyId: string,
   { from, to }: Days,
   columns: typeof TOTAL_COLUMNS | typeof CASH_COLUMNS,
+  { reversedLater: withLater = true }: { reversedLater?: boolean } = {},
 ): Promise<Row[]> {
   const next = (last: Row | null) => {
     const read = supabase
@@ -75,14 +77,16 @@ async function readPeriod<Row extends TotalRow>(
       CASH_ERROR,
     ),
     // O estorno guarda o instante, em UTC: lê um dia a mais de cada lado, e groupCash fica com o dia da academia.
-    fetchAllAfter<Row>(
-      (last) =>
-        next(last)
-          .lt("paid_on", from)
-          .gte("reversed_at", `${addDaysIso(from, -1)}T00:00:00Z`)
-          .lt("reversed_at", `${addDaysIso(to, 2)}T00:00:00Z`) as unknown as Page,
-      CASH_ERROR,
-    ),
+    withLater
+      ? fetchAllAfter<Row>(
+          (last) =>
+            next(last)
+              .lt("paid_on", from)
+              .gte("reversed_at", `${addDaysIso(from, -1)}T00:00:00Z`)
+              .lt("reversed_at", `${addDaysIso(to, 2)}T00:00:00Z`) as unknown as Page,
+          CASH_ERROR,
+        )
+      : [],
   ]);
   return [...paid, ...reversedLater].toSorted(
     (a, b) => b.paid_on.localeCompare(a.paid_on) || b.recorded_at.localeCompare(a.recorded_at),
@@ -111,6 +115,18 @@ async function toPayments(rows: readonly CashRow[], timezone: string): Promise<C
         }
       : null,
   }));
+}
+
+/** Só os totais, os mesmos da tela do Caixa: "Sua semana". O estornado não soma, e os de antes nem são lidos. */
+export async function getCashTotals(academyId: string, days: Days): Promise<CashTotals> {
+  const rows = await readPeriod<TotalRow>(await createClient(), academyId, days, TOTAL_COLUMNS, {
+    reversedLater: false,
+  });
+  return cashTotals(
+    rows
+      .filter((p) => p.reversed_at === null)
+      .map((p) => ({ method: p.method, amountCents: p.amount_cents })),
+  );
 }
 
 /** O período inteiro, linha por linha: a planilha. */

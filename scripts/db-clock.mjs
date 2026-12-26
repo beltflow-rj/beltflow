@@ -12,15 +12,12 @@
 // antes de rodar; nas migrations só aparece no padrão de students.enrolled_on, que ninguém usa.
 import { spawn } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
-import { availableParallelism } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { CONTAINER, say } from "./lib/local-db.mjs";
+import { CONTAINER, PARALLEL, say, TEMPLATE } from "./lib/local-db.mjs";
 
 const SUPABASE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "supabase");
-// Um banco por núcleo, até cinco: o mesmo teto das sabotagens.
-const PARALLEL = Math.min(5, availableParallelism());
 
 const sqlFiles = (folder) =>
   readdirSync(path.join(SUPABASE, folder))
@@ -82,14 +79,14 @@ create function pg_catalog.clock_timestamp() returns timestamptz language sql vo
 async function runAt(target, index, tests = sqlFiles("tests/database"), movable = false) {
   const seconds = Math.round((Date.parse(target) - Date.now()) / 1000);
   if (Number.isNaN(seconds)) throw new Error(`Data inválida: ${target}`);
-  const database = `bf_clock_${index}`;
+  const database = `bf_clock_${process.pid}_${index}`;
   const report = [];
   try {
     await psql("postgres", "supabase_admin", `drop database if exists ${database} with (force);`);
     await psql(
       "postgres",
       "supabase_admin",
-      `create database ${database} template bf_template owner postgres;`,
+      `create database ${database} template ${TEMPLATE} owner postgres;`,
     );
     // Relógio móvel: o próprio teste muda a diferença, por `bf.clock_offset`.
     const fixed = `interval '${seconds} seconds'`;

@@ -5,7 +5,7 @@
 --   B. Fechar uma chamada atrasada respeita a situação do dia da aula. Só tira falta indevida: quem saiu
 --      da academia depois da aula continua sem falta.
 --   C. reopen_session: a aula cancelada volta a aberta, vazia e sem os campos do cancelamento. Papéis,
---      janela de 48 horas do professor, outra academia, anônimo, academia suspensa, histórico de
+--      janela de 72 horas do professor, outra academia, anônimo, academia suspensa, histórico de
 --      alterações e a aula extra no mesmo horário.
 -- Tudo nasce aqui; nada depende do seed.
 begin;
@@ -151,7 +151,7 @@ select results_eq(
   'A14: fechadas as quatro, as quatro contam');
 
 -- B. Fechar respeita a situação do dia da aula ---------------------------------------------------
--- Aula de ontem às 10:00; o professor fecha hoje, dentro das 48 horas dele, sem marcar ninguém.
+-- Aula de ontem às 10:00; o professor fecha hoje, dentro das 72 horas dele, sem marcar ninguém.
 insert into ids select 'atraso', public.save_class('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', null, 'Atraso', 'all', null, null, null, null, '[]'::jsonb);
 reset role;
 insert into public.class_enrollments (academy_id, class_id, student_id, starts_on)
@@ -235,18 +235,18 @@ select results_eq(
   $$ values ('cancelled', 'Feriado') $$,
   'C21: as recusas não mudaram a aula');
 
--- Janela de 48 horas do professor (D-S3-4), igual à do cancelamento: e1 começou há 5 dias; e2 está no
--- limite exato (fim + 48 h = agora); e3 passou um segundo dele.
+-- Janela de 72 horas do professor (D-S3-4), igual à do cancelamento: e1 começou há 5 dias; e2 está no
+-- limite exato (fim + 72 h = agora); e3 passou um segundo dele.
 reset role;
 insert into ids (name, id) select n, gen_random_uuid() from unnest(array['e1', 'e2', 'e3']) n;
 insert into public.class_sessions (id, academy_id, class_id, session_date, starts_at, duration_minutes, status, cancel_reason, cancelled_at)
 select pg_temp.id(v.name), 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.id('chuva'),
        ((now() - v.ago) at time zone 'America/Sao_Paulo')::date, now() - v.ago, 60, 'cancelled', 'Chuva forte', now() - v.ago
-from (values ('e1', interval '5 days'), ('e2', interval '49 hours'), ('e3', interval '49 hours 1 second')) v (name, ago);
+from (values ('e1', interval '5 days'), ('e2', interval '73 hours'), ('e3', interval '73 hours 1 second')) v (name, ago);
 select tests.authenticate_as('33333333-3333-4333-8333-333333333333');
 select throws_ok($$ select public.reopen_session(pg_temp.id('e1')) $$, 'P0001', 'correction_window_expired',
   'C22: o professor não reabre 5 dias depois');
-select lives_ok($$ select public.reopen_session(pg_temp.id('e2')) $$, 'C23: no limite exato (fim + 48 h) ele ainda reabre');
+select lives_ok($$ select public.reopen_session(pg_temp.id('e2')) $$, 'C23: no limite exato (fim + 72 h) ele ainda reabre');
 select throws_ok($$ select public.reopen_session(pg_temp.id('e3')) $$, 'P0001', 'correction_window_expired',
   'C24: um segundo depois do limite, não');
 select tests.authenticate_as('11111111-1111-4111-8111-111111111111');

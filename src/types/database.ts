@@ -1071,6 +1071,64 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"no_class_period_classes": {
+                  Row: {
+                    "academy_id": string,"class_id": string,"period_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"class_id": string,"period_id": string
+                  }
+                  Update: {
+                    "academy_id"?: string,"class_id"?: string,"period_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "no_class_period_classes_academy_id_class_id_fkey"
+      columns: ["academy_id","class_id"]
+isOneToOne: false
+      referencedRelation: "classes"
+      referencedColumns: ["academy_id","id"]
+    },{
+      foreignKeyName: "no_class_period_classes_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: false
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "no_class_period_classes_academy_id_period_id_fkey"
+      columns: ["academy_id","period_id"]
+isOneToOne: false
+      referencedRelation: "no_class_periods"
+      referencedColumns: ["academy_id","id"]
+    }
+                  ]
+                },"no_class_periods": {
+                  Row: {
+                    "academy_id": string,"audience": string,"created_at": string,"created_by": string | null,"ends_on": string,"id": string,"reason": string | null,"starts_on": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"audience": string,"created_at"?: string,"created_by"?: string | null,"ends_on": string,"id"?: string,"reason"?: string | null,"starts_on": string
+                  }
+                  Update: {
+                    "academy_id"?: string,"audience"?: string,"created_at"?: string,"created_by"?: string | null,"ends_on"?: string,"id"?: string,"reason"?: string | null,"starts_on"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "no_class_periods_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: false
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "no_class_periods_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"onboarding_dismissals": {
                   Row: {
                     "academy_id": string,"dismissed_at": string,"user_id": string
@@ -1519,6 +1577,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"student_planned_absences": {
+                  Row: {
+                    "academy_id": string,"away_until": string,"created_at": string,"created_by": string | null,"id": string,"student_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"away_until": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"student_id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "academy_id"?: string,"away_until"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"student_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "student_planned_absences_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: false
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "student_planned_absences_academy_id_student_id_fkey"
+      columns: ["academy_id","student_id"]
+isOneToOne: true
+      referencedRelation: "students"
+      referencedColumns: ["academy_id","id"]
+    },{
+      foreignKeyName: "student_planned_absences_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"student_ranks": {
                   Row: {
                     "academy_id": string,"belt": Database["public"]['Enums']["belt_color"],"belt_since": string,"degree": number,"graduation_id": string,"id": string,"last_graduated_on": string,"level_id": string,"student_id": string,"track": Database["public"]['Enums']["belt_track"]
@@ -1709,7 +1799,12 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "academy_attendance_rate":
+            "absent_all_sessions":
+{ Args: { "p_academy_id": string,"p_from": string,"p_to": string }; Returns: {
+              "absences": number,"away_until": string,"class_names": (string)[],"full_name": string,"student_id": string
+            }[]
+                           },
+"academy_attendance_rate":
 { Args: { "p_academy_id": string }; Returns: {
               "absent": number,"from_date": string,"present": number,"rate": number,"to_date": string
             }[]
@@ -1745,6 +1840,9 @@ isOneToOne: false
                            },
 "add_lead_event":
 { Args: { "p_channel": string,"p_kind": string,"p_lead_id": string,"p_note": string,"p_outcome": string }; Returns: string
+                           },
+"add_no_class_days":
+{ Args: { "p_academy_id": string,"p_class_ids"?: (string)[],"p_ends_on": string,"p_reason"?: string,"p_starts_on": string }; Returns: string
                            },
 "add_student_note":
 { Args: { "p_body": string,"p_student_id": string }; Returns: string
@@ -1811,8 +1909,16 @@ isOneToOne: false
 "change_student_status":
 { Args: { "p_reason": string,"p_student_id": string,"p_to": Database["public"]['Enums']["student_status"] }; Returns: undefined
                            },
+"class_day_trials":
+{ Args: { "p_class_id": string,"p_on": string }; Returns: {
+              "age": number,"visitor_name": string
+            }[]
+                           },
 "clear_competition_result":
 { Args: { "p_academy_id": string,"p_entry_id": string }; Returns: undefined
+                           },
+"clear_planned_absence":
+{ Args: { "p_student_id": string }; Returns: undefined
                            },
 "clear_reported_baseline":
 { Args: { "p_academy_id": string }; Returns: undefined
@@ -1909,7 +2015,7 @@ isOneToOne: false
                            },
 "get_invitation_preview":
 { Args: { "p_token": string }; Returns: {
-              "academy_name": string,"email_hint": string,"role": Database["public"]['Enums']["academy_role"],"status": string
+              "academy_name": string,"email_hint": string,"role": Database["public"]['Enums']["academy_role"],"status": string,"wrong_account": boolean
             }[]
                            },
 "get_platform_settings":
@@ -1919,7 +2025,7 @@ isOneToOne: false
                            },
 "get_portal_invitation_preview":
 { Args: { "p_token": string }; Returns: {
-              "academy_name": string,"email_hint": string,"kind": string,"status": string
+              "academy_name": string,"email_hint": string,"kind": string,"status": string,"wrong_account": boolean
             }[]
                            },
 "graduation_eligibility":
@@ -1989,8 +2095,18 @@ isOneToOne: false
               "body": string,"created_at": string,"id": string,"kind": string,"page_path": string,"status": string
             }[]
                            },
+"never_came_students":
+{ Args: { "p_academy_id": string }; Returns: {
+              "class_names": (string)[],"counted_days": number,"first_absence_on": string,"full_name": string,"student_id": string
+            }[]
+                           },
 "open_session":
 { Args: { "p_class_id": string,"p_duration_minutes": number,"p_schedule_id": string,"p_session_date": string,"p_start_time": string }; Returns: string
+                           },
+"planned_absences_on":
+{ Args: { "p_academy_id": string,"p_on": string,"p_student_id"?: string }; Returns: {
+              "away_until": string,"returned_on": string,"student_id": string
+            }[]
                            },
 "platform_academies_overview":
 { Args: { "p_plan_code"?: string,"p_status"?: string }; Returns: {
@@ -2078,7 +2194,7 @@ isOneToOne: false
                            },
 "portal_overview":
 { Args: { "p_academy_slug": string,"p_student_id": string }; Returns: {
-              "absent_30d": number,"absent_90d": number,"attendance_rate_30d": number,"attendance_rate_90d": number,"belt": Database["public"]['Enums']["belt_color"],"belt_since": string,"degree": number,"full_name": string,"last_graduated_on": string,"next_class_duration_minutes": number,"next_class_name": string,"next_class_on": string,"next_class_starts_at": string,"next_invoice_amount_cents": number,"next_invoice_competence": string,"next_invoice_due_on": string,"next_invoice_id": string,"next_invoice_overdue": boolean,"next_invoice_paid_cents": number,"next_invoice_status": Database["public"]['Enums']["invoice_status"],"present_30d": number,"present_90d": number,"relation": string,"student_id": string,"today": string,"track": Database["public"]['Enums']["belt_track"],"weeks_streak": number
+              "absent_30d": number,"absent_90d": number,"academy_phone": string,"attendance_rate_30d": number,"attendance_rate_90d": number,"belt": Database["public"]['Enums']["belt_color"],"belt_since": string,"degree": number,"full_name": string,"last_graduated_on": string,"next_class_duration_minutes": number,"next_class_name": string,"next_class_on": string,"next_class_starts_at": string,"next_invoice_amount_cents": number,"next_invoice_competence": string,"next_invoice_due_on": string,"next_invoice_id": string,"next_invoice_overdue": boolean,"next_invoice_paid_cents": number,"next_invoice_status": Database["public"]['Enums']["invoice_status"],"no_class_from": string,"no_class_until": string,"present_30d": number,"present_90d": number,"relation": string,"student_id": string,"today": string,"track": Database["public"]['Enums']["belt_track"],"weeks_streak": number
             }[]
                            },
 "portal_schedule":
@@ -2131,6 +2247,9 @@ isOneToOne: false
                            },
 "remove_member":
 { Args: { "p_membership_id": string }; Returns: undefined
+                           },
+"remove_no_class_days":
+{ Args: { "p_academy_id": string,"p_id": string }; Returns: undefined
                            },
 "reopen_session":
 { Args: { "p_session_id": string }; Returns: undefined
@@ -2212,6 +2331,9 @@ isOneToOne: false
                            },
 "set_plan_archived":
 { Args: { "p_archived": boolean,"p_plan_id": string }; Returns: undefined
+                           },
+"set_planned_absence":
+{ Args: { "p_away_until": string,"p_student_id": string }; Returns: undefined
                            },
 "set_session_instructor":
 { Args: { "p_instructor_id": string,"p_session_id": string }; Returns: undefined

@@ -5,7 +5,11 @@ import Link from "next/link";
 
 import { InitialsAvatar } from "@/components/app/app-shell";
 import { AuthFrame, AuthTitle } from "@/components/auth/auth-frame";
-import { OtherAccountExit, OtherAccountNotice } from "@/components/auth/other-account-notice";
+import {
+  INVITED_ACCOUNT,
+  OtherAccountExit,
+  OtherAccountNotice,
+} from "@/components/auth/other-account-notice";
 import { emailMatchesHint } from "@/components/portal/view";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -138,15 +142,26 @@ export default async function InvitePage({ params }: PageProps<"/invite/[token]"
             feito para {preview.email_hint}; você está conectado como {user.email}.
           </CardDescription>
           <div className="mt-6 grid gap-5">
-            {emailMatchesHint(user.email, preview.email_hint) ? (
-              <OtherAccountExit next={nextPath} />
+            {preview.wrong_account ? (
+              // O banco sabe que a conta é outra, e recusaria o aceite: a saída vem no lugar dele.
+              <OtherAccountNotice
+                emailHint={preview.email_hint}
+                next={nextPath}
+                label={INVITED_ACCOUNT}
+              />
             ) : (
-              <OtherAccountNotice emailHint={preview.email_hint} next={nextPath} />
+              <>
+                {emailMatchesHint(user.email, preview.email_hint) ? (
+                  <OtherAccountExit next={nextPath} />
+                ) : (
+                  <OtherAccountNotice emailHint={preview.email_hint} next={nextPath} />
+                )}
+                <AcceptInvitationForm
+                  token={parsed.data}
+                  needsName={!user.fullName && emailMatchesHint(user.email, preview.email_hint)}
+                />
+              </>
             )}
-            <AcceptInvitationForm
-              token={parsed.data}
-              needsName={!user.fullName && emailMatchesHint(user.email, preview.email_hint)}
-            />
           </div>
         </>
       );

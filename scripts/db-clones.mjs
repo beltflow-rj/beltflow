@@ -12,24 +12,24 @@
 //   node scripts/db-clones.mjs drop <nome>
 //     Apaga a cópia.
 //
+//   node scripts/db-clones.mjs branch-template [-m migration.sql]...
+//     Com BF_TEMPLATE=bf_tpl_<nome>: o seu molde, copiado do bf_template, com as migrations do seu branch. O molde e o
+//     banco dos outros não mudam. Os comandos daqui e o db-clock usam o molde do BF_TEMPLATE.
+//
 // `supabase db reset` e `supabase stop --no-backup` levam as cópias junto: termine antes o que usa uma.
 import { execFileSync, spawn } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
-import { availableParallelism } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { CONTAINER, say } from "./lib/local-db.mjs";
+import { CONTAINER, PARALLEL, say, TEMPLATE } from "./lib/local-db.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TESTS = path.join(ROOT, "supabase", "tests", "database");
 const SABOTAGE = path.join(ROOT, "scripts", "pgtap-sabotage.mjs");
-const TEMPLATE = "bf_template";
-// No CI a máquina tem menos núcleos: um grupo por núcleo, até cinco.
-const PARALLEL = Math.min(5, availableParallelism());
 
 const USAGE =
-  "Uso: node scripts/db-clones.mjs template | test <nome> [-m arquivo] [-t arquivo] [--all] [--keep] | sabotage [grupo] | drop <nome>";
+  "Uso: node scripts/db-clones.mjs template | branch-template [-m arquivo] | test <nome> [-m arquivo] [-t arquivo] [--all] [--keep] | sabotage [grupo] | drop <nome>";
 
 function fail(message) {
   console.error(message);
@@ -42,7 +42,7 @@ function databaseFor(name) {
     fail("Nome inválido: use letras minúsculas, números e _, começando por letra (até 20).");
   }
   const database = `bf_${name}`;
-  if (database === TEMPLATE || name.startsWith("sab_")) fail(`"${name}" é reservado.`);
+  if (database === "bf_template" || /^(sab|tpl)_/.test(name)) fail(`"${name}" é reservado.`);
   return database;
 }
 
@@ -119,6 +119,46 @@ function runTest(database, file) {
   return { plan, passed, failed, clean: failed.length === 0 && passed === plan };
 }
 
+/** Aplica as migrations na ordem dada, cada uma numa transação. Com erro, para tudo. */
+function applyMigrations(database, files) {
+  for (const file of files) {
+    try {
+      docker(
+        [
+          ...["psql", "-U", "postgres", "-d", database, "-X", "-q", "--single-transaction"],
+          ...["-v", "ON_ERROR_STOP=1", "-f", "-"],
+        ],
+        { input: readFileSync(file) },
+      );
+    } catch (error) {
+      fail(`Migration com erro: ${file}\n${error.stderr || error.message}`);
+    }
+    say(`migration ok: ${path.basename(file)}`);
+  }
+}
+
+/** O molde de um branch: o bf_template mais as migrations dele. */
+function makeBranchTemplate(args) {
+  if (TEMPLATE === "bf_template") fail("Diga o seu molde: BF_TEMPLATE=bf_tpl_<nome>.");
+  const files = args.filter((arg) => arg !== "-m");
+  admin(
+    `drop database if exists ${TEMPLATE} with (force)`,
+    `create database ${TEMPLATE} template bf_template owner postgres`,
+  );
+  applyMigrations(TEMPLATE, files);
+  // Os auxiliares dos testes podem ter mudado no branch, e a última migration fica anotada, como no CLI.
+  const versions = files.map((file) => /^(\d{14})_/.exec(path.basename(file))?.[1]).filter(Boolean);
+  docker(
+    ["psql", "-U", "postgres", "-d", TEMPLATE, "-X", "-q", "-v", "ON_ERROR_STOP=1", "-f", "-"],
+    {
+      input: `${readFileSync(path.join(TESTS, "00_helpers.sql"), "utf8")}
+${versions.map((v) => `insert into supabase_migrations.schema_migrations (version) values ('${v}');`).join("\n")}
+analyze;`,
+    },
+  );
+  say(`Molde ${TEMPLATE} pronto, com ${files.length} migration(s) além do bf_template.`);
+}
+
 function test(name, args) {
   const database = databaseFor(name);
   const migrations = [];
@@ -133,20 +173,7 @@ function test(name, args) {
     else fail(`Opção desconhecida: ${args[i]}.\n${USAGE}`);
   }
   if (!keep) clone(database);
-  for (const file of migrations) {
-    try {
-      docker(
-        [
-          ...["psql", "-U", "postgres", "-d", database, "-X", "-q", "--single-transaction"],
-          ...["-v", "ON_ERROR_STOP=1", "-f", "-"],
-        ],
-        { input: readFileSync(file) },
-      );
-    } catch (error) {
-      fail(`Migration com erro: ${file}\n${error.stderr || error.message}`);
-    }
-    say(`migration ok: ${path.basename(file)}`);
-  }
+  applyMigrations(database, migrations);
   const files = all
     ? readdirSync(TESTS)
         .filter((file) => file.endsWith(".sql"))
@@ -171,7 +198,7 @@ function test(name, args) {
 
 /** Roda um grupo numa cópia só dele. Devolve se passou, com a última linha da saída. */
 async function sabotageGroup(group) {
-  const database = `bf_sab_${group.replace(/[^a-z0-9]/g, "_")}`;
+  const database = `bf_sab_${process.pid}_${group.replace(/[^a-z0-9]/g, "_")}`;
   const started = Date.now();
   clone(database);
   try {
@@ -222,6 +249,7 @@ async function sabotage(wanted) {
 
 const [command, ...rest] = process.argv.slice(2);
 if (command === "template") makeTemplate();
+else if (command === "branch-template") makeBranchTemplate(rest);
 else if (command === "test") test(rest[0], rest.slice(1));
 else if (command === "sabotage") await sabotage(rest);
 else if (command === "drop") {

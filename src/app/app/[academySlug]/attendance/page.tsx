@@ -13,6 +13,8 @@ import { AttendanceWeekStrip } from "@/components/classes/attendance-week-strip"
 import { DaySlotCard } from "@/components/classes/day-slot-card";
 import { DaySlotOpenForm } from "@/components/classes/day-slot-open-form";
 import { MissedRolls } from "@/components/classes/missed-rolls";
+import { NoClassLink } from "@/components/days/no-class-link";
+import { OffDay } from "@/components/days/off-day";
 import { RollLinkLabel } from "@/components/classes/roll-link-label";
 import { RollNotice } from "@/components/classes/roll-notice";
 import { TimeRange } from "@/components/classes/time-range";
@@ -319,7 +321,7 @@ export default async function AttendancePage({
         </h2>
         {/* A turma mudou de hora com a tela aberta: a aula sai daqui, e a resposta fica. */}
         <RowResults key={view.date} present={slots.map((slot) => slot.key)}>
-          {slots.length === 0 ? (
+          {emptyReason === "no_class" ? null : slots.length === 0 ? (
             <div className="bg-card shadow-card ring-foreground/[0.06] grid justify-items-center gap-1 rounded-(--radius-card) p-8 text-center ring-1">
               <Beltinho pose="duvida" decorative small className="[--beltinho-size:7.5rem]" />
               <p className="mt-2 font-bold">
@@ -344,12 +346,22 @@ export default async function AttendancePage({
             </ul>
           )}
         </RowResults>
+        <OffDay slug={slug} day={day} />
+        {/* Depois das aulas: no alto, empurrava o botão da chamada para fora da primeira tela do celular. */}
+        {day.off.length > 0 ? null : (
+          <NoClassLink slug={slug} canManage={can.manageNoClassDays(role)} />
+        )}
       </section>
 
       {/* A aula de hoje vem primeiro: na hora do treino, é ela que o professor procura. O destaque e a Visão geral
           trazem até aqui. */}
       {missedRolls && isToday ? (
-        <MissedRolls slug={slug} today={today} result={missedRolls} />
+        <MissedRolls
+          slug={slug}
+          today={today}
+          result={missedRolls}
+          canRegisterOff={can.manageNoClassDays(role)}
+        />
       ) : null}
 
       {extraSession ? (

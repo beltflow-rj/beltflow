@@ -1176,8 +1176,8 @@ describe("slotAction", () => {
     session: { id: "s", status, cancelReason: status === "cancelled" ? "Chuva" : null },
   });
   const during = new Date("2026-12-18T22:30:00Z");
-  const lastMinute = new Date("2026-12-20T23:30:00Z");
-  const expired = new Date("2026-12-20T23:31:00Z");
+  const lastMinute = new Date("2026-12-21T23:30:00Z");
+  const expired = new Date("2026-12-21T23:31:00Z");
   const action = (
     slot: Parameters<typeof slotAction>[0],
     role: AcademyRole,
@@ -1191,26 +1191,26 @@ describe("slotAction", () => {
     expect(action(withSession("closed"), "financial", during)).toBe("none");
   });
 
-  it("professor: abre dentro das 48 h depois do fim; fora delas, 'expired'", () => {
+  it("professor: abre dentro das 72 h depois do fim; fora delas, 'expired'", () => {
     expect(action({ ...unopened, session: null }, "instructor", during)).toBe("open");
-    expect(action({ ...unopened, session: null }, "instructor", lastMinute, "2026-12-20")).toBe(
+    expect(action({ ...unopened, session: null }, "instructor", lastMinute, "2026-12-21")).toBe(
       "open",
     );
-    expect(action({ ...unopened, session: null }, "instructor", expired, "2026-12-20")).toBe(
+    expect(action({ ...unopened, session: null }, "instructor", expired, "2026-12-21")).toBe(
       "expired",
     );
   });
 
   it("professor: aula aberta continua no prazo e vira só leitura depois; cancelada, 'view'", () => {
     expect(action(withSession("open"), "instructor", during)).toBe("continue");
-    expect(action(withSession("open"), "instructor", expired, "2026-12-20")).toBe("view");
+    expect(action(withSession("open"), "instructor", expired, "2026-12-21")).toBe("view");
     expect(action(withSession("cancelled"), "instructor", during)).toBe("view");
   });
 
   it("aula fechada que ainda dá para corrigir é 'review' (Ver ou corrigir); fora do prazo, 'view'", () => {
     expect(action(withSession("closed"), "instructor", during)).toBe("review");
-    expect(action(withSession("closed"), "instructor", lastMinute, "2026-12-20")).toBe("review");
-    expect(action(withSession("closed"), "instructor", expired, "2026-12-20")).toBe("view");
+    expect(action(withSession("closed"), "instructor", lastMinute, "2026-12-21")).toBe("review");
+    expect(action(withSession("closed"), "instructor", expired, "2026-12-21")).toBe("view");
   });
 
   it("dono e admin não têm prazo", () => {
@@ -1231,7 +1231,7 @@ describe("slotAction", () => {
     const sameAs = { startTime: "18:30", cancelled: false, ahead: false };
     for (const role of ["owner", "admin", "instructor", "financial"] as const) {
       expect(action({ ...unopened, session: null, sameAs }, role, during), role).toBe("none");
-      expect(action({ ...unopened, session: null, sameAs }, role, expired, "2026-12-20")).toBe(
+      expect(action({ ...unopened, session: null, sameAs }, role, expired, "2026-12-21")).toBe(
         "none",
       );
     }
@@ -1245,11 +1245,11 @@ describe("slotAction", () => {
     };
     for (const role of ["owner", "admin", "instructor"] as const) {
       expect(action(slot, role, during), role).toBe("extra");
-      expect(action(slot, role, lastMinute, "2026-12-20"), role).toBe("extra");
+      expect(action(slot, role, lastMinute, "2026-12-21"), role).toBe("extra");
     }
     expect(action(slot, "financial", during)).toBe("none");
-    expect(action(slot, "instructor", expired, "2026-12-20")).toBe("none");
-    expect(action(slot, "owner", expired, "2026-12-20")).toBe("extra");
+    expect(action(slot, "instructor", expired, "2026-12-21")).toBe("none");
+    expect(action(slot, "owner", expired, "2026-12-21")).toBe("extra");
   });
 });
 

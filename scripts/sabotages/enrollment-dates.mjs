@@ -6,7 +6,7 @@ export const sprint = "revisao-matricula";
 export const files = ["51_enrollment_dates"];
 const ROWS = "private.results_rows(uuid, date, date, timestamptz)";
 const IMPORT = "public.import_students(uuid, jsonb, text, boolean, date)";
-const EVENT_DAY = "else (e.changed_at at time zone v_tz)::date end as became_on";
+const EVENT_DAY = "else day.on_date end as became_on";
 const FUTURE = "or v_enrolled > v_today)";
 export const sabotages = [
   // Novas matrículas: que data vale
@@ -112,8 +112,8 @@ export const sabotages = [
     replaceInFunction(
       "S703",
       ROWS,
-      "and (e.changed_at at time zone v_tz)::date <= p_today\n  ) d",
-      ") d",
+      "and (e.changed_at at time zone v_tz)::date <= p_today\n      and not private",
+      "and not private",
     ),
   ],
   [

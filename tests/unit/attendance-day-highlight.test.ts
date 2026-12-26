@@ -479,7 +479,7 @@ describe("dayHighlight", () => {
       });
     });
 
-    it("depois das 48 horas do professor: diz que o prazo acabou e a quem pedir, e não manda abrir", () => {
+    it("depois das 72 horas do professor: diz que o prazo acabou e a quem pedir, e não manda abrir", () => {
       const expired = passed("Kids", { action: "expired" });
       const all = dayHighlight({ ...past, slots: [closed("a"), expired] });
       expect(all).toMatchObject({

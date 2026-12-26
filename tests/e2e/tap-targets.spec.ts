@@ -277,6 +277,8 @@ test("app da academia: dono", async ({ page }) => {
     klass,
     `${klass}/edit`,
     `${DEMO_BASE}/classes/new`,
+    `${DEMO_BASE}/classes/no-class-days`,
+    `${DEMO_BASE}/week`,
     `${DEMO_BASE}/attendance`,
     `${DEMO_BASE}/graduation`,
     `${DEMO_BASE}/graduation/confirm`,

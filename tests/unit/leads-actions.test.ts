@@ -211,6 +211,20 @@ describe("updateLeadStageAction", () => {
     });
   });
 
+  // Sem a turma, a chamada do dia não mostra quem vem (class_day_trials, Sprint 19b).
+  it("aula agendada pede a turma, e diz por quê", async () => {
+    const state = await actions.updateLeadStageAction(
+      ACADEMY.slug,
+      LEAD,
+      idle,
+      form({ stage: "trial_scheduled", trialOn: "2026-12-30", trialClassId: "" }),
+    );
+    expect(state.fieldErrors).toEqual({
+      trialClassId: ["Escolha a turma: é nela que o professor vê quem vem."],
+    });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
   it("perdido exige o motivo e não leva data", async () => {
     const missing = await actions.updateLeadStageAction(
       ACADEMY.slug,

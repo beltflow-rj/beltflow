@@ -8,6 +8,7 @@ import {
   AttendanceStatusBadge,
   DropInBadge,
 } from "@/components/classes/attendance-status-badge";
+import { PlannedAbsenceBadge } from "@/components/days/planned-absence-badge";
 import { MinorBadge, NoMarkBadge, RollPill } from "@/components/classes/roll-badges";
 import {
   failureMayBeSaved,
@@ -168,7 +169,7 @@ function SyncIndicator({ row, going }: { row: RollRow; going: boolean }) {
 }
 
 /** Selos da linha: menor, experimental, avulso e, em "Saíram da lista", a situação atual. */
-function RowBadges({ row }: { row: RollRow }) {
+function RowBadges({ row, awayUntil }: { row: RollRow; awayUntil: string | null }) {
   const leftover = row.group === "others";
   return (
     <>
@@ -179,6 +180,8 @@ function RowBadges({ row }: { row: RollRow }) {
       {leftover && !row.archived && row.studentStatus ? (
         <StudentStatusBadge status={row.studentStatus} />
       ) : null}
+      {/* Marcado presente, ele voltou. */}
+      {awayUntil && row.shown !== "present" ? <PlannedAbsenceBadge awayUntil={awayUntil} /> : null}
     </>
   );
 }
@@ -198,6 +201,7 @@ function RowBadges({ row }: { row: RollRow }) {
  */
 export function RollRowItem({
   row,
+  awayUntil = null,
   editable,
   disabled,
   showNoMark = true,
@@ -210,6 +214,8 @@ export function RollRowItem({
   onFocusLost,
 }: {
   row: RollRow;
+  /** Até quando o aluno está fora por ausência combinada (Sprint 19b). Só informa: nada se marca sozinho. */
+  awayUntil?: string | null;
   /** O papel pode mexer nesta chamada agora. */
   editable: boolean;
   /** Fechando ou cancelando a aula: os botões ficam parados até terminar. */
@@ -275,7 +281,7 @@ export function RollRowItem({
               <span id={registrationId} className="text-muted-foreground text-xs tabular-nums">
                 Matrícula {formatRegistration(row.registrationNumber)}
               </span>
-              <RowBadges row={row} />
+              <RowBadges row={row} awayUntil={awayUntil} />
               {editable ? <SyncIndicator row={row} going={going} /> : null}
             </div>
           </div>

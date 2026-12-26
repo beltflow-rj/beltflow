@@ -180,7 +180,7 @@ describe("getSessionRoll: a lista segue a situação do dia da aula", () => {
     db.session = { ...sessionRow, status: "cancelled", cancel_reason: "Feriado" };
     const canReopen = async (role: AcademyRole, now: Date) =>
       (await getSessionRoll(ACADEMY_ID, SESSION_ID, { role, now }))?.canReopen;
-    // 48 h depois do fim da aula (20:00 do dia 10, em São Paulo).
+    // 72 h depois do fim da aula (20:00 do dia 10, em São Paulo).
     const inWindow = new Date("2026-12-12T22:00:00Z");
     expect(await canReopen("instructor", inWindow)).toBe(true);
     expect(await canReopen("instructor", NOW)).toBe(false);

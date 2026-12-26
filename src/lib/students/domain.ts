@@ -248,6 +248,15 @@ export function phoneHref(value: string | null | undefined): string | null {
   return `tel:+55${local}`;
 }
 
+/** DDD que existe no Brasil: um celular de fora também pode ter 11 dígitos com o 9 no lugar. */
+const BRAZIL_MOBILE =
+  /^(?:1[1-9]|2[12478]|3[1-578]|4[1-9]|5[1345]|6[1-9]|7[134579]|8[1-9]|9[1-9])9\d{8}$/;
+
+/** O número é um celular daqui (DDD de verdade e o 9), e por isso pode ter WhatsApp? Fixo e número de fora: não. */
+export function isBrazilMobile(value: string | null | undefined): boolean {
+  return BRAZIL_MOBILE.test(splitCountryCode(phoneDigits(value)).local);
+}
+
 // UUID estrito (RFC 9562), em minúsculas como o Postgres devolve.
 const UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
 

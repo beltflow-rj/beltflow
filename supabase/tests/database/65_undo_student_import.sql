@@ -81,7 +81,7 @@ select is((select count(*)::integer from public.import_students(pg_temp.a(), (
   select jsonb_agg(jsonb_build_object('full_name', n, 'birth_date', '1990-01-01', 'class_ids', jsonb_build_array('cccccccc-cccc-4ccc-8ccc-cccccccccccc'),
                                       'plan_id', 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'belt', 'blue', 'belt_since', '2024-01-01'))
   from unnest(array['Sai Limpo', 'Sai Aviso', 'Fica Presenca', 'Fica Mensalidade', 'Fica Faixa', 'Fica Foto', 'Fica Conta', 'Fica Convite',
-                    'Fica Campeonato', 'Fica Nota', 'Fica Interessado', 'Fica Contato', 'Fica Editado', 'Fica Situacao', 'Fica Arquivado']) n)
+                    'Fica Campeonato', 'Fica Nota', 'Fica Interessado', 'Fica Contato', 'Fica Editado', 'Fica Situacao', 'Fica Ausencia', 'Fica Arquivado']) n)
   || '[{"full_name":"Sai Irmao","birth_date":"2016-01-01","guardian_full_name":"Mae Dividida","guardian_email":"dividida@beltflow.test"},
        {"full_name":"Fica Irma","birth_date":"2017-01-01","guardian_full_name":"Mae Dividida","guardian_email":"dividida@beltflow.test"},
        {"full_name":"Sai Filho Novo","birth_date":"2016-02-01","guardian_full_name":"Pai Novo","guardian_email":"pai.novo@beltflow.test"},
@@ -99,7 +99,7 @@ select is((select count(*)::integer from public.import_students(pg_temp.a(), (
        {"full_name":"Sai Completado Depois","birth_date":"1990-06-01"},
        {"full_name":"Fica Mae Corrigida","birth_date":"2016-07-01","guardian_full_name":"Mae Corrigida","guardian_email":"corrigida@beltflow.test"},
        {"full_name":"Antigo Completado","birth_date":"1981-01-01","class_ids":["cccccccc-cccc-4ccc-8ccc-cccccccccccc"]}]'::jsonb,
-  'v1', true, (select n.day from next_month n))), 32, 'cenário: 31 novos e 1 completado');
+  'v1', true, (select n.day from next_month n))), 33, 'cenário: 32 novos e 1 completado');
 reset role;
 select pg_temp.shift('teste', pg_temp.a(), interval '2 days');
 -- Outra importação, uma hora depois, e um aluno cadastrado à mão: nenhum dos dois é desta.
@@ -136,6 +136,7 @@ begin
   values (v_a, v_camp, pg_temp.st('Fica Campeonato'), 'blue', 'adult', 'leve', 'registered');
   insert into public.student_notes (academy_id, student_id, author_id, body)
   values (v_a, pg_temp.st('Fica Nota'), '11111111-1111-4111-8111-111111111111', 'chegou atrasado');
+  insert into public.student_planned_absences (academy_id, student_id, away_until) values (v_a, pg_temp.st('Fica Ausencia'), current_date + 5);
   -- O sistema abriu avisos para os dois; só um teve contato de alguém.
   insert into public.alerts (academy_id, kind, subject_type, subject_id, student_id, dedupe_key)
   values (v_a, 'absence_short', 'student', pg_temp.st('Sai Aviso'), pg_temp.st('Sai Aviso'), 'absence:' || pg_temp.st('Sai Aviso')) returning id into v_alert;
@@ -218,7 +219,7 @@ insert into expected values
   ('Fica Presenca', 'keep', 'attendance'), ('Fica Mensalidade', 'keep', 'finance'), ('Fica Faixa', 'keep', 'graduation'),
   ('Fica Foto', 'keep', 'photo'), ('Fica Conta', 'keep', 'portal'), ('Fica Convite', 'keep', 'portal'), ('Fica Campeonato', 'keep', 'championship'),
   ('Fica Nota', 'keep', 'note'), ('Fica Irma', 'keep', 'note'), ('Fica Interessado', 'keep', 'lead'), ('Fica Contato', 'keep', 'contact'),
-  ('Fica Editado', 'keep', 'edited'), ('Fica Situacao', 'keep', 'edited'), ('Fica Conferido', 'keep', 'edited'), ('Fica Mae Corrigida', 'keep', 'edited'), ('Fica Mae Convidada', 'keep', 'portal'), ('Fica Arquivado', 'keep', 'archived');
+  ('Fica Ausencia', 'keep', 'edited'), ('Fica Editado', 'keep', 'edited'), ('Fica Situacao', 'keep', 'edited'), ('Fica Conferido', 'keep', 'edited'), ('Fica Mae Corrigida', 'keep', 'edited'), ('Fica Mae Convidada', 'keep', 'portal'), ('Fica Arquivado', 'keep', 'archived');
 select tests.authenticate_as('44444444-4444-4444-8444-444444444444');
 select bag_eq($$ select * from pg_temp.undo('teste', false) $$, 'select * from expected', 'C1: a prévia do administrador, aluno por aluno e com o motivo');
 select bag_eq($$ select * from pg_temp.undo('teste', null) $$, 'select * from expected', 'C2: sem dizer, é prévia');
@@ -231,7 +232,7 @@ select tests.authenticate_as('44444444-4444-4444-8444-444444444444');
 select bag_eq($$ select * from pg_temp.undo('teste', true) $$, 'select * from expected', 'D1: a gravação faz o que a prévia disse');
 reset role;
 select is((select array_agg(s.full_name order by s.full_name) from public.students s where s.academy_id = pg_temp.a() and s.full_name like 'Sai %'), null, 'D2: quem não foi usado saiu');
-select is((select count(*)::integer from public.students s where s.academy_id = pg_temp.a() and s.full_name like 'Fica %'), 24, 'D3: os 24 usados ficaram');
+select is((select count(*)::integer from public.students s where s.academy_id = pg_temp.a() and s.full_name like 'Fica %'), 25, 'D3: os 25 usados ficaram');
 select is((select count(*)::integer from public.students s where s.academy_id = pg_temp.a() and s.full_name in
   ('Antigo Cadastro', 'Antigo Completado', 'Velho Importado', 'De Outra Planilha', 'Manual Mesmo Instante')), 5, 'D4: quem não é desta importação ficou');
 select is((select count(*)::integer from public.students where academy_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'), 1, 'D5: a academia B não mudou');
@@ -241,12 +242,12 @@ select is((select array_agg(g.full_name order by g.full_name collate "C") from p
 select is((select array_agg(s.full_name order by s.full_name) from public.student_guardians k join public.students s on s.id = k.student_id
   where k.academy_id = pg_temp.a()), array['Antigo Cadastro', 'Antigo Completado', 'De Outra Planilha', 'Fica Conferido', 'Fica Irma', 'Fica Mae Antiga Convidada', 'Fica Mae Convidada', 'Fica Mae Corrigida', 'Fica Parentesco'], 'E2: os vínculos de quem ficou não mudam');
 select is((select count(*)::integer from public.alerts where academy_id = pg_temp.a()), 1, 'E3: o aviso que o sistema abriu sai; o que teve contato fica');
-select is((select count(*)::integer from public.student_subscriptions where academy_id = pg_temp.a()), 15, 'E4: o plano sai com o aluno e só com ele');
+select is((select count(*)::integer from public.student_subscriptions where academy_id = pg_temp.a()), 16, 'E4: o plano sai com o aluno e só com ele');
 select is((select next_registration from public.academy_counters where academy_id = pg_temp.a()), (select n from before_counts), 'E5: o número de matrícula não volta atrás');
 
 -- F. Registro e Histórico ----------------------------------------------------------------------------------------
 select results_eq($$ select undone_count, undone_by, undone_at = now(), created_count from public.student_imports where id = pg_temp.imp('teste') $$,
-  $$ values (7, '44444444-4444-4444-8444-444444444444'::uuid, true, 30) $$, 'F1: quantos saíram, quem desfez e quando; o resto do registro é o mesmo');
+  $$ values (7, '44444444-4444-4444-8444-444444444444'::uuid, true, 31) $$, 'F1: quantos saíram, quem desfez e quando; o resto do registro é o mesmo');
 select is((select private.audit_action_text(l.entity, l.action, l.old_data, l.new_data) from public.audit_logs l
   where l.academy_id = pg_temp.a() and l.entity = 'student_imports' and l.action = 'update'), 'desfez uma importação de planilha e apagou 7 alunos', 'F2: a frase do Histórico');
 select is(current_setting('beltflow.undo_import', true), '', 'F3: a permissão de mudar o registro não sobra na transação');

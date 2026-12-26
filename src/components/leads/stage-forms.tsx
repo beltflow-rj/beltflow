@@ -9,6 +9,7 @@ import { SelectField } from "@/components/forms/select-field";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
 import { formatScheduleSummary } from "@/lib/classes/format";
+import type { NoClassPeriod } from "@/lib/days/domain";
 import { type ActionState, formKey, initialActionState, settledAction } from "@/lib/forms";
 
 import { ChoicePills } from "./choice-pills";
@@ -19,6 +20,7 @@ import {
   LOST_REASONS,
   type LeadStage,
   NO_HEALTH_DATA_HINT,
+  noClassTrialText,
   offScheduleText,
 } from "./view";
 
@@ -52,7 +54,7 @@ export function StageButton({
 
 /**
  * Agendar (ou remarcar) a aula experimental: a data (a partir de hoje, no fuso da academia) e a
- * turma, com os dias e horários dela. Dia fora da grade só avisa: pode ser uma aula extra. Vai para
+ * turma, com os dias e horários dela. Dia fora da grade, ou sem aula, só avisa: pode ser uma aula extra. Vai para
  * a etapa "Aula agendada".
  */
 export function ScheduleTrialForm({
@@ -62,6 +64,7 @@ export function ScheduleTrialForm({
   defaultDate,
   defaultClassId,
   rescheduling,
+  noClassPeriods = [],
 }: {
   action: FormAction;
   classes: TrialClassOption[];
@@ -69,17 +72,23 @@ export function ScheduleTrialForm({
   defaultDate?: string | null;
   defaultClassId?: string | null;
   rescheduling: boolean;
+  /** Os dias sem aula daqui para a frente: escolher um deles só avisa. */
+  noClassPeriods?: NoClassPeriod[];
 }) {
   const [state, formAction] = useActionState<ActionState, FormData>(
     settledAction(action, ["trialOn", "trialClassId"]),
     initialActionState,
   );
   const values = state.status === "error" ? state.values : undefined;
-  const [picked, setPicked] = useState({ date: defaultDate ?? "", classId: defaultClassId ?? "" });
-  const offSchedule = offScheduleText(
-    classes.find((c) => c.id === picked.classId),
-    picked.date,
-  );
+  // Turma arquivada não está na lista: sem isto, o campo mostraria a primeira delas como se fosse a escolhida.
+  const firstClassId = classes.find((c) => c.id === defaultClassId)?.id ?? "";
+  const [picked, setPicked] = useState({ date: defaultDate ?? "", classId: firstClassId });
+  const offSchedule =
+    noClassTrialText(picked.classId, picked.date, noClassPeriods) ??
+    offScheduleText(
+      classes.find((c) => c.id === picked.classId),
+      picked.date,
+    );
   return (
     // A turma escolhida volta depois de um erro (remonta com os valores devolvidos).
     <form
@@ -111,7 +120,8 @@ export function ScheduleTrialForm({
           name="trialClassId"
           label="Turma"
           required
-          defaultValue={values?.trialClassId ?? defaultClassId ?? ""}
+          defaultValue={values?.trialClassId ?? firstClassId}
+          hint="O professor vê o nome e a idade de quem vem na chamada desta turma, nesse dia."
           errors={state.fieldErrors?.trialClassId}
         >
           <option value="" disabled>

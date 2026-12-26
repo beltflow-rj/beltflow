@@ -246,11 +246,11 @@ describe("situação na hora da aula (close_session: hoje E na hora da aula)", (
 });
 
 describe("rollPermissions", () => {
-  // Aula de 19:00 às 20:30 de sexta em São Paulo; prazo do professor até domingo 23:30Z.
+  // Aula de 19:00 às 20:30 de sexta em São Paulo; prazo do professor até segunda 23:30Z.
   const base = { startsAt: "2026-12-18T22:00:00+00:00", durationMinutes: 90 };
   const at = (status: SessionStatus) => ({ ...base, status });
   const inWindow = new Date("2026-12-19T12:00:00Z");
-  const afterWindow = new Date("2026-12-21T00:00:00Z");
+  const afterWindow = new Date("2026-12-22T00:00:00Z");
   const perms = (role: AcademyRole, status: SessionStatus, now: Date) =>
     rollPermissions(role, at(status), now);
 
@@ -278,7 +278,7 @@ describe("rollPermissions", () => {
     });
   });
 
-  it("professor fora das 48 h: só leitura; dono e admin continuam", () => {
+  it("professor fora das 72 h: só leitura; dono e admin continuam", () => {
     expect(perms("instructor", "open", afterWindow)).toEqual({
       canEdit: false,
       canClose: false,
@@ -303,7 +303,7 @@ describe("rollPermissions", () => {
     }
   });
 
-  it("reabrir a cancelada segue o prazo do cancelamento: o professor até 48 h, dono e admin sempre", () => {
+  it("reabrir a cancelada segue o prazo do cancelamento: o professor até 72 h, dono e admin sempre", () => {
     expect(perms("instructor", "cancelled", afterWindow).canReopen).toBe(false);
     expect(perms("owner", "cancelled", afterWindow).canReopen).toBe(true);
     expect(perms("admin", "cancelled", afterWindow).canReopen).toBe(true);

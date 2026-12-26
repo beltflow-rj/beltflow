@@ -1585,6 +1585,15 @@ describe("regras das RPCs = regras do TypeScript", () => {
     // Sprint 14 (M2): o Mural, dono e admin. portal_announcements é da conta do portal (PORTAL_READ).
     save_announcement: "manageAnnouncements",
     withdraw_announcement: "manageAnnouncements",
+    // Sprint 19b (T1 a T6): dias sem aula, ausência combinada e as leituras novas.
+    add_no_class_days: "manageNoClassDays",
+    remove_no_class_days: "manageNoClassDays",
+    set_planned_absence: "managePlannedAbsence",
+    clear_planned_absence: "managePlannedAbsence",
+    planned_absences_on: "managePlannedAbsence",
+    never_came_students: "seeNeverCame",
+    class_day_trials: "seeDayTrials",
+    absent_all_sessions: "seeAbsentAll",
     // Exportar os dados da academia: só o dono (também na suspensa).
     export_academy_data: "exportAcademyData",
     // Fale com a BeltFlow: qualquer membro ativo manda e vê as próprias mensagens.
@@ -2119,6 +2128,16 @@ describe("regras das RPCs = regras do TypeScript", () => {
     expect(rolesFor("seeAnnouncements")).toEqual([...ROLES].sort());
   });
 
+  it("dias sem aula: a equipe inteira lê; a ausência combinada, só can.managePlannedAbsence (Sprint 19b)", () => {
+    for (const table of ["no_class_periods", "no_class_period_classes"])
+      expect(policy(`public.${table}`, `${table}_select`)).toMatch(
+        /using\s*\(\s*private\.is_academy_member\(\s*academy_id\s*\)\s*\)\s*$/i,
+      );
+    const lists = policyRoles("public.student_planned_absences", "student_planned_absences_select");
+    expect(lists.length).toBeGreaterThan(0);
+    for (const roles of lists) expect(roles).toEqual(rolesFor("managePlannedAbsence"));
+  });
+
   it("RLS de observações = can.seeNotes", () => {
     for (const roles of policyRoles("public.student_notes", "student_notes_select"))
       expect(roles).toEqual(rolesFor("seeNotes"));
@@ -2250,7 +2269,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
   /** Aula das 19:00 em São Paulo (22:00 UTC), 90 minutos. */
   const lesson = { startsAt: "2026-12-18T22:00:00Z", durationMinutes: 90, status: "open" } as const;
 
-  it("private.session_window_open = sessionWindowEndsAt: 48 h depois do FIM da aula, inclusive", () => {
+  it("private.session_window_open = sessionWindowEndsAt: 72 h depois do FIM da aula, inclusive", () => {
     const hours = Number(
       group(
         find(

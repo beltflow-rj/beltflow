@@ -785,7 +785,7 @@ describe("mensagens das exceções da Sprint 03 (src/lib/errors.ts)", () => {
     expect(new Set(messages).size).toBe(keys.length);
   });
 
-  it("o prazo da mensagem é o mesmo do domínio (48 h)", () => {
+  it("o prazo da mensagem é o mesmo do domínio (72 h)", () => {
     expect(translateDbError({ message: "correction_window_expired" })).toContain(
       `${CORRECTION_WINDOW_HOURS} horas`,
     );

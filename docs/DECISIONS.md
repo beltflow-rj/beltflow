@@ -52,7 +52,7 @@ Plano: `docs/sprints/SPRINT_03_PLAN.md`, seção 11.
 | D-S3-1 | O professor continua vendo todos os alunos na lista geral; a chamada mostra só a turma | Só os alunos das turmas dele | O professor cobre colegas e recebe alunos novos no tatame | Mantém D-S2-1; reavaliar no piloto |
 | D-S3-2 | O professor matricula e desmatricula alunos na turma, assim como o dono e o admin | Só dono e admin | É o professor quem conhece a turma | Matriz em SQL e em `can.*`, com testes |
 | D-S3-3 | A falta justificada sai do denominador da frequência | Contar como falta | Não pesar contra o aluno | Frequência = presenças ÷ (aulas realizadas em que estava matriculado − justificadas) |
-| D-S3-4 | O professor corrige a chamada até 48 h depois da aula; depois disso, só dono ou admin, com auditoria | Sem limite, ou só no dia | Corrige esquecimentos sem deixar o registro aberto para sempre | Regra no banco, testada no pgTAP |
+| D-S3-4 | O professor corrige a chamada até 48 h depois da aula (72 h desde a T6, em 26/12/2026); depois disso, só dono ou admin, com auditoria | Sem limite, ou só no dia | Corrige esquecimentos sem deixar o registro aberto para sempre | Regra no banco, testada no pgTAP |
 | D-S3-5 | A aula é criada na hora, ao tocar em "Abrir chamada", e há "aula extra" manual | Rotina agendada que cria as aulas da grade | Sem rotina de servidor e sem aulas vazias | Abertura idempotente: tocar de novo devolve a mesma aula |
 | D-S3-6 | A faixa etária da turma só gera aviso na matrícula | Bloquear a matrícula | Academias pequenas misturam idades | Aviso na tela; o banco não bloqueia |
 | D-S3-7 | Sem check-in do próprio aluno (QR) nesta fase | Fazer agora | Fora do MVP (PRD) | Portal do aluno na Sprint 07 |
@@ -574,7 +574,7 @@ O fundador autorizou seguir sem perguntar ("siga todo o trabalho! sem me pedir p
 **Detalhes de R1 a R8 que o mestre pode notar:**
 - **R1:** a aula com a chamada aberta sai dos percentuais até alguém fechar, inclusive nos meses passados. No Início do dono e do administrador, chamadas abertas de outros dias (últimos 7) vêm antes do aviso mais urgente das Ações; a de hoje vem primeiro.
 - **R2:** quem ficou sem turma no meio do período passa a valer por qualquer aula da academia a partir do dia seguinte, porque pela turma antiga nunca mais teria aviso. A aula só existe para o aviso quando alguém abre a chamada dela. Desarquivar recomeça a contagem. O aviso dispensado só volta aos 15 dias se o aluno perdeu aula.
-- **R3:** o professor reabre até 48 horas depois do fim da aula; dono e administrador, sempre. Aula com a chamada fechada continua sem poder ser cancelada.
+- **R3:** o professor reabre até 48 horas depois do fim da aula (72 desde a T6, em 26/12/2026); dono e administrador, sempre. Aula com a chamada fechada continua sem poder ser cancelada.
 - **R4:** "Desfazer marcações" vale também na chamada fechada que ainda pode ser corrigida; ela continua fechada, e quem fica sem marcação não leva falta.
 - **R6:** "Gerar de novo" vale para todos os que tiveram a mensalidade do mês cancelada, com os nomes na tela; não dá para escolher um só. Vale só para as que a tela mostrou: se outra foi cancelada nesse meio-tempo, nada é gerado e a lista se atualiza.
 - **Pagamento enviado de novo** depois de uma resposta perdida diz que já estava registrado e não grava outro. Se o valor mudou ou o primeiro foi estornado, é recusado; fechar e abrir o formulário permite registrar outro.
@@ -860,7 +860,7 @@ Escolhas de detalhe do contrato, tomadas sem ele; **a confirmar**:
 |---|---|---|
 | W1 | "Pronto para avaliação" nunca é o aviso do destaque nem entra em "mais N avisos": tem uma frase própria na Visão geral e uma linha só em Ações. O contador do menu também não soma; o de Todos, em Ações, soma | Eram 56 no primeiro dia, e o mestre deixava de olhar os outros |
 | W2 | Aviso desligado em Prazos e mensagens some na hora, também o já aberto, e volta ao religar | O banco só deixava de abrir novos. O corte é na leitura, e nada é apagado |
-| W3 | Aula de hoje que acabou sem chamada vem antes de qualquer aviso e da próxima aula. O professor vê só as dele, e também as de outro dia ainda no prazo de 48 horas, com a data. A regra S2 continua na frente. Muda a ordem da Sprint 08 | A frase só aparecia para quem não tinha aviso nenhum |
+| W3 | Aula de hoje que acabou sem chamada vem antes de qualquer aviso e da próxima aula. O professor vê só as dele, e também as de outro dia ainda no prazo dele (72 horas desde a Sprint 19b), com a data. A regra S2 continua na frente. Muda a ordem da Sprint 08 | A frase só aparecia para quem não tinha aviso nenhum |
 | W4 | A aula de quem vê vem antes das outras, também para o dono e o administrador que dão aula. A de outro professor leva o nome dele | O botão do dono abria a chamada de outro, sem dizer de quem era |
 | W5 | O aviso de sumiço diz quando a turma do aluno tem aula sem chamada no período, por até 30 dias | Quem treinou recebeu "sentimos sua falta" |
 | W6 | A busca de Alunos acha pelo nome e pelo telefone do responsável, para os quatro papéis, que já o veem na ficha. Telefone, só com 8 dígitos ou mais | Número curto pode ser a matrícula |
@@ -947,6 +947,36 @@ O teto de gasto é dele: `docs/FOUNDER_CHECKLIST.md`, item 8c.
 | V2 | Mudança que quebra a versão antiga sai em duas publicações, com 7 dias entre elas: primeiro acrescenta, depois tira o velho | Sete dias é a idade máxima da Skew Protection (passo 4.2b do roteiro), contada da criação da versão, e não da troca. **Custo:** na primeira correção do piloto (subida em 05/02, aula em 15/02) ela já terá vencido, e a tela aberta pode falhar até recarregar. **Alternativa:** aumentar a idade na Vercel, e esta espera junto |
 | V3 | Valor novo numa lista e segundo vínculo entre duas tabelas não barram: o teste manda conferir. Vínculo que some, troca de nome ou vira um para um **barra** | Os dois primeiros só quebram se a versão antiga ler aquilo, e o arquivo de tipos não diz se lê. O vínculo perdido é como a coluna perdida: quebra quem o usa |
 | V4 | A migration da correção urgente leva um número entre o da última da produção e o da primeira pendente do `develop`, e sai com um teste pgTAP. No mesmo dia, a correção vai também para dentro da pendente que refaz a mesma função. Na produção, `--include-all` nunca | Ensaiado em 25/12/2026: com o número depois, o CLI recusa a do `develop`, e o `--include-all` roda a antiga por cima da correção, sem o CI perceber. E a pendente que refaz a função apaga a correção na publicação seguinte: só o teste pgTAP acusa |
+
+## Os dias da academia no banco (26/12/2026, Sprint 19b, tomadas sem o fundador; **a confirmar**)
+T1 a T6 já estão aprovadas (`docs/sprints/SPRINT_19_PLAN.md`). Estas são as que faltavam para construir.
+
+| # | Decisão | Por quê |
+|---|---|---|
+| Z1 | O dia só sai do prazo quando **todas** as turmas do aluno estão sem aula. Quem não tem turma só para com a academia toda | Com uma turma funcionando, ele podia ter ido |
+| Z2 | Chamada aberta ou fechada num dia sem aula vale mais que o registro: o dia volta a contar para aquela turma. Dá para abrir uma chamada nesse dia | A aula aconteceu, e nada dela pode sumir |
+| Z3 | Registrar um recesso depois fecha os avisos que não cabem mais e devolve "Possível abandono" para "Sem treinar" | No ensaio, 15 de 16 "sumidos" tinham perdido uma aula só |
+| Z4 | Depois da ausência combinada, o prazo começa do último dia fora, e não da última presença | Senão o aviso apareceria no dia seguinte à volta |
+| Z5 | O motivo do dia sem aula é só da equipe. A família vê de quando a quando não há aula | O motivo pode falar de alguém |
+| Z6 | A ficha arquivada sem presença nem pagamento só sai de Novas matrículas e das saídas se foi arquivada em **até 7 dias depois do cadastro** (mudou na revisão de 26/12; antes, valia a qualquer tempo) | Repetida e engano se percebem logo. Quem se matriculou, nunca veio e foi arquivado depois é saída de verdade, e o mês em que contou não pode mudar sozinho |
+| Z7 | A experimental sem turma escolhida não aparece para o professor | Não dá para saber em qual chamada mostrar. A tela de Interessados deve pedir a turma |
+| Z8 | A experimental aparece de hoje a 3 dias atrás | É o prazo da chamada. O professor não precisa de mais |
+
+## Os dias da academia nas telas (26/12/2026, Sprint 19b, tomadas sem o fundador; **a confirmar**)
+| # | Decisão | Por quê |
+|---|---|---|
+| Z9 | A tela pergunta quando o aluno **volta**, e guarda a véspera como último dia fora | É assim que a pessoa avisa: "volto dia 6" |
+| Z10 | A ausência combinada também se registra no aviso de sumiço, em **Mais → Avisou quando volta** | O aviso costuma ser a hora em que a pessoa responde. **Custo:** está no menu, e não à vista |
+| Z11 | Abrir chamada num dia sem aula pede um segundo toque, **Abrir mesmo assim**, que vale só para aquela turma e aquele dia. Se não der para conferir, a chamada abre | A chamada não pode parar por causa do aviso |
+| Z12 | O recado do Mural vem escrito, sem o motivo, e vale até o último dia sem aula. Nada é publicado sozinho, e o que já passou não oferece recado | O motivo é só da equipe (Z5) |
+| Z13 | **Sua semana** são os últimos 7 dias, com hoje, e os 7 antes deles, e não de segunda a domingo | A conversa pode cair em qualquer dia |
+| Z14 | O professor vê só as aulas que ele deu. Em "Faltaram a todas", quem levou falta numa aula dele. Sem o cadastro ligado ao acesso, a tela diz o que falta | O substituto conta para quem deu a aula |
+| Z15 | Quem tem ausência combinada fica no fim de "Faltaram a todas", marcado e sem o botão do WhatsApp | Ele já avisou |
+| Z16 | Duas mensagens novas do app: "Ainda não vieram" e "Faltaram a todas". Mudam no próprio WhatsApp, antes de enviar, e não entram em Prazos e mensagens | O banco só guarda modelo de aviso. **Custo:** o dono não troca o texto padrão. O advogado ainda não leu as duas |
+| Z17 | Escrever para quem não veio, ou para quem faltou a todas, não fica registrado como contato | Essas listas não são avisos, e o registro é do aviso |
+| Z18 | Com a conta errada, o convite não mostra termos nem **Aceitar convite**, só a saída | O banco recusaria o aceite |
+| Z19 | Aula experimental sem turma não é mais agendada. A turma de interesse já vem escolhida | Sem ela, o professor não vê quem vem (Z7) |
+| Z20 | O telefone da academia aparece no portal só com mensalidade em aberto. O WhatsApp, só se for celular com DDD do Brasil | No fixo, o botão abriria uma conversa que não existe |
 
 ## Pagamentos (26/12/2026, **decisão do fundador**)
 | # | Decisão | O que muda |

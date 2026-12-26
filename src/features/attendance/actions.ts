@@ -13,7 +13,9 @@ import { ATTENDANCE_LOOKBACK_DAYS, isAttendanceDateAllowed } from "@/lib/classes
 import { requireAcademy } from "@/lib/data/academies";
 import { getScheduledSlot, type ScheduledSlot } from "@/lib/data/attendance";
 import { classExists, classNameOf, sessionExists } from "@/lib/data/classes";
+import { noClassPeriodOn } from "@/lib/data/days";
 import { getAcademySettings } from "@/lib/data/students";
+import { noClassKey, rangeText } from "@/lib/days/domain";
 import { dbErrorKey, GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, sqlNullable, validationError } from "@/lib/forms";
 import { can } from "@/lib/permissions/roles";
@@ -29,7 +31,7 @@ import { uuidSchema } from "@/lib/validations/schemas";
 
 // Aulas e chamada. Regra de todas as ações: o slug vem da URL e a academia é resolvida no
 // servidor (requireAcademy); can.takeAttendance só evita trabalho e dá a mensagem certa, a
-// autorização final (papel, prazo de 48 h do professor, aula cancelada ou futura) é das RPCs.
+// autorização final (papel, prazo de 72 h do professor, aula cancelada ou futura) é das RPCs.
 // Todo id vem do cliente (inclusive os argumentos do .bind()) e passa pelo Zod, e o id da aula ou
 // da turma é conferido contra a academia da URL antes da RPC (inScope). Os caminhos revalidados e
 // o redirecionamento usam o slug canônico da academia, nunca o recebido. Marcar, fechar e buscar
@@ -49,13 +51,28 @@ const OPEN_SESSION_FIELDS = [
   "durationMinutes",
 ];
 
+/** O aviso de antes de abrir uma chamada num dia sem aula; null: pode abrir. Sem conseguir conferir, abre. */
+async function noClassWarning(
+  academyId: string,
+  classId: string,
+  date: string,
+  evenSo: FormDataEntryValue | null,
+): Promise<string | null> {
+  // A confirmação vale só para a turma e o dia do aviso: na aula extra, a pessoa pode trocar os dois.
+  if (evenSo === noClassKey(classId, date)) return null;
+  const period = await noClassPeriodOn(academyId, classId, date).catch(() => null);
+  if (!period) return null;
+  return `Esta turma está sem aula ${rangeText(period.startsOn, period.endsOn)}. Se houve treino, abra mesmo assim: o dia volta a contar para ela.`;
+}
+
 /**
  * Abre a chamada (open_session, idempotente: se a aula já existe, devolve a mesma). Campos do
  * FormData: classId e sessionDate sempre; horário da grade → scheduleId; aula extra → startTime
  * e durationMinutes. A data vale de hoje − 30 até hoje (fuso da academia). Sucesso: redireciona
  * para a chamada da aula. No erro, `message` já traz o motivo (o card "Abrir chamada" só tem
  * campos ocultos) e `fieldErrors` marca o campo no formulário "Aula extra". Se o horário saiu da
- * grade com a tela aberta, ela se atualiza: na lista de aulas sem chamada, a aula volta como extra.
+ * grade com a tela aberta, ela se atualiza: na lista de aulas sem chamada, a aula volta como extra. Num dia sem aula
+ * (Sprint 19b), avisa antes (`no_class_day`), e só abre com o `evenSo` do aviso.
  * Bind: (slug, userId).
  */
 export async function openSessionAction(
@@ -87,6 +104,16 @@ export async function openSessionAction(
         ? translateDbError({ message: "session_in_future" })
         : `Escolha uma data dos últimos ${ATTENDANCE_LOOKBACK_DAYS} dias.`;
     return { status: "error", message, fieldErrors: { sessionDate: [message] }, values };
+  }
+  const { classId } = parsed.data;
+  const warning = await noClassWarning(academy.id, classId, date, formData.get("evenSo"));
+  if (warning) {
+    return {
+      status: "error",
+      message: warning,
+      code: "no_class_day",
+      values: { ...values, evenSo: noClassKey(classId, date) },
+    };
   }
 
   const supabase = await createClient();

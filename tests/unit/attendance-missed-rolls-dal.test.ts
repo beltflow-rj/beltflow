@@ -283,7 +283,7 @@ describe("o que entra", () => {
     // O prazo do professor é o da hora em que a aula era.
     expect((await missed({ role: "instructor" })).map((item) => item.action)).toEqual([
       "open",
-      "expired",
+      "open",
       "expired",
     ]);
   });
@@ -373,23 +373,25 @@ describe("de onde começa: o dia em que a academia abriu a primeira chamada", ()
 });
 
 describe("o que cada papel recebe", () => {
-  it("dono e administrador abrem todas; o professor, até 48 horas depois do fim da aula", async () => {
+  it("dono e administrador abrem todas; o professor, até 72 horas depois do fim da aula", async () => {
     for (const role of ["owner", "admin"] as const) {
       expect((await missed({ role })).map((item) => item.action)).toEqual(["open", "open", "open"]);
     }
     expect((await missed({ role: "instructor" })).map((item) => item.action)).toEqual([
       "open",
-      "expired",
+      "open",
       "expired",
     ]);
     // A de 23/12 acaba às 20:00 (23:00Z): no último instante do prazo ainda abre, e no seguinte, não.
     const wednesday = async (now: string) =>
-      (await missed({ role: "instructor", today: "2026-12-25", now: new Date(now) }))[0];
-    expect(await wednesday("2026-12-25T23:00:00Z")).toMatchObject({
+      (await missed({ role: "instructor", today: "2026-12-26", now: new Date(now) })).find(
+        (item) => item.sessionDate === "2026-12-23",
+      );
+    expect(await wednesday("2026-12-26T23:00:00Z")).toMatchObject({
       sessionDate: "2026-12-23",
       action: "open",
     });
-    expect(await wednesday("2026-12-25T23:00:01Z")).toMatchObject({ action: "expired" });
+    expect(await wednesday("2026-12-26T23:00:01Z")).toMatchObject({ action: "expired" });
   });
 
   it("o financeiro não recebe nada, e nem consulta", async () => {
@@ -401,7 +403,12 @@ describe("o que cada papel recebe", () => {
 describe("a leitura", () => {
   it("uma das aulas e uma da grade para os 7 dias, e a data da primeira chamada", async () => {
     await missed();
-    expect(db.reads.toSorted()).toEqual(["class_schedules", "class_sessions", "class_sessions"]);
+    expect(db.reads.toSorted()).toEqual([
+      "class_schedules",
+      "class_sessions",
+      "class_sessions",
+      "no_class_periods",
+    ]);
   });
 
   it("falha de qualquer uma sobe, para a tela dizer que não carregou, e nunca que não há nenhuma", async () => {
@@ -534,8 +541,89 @@ describe("listDaySlots: a tela do dia sai da mesma conta", () => {
       "class_enrollments",
       "class_schedules",
       "class_sessions",
+      "no_class_periods",
       "student_status_events",
     ]);
+  });
+});
+
+describe("dias sem aula (Sprint 19b)", () => {
+  const off = (over: Row = {}): Row => ({
+    id: "p1",
+    academy_id: ACADEMY,
+    starts_on: "2026-12-21",
+    ends_on: "2026-12-31",
+    audience: "all",
+    reason: "Recesso",
+    no_class_period_classes: [],
+    ...over,
+  });
+  const WEDNESDAY = "2026-12-23";
+  const day = (date: string) =>
+    listDaySlots(ACADEMY, db.timezone, date, { role: "owner", now: NOW });
+
+  it("saem de Aulas sem chamada, e os outros dias ficam", async () => {
+    db.tables.no_class_periods = [off()];
+    expect(await days()).toEqual(["2026-12-18"]);
+    // Só para outra turma, ou de outra academia: nada muda.
+    for (const other of [
+      off({ audience: "classes", no_class_period_classes: [{ class_id: ADULTS }] }),
+      off({ academy_id: OTHER }),
+    ]) {
+      db.tables.no_class_periods = [other];
+      expect(await days()).toEqual(["2026-12-23", "2026-12-21", "2026-12-18"]);
+    }
+  });
+
+  it("a turma com chamada no dia continua com aula, e a outra aula dela ainda é pedida", async () => {
+    db.tables.no_class_periods = [off()];
+    db.tables.class_schedules!.push(schedule("qua-cedo", 3, { starts_at: "07:00:00" }));
+    db.tables.class_sessions!.push(session("feita", WEDNESDAY, { schedule_id: "qua" }));
+    expect((await missed()).map((item) => item.key)).toEqual([
+      "2026-12-23:qua-cedo",
+      "2026-12-18:sex",
+    ]);
+    const { slots, off: gone, emptyReason } = await day(WEDNESDAY);
+    expect(slots.map((slot) => slot.startTime)).toEqual(["07:00", "19:00"]);
+    expect([gone, emptyReason]).toEqual([[], null]);
+  });
+
+  it("na tela do dia, o horário sai da lista, com o registro que o tirou", async () => {
+    db.tables.no_class_periods = [off(), off({ id: "p2", ends_on: "2026-12-22" })];
+    db.tables.class_schedules!.push(schedule("qua-adulto", 3, { class_id: ADULTS }));
+    const all = await day(WEDNESDAY);
+    expect(all).toMatchObject({ slots: [], emptyReason: "no_class" });
+    expect(all.off.map((slot) => slot.className)).toEqual(["Adulto", "Infantil"]);
+    // O que acabou na véspera não é o motivo.
+    expect(all.offPeriods).toEqual([
+      {
+        id: "p1",
+        startsOn: "2026-12-21",
+        endsOn: "2026-12-31",
+        classIds: null,
+        reason: "Recesso",
+      },
+    ]);
+    db.tables.no_class_periods = [
+      off({ audience: "classes", no_class_period_classes: [{ class_id: KIDS }] }),
+    ];
+    const some = await day(WEDNESDAY);
+    expect(some.slots.map((slot) => slot.className)).toEqual(["Adulto"]);
+    expect(some.off.map((slot) => slot.className)).toEqual(["Infantil"]);
+    expect(some.emptyReason).toBeNull();
+  });
+
+  it("aula cancelada no dia continua na tela, e dia que nunca teve aula não vira dia sem aula", async () => {
+    db.tables.no_class_periods = [off()];
+    db.tables.class_sessions!.push(
+      session("cancelada", WEDNESDAY, { schedule_id: "qua", status: "cancelled" }),
+    );
+    expect((await day(WEDNESDAY)).slots.map((slot) => slot.session?.status)).toEqual(["cancelled"]);
+    expect(await day("2026-12-22")).toMatchObject({
+      slots: [],
+      off: [],
+      emptyReason: "no_schedule",
+    });
   });
 });
 

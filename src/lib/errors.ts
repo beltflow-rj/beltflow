@@ -56,7 +56,7 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   schedule_inactive: "Este horário não está mais na grade da turma.",
   schedule_weekday_mismatch: "Este horário não acontece nesse dia da semana.",
   correction_window_expired:
-    "O prazo de 48 horas para o professor mexer nesta chamada terminou. Peça ao dono ou a um administrador.",
+    "O prazo de 72 horas para o professor mexer nesta chamada terminou. Peça ao dono ou a um administrador.",
   session_cancelled: "Esta aula foi cancelada.",
   session_closed: "Esta chamada já foi fechada.",
   // Revisão geral antes do piloto (20270101000500): reabrir a aula cancelada.
@@ -268,6 +268,19 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
     "Este recado mudou em outra aba ou por outra pessoa. Copie o que você escreveu antes de recarregar para ver o de agora.",
   announcement_not_found: "Recado não encontrado. Ele pode ter sido tirado do mural.",
   announcement_limit: "O mural já tem 20 recados valendo. Tire um deles antes de publicar outro.",
+  // Sprint 19b: dias sem aula e ausência combinada (20270101002200_no_class_days.sql)
+  no_class_dates:
+    "Revise as datas: o último dia não vem antes do primeiro, no máximo 60 dias por registro, de 60 dias atrás a um ano à frente.",
+  no_class_class_invalid:
+    "Uma das turmas marcadas foi arquivada enquanto a página estava aberta. Recarregue e escolha de novo.",
+  no_class_reason:
+    "O motivo pode ficar em branco ou ter de 3 a 80 caracteres, sem caracteres especiais invisíveis.",
+  no_class_limit:
+    "Já há 100 registros de dias sem aula que ainda não terminaram. Desfaça um deles antes.",
+  no_class_not_found: "Este registro não existe mais. Outra pessoa pode ter desfeito.",
+  planned_absence_date: "Escolha até quando o aluno fica fora: de hoje a 180 dias à frente.",
+  planned_absence_student:
+    "Só o aluno experimental, ativo ou afastado pode ter ausência combinada. Confira a situação na ficha.",
   results_invalid_month: "Escolha um mês válido.",
   results_invalid_metric: "Indicador desconhecido. Atualize a página.",
   // Sprint 08b — campeonatos (20261229000100_championships.sql)

@@ -646,7 +646,7 @@ export function emptyDayReason(
  * - "view": link "Ver chamada" (aula cancelada, ou fora do prazo do professor: a página da
  *   chamada fica só leitura);
  * - "expired": nenhum botão, só "Prazo do professor encerrado" (professor, aula não aberta e fora
- *   das 48 h: open_session recusaria com correction_window_expired);
+ *   das 72 h: open_session recusaria com correction_window_expired);
  * - "extra": a hora nova de uma aula já feita (sameAs), que ainda ia começar quando a turma mudou: sem
  *   botão, só o caminho para a "Aula extra", se houve treino nas duas;
  * - "none": nenhuma ação (financeiro, data futura, ou outra hora nova de uma aula já respondida).

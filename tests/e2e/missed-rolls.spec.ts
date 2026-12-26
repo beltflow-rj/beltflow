@@ -902,7 +902,7 @@ test("fechada a chamada esquecida de ontem, Frequência conta as de outros dias 
   await expect(slotCards(page, "Infantil")).toContainText(ask);
   await expect(main).not.toContainText("Abra a chamada");
   await expect(card(page, "Aula extra")).toContainText(
-    "Hoje ou até 48 horas depois do fim da aula.",
+    "Hoje ou até 72 horas depois do fim da aula.",
   );
   // Aberta por outra pessoa, ele também não marca nem fecha.
   await openRoll(academy.owner, kids, 4);
@@ -926,7 +926,7 @@ test("fechada a chamada esquecida de ontem, Frequência conta as de outros dias 
   await expect(highlight(page, "Chamada em dia")).toBeVisible();
 });
 
-test("o professor perde os botões depois de 48 horas, o financeiro não vê, e a academia suspensa só lê", async ({
+test("o professor perde os botões depois de 72 horas, o financeiro não vê, e a academia suspensa só lê", async ({
   page,
 }) => {
   const academy = await createRollAcademy(uniqueSuffix());

@@ -272,7 +272,8 @@ test.describe("O convite do dono que se perdeu", () => {
     // deixa trocar de conta, voltando ao convite.
     await page.goto(fresh);
     await expect(page.getByText(/^Este convite é para outro e-mail\./)).toBeVisible();
-    await page.getByRole("button", { name: "Sair e entrar com outra conta" }).click();
+    await expect(page.getByRole("button", { name: "Aceitar convite" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Sair e entrar com o e-mail do convite" }).click();
     await page.waitForURL(`**/login?next=${encodeURIComponent(fresh)}`);
 
     await signUpAndConfirm(page, "Mestre Certo", rightEmail, fresh);

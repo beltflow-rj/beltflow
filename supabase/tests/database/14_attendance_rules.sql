@@ -1,7 +1,7 @@
 -- Sprint 03: regras de negócio de turmas, grade, matrículas, aulas e chamada.
 -- A grade (save_class) se substitui sem apagar horários; matrícula guarda histórico; a aula
 -- abre de forma idempotente; a presença é única por aluno e aula (PK), o avulso é calculado
--- pelo banco e só fica presente; o professor tem 48 h depois do fim da aula (D-S3-4); o
+-- pelo banco e só fica presente; o professor tem 72 h depois do fim da aula (D-S3-4); o
 -- fechamento dá falta só a quem devia estar lá; o cancelamento exige motivo e chamada vazia;
 -- o resumo de frequência só conta aula com a chamada fechada; e tudo acontece no fuso da academia (trocar
 -- o fuso não duplica a aula de um horário já aberto). Datas absurdas, infinitas ou às 24:00 e a
@@ -501,10 +501,10 @@ select throws_ok($$ select public.set_session_instructor((select id from ids whe
 select lives_ok($$ select public.set_session_instructor((select id from ids where name = 's1'), (select id from ids where name = 'instr')) $$,
   'Devolve a aula ao professor titular');
 
--- E. Janela de 48 h do professor (D-S3-4) ----------------------------------------------------
+-- E. Janela de 72 h do professor (D-S3-4) ----------------------------------------------------
 -- Aulas gravadas pelo superusuário como se tivessem sido abertas na época:
 --   e001 e e002 começaram há 5 dias (a janela do professor já fechou);
---   e003: fim + 48 h = agora, o limite exato (ainda vale); e004: um segundo depois do limite.
+--   e003: fim + 72 h = agora, o limite exato (ainda vale); e004: um segundo depois do limite.
 reset role;
 insert into public.class_sessions (id, academy_id, class_id, session_date, starts_at, duration_minutes)
 select v.id::uuid, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', (select id from ids where name = 'cham'),
@@ -512,15 +512,15 @@ select v.id::uuid, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', (select id from ids w
 from (values
   ('5e550000-0000-4000-8000-00000000e001', interval '5 days'),
   ('5e550000-0000-4000-8000-00000000e002', interval '5 days 2 hours'),
-  ('5e550000-0000-4000-8000-00000000e003', interval '49 hours'),
-  ('5e550000-0000-4000-8000-00000000e004', interval '49 hours 1 second')
+  ('5e550000-0000-4000-8000-00000000e003', interval '73 hours'),
+  ('5e550000-0000-4000-8000-00000000e004', interval '73 hours 1 second')
 ) v (id, ago);
 
 select tests.authenticate_as('33333333-3333-4333-8333-333333333333');
 select throws_ok(
   $$ select public.record_attendance('5e550000-0000-4000-8000-00000000e001',
        jsonb_build_array(jsonb_build_object('student_id', (select id from ids where name = 'drop'), 'status', 'present'))) $$,
-  'P0001', 'correction_window_expired', 'Professor não marca presença 48 h depois do fim da aula');
+  'P0001', 'correction_window_expired', 'Professor não marca presença 72 h depois do fim da aula');
 select throws_ok($$ select public.close_session('5e550000-0000-4000-8000-00000000e001') $$,
   'P0001', 'correction_window_expired', 'Professor não fecha a chamada depois da janela');
 select throws_ok($$ select public.cancel_session('5e550000-0000-4000-8000-00000000e002', 'Chuva (teste)') $$,
@@ -535,7 +535,7 @@ select throws_ok(
 select lives_ok(
   $$ select public.record_attendance('5e550000-0000-4000-8000-00000000e003',
        jsonb_build_array(jsonb_build_object('student_id', (select id from ids where name = 'drop'), 'status', 'present'))) $$,
-  'No limite exato (fim + 48 h = agora) o professor ainda marca');
+  'No limite exato (fim + 72 h = agora) o professor ainda marca');
 select throws_ok(
   $$ select public.record_attendance('5e550000-0000-4000-8000-00000000e004',
        jsonb_build_array(jsonb_build_object('student_id', (select id from ids where name = 'drop'), 'status', 'present'))) $$,

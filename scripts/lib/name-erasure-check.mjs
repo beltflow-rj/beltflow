@@ -105,6 +105,8 @@ const EXPECTED = [
   ["Campeonato: Observações", BLOCK],
   ["Certificado: Motivo do cancelamento, matrícula 2", HELP],
   ["Convite: E-mail", BLOCK],
+  ["Dias sem aula: Motivo", BLOCK],
+  ["Dias sem aula: Motivo", DONE],
   ["Fale com a BeltFlow", BLOCK],
   [
     "Graduação: Justificativa | Graduação: Motivo da anulação | Graduação: Observações, matrícula 2",
@@ -328,7 +330,7 @@ export function checkNameErasure(check, database) {
   check(
     same(lines(CHANGED), allowed(fixed)) &&
       JSON.stringify(search("priv-b", NAME)) === elsewhere &&
-      JSON.parse(elsewhere).length === 6,
+      JSON.parse(elsewhere).length === 8,
     "só mudou o que a lista mostrou: nenhum outro registro, nem o motivo novo da aula, nem outra academia",
   );
   // A troca do texto de hoje também vai para o Histórico: uma linha por registro, menos nas quatro tabelas sem cópia.

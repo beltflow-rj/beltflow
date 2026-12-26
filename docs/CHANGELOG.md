@@ -1,5 +1,41 @@
 # Changelog
 
+## Não lançado — Sprint 19b: os dias da academia (telas)
+> 26/12/2026. Relatório: `docs/sprints/SPRINT_19.md`. Escolhas Z9 a Z20 em `docs/DECISIONS.md`. Sem migration.
+### Adicionado
+- **Dias sem aula:** registrar de um dia a outro, com a conta das aulas que saem, o recado do Mural já escrito e desfazer.
+- **Ausência combinada** na ficha e na resposta do aviso de sumiço. Aparece na turma e na chamada.
+- **Sua semana:** a tela da conversa semanal e o cartão na Visão geral. A do professor não tem dinheiro.
+- **Abrir WhatsApp** em "Ainda não vieram" e em quem faltou a todas.
+- **Experimental hoje**, na chamada, com o nome e a idade.
+- **Portal:** até quando não há aula e o telefone da academia.
+### Mudou
+- **Agenda, Frequência, destaque e Aulas sem chamada** não pedem chamada em dia sem aula. Abrir uma nesse dia avisa antes.
+- **Interessados** pede a turma ao agendar a experimental.
+- **Convite com a conta errada:** a tela diz e oferece sair, antes de a pessoa tentar aceitar.
+- **A mensagem do aviso de sumiço** não conta os dias que não tiveram aula.
+### Corrigido na revisão independente
+- **Ausência combinada** acaba quando o aluno treina de novo, e a ficha diz quando ele voltou. Tirar uma já vencida não deixa mais dois avisos.
+- **Desfazer dias sem aula** diz quais continuam parados por outro registro.
+- **Portal:** com recessos seguidos, acha o próximo treino depois do último.
+- **Agendar experimental** num dia sem aula avisa.
+
+## Não lançado — Sprint 19b: os dias da academia (banco)
+> 26/12/2026. Contrato: `docs/sprints/sprint-19/CONTRACT.md`. Migrations `20270101002200` a `20270101002500`. As telas vêm depois.
+### Adicionado
+- **Dias sem aula** e **ausência combinada**, com as funções, as permissões e o Histórico.
+- **Aula experimental do dia** para o professor: só o nome e a idade.
+- **Portal:** o telefone da academia, para a família saber com quem falar para pagar.
+- **Convite:** a prévia diz se a conta conectada é outra, sem mostrar o e-mail do convite.
+- **Quem faltou a todas** as aulas do período e **Ainda não vieram** por função.
+- Dois arquivos na exportação: `dias-sem-aula.csv` e `ausencias-combinadas.csv`.
+### Mudou
+- **O professor mexe na chamada até 72 horas** depois do fim da aula (eram 48).
+- **O aviso de sumiço** não conta os dias sem aula nem os da ausência combinada.
+- **O portal** não anuncia treino em dia sem aula.
+- **Novas matrículas** não conta a ficha repetida, arquivada em até 7 dias depois do cadastro, nem quem saiu e voltou no mesmo dia; a retenção também não conta a repetida como saída.
+- **Scripts do banco:** cada branch pode ter o seu molde (`BF_TEMPLATE`, `node scripts/db-clones.mjs branch-template`).
+
 ## Não lançado — Sprint 19a: o dinheiro do dia
 > 26/12/2026. Relatório: `docs/sprints/SPRINT_19.md`. Escolhas T7 a T16 em `docs/DECISIONS.md`. Sem migration.
 ### Adicionado

@@ -127,7 +127,7 @@ select private.erase_audit_rows(array(
 
 -- Passo 8. Só se a parte 17 da lista de ver os dados (06) mostrou alguma linha que não é do Mural, ou se a academia
 -- lembrar do nome na ficha de outro aluno, que aquela lista não olha. É o nome escrito em outro texto: aula cancelada,
--- campeonato, plano, turma, site, ficha de outro aluno, Interessados, Fale com a BeltFlow ou convite para a equipe.
+-- dias sem aula, campeonato, plano, turma, site, ficha de outro aluno, Interessados, Fale com a BeltFlow ou convite para a equipe.
 --   1. Troque as duas marcas, como no passo 7, e rode a lista: com o nome e, depois, com o sobrenome, o apelido, o e-mail
 --      e o nome do responsável que também saiu. Leia cada linha: quem tem o mesmo nome também aparece, e a linha dele
 --      fica como está. Na dúvida, pergunte ao dono da academia pela matrícula ou pelo dia da aula, que estão em lugar.
@@ -238,6 +238,7 @@ begin
   update public.leads set message = null where id::text = v_id;
   update public.lead_events set note = null, outcome = null where id::text = v_id;
   update public.support_messages set body = v_gone where id::text = v_id;
+  update public.no_class_periods set reason = null where id::text = v_id;
   delete from public.academy_invitations where id::text = v_id;
 
   -- As cópias da lista e a que a troca de cima acabou de fazer. erase_audit_rows deixa os textos que o dono lê no

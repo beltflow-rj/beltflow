@@ -88,8 +88,8 @@ describe("enums e rótulos", () => {
       expect(isWeekday(value)).toBe(false);
   });
 
-  it("prazo de correção do professor: 48 h (D-S3-4)", () => {
-    expect(CORRECTION_WINDOW_HOURS).toBe(48);
+  it("prazo de correção do professor: 72 h (T6, Sprint 19b)", () => {
+    expect(CORRECTION_WINDOW_HOURS).toBe(72);
   });
 });
 
@@ -367,21 +367,21 @@ describe("formatInTimeZone e formatTimeInZone (horário da aula no fuso da acade
   });
 });
 
-describe("sessionWindowEndsAt (fim da aula + 48 h)", () => {
-  it("aula das 19:00 (22:00 UTC) com 90 minutos: até 23:30 UTC de dois dias depois", () => {
+describe("sessionWindowEndsAt (fim da aula + 72 h)", () => {
+  it("aula das 19:00 (22:00 UTC) com 90 minutos: até 23:30 UTC de três dias depois", () => {
     expect(sessionWindowEndsAt("2026-12-18T22:00:00Z", 90).toISOString()).toBe(
-      "2026-12-20T23:30:00.000Z",
+      "2026-12-21T23:30:00.000Z",
     );
   });
 
   it("mesmo resultado com Date e com o texto do Supabase", () => {
-    const expected = "2026-12-20T23:30:00.000Z";
+    const expected = "2026-12-21T23:30:00.000Z";
     expect(sessionWindowEndsAt(new Date("2026-12-18T22:00:00Z"), 90).toISOString()).toBe(expected);
     expect(sessionWindowEndsAt("2026-12-18T22:00:00+00:00", 90).toISOString()).toBe(expected);
     expect(sessionWindowEndsAt("2026-12-18T19:00:00-03:00", 90).toISOString()).toBe(expected);
   });
 
-  it("conta 48 h a partir do FIM da aula, não do início", () => {
+  it("conta 72 h a partir do FIM da aula, não do início", () => {
     const start = new Date("2026-12-18T22:00:00Z");
     for (const minutes of [15, 60, 90, 300]) {
       const end = start.getTime() + minutes * 60_000;
@@ -417,7 +417,7 @@ describe("sessionEndsAt e msUntil (antes do início e do fim da aula: só avisos
     );
   });
 
-  it("o prazo do professor continua sendo o fim da aula + 48 h", () => {
+  it("o prazo do professor continua sendo o fim da aula + 72 h", () => {
     const start = "2026-12-18T22:00:00Z";
     expect(sessionWindowEndsAt(start, 90).getTime() - sessionEndsAt(start, 90).getTime()).toBe(
       CORRECTION_WINDOW_HOURS * 3_600_000,

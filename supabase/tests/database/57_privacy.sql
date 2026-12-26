@@ -264,6 +264,8 @@ do $$ begin
   end if;
 end $$;
 insert into public.student_declared_belt_dates (student_id, academy_id, belt_since) values (pg_temp.id('kid'), pg_temp.id('A'), pg_temp.d(-300));
+-- A ausência que ele combinou (Sprint 19b).
+insert into public.student_planned_absences (academy_id, student_id, away_until) values (pg_temp.id('A'), pg_temp.id('kid'), pg_temp.d(20));
 -- A outra academia: um aluno com a mesma conta do aluno "duplo" de A.
 insert into public.students (id, academy_id, profile_id, full_name, birth_date, status, registration_number, data_notice_version)
 values ('5b000000-0000-4000-8000-000000000001', pg_temp.id('B'), '8a000000-0000-4000-8000-000000000003', 'Qzduplo Em B', '1985-05-05', 'active', 1, 'v1');
@@ -347,8 +349,9 @@ select ok((select full_name = 'Aluno removido a pedido' and birth_date = '1900-0
 select is((select count(*)::int from public.student_notes where student_id = pg_temp.id('kid'))
           + (select count(*)::int from public.student_guardians where student_id = pg_temp.id('kid'))
           + (select count(*)::int from public.portal_invitations where student_id = pg_temp.id('kid') or guardian_id = pg_temp.id('mae'))
+          + (select count(*)::int from public.student_planned_absences where student_id = pg_temp.id('kid'))
           + (select count(*)::int from public.student_declared_belt_dates where student_id = pg_temp.id('kid')), 0,
-  'D5: observações, vínculos, convites e datas da planilha somem por inteiro');
+  'D5: observações, vínculos, convites, ausência combinada e datas da planilha somem por inteiro');
 select results_eq($$ select snapshot ->> 'student_name', revocation_reason, revoked_at is not null, revoked_by is not null
                      from public.certificates where graduation_id = pg_temp.id('g1') order by number $$,
   $$ values ('Aluno removido a pedido', 'Removido a pedido', true, true), ('Aluno removido a pedido', 'Removido a pedido', true, false) $$,
@@ -643,7 +646,7 @@ select is_empty($$
                           'converted_student_id', 'subscription_id', 'profile_id')
     and c.table_name <> all ('{alert_events,alerts,attendance,attendance_mark_clock,certificates,class_enrollments,
       competition_entries,competition_results,graduations,guardians,invoices,lead_events,leads,payments,platform_payments,
-      portal_invitations,student_declared_belt_dates,student_guardians,student_notes,student_ranks,student_status_events,
+      portal_invitations,student_declared_belt_dates,student_guardians,student_notes,student_planned_absences,student_ranks,student_status_events,
       student_subscriptions,students}'::text[]) $$,
   'L1: nenhuma tabela nova com dado do aluno ficou fora da exclusão');
 select is_empty($$
@@ -651,7 +654,7 @@ select is_empty($$
   where c.table_schema = 'public' and c.data_type in ('text', 'character varying', 'jsonb', 'json', 'ARRAY')
     and c.table_name = any ('{alert_events,alerts,attendance,attendance_mark_clock,certificates,class_enrollments,
       competition_entries,competition_results,graduations,guardians,invoices,lead_events,leads,payments,portal_invitations,
-      profiles,student_declared_belt_dates,student_guardians,student_notes,student_ranks,student_status_events,
+      profiles,student_declared_belt_dates,student_guardians,student_notes,student_planned_absences,student_ranks,student_status_events,
       student_subscriptions,students}'::text[])
     and c.table_name || '.' || c.column_name <> all ('{
       alert_events.note,alerts.details,certificates.snapshot,certificates.revocation_reason,competition_entries.weight_division,

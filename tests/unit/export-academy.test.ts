@@ -245,7 +245,7 @@ describe("buildAcademyExport", () => {
     expect(fileText(built.zip, EXPORT_README_FILE)).toContain(
       "Data da exportação: 19/12/2026, 23:30 (horário de Brasília)",
     );
-    expect(fileTimes(built.zip)).toEqual(Array(13).fill("19/12/2026, 23:30"));
+    expect(fileTimes(built.zip)).toEqual(Array(15).fill("19/12/2026, 23:30"));
   });
 
   it.each([
@@ -369,7 +369,8 @@ describe.skipIf(exportSql === null)("colunas do banco", () => {
       return;
     }
     if (subject !== "student_guardians")
-      expect(columns[0]).toMatch(/^((full_|student_)?name|title)$/);
+      // Os dias sem aula não têm nome: o primeiro dia diz de qual registro se trata.
+      expect(columns[0]).toMatch(/^((full_|student_)?name|title|starts_on)$/);
     const firstId = columns.findIndex((key) => /(^|_)id$/.test(key));
     expect(columns.slice(firstId).every((key) => /(^|_)id$/.test(key))).toBe(true);
   });
@@ -439,6 +440,7 @@ describe("o que não vem no arquivo", () => {
     "onboarding_dismissals", // quem fechou os primeiros passos
     "student_imports", // o registro das importações: os alunos vão em alunos.csv
     "student_ranks", // a faixa atual vai em alunos.csv
+    "no_class_period_classes", // as turmas vão em dias-sem-aula.csv
   ];
 
   it("o leitor achou as tabelas, inclusive as que só apontam por outra", () => {

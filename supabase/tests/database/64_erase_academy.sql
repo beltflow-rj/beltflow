@@ -105,6 +105,10 @@ begin
   insert into public.announcements (academy_id, title, body, audience, expires_on, created_by)
   values (v_a, p_mark || ' recado', p_mark || ' avisa', 'classes', v_today, v_owner) returning id into v_note;
   insert into public.announcement_classes (academy_id, announcement_id, class_id) values (v_a, v_note, v_class);
+  insert into public.no_class_periods (academy_id, starts_on, ends_on, audience, reason, created_by)
+  values (v_a, v_today, v_today, 'classes', p_mark || ' feriado', v_owner) returning id into v_note;
+  insert into public.no_class_period_classes (academy_id, period_id, class_id) values (v_a, v_note, v_class);
+  insert into public.student_planned_absences (academy_id, student_id, away_until, created_by) values (v_a, v_student, v_today, v_owner);
   insert into private.action_rate_limits (bucket, key, window_start, count) values ('invitation', v_a, now(), 1)
     on conflict do nothing;
   insert into storage.objects (bucket_id, name) values
