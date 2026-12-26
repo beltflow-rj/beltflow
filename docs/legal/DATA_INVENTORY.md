@@ -256,14 +256,9 @@ Só pagamento **manual**: não há intermediador de pagamento, cartão, boleto n
 | Arquivo exportado (.zip) | Não fica no servidor: é gerado na hora e baixado pelo Dono | Alunos, responsáveis, interessados, equipe | Portabilidade e saída da academia (LGPD) | Só o Dono | Direito do titular / execução de contrato | Fora da BeltFlow, sob a guarda da academia | O que vai e o que não vai está em 4.14 |
 | Registro da exportação (quem e quando) | `data_exports` | Dono | Histórico e limite de 3 por hora | Dono | Legítimo interesse | Imutável | — |
 | Mensagens do "Fale com a BeltFlow" (tipo, texto livre até 2000, página de origem, situação) | `support_messages` | Pessoa da equipe da academia | Suporte e feedback do piloto | O autor vê as próprias; a Equipe BeltFlow vê todas, com o nome e o **e-mail de acesso** do autor para responder. O Dono não vê as dos outros | Legítimo interesse / execução de contrato | Sem prazo definido ainda (definir com o advogado) | A tela diz "Não escreva dados de alunos aqui. Nada de nome completo, telefone, documento ou saúde."; o texto livre pode conter mesmo assim. A página de origem pode trazer o código de uma ficha |
-| Números de antes do BeltFlow (frequência, inadimplência, alunos ativos, saídas, matrículas e horas de administração, em totais), com o período e a origem em texto livre curto | `push_devices` | Endereço do aparelho, chaves e sessão | Ninguém | Não | 4.10b |
-| `reported_baselines` | Pessoa da equipe que informou | Comparar os resultados da academia | Dono e Admin | Legítimo interesse | Enquanto a academia usar; o Dono ou o Admin apaga na tela | Só totais; a tela pede para não escrever nomes de alunos na origem. O texto livre aparece no histórico só como alterado |
+| Números de antes do BeltFlow (frequência, inadimplência, alunos ativos, saídas, matrículas e horas de administração, em totais), com o período e a origem em texto livre curto | `reported_baselines` | Pessoa da equipe que informou | Comparar os resultados da academia | Dono e Admin | Legítimo interesse | Enquanto a academia usar; o Dono ou o Admin apaga na tela | Só totais; a tela pede para não escrever nomes de alunos na origem. O texto livre aparece no histórico só como alterado |
 | Recados do Mural (Sprint 14): título e texto livres, turmas, último dia, quem publicou e quem alterou | `announcements`, `announcement_classes` | Pessoa da equipe que escreveu; quem for citado no texto livre | Avisar alunos e responsáveis | Todos os membros leem; Dono e Admin escrevem. No portal, o aluno adulto e o responsável conferido leem só os que valem e são da academia toda ou da turma do aluno, sem o autor | Legítimo interesse / execução de contrato | Sai do portal no fim do último dia ou quando é tirado. O último dia pode ser marcado até 90 dias à frente e adiado de novo a cada edição: não há um teto. **O registro fica guardado** até a academia ser apagada | Texto livre da academia: a tela pede para não escrever nome, dinheiro nem saúde de ninguém. O BeltFlow não envia o recado a ninguém. No histórico, que só o Dono lê, o título identifica o recado, o texto aparece só como alterado, e a cópia da linha fica no registro (4.9) |
-| Primeiros passos dispensados | `academy_notice_settings` | Quem mudou os avisos da academia | Só por função | Sim | 4.10b |
-| `notice_preferences` | Avisos que a pessoa desligou | Só por função | Não | 4.10b |
-| `notice_turns` | Sem dado pessoal (a vez de cada academia no envio) | Ninguém | Não | — |
-| `notices` | Para quem saiu cada aviso, o assunto e o aluno | Ninguém | Não | 4.10b |
-| `onboarding_dismissals` | Pessoa da equipe | Preferência de tela | A própria pessoa | Legítimo interesse | Enquanto a conta existir | — |
+| Primeiros passos dispensados | `onboarding_dismissals` | Pessoa da equipe | Preferência de tela | A própria pessoa | Legítimo interesse | Enquanto a conta existir | — |
 | Contadores do limite de tentativas | `private.action_rate_limits` | Academia ou pessoa (só o código) | Segurança | Ninguém pela API | Legítimo interesse | A última contagem de cada academia ou pessoa fica até o próximo uso | Sem IP |
 
 ### 4.11 Planejado, ainda não construído (futuro)
@@ -385,6 +380,10 @@ As 71 tabelas do banco da BeltFlow, para o advogado ver que cada uma foi olhada.
 | `message_templates` | Texto livre, autor | Membros | Sim | 4.10d |
 | `no_class_period_classes` | Sem dado pessoal (as turmas de cada registro) | Membros | Sim | 4.6 |
 | `no_class_periods` | Motivo livre, quem registrou | Membros | Sim | 4.6 |
+| `academy_notice_settings` | Quem mudou os avisos da academia | Só por função | Sim | 4.10b |
+| `notice_preferences` | Avisos que a pessoa desligou | Só por função | Não | 4.10b |
+| `notice_turns` | Sem dado pessoal (a vez de cada academia no envio) | Ninguém | Não | — |
+| `notices` | Para quem saiu cada aviso, o assunto e o aluno | Ninguém | Não | 4.10b |
 | `onboarding_dismissals` | Código da conta | A própria pessoa | Não | 4.10g |
 | `payments` | Pagamento do aluno, referência livre, motivo do estorno, quem registrou e quem estornou | Dono, Admin e Fin. | Sim | 4.8 |
 | `platform_admins` | Código da conta da Equipe BeltFlow | Ninguém | Sim | 4.2 |
@@ -397,6 +396,7 @@ As 71 tabelas do banco da BeltFlow, para o advogado ver que cada uma foi olhada.
 | `portal_invitations` | E-mail do cadastro, conta que aceitou, versão dos termos, quem criou e quem revogou | Dono, Admin e Prof., sem o código do convite | Sim, sem o código | 4.10b |
 | `profiles` | Nome de quem tem conta | A própria pessoa e os colegas de equipe | Não | 4.1 |
 | `public_rate_limits` | Código do IP do visitante | Ninguém | Não | 4.10c |
+| `push_devices` | Endereço do aparelho, chaves e sessão | Ninguém | Não | 4.10b |
 | `reported_baselines` | Quem informou, e a origem dos números em texto livre | Dono e Admin | Sim | 4.10g |
 | `student_guardians` | Quem é responsável por quem, parentesco, quem vinculou e quem conferiu | Membros | Sim | 4.5 e 4.10b |
 | `student_declared_belt_dates` | Datas da faixa e do grau declarados, autor | Dono, Admin e Prof. | Sim | 4.4 |
