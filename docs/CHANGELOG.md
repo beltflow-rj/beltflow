@@ -1,5 +1,10 @@
 # Changelog
 
+## Não lançado — Conserto na chamada
+> 26/12/2026.
+### Corrigido
+- **Outra conta no mesmo aparelho, com a chamada aberta:** o aviso "Outra conta entrou neste aparelho" sumia se a página se atualizasse logo depois, e a tela mandava esperar o sinal por até 45 segundos. Nada era gravado no nome errado.
+
 ## Não lançado — Sprint 21a: saber do erro antes do mestre
 > 26/12/2026. Relatório: `docs/sprints/SPRINT_21.md`.
 ### Adicionado
