@@ -150,6 +150,14 @@ describe("classOptions", () => {
       "Kids (fictício) (Kids, 6 a 11 anos)",
     ]);
   });
+
+  it("turma de todas as idades com idade marcada diz só a idade", () => {
+    const juvenil: SiteClass = { ...kids, name: "Juvenil", audience: "all", minAge: 5, maxAge: 12 };
+    expect(classOptions([juvenil])[0]?.label).toBe("Juvenil (5 a 12 anos)");
+    expect(groupSiteSchedule([juvenil])[0]?.items[0]?.audience).toBe("5 a 12 anos");
+    const open: SiteClass = { ...juvenil, minAge: null, maxAge: null };
+    expect(classOptions([open])[0]?.label).toBe("Juvenil (Todas as idades)");
+  });
 });
 
 describe("toSiteView (JSON de public_site)", () => {

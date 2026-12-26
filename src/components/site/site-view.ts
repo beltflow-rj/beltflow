@@ -2,13 +2,13 @@ import {
   AUDIENCE_LABELS,
   type ClassAudience,
   endTimeHHMM,
-  formatAgeRange,
   formatTimeHHMM,
   isWeekday,
   WEEKDAY_LABELS,
   WEEKDAY_SHORT_LABELS,
   type Weekday,
 } from "@/lib/classes/domain";
+import { formatClassAudience } from "@/lib/classes/format";
 import { onlyDigits } from "@/lib/students/domain";
 
 // Dados e textos de exibição do site público da academia (/a/[slug]). Sem dependência de servidor;
@@ -153,7 +153,7 @@ export type SiteScheduleItem = {
   className: string;
   start: string;
   end: string;
-  /** "Kids, 6 a 11 anos", "Adultos, a partir de 16 anos" ou "Todas as idades". */
+  /** "Kids, 6 a 11 anos", "Adultos, a partir de 16 anos", "5 a 12 anos" ou "Todas as idades". */
   audience: string;
 };
 
@@ -165,10 +165,8 @@ export type SiteScheduleDay = {
 };
 
 function audienceLine(cls: SiteClass): string {
-  const label = AUDIENCE_LABELS[cls.audience] ?? "Todas as idades";
-  const ages = formatAgeRange(cls.minAge, cls.maxAge);
-  if (!ages) return label;
-  return `${label}, ${ages.charAt(0).toLocaleLowerCase("pt-BR")}${ages.slice(1)}`;
+  const audience = cls.audience in AUDIENCE_LABELS ? cls.audience : "all";
+  return formatClassAudience(audience, cls.minAge, cls.maxAge);
 }
 
 /**

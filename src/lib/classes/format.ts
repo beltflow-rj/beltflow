@@ -224,6 +224,8 @@ export function formatClassAudience(
 ): string {
   const ages = formatAgeRange(minAge, maxAge);
   const label = AUDIENCE_LABELS[audience];
+  // "Todas as idades, 5 a 12 anos" se contradiz: com idade marcada, é ela que vale.
+  if (audience === "all" && ages) return ages;
   return ages ? `${label}, ${ages.charAt(0).toLocaleLowerCase("pt-BR")}${ages.slice(1)}` : label;
 }
 
