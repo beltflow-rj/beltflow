@@ -60,6 +60,7 @@ import {
   listStudentEnrollments,
 } from "@/lib/data/classes";
 import { getStudentFinance, listPlans } from "@/lib/data/finance";
+import { STOP_PARAM } from "@/lib/finance/paths";
 import {
   createPortalInvitationAction,
   revokePortalAccessAction,
@@ -801,6 +802,7 @@ export default async function StudentPage({
                   }))}
                   timeZone={timeZone}
                   canManage={can.manageFinance(role)}
+                  stopping={query[STOP_PARAM] === "1"}
                 />
               ) : (
                 <SectionUnavailable>

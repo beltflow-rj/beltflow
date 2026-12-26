@@ -556,6 +556,49 @@ export function openPlanWarning(
   };
 }
 
+/** O formulário da ficha que para a cobrança do plano aberto, e o último dia que serve, se é "Encerrar plano". */
+export type StopShortcut = { mode: "void" | "end"; until: string | null };
+
+/**
+ * Quem acabou de cancelar a mensalidade de quem parou cai direto no formulário que para as próximas, quando há um
+ * passo só e ele é do plano aberto. Com mais de um jeito, ou outra mensalidade para cancelar antes, quem diz o que
+ * fazer é o aviso da seção (null).
+ */
+export function stopShortcut(student: StudentPlans): StopShortcut | null {
+  const { current, studentStatus, studentArchived } = student;
+  if (!current || !(isAway(studentStatus) || studentArchived)) return null;
+  const stop = planStop(student);
+  if (!stop || stop.cancelFirst.length > 0 || stop.choices.length !== 1) return null;
+  const [step, ...others] = stop.choices[0]!.steps;
+  if (!step || others.length > 0 || step.link.id !== current.id || step.exit === "correct")
+    return null;
+  return { mode: step.exit, until: step.until };
+}
+
+/** O motivo do último cancelamento de mensalidade do plano aberto de quem parou: já vem escrito ao anular a ligação. */
+export function lastCancelReason({
+  current,
+  studentStatus,
+  studentArchived,
+  invoices,
+}: {
+  current: { id: string } | null;
+  studentStatus: StudentStatus;
+  studentArchived: boolean;
+  invoices: readonly {
+    subscriptionId: string;
+    cancelledAt: string | null;
+    cancelReason: string | null;
+  }[];
+}): string | null {
+  if (!current || !(isAway(studentStatus) || studentArchived)) return null;
+  const at = (instant: string | null) => Date.parse(instant ?? "") || 0;
+  const [last] = invoices
+    .filter((i) => i.cancelledAt && i.subscriptionId === current.id)
+    .toSorted((a, b) => at(b.cancelledAt) - at(a.cancelledAt));
+  return last?.cancelReason ?? null;
+}
+
 /**
  * O que Mudar status diz do plano a quem escolhe Afastado, Inativo ou Cancelado. `plans` é null para quem
  * não sabe do plano (o professor não vê dinheiro, ou as mensalidades não carregaram). null: sem plano que

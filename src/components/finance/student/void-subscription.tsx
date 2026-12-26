@@ -33,6 +33,7 @@ export function VoidSubscriptionForm({
   notice,
   intro,
   reason = "",
+  reasonNote,
   submitLabel = "Confirmar anulação",
   error,
   message,
@@ -51,6 +52,8 @@ export function VoidSubscriptionForm({
   intro?: string;
   /** O motivo que já vem escrito. */
   reason?: string;
+  /** De onde ele veio. */
+  reasonNote?: string;
   submitLabel?: string;
   error: ActionState<undefined> | null;
   message: ReactNode;
@@ -72,7 +75,7 @@ export function VoidSubscriptionForm({
           id={reasonId}
           name="reason"
           label="Motivo da anulação"
-          hint={`De ${L.voidReasonMin} a ${L.voidReasonMax} caracteres. Não registre dados de saúde.`}
+          hint={`${reasonNote ? `${reasonNote} ` : ""}De ${L.voidReasonMin} a ${L.voidReasonMax} caracteres. Não registre dados de saúde.`}
           minLength={L.voidReasonMin}
           maxLength={L.voidReasonMax}
           rows={2}

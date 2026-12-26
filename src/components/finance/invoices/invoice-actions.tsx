@@ -1,9 +1,10 @@
 "use client";
 
 import { Ban, HandCoins } from "lucide-react";
-import { useCallback, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { useOpenedBy } from "@/components/app/opened-by";
+import { useReportRow } from "@/components/app/row-results";
 import {
   Field,
   FormFields,
@@ -16,7 +17,12 @@ import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
 import { cancelInvoiceAction, recordPaymentAction } from "@/features/finance/actions";
 import { PAYMENT_METHOD_LABELS } from "@/lib/finance/domain";
-import { PAYMENT_FIELDS, type PaymentResult, REASON_FIELDS } from "@/lib/finance/form-data";
+import {
+  type CancelResult,
+  PAYMENT_FIELDS,
+  type PaymentResult,
+  REASON_FIELDS,
+} from "@/lib/finance/form-data";
 import { formatBRL } from "@/lib/finance/money";
 import type { ActionState } from "@/lib/forms";
 import { FINANCE_LIMITS, PAYMENT_METHODS } from "@/lib/validations/finance";
@@ -24,6 +30,7 @@ import { FINANCE_LIMITS, PAYMENT_METHODS } from "@/lib/validations/finance";
 import { useAttemptAction } from "../student/use-attempt-action";
 import { useRefresh, useRefreshWhenClosed, useRequestId } from "../use-request-id";
 import { FinanceSheet } from "./finance-sheet";
+import { StopChargingLink } from "./invoice-rows";
 import {
   billAgainText,
   CANCEL_NEEDS_REVERSAL_TEXT,
@@ -111,11 +118,17 @@ export function InvoiceActions({ slug, invoice, actions, today }: Props) {
   // O resultado de sucesso fica na linha até a folha ser aberta de novo. A folha fecha sozinha
   // quando o estado que chegou é um sucesso que ainda não foi visto.
   const [seenPay, setSeenPay] = useState<ActionState<PaymentResult>>(payState);
-  const [seenCancel, setSeenCancel] = useState<ActionState>(cancelState);
+  const [seenCancel, setSeenCancel] = useState<ActionState<CancelResult>>(cancelState);
   const paySucceeded = payState.status === "success" && payState !== seenPay;
   const cancelSucceeded = cancelState.status === "success" && cancelState !== seenCancel;
   const payOpen = sheet === "pay" && !paySucceeded;
   const cancelOpen = sheet === "cancel" && !cancelSucceeded;
+
+  // Nos filtros "A receber" e "Vencidas", a linha sai da lista junto com a resposta: a lista a mostra no alto.
+  const reportRow = useReportRow();
+  useEffect(() => {
+    if (cancelState.status === "success") reportRow(invoice.id, cancelState);
+  }, [cancelState, invoice.id, reportRow]);
 
   function openPay() {
     renew();
@@ -204,7 +217,12 @@ export function InvoiceActions({ slug, invoice, actions, today }: Props) {
 
       <div ref={resultRef} tabIndex={-1} className="rounded-lg empty:hidden">
         {paySucceeded && sheet === null ? <FormMessage state={payState} /> : null}
-        {cancelSucceeded && sheet === null ? <FormMessage state={cancelState} /> : null}
+        {cancelSucceeded && sheet === null ? (
+          <>
+            <FormMessage state={cancelState} />
+            <StopChargingLink slug={slug} state={cancelState} />
+          </>
+        ) : null}
       </div>
 
       <FinanceSheet

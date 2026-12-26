@@ -36,10 +36,13 @@ export function goneRowResult(
  */
 export function RowResults({
   present,
+  after,
   children,
 }: {
   /** Os ids das linhas na tela agora, vindos do servidor. */
   present: readonly string[];
+  /** O próximo passo, embaixo da resposta. */
+  after?: (state: ActionState<unknown>) => ReactNode;
   children: ReactNode;
 }) {
   const [last, setLast] = useState<RowResult | null>(null);
@@ -58,6 +61,7 @@ export function RowResults({
       {shown ? (
         <div ref={ref} tabIndex={-1} className="mb-4 rounded-lg">
           <FormMessage state={shown} />
+          {after?.(shown)}
         </div>
       ) : null}
       {children}

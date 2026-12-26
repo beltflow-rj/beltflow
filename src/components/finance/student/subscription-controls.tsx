@@ -40,6 +40,7 @@ import {
   firstStartDate,
   type LinkToRedo,
   type PlanOption,
+  type StopShortcut,
   subscriptionDefaults,
   SWITCH_REASON,
   switchPlanForm,
@@ -83,6 +84,10 @@ type Props = {
   /** O aluno pode receber plano agora (canSubscribeStudent). */
   canSubscribe: boolean;
   plansHref: string;
+  /** Quem veio de cancelar a mensalidade de quem parou já encontra este formulário aberto. */
+  arrival?: StopShortcut | null;
+  /** O motivo desse cancelamento, que já vem escrito ao anular (lastCancelReason). */
+  cancelReason?: string | null;
 };
 
 /** "switch": o primeiro passo da troca de um plano que ainda não começou (switchPlanForm); o segundo é "subscribe". */
@@ -113,6 +118,8 @@ export function SubscriptionControls({
   defaultDueDay,
   canSubscribe,
   plansHref,
+  arrival = null,
+  cancelReason = null,
 }: Props) {
   const userId = useOpenedBy();
   const [subState, subAction, subPending, subSent] = useAttemptAction(
@@ -142,6 +149,7 @@ export function SubscriptionControls({
   const [opened, setOpened] = useState<{ mode: Mode; attempt: number; secondStep?: boolean }>({
     mode: "idle",
     attempt: 0,
+    ...(arrival && { mode: arrival.mode }),
   });
   const subscribeRef = useRef<HTMLButtonElement>(null);
   const endRef = useRef<HTMLButtonElement>(null);
@@ -169,6 +177,11 @@ export function SubscriptionControls({
   useEffect(() => {
     if (secondStep) focusReply(document.getElementById(FIRST_FIELD.subscribe));
   }, [secondStep]);
+
+  const arrivedAt = useRef(arrival?.mode);
+  useEffect(() => {
+    if (arrivedAt.current) focusReply(document.getElementById(FIRST_FIELD[arrivedAt.current]));
+  }, []);
 
   function open(next: Exclude<Mode, "idle">) {
     flushSync(() => setOpened({ mode: next, attempt: states[next].attempt }));
@@ -220,6 +233,7 @@ export function SubscriptionControls({
           pending={endPending}
           sent={endSent}
           current={current}
+          until={arrival?.mode === "end" ? arrival.until : null}
           today={today}
           error={formErrors.end.error}
           message={formErrors.end.message}
@@ -252,6 +266,12 @@ export function SubscriptionControls({
           sent={voidSent}
           reasonId={FIRST_FIELD.void}
           label={`Anular ligação: ${current.planName}`}
+          reason={cancelReason ?? ""}
+          reasonNote={
+            cancelReason
+              ? "É o motivo do cancelamento da mensalidade: mude se precisar."
+              : undefined
+          }
           notice={current.voidNotice}
           error={formErrors.void.error}
           message={formErrors.void.message}
@@ -461,12 +481,15 @@ function EndForm({
   pending,
   sent,
   current,
+  until,
   today,
   error,
   message,
   onCancel,
 }: SendingProps & {
   current: CurrentPlan;
+  /** O último dia que para a cobrança, para quem veio do cancelamento. */
+  until: string | null;
   today: string;
   error: ActionState<unknown> | null;
   message: ReactNode;
@@ -490,7 +513,7 @@ function EndForm({
           type="date"
           label="Último dia do plano"
           min={earliest}
-          defaultValue={(sent ?? error?.values)?.endsOn ?? suggested}
+          defaultValue={(sent ?? error?.values)?.endsOn ?? until ?? suggested}
           hint={hint}
           errors={error?.fieldErrors?.endsOn}
         />

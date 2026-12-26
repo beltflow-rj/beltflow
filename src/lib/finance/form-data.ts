@@ -32,6 +32,9 @@ export const PLAN_VERSION_FIELD = "updatedAt";
 export const PAYMENT_FIELDS = ["amount", "paidOn", "method", "reference"] as const;
 export const REASON_FIELDS = ["reason"] as const;
 
+/** Resposta de "Cancelar mensalidade": de quem parou e continua com plano aberto, para oferecer a ficha. */
+export type CancelResult = { stopStudentId: string };
+
 /**
  * Resposta de "Registrar pagamento", aqui e na fatura da BeltFlow. `requestRefused`: o banco recusou
  * o id do envio (payment_request_mismatch).

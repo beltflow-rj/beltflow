@@ -1280,6 +1280,22 @@ export async function invoiceStudentId(
   return data?.student_id ?? null;
 }
 
+/** Quem parou (afastado, inativo, cancelado ou arquivado) continua com um plano aberto? */
+export async function stoppedWithOpenPlan(academyId: string, studentId: string): Promise<boolean> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("students")
+    .select("status, archived_at, student_subscriptions(id)")
+    .eq("academy_id", academyId)
+    .eq("id", studentId)
+    .is("student_subscriptions.ends_on", null)
+    .is("student_subscriptions.voided_at", null)
+    .maybeSingle();
+  if (error) throw new Error("Falha ao conferir o registro.");
+  if (!data || !(isAway(data.status) || data.archived_at !== null)) return false;
+  return data.student_subscriptions.length > 0;
+}
+
 /**
  * Aluno e pagamentos (estornados incluídos) da mensalidade, se ela é desta academia; senão null. Com
  * os pagamentos de antes, a ação sabe se a RPC gravou agora ou devolveu o de um envio anterior.
