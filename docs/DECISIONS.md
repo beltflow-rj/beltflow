@@ -855,6 +855,20 @@ Escolhas de detalhe do contrato, tomadas sem ele; **a confirmar**:
 | Y6 | "Mestre", na saudação, só para o dono. Muda o design v2 | No Jiu-Jitsu, professor nem sempre é mestre |
 | Y7 | Telefone daqui aparece sem o +55 em todas as telas. O número gravado não muda, nem ao salvar a ficha, e os links também não | A mesma lista misturava os dois formatos |
 
+## Ensaio da primeira semana: mestre e professores (25/12/2026, tomadas sem o fundador; **a confirmar**)
+| # | Decisão | Por quê |
+|---|---|---|
+| W1 | "Pronto para avaliação" nunca é o aviso do destaque nem entra em "mais N avisos": tem uma frase própria na Visão geral e uma linha só em Ações. O contador do menu e o de Todos continuam somando | Eram 56 no primeiro dia, e o mestre deixava de olhar os outros |
+| W2 | Aviso desligado em Prazos e mensagens some na hora, também o já aberto, e volta ao religar | O banco só deixava de abrir novos. O corte é na leitura, e nada é apagado |
+| W3 | Aula de hoje que acabou sem chamada vem antes de qualquer aviso e da próxima aula. O professor vê só as dele, e também as de outro dia ainda no prazo de 48 horas, com a data. A regra S2 continua na frente. Muda a ordem da Sprint 08 | A frase só aparecia para quem não tinha aviso nenhum |
+| W4 | A aula de quem vê vem antes das outras, também para o dono e o administrador que dão aula. A de outro professor leva o nome dele | O botão do dono abria a chamada de outro, sem dizer de quem era |
+| W5 | O aviso de sumiço diz quando a turma do aluno tem aula sem chamada no período, por até 30 dias | Quem treinou recebeu "sentimos sua falta" |
+| W6 | A busca de Alunos acha pelo nome e pelo telefone do responsável, para os quatro papéis, que já o veem na ficha. Telefone, só com 8 dígitos ou mais | Número curto pode ser a matrícula |
+| W7 | **Para completar** inclui o menor sem responsável legal, em qualquer status menos cancelado. O administrador também vê. Muda a S9, que era só o Ativo | Uma criança treinou sem a academia ter para quem ligar. **Custo:** a experimental que não voltou fica na lista até ser arquivada ou cancelada |
+| W8 | Novo aluno avisa também com o mesmo nascimento e o mesmo telefone ou e-mail do aluno. Avisa e deixa seguir | O adulto não tem responsável, e só o nome contava |
+| W9 | Ao fechar, se quem fecha tem ficha de professor e a aula está no nome de outro, a tela pergunta quem deu a aula. Vale também para o dono. Nunca troca sozinha | A aula do substituto ficava no nome errado |
+| W10 | A opção de certificado de grau continua desligada, e a tela diz com quem pedir | É a D-S6-2. Só faltava dizer |
+
 ## Quem pede para ver os próprios dados (25/12/2026, tomadas sem o fundador; **a confirmar**)
 | # | Decisão | Por quê |
 |---|---|---|

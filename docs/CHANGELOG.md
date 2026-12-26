@@ -1,5 +1,25 @@
 # Changelog
 
+## Não lançado — Consertos do ensaio da primeira semana: mestre e professores
+> 25/12/2026. Escolhas W1 a W10 em `docs/DECISIONS.md`. Sem migration.
+### Adicionado
+- **A busca de Alunos** acha pelo nome e pelo telefone do responsável, e diz por quem achou.
+- **Ao fechar a chamada de outro professor,** a tela pergunta quem deu a aula, com um toque para trocar.
+- **Busca de avulso sem resultado:** "Primeira vez? Cadastrar como experimental".
+### Mudou
+- **A aula de hoje sem chamada** vem antes dos avisos na Visão geral. O professor vê também as de outro dia, com o prazo.
+- **O dono que dá aula** vê a aula dele primeiro, e a dos outros com o nome do professor.
+- **Prontos para avaliação** numa linha só, fora do destaque.
+- **Para completar** inclui o menor sem responsável legal.
+- **Novo aluno** avisa também quando o nascimento e o telefone ou e-mail são os de outro aluno.
+### Corrigido
+- **Aviso desligado** em Prazos e mensagens some na hora, e volta ao religar.
+- **Aviso de sumiço** diz quando a turma tem aula sem chamada.
+- **Remover da turma** não manda mais marcar Justificada em quem já está presente.
+- **Certificados** diz que grau não gera certificado, e com quem pedir.
+### Documentos
+- Guias do mestre e do professor: a chamada, Justificada, troca de turma, substituto e aluno que ninguém conhece.
+
 ## Não lançado — Consertos do ensaio do cadastro
 > 25/12/2026. Escolhas Y1 a Y7 em `docs/DECISIONS.md`. Sem migration.
 ### Mudou
