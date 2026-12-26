@@ -2,6 +2,8 @@ import {
   Award,
   BellRing,
   CalendarDays,
+  FileSignature,
+  FolderDown,
   GraduationCap,
   HandCoins,
   LayoutGrid,
@@ -31,6 +33,9 @@ import { OpenedByProvider } from "@/components/app/opened-by";
 import { DeviceOwner } from "@/components/notices/device-owner";
 import { BillingBannerStrip } from "@/components/billing/billing-banner";
 import { UnsavedRollsNotice } from "@/components/classes/unsaved-rolls-notice";
+import { ContractBanner } from "@/components/contract/contract-banner";
+import { ContractGate } from "@/components/contract/contract-gate";
+import { ContractScreen } from "@/components/contract/contract-screen";
 import { SupportSheetProvider, SupportSheetTrigger } from "@/components/support/support-sheet";
 import { sendSupportMessageAction } from "@/features/support/actions";
 import { actionsPath, resultsPath } from "@/lib/actions/domain";
@@ -42,8 +47,10 @@ import { isPlatformAdmin } from "@/lib/auth/session";
 import { academySubscriptionPath } from "@/lib/billing/domain";
 import { championshipsPath } from "@/lib/championships/domain";
 import { attendancePath, classesPath } from "@/lib/classes/paths";
+import { contractPath } from "@/lib/contract/domain";
 import { getMyAcademies, requireAcademy } from "@/lib/data/academies";
 import { alertCounts, refreshAlerts } from "@/lib/data/actions";
+import { academyContract, contractStatus } from "@/lib/data/contract";
 import { billingBanner } from "@/lib/data/subscription";
 import { mySupportMessages } from "@/lib/data/support";
 import {
@@ -54,6 +61,7 @@ import {
   receivePath,
 } from "@/lib/finance/paths";
 import { graduationPath } from "@/lib/graduation/paths";
+import { exportPagePath } from "@/lib/export/academy";
 import {
   type AcademyRole,
   can,
@@ -254,7 +262,7 @@ export default async function AcademyLayout({
   }
   // Avisos no celular (20b): dono e administrador escolhem os da academia.
   if (pathname === noticeSettingsPath(academy.slug) && !can.manageNotices(role)) notFound();
-  const dataExport = `/app/${academy.slug}/settings/export`;
+  const dataExport = exportPagePath(academy.slug);
   if (
     (pathname === dataExport || pathname.startsWith(`${dataExport}/`)) &&
     !can.exportAcademyData(role)
@@ -265,7 +273,7 @@ export default async function AcademyLayout({
   // (09a) também: billingBanner nunca lança, e sem aviso não ocupa espaço.
   // "Suas mensagens" do Fale com a BeltFlow (10a), para todos os papéis; falha sozinha (a folha diz
   // que a lista não carregou e o envio continua funcionando).
-  const [admin, academies, counts, banners, supportMessages] = await Promise.all([
+  const [admin, academies, counts, banners, supportMessages, contract] = await Promise.all([
     isPlatformAdmin(),
     getMyAcademies(),
     can.seeActions(role)
@@ -273,6 +281,7 @@ export default async function AcademyLayout({
       : null,
     can.seeBillingBanner(role) ? billingBanner(academy.id) : [],
     can.sendSupportMessage(role) ? loadSection(mySupportMessages(academy.id)) : null,
+    can.seeAcademySubscription(role) ? contractStatus(academy.id) : null,
   ]);
   // Somente leitura (09a, UX-A2): a academia suspensa ou encerrada esconde as ações de criar e troca
   // o envio dos formulários por um aviso. Vem da mesma faixa do banco; o banco recusa de qualquer
@@ -285,7 +294,55 @@ export default async function AcademyLayout({
   // "Trocar de academia" só quando há para onde trocar (com um vínculo, /app volta para cá).
   const switchHref = academies.length > 1 || admin ? "/app" : undefined;
 
-  const shell = (
+  // O contrato da assinatura (21b): o dono que nunca aceitou nenhuma versão lê e aceita antes de usar (VP4). Falhou ao
+  // carregar o texto, o app abre: ninguém fica trancado do lado de fora por um erro nosso.
+  const pending =
+    contract?.state === "required" ? await loadSection(academyContract(academy.id)) : null;
+  const contractText = pending?.ok ? pending.value : null;
+
+  // Faixa da assinatura (09a): suspensa e encerrada para todos; o resto só para o dono.
+  const billingStrip = (
+    <BillingBannerStrip
+      banners={banners}
+      slug={academy.slug}
+      canSeeSubscription={can.seeAcademySubscription(role)}
+      onSubscriptionPage={pathname === subscription || pathname.startsWith(`${subscription}/`)}
+    />
+  );
+  const shell = contractText ? (
+    <AppShell
+      navLabel="Seções da academia"
+      sections={[
+        {
+          key: "academia",
+          label: "Academia",
+          items: [
+            {
+              href: `/app/${academy.slug}`,
+              label: "Contrato",
+              icon: <FileSignature aria-hidden />,
+              exact: true,
+            },
+            { href: subscription, label: "Assinatura", icon: <Receipt aria-hidden /> },
+            { href: dataExport, label: "Exportar dados", icon: <FolderDown aria-hidden /> },
+          ],
+        },
+      ]}
+      academy={{ name: academy.name, switchHref }}
+      user={user}
+      roleLabel={ROLE_LABELS[role]}
+      isPlatformAdmin={admin}
+      footerExtra={supportMessages ? <SupportSheetTrigger /> : null}
+      notice={<div className="contents print:hidden">{billingStrip}</div>}
+    >
+      <ContractGate
+        openPaths={[subscription, dataExport]}
+        contract={<ContractScreen academy={academy} user={user} contract={contractText} first />}
+      >
+        {children}
+      </ContractGate>
+    </AppShell>
+  ) : (
     <AppShell
       navLabel="Seções da academia"
       sections={academySections(
@@ -305,15 +362,10 @@ export default async function AcademyLayout({
       }
       notice={
         <div className="contents print:hidden">
-          {/* Faixa da assinatura (09a): suspensa e encerrada para todos; o resto só para o dono. */}
-          <BillingBannerStrip
-            banners={banners}
-            slug={academy.slug}
-            canSeeSubscription={can.seeAcademySubscription(role)}
-            onSubscriptionPage={
-              pathname === subscription || pathname.startsWith(`${subscription}/`)
-            }
-          />
+          {billingStrip}
+          {contract?.state === "outdated" ? (
+            <ContractBanner path={contractPath(academy.slug)} changes={contract.changes} />
+          ) : null}
           {/* Marcação de chamada que não foi salva depois de a pessoa sair dela (UX-01), em toda
               página da academia. Só para quem vê o detalhe das presenças (D-S3-10). */}
           {can.seeAttendanceDetails(membership.role) ? (

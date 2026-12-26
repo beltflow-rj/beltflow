@@ -90,12 +90,19 @@ describe("chave de serviço isolada (Sprint 07b)", () => {
     expect(importers).toEqual(["src/app/a/[slug]/interesse/route.ts"]);
   });
 
-  it("o do envio de avisos só chama as três portas dele, sem sessão, tabela nem log", () => {
+  it("o do envio de avisos só chama as portas dele, sem sessão, tabela nem log", () => {
     const body = code(notices);
     expect(notices.trimStart().startsWith('import "server-only";')).toBe(true);
     const calls = [...body.matchAll(/\.rpc\(\s*(["'`])([^"'`]*)\1/g)].map((m) => m[2]);
-    expect(calls).toEqual(["claim_notices", "report_notice", "stop_notice_emails"]);
-    expect(body.match(/\.rpc\(/g)?.length).toBe(3);
+    expect(calls).toEqual([
+      "claim_notices",
+      "report_notice",
+      "claim_platform_invoice_email",
+      "report_platform_invoice_email",
+      "platform_invoice_alarm",
+      "stop_notice_emails",
+    ]);
+    expect(body.match(/\.rpc\(/g)?.length).toBe(6);
     expect(body).not.toMatch(
       /\.from\(|\.storage\b|\.auth\.|\.schema\(|\.channel\(|\.functions\b|console\./,
     );

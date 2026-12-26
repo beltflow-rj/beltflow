@@ -8,9 +8,10 @@ import { type Vapid, vapidAuthorization } from "@/lib/push/vapid";
  * - gone: o aparelho não existe mais, e o cadastro dele sai;
  * - retry: o serviço recusou por enquanto, ou nem foi alcançado: certamente não entregou;
  * - unknown: sem resposta. Pode ter chegado, e por isso não se repete;
- * - failed: recusado de vez.
+ * - failed: recusado de vez;
+ * - blocked: só no e-mail. O provedor recusou a chave ou o domínio: o problema é nosso, e vale para todos.
  */
-export type SendOutcome = "sent" | "gone" | "retry" | "unknown" | "failed";
+export type SendOutcome = "sent" | "gone" | "retry" | "unknown" | "failed" | "blocked";
 export type SendResult = { outcome: SendOutcome; status: number | null; retryAfter: number | null };
 
 /** Falhas em que a conexão nem se abriu: nada foi mandado. */

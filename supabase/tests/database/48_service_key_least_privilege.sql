@@ -33,9 +33,10 @@ select results_eq(
      where n.nspname = 'public' and has_function_privilege('service_role', p.oid, 'execute')
      order by 1 $$,
   $$ values ('anonymize_stale_leads(timestamp with time zone)'), ('claim_notices(timestamp with time zone,boolean,integer,integer)'),
-            ('purge_old_alerts()'), ('refresh_alerts_nightly()'), ('report_notice(uuid,text,uuid[],integer)'),
+            ('claim_platform_invoice_email(integer)'), ('platform_invoice_alarm()'), ('purge_old_alerts()'), ('refresh_alerts_nightly()'),
+            ('report_notice(uuid,text,uuid[],integer)'), ('report_platform_invoice_email(uuid,text,integer)'),
             ('stop_notice_emails(uuid,uuid)'), ('submit_public_lead(text,jsonb,text,text)') $$,
-  'A4: executa só o formulário do site, as três rotinas da madrugada e as três portas do envio de avisos');
+  'A4: executa só o formulário do site, as três rotinas da madrugada, as três portas do envio de avisos, as duas do e-mail de cobrança e a do alarme da rotina das faturas');
 
 -- De verdade, como a chave de serviço --------------------------------------------------------
 set local role service_role;

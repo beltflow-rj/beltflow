@@ -1,42 +1,20 @@
-// A suíte do navegador em dois grupos ao mesmo tempo, contra um app que já está no ar:
+// A suíte do navegador em dois grupos ao mesmo tempo, e o que não pode ter vizinho depois deles, contra um app que já está no ar:
 //
 //   npm run build
 //   node scripts/watch-server.mjs 3100 servidor.log
 //   node scripts/e2e-groups.mjs http://localhost:3100 [pasta dos registros]
 //
 // Os arquivos de OWN criam a própria academia e não tocam na Demo: correm em paralelo com o resto, que divide a Demo e
-// vai em ordem. Cada arquivo roda uma vez só, num dos dois. Sai com erro se algum teste falhar.
+// vai em ordem. Os de ALONE mexem no que vale para todas as academias: correm sozinhos, depois dos dois. Cada arquivo roda
+// uma vez só (a divisão está em scripts/lib/e2e-groups.mjs). Sai com erro se algum teste falhar.
 import { spawn } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-const say = (text) => process.stdout.write(`${text}\n`);
+import { ALONE, OWN, splitSpecs } from "./lib/e2e-groups.mjs";
 
-const OWN = [
-  "assisted-setup",
-  "auth-journeys",
-  "batch-enrollment",
-  "batch-payments",
-  "days-off",
-  "billing-mobile",
-  "finance-search",
-  "foundation",
-  "invoice-review",
-  "long-forms",
-  "missed-rolls",
-  "mural",
-  "never-came",
-  "new-student",
-  "no-answer",
-  "own-account",
-  "photo-and-signature",
-  "portal-invites",
-  "receive-payments",
-  "receive-rules",
-  "reported-baseline",
-  "roll-offline",
-].map((name) => `${name}.spec.ts`);
+const say = (text) => process.stdout.write(`${text}\n`);
 
 const [base, logs = mkdtempSync(path.join(tmpdir(), "e2e-"))] = process.argv.slice(2);
 if (!/^http:\/\/localhost:\d+$/.test(base ?? "")) {
@@ -45,11 +23,16 @@ if (!/^http:\/\/localhost:\d+$/.test(base ?? "")) {
 }
 const folder = path.join("tests", "e2e");
 const all = readdirSync(folder).filter((file) => file.endsWith(".spec.ts"));
+const missing = ALONE.filter((file) => !all.includes(file));
 const wrong = OWN.filter(
   (file) =>
     !all.includes(file) ||
     /DEMO|academia-demo|SEED_/.test(readFileSync(path.join(folder, file), "utf8")),
 );
+if (missing.length) {
+  console.error(`Fora do grupo que roda sozinho (não existe): ${missing.join(", ")}`);
+  process.exit(1);
+}
 if (wrong.length) {
   console.error(`Fora do grupo próprio (não existe ou usa a Demo): ${wrong.join(", ")}`);
   process.exit(1);
@@ -86,11 +69,8 @@ function run(name, files) {
 }
 
 say(`Registros em ${logs}`);
-const codes = await Promise.all([
-  run("propria", OWN),
-  run(
-    "demo",
-    all.filter((file) => !OWN.includes(file)),
-  ),
-]);
+const groups = splitSpecs(all);
+const codes = await Promise.all([run("propria", groups.own), run("demo", groups.demo)]);
+for (const file of groups.alone)
+  codes.push(await run(`sozinho-${path.basename(file, ".spec.ts")}`, [file]));
 process.exitCode = codes.every((code) => code === 0) ? 0 : 1;

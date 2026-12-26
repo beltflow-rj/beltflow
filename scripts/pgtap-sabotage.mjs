@@ -3615,7 +3615,8 @@ create unique index competition_entries_unique_division on public.competition_en
 // Sprint 09a (arquivos 39 e 40, S459 em diante): cobrança da BeltFlow e guarda de escrita da
 // academia suspensa (20261230000100_platform_billing.sql e 000200_academy_write_guard.sql).
 const SUB_STATUS = "private.platform_subscription_status(uuid, date)";
-const GENERATE = "public.generate_platform_invoices(date, uuid)";
+// A regra da geração mora numa função só, da equipe e da rotina automática (20270101003100).
+const GENERATE = "private.create_platform_invoices(date, uuid, date, boolean)";
 const RECORD = "public.record_platform_payment(uuid, integer, date, text, text, uuid)";
 // Correções das revisões (20261230000300): as regras da geração moram em platform_invoice_candidates.
 const EFFECTIVE = "private.platform_effective_status(text, date, integer, date, date)";
@@ -3787,9 +3788,9 @@ create policy student_photos_insert on storage.objects for insert to authenticat
     "S476 primeira fatura depois do teste no dia de sempre",
     replaceInFunction(
       "S476",
-      BILLING_CANDIDATES,
-      "then s.trial_ends_on + 1",
-      "then make_date(extract(year from p_period)::integer, extract(month from p_period)::integer, s.due_day)",
+      "private.platform_due_on(date, date, integer)",
+      "then p_trial_ends_on + 1",
+      "then make_date(extract(year from p_period)::integer, extract(month from p_period)::integer, p_due_day)",
     ),
   ],
   [
@@ -3812,7 +3813,7 @@ create policy student_photos_insert on storage.objects for insert to authenticat
     replaceInFunction(
       "S478",
       RECORD,
-      "if v_paid + p_amount_cents > v_invoice.amount_cents then raise exception 'platform_payment_exceeds_balance'; end if;",
+      "if v_paid + p_amount_cents > private.platform_invoice_total(p_invoice_id) then raise exception 'platform_payment_exceeds_balance'; end if;",
       "",
     ),
   ],
@@ -3821,7 +3822,7 @@ create policy student_photos_insert on storage.objects for insert to authenticat
     replaceInFunction(
       "S479",
       "private.platform_refresh_invoice(uuid)",
-      "when v_paid >= v_invoice.amount_cents then 'paid'",
+      "when v_paid >= private.platform_invoice_total(p_invoice_id) then 'paid'",
       "when v_paid > 0 then 'paid'",
     ),
   ],
@@ -3941,8 +3942,8 @@ create policy student_photos_insert on storage.objects for insert to authenticat
     replaceInFunction(
       "S494",
       "public.platform_academies_overview(text, text)",
-      "sum(i.amount_cents - coalesce(pp.paid, 0))::bigint",
-      "sum(i.amount_cents)::bigint",
+      "sum(private.platform_invoice_total(i.id) - coalesce(pp.paid, 0))::bigint",
+      "sum(private.platform_invoice_total(i.id))::bigint",
     ),
   ],
   ["S495 SELECT direto nas faturas", "grant select on public.platform_invoices to authenticated;"],
@@ -3972,8 +3973,8 @@ create policy student_photos_insert on storage.objects for insert to authenticat
     "S499 teste pago não vira em dia",
     replaceInFunction(
       "S499",
-      RECORD,
-      "perform private.platform_set_status(v_invoice.academy_id, 'active', 'Fatura paga depois do fim do teste');",
+      "private.platform_confirm_trial(uuid)",
+      "perform private.platform_set_status(p_academy_id, 'active', 'Fatura paga depois do fim do teste');",
       "null;",
     ),
   ],

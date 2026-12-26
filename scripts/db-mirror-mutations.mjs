@@ -80,6 +80,7 @@ const MIGRATIONS = [
   "supabase/migrations/20270101002300_absence_rules.sql",
   "supabase/migrations/20270101002400_days_reads.sql",
   "supabase/migrations/20270101002600_payment_recorders.sql",
+  "supabase/migrations/20270101003100_invoice_extras.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -139,6 +140,7 @@ const MIGRATIONS = [
 // SQLDAYS, SQLABS e SQLREADS (Sprint 19b): dias sem aula, ausência combinada e as leituras (N13 a N19); a exportação
 // (M73), o portal (P10) e o prazo do professor (S01, S02) mutam a versão em vigor, nelas.
 // SQLRECV (Sprint 19c): o professor que dá baixa (N20 a N23); recria set_graduation_approver (G06) e record_payment (F01).
+// SQLEXTRA (Sprint 21c) recria my_platform_subscription e preview_platform_invoices, com os R$ 100: M48 e M60.
 const [
   SQL,
   SQL04,
@@ -192,6 +194,7 @@ const [
   SQLABS,
   SQLREADS,
   SQLRECV,
+  SQLEXTRA,
 ] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
@@ -1724,8 +1727,8 @@ const MUTATIONS = [
   ],
   [
     "M48 assinatura lida pelo admin",
-    // Em vigor desde 20261230000300 (recriada com suspended_reason e open_cents).
-    SQL09R,
+    // Em vigor desde 20270101003100 (recriada com os R$ 100 da personalização).
+    SQLEXTRA,
     "  perform private.require_read_role(p_academy_id, array['owner']::public.academy_role[]);\n  return query\n  select pl.code",
     "  perform private.require_read_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  return query\n  select pl.code",
   ],
@@ -1799,7 +1802,7 @@ const MUTATIONS = [
   ],
   [
     "M60 prévia das faturas sem checar a plataforma",
-    SQL09R,
+    SQLEXTRA,
     "  perform private.require_platform_admin();\n  v_period := private.platform_check_period(p_period);\n  return query",
     "  v_period := private.platform_check_period(p_period);\n  return query",
   ],

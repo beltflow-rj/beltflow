@@ -4,6 +4,14 @@ import { z } from "zod";
 
 import { dbDate, dbNumeric, dbTimestamp, dbUuid, parseRows, untyped } from "@/lib/actions/db";
 import {
+  type Customization,
+  CUSTOMIZATION_STATES,
+  type DueDayOutlook,
+  INVOICE_EMAIL_KINDS,
+  INVOICE_RUN_STATES,
+  type InvoiceRunStatus,
+  MISSING_INVOICE_REASONS,
+  type MissingInvoice,
   isPlanCode,
   isSubscriptionStatus,
   PLAN_CODES,
@@ -47,6 +55,7 @@ import { slugSchema } from "@/lib/validations/schemas";
 //   platformAcademyEvents(academyId)          → PlatformSubscriptionEvent[]
 //   listPlatformPlans()                       → PlatformPlan[]  (versões atuais primeiro)
 //   getPlatformSettings()                     → PlatformBillingSettings
+//   platformInvoiceRunStatus()                → InvoiceRunStatus (a última rodada da geração automática)
 //   previewPlatformInvoices(period, academyId?) → PlatformInvoicePreview[] (o que "Gerar" criaria)
 
 const OVERVIEW_ERROR = "Falha ao carregar as academias.";
@@ -57,6 +66,7 @@ const EVENTS_ERROR = "Falha ao carregar o histórico da assinatura.";
 const PLANS_ERROR = "Falha ao carregar os planos.";
 const SETTINGS_ERROR = "Falha ao carregar as configurações da cobrança.";
 const ACADEMY_ERROR = "Falha ao carregar a academia.";
+const RUN_ERROR = "Falha ao carregar a geração automática.";
 const PREVIEW_ERROR = "Falha ao calcular as faturas do mês.";
 
 // ---------------------------------------------------------------------------- tipos exportados
@@ -126,6 +136,9 @@ export type PlatformSubscriptionDetail = {
   activeStudents: number;
   studentLimit: number | null;
   updatedAt: string | null;
+  /** Os e-mails de cobrança ao dono (Sprint 21c). */
+  invoiceEmails: boolean;
+  customization: Customization;
 };
 
 export type PlatformPayment = {
@@ -139,11 +152,17 @@ export type PlatformPayment = {
   recordedAt: string | null;
 };
 
+/** Uma linha além da mensalidade (hoje, só a personalização do aplicativo). */
+export type PlatformInvoiceExtra = { id: string; description: string; amountCents: number };
+
 export type PlatformInvoice = {
   id: string;
   /** AAAA-MM-01. */
   period: string;
+  /** O total: a mensalidade mais as linhas de `extras`. É o que se paga. */
   amountCents: number;
+  monthlyCents: number;
+  extras: PlatformInvoiceExtra[];
   dueOn: string;
   status: PlatformInvoiceStatus;
   cancelReason: string | null;
@@ -335,6 +354,19 @@ const subscriptionRowSchema = z
     active_students: dbCount,
     student_limit: nullableInt,
     updated_at: dbTimestamp.nullish(),
+    invoice_emails: z.boolean().nullish(),
+    customization: z
+      .object({
+        state: z.enum(CUSTOMIZATION_STATES),
+        amount_cents: dbCount,
+        period: nullableDate,
+        target_period: nullableDate,
+        target_email: z
+          .enum(INVOICE_EMAIL_KINDS)
+          .nullish()
+          .transform((v) => v ?? null),
+      })
+      .nullish(),
   })
   .transform((r): PlatformSubscriptionDetail => ({
     academyId: r.academy_id,
@@ -362,6 +394,22 @@ const subscriptionRowSchema = z
     activeStudents: r.active_students,
     studentLimit: r.student_limit,
     updatedAt: r.updated_at ?? null,
+    invoiceEmails: r.invoice_emails ?? true,
+    customization: r.customization
+      ? {
+          state: r.customization.state,
+          amountCents: r.customization.amount_cents,
+          period: r.customization.period,
+          targetPeriod: r.customization.target_period,
+          targetEmail: r.customization.target_email,
+        }
+      : {
+          state: "unavailable",
+          amountCents: 0,
+          period: null,
+          targetPeriod: null,
+          targetEmail: null,
+        },
   }));
 
 /** Um pagamento dentro do jsonb `payments` (as chaves do banco, em snake_case). */
@@ -394,6 +442,11 @@ export const invoiceRowSchema = z
     id: dbUuid,
     period: dbDate,
     amount_cents: dbNumeric,
+    monthly_cents: nullableInt,
+    extras: z
+      .array(z.object({ id: dbUuid, description: z.string().min(1), amount_cents: dbCount }))
+      .nullish()
+      .transform((v) => v ?? []),
     due_on: dbDate,
     status: z.enum(PLATFORM_INVOICE_STATUSES),
     cancel_reason: text,
@@ -409,6 +462,12 @@ export const invoiceRowSchema = z
     id: r.id,
     period: r.period,
     amountCents: r.amount_cents,
+    monthlyCents: r.monthly_cents ?? r.amount_cents,
+    extras: r.extras.map((x) => ({
+      id: x.id,
+      description: x.description,
+      amountCents: x.amount_cents,
+    })),
     dueOn: r.due_on,
     status: r.status,
     cancelReason: r.cancel_reason,
@@ -467,6 +526,58 @@ const previewRowSchema = z
     slug: r.slug,
     amountCents: r.amount_cents,
     dueOn: r.due_on,
+  }));
+
+const runRowSchema = z
+  .object({
+    state: z.enum(INVOICE_RUN_STATES),
+    ran_at: dbTimestamp.nullish(),
+    created_count: nullableInt,
+    error_code: text,
+    last_ok_at: dbTimestamp.nullish(),
+    scheduled: z.boolean().nullish(),
+  })
+  .transform((r): InvoiceRunStatus => ({
+    state: r.state,
+    ranAt: r.ran_at ?? null,
+    createdCount: r.created_count,
+    errorCode: r.error_code,
+    lastOkAt: r.last_ok_at ?? null,
+    scheduled: r.scheduled ?? null,
+  }));
+
+const missingRowSchema = z
+  .object({
+    academy_id: dbUuid,
+    name: z.string().min(1),
+    slug: z.string().min(1),
+    period: dbDate,
+    due_on: dbDate,
+    reason: z.enum(MISSING_INVOICE_REASONS),
+  })
+  .transform((r): MissingInvoice => ({
+    academyId: r.academy_id,
+    name: r.name,
+    slug: r.slug,
+    period: r.period,
+    dueOn: r.due_on,
+    reason: r.reason,
+  }));
+
+const dueDayRowSchema = z
+  .object({
+    due_day: dbNumeric,
+    next_period: nullableDate,
+    next_due_on: nullableDate,
+    missing_period: nullableDate,
+    kept_due_on: nullableDate,
+  })
+  .transform((r): DueDayOutlook => ({
+    dueDay: Math.trunc(r.due_day),
+    nextPeriod: r.next_period,
+    nextDueOn: r.next_due_on,
+    missingPeriod: r.missing_period,
+    keptDueOn: r.kept_due_on,
   }));
 
 /** Recusa nossa de "não existe". */
@@ -528,6 +639,30 @@ export async function platformBillingSummary(today?: string): Promise<PlatformBi
   const [row] = parseRows(summaryRowSchema, rows, SUMMARY_ERROR);
   if (!row) throw new Error(SUMMARY_ERROR);
   return row;
+}
+
+/** A última rodada da geração automática de faturas (platform_invoice_run_status). */
+export async function platformInvoiceRunStatus(): Promise<InvoiceRunStatus> {
+  const { data, error } = await rpc("platform_invoice_run_status");
+  if (error) throw new Error(RUN_ERROR);
+  const [row] = parseRows(runRowSchema, data, RUN_ERROR);
+  if (!row) throw new Error(RUN_ERROR);
+  return row;
+}
+
+/** Os meses sem fatura que a rotina não gera sozinha (platform_missing_invoices): o anterior, este e o próximo. */
+export async function platformMissingInvoices(): Promise<MissingInvoice[]> {
+  const { data, error } = await rpc("platform_missing_invoices");
+  if (error) throw new Error(RUN_ERROR);
+  return parseRows(missingRowSchema, data, RUN_ERROR);
+}
+
+/** O que cada dia de vencimento faria com as próximas faturas da academia (platform_due_day_outlook). */
+export async function platformDueDayOutlook(academyId: string): Promise<DueDayOutlook[]> {
+  if (!isUuid(academyId)) return [];
+  const { data, error } = await rpc("platform_due_day_outlook", { p_academy_id: academyId });
+  if (error) throw new Error(INVOICES_ERROR);
+  return parseRows(dueDayRowSchema, data, INVOICES_ERROR);
 }
 
 /** A assinatura de uma academia (platform_academy_subscription); null se não existe. */

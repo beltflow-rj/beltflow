@@ -1,4 +1,12 @@
-import { Building2, Inbox, Landmark, Layers, ReceiptText, UserRound } from "lucide-react";
+import {
+  Building2,
+  FileSignature,
+  Inbox,
+  Landmark,
+  Layers,
+  ReceiptText,
+  UserRound,
+} from "lucide-react";
 import type { ReactNode } from "react";
 
 import { AppShell, type NavSection } from "@/components/app/app-shell";
@@ -19,6 +27,7 @@ export function platformNav(newMessages: number): NavSection {
       { href: "/platform/academies", label: "Assinaturas", icon: <Landmark aria-hidden /> },
       { href: "/platform/plans", label: "Planos", icon: <Layers aria-hidden /> },
       { href: "/platform/billing-settings", label: "Cobrança", icon: <ReceiptText aria-hidden /> },
+      { href: "/platform/contract", label: "Contrato", icon: <FileSignature aria-hidden /> },
       {
         href: "/platform/messages",
         label: "Mensagens",

@@ -125,6 +125,18 @@ Num arquivo só, `supabase/production/01_schedules.sql` (Sprint 10b), rodado uma
 - **"Não recebi":** a pessoa ligou os avisos e continua com a conta aberta naquele aparelho? O aviso está ligado na academia e para ela? Foi entre 9h e 19h30? No iPhone, o aplicativo tem de estar na tela inicial.
 - **Parar tudo:** `select cron.unschedule('beltflow-send-notices');`. O resto do app continua. Para voltar, rode o arquivo de novo.
 
+**Faturas do mês e e-mails de cobrança (Sprint 21c),** em `supabase/production/08_invoices.sql`: a geração, às 05:00. O que olhar:
+- **Rodou?** Plataforma → Assinaturas diz a última rodada, se falhou ou se parou. O código do erro é o do Postgres: `select * from public.platform_invoice_runs order by id desc limit 10;`.
+- **"N faturas não saíram":** a lista diz a academia, o mês (o anterior, este ou o próximo) e o motivo: o vencimento já passou ou, na próxima rodada das 5h, faltariam menos de 3 dias. Acontece com quem saiu do piloto, voltou da suspensão, mudou o dia do vencimento, ou quando a rotina ficou dias parada. Ela não cobra esses casos: decida e, se for para cobrar, toque na academia e gere a fatura do mês. O mês só aparece até o fim do seguinte.
+- **O que a próxima rodada vai fazer,** sem gravar nada: `select * from public.platform_next_invoice_run();`.
+- **Mudar o dia do vencimento:** a folha mostra a próxima fatura do dia escolhido. Se algum mês ficaria sem, ela avisa e já vem marcada para gerar a fatura desse mês agora, com o dia antigo. Desmarcou? O mês aparece na lista das que não saíram.
+- **Alguém desistiu:** encerre pela Plataforma. Dentro do teste, as faturas sem pagamento são canceladas junto. Depois dele, a tela diz quanto fica em aberto e pergunta se cancela. Se a academia pagou durante o teste, a tela diz quanto, e a devolução é combinada fora do app.
+- **A rotina falhou ou parou:** a equipe recebe um e-mail (o mesmo aviso dos erros, até 2 por dia), se os avisos da 6b e o `ALERT_EMAIL_TO` da 6c estiverem ligados. Desligada de propósito, ela avisa por 3 dias e se cala.
+- **`e-mail: Resend refused the key or the domain` no log da Vercel:** a chave ou o domínio do Resend não valem. Nada se perde: os e-mails esperam, sem gastar tentativa. O aviso à equipe usa a mesma chave, e por isso não chega: só o log conta.
+- **O que saiu de e-mail,** sem ver pessoa nenhuma: `select kind, status, count(*) from public.platform_invoice_emails where claimed_at > now() - interval '7 days' group by 1, 2 order by 1, 2;`. No log da Vercel, procure `invoices:`.
+- **O limite do dia** (`NOTICE_EMAIL_DAILY_LIMIT`, 40) é um só para os avisos e para estes. Os de cobrança saem primeiro.
+- **Parar as faturas:** `select cron.unschedule('beltflow-generate-invoices');`. **Parar os e-mails:** desligue por academia, na Plataforma; parar o `beltflow-send-notices` para também os avisos no celular.
+
 ## 6. Se uma chave vazar
 Vale para a chave secreta do Supabase (`sb_secret_...`), a senha do banco, o segredo do IP (`LEAD_IP_HMAC_SECRET`), a chave interna do Next (`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`) e a chave do Resend. Trocar é sempre mais barato que investigar se alguém usou. **Conta como vazada** também a chave de produção que ficou num arquivo da pasta do projeto ou do OneDrive: as IAs podem ter lido, e o OneDrive guarda cópia na internet.
 
@@ -233,7 +245,7 @@ Só depois de encerrado o contrato, e só a pedido ou no prazo do termo. **Não 
 8. **Passo 4: conferir.** Tudo tem de dar 0. Se "registros" não der, alguém gravou durante a exclusão: repita o passo 2.
 9. **Responder** à academia o que saiu, o que ficou e até quando existem as cópias de segurança (30 dias as do computador, 7 dias as do Supabase). Se uma cópia for restaurada, apague de novo; se ela for de antes do encerramento, encerre o contrato outra vez primeiro.
 
-**O que fica:** o nome e o endereço da academia no sistema, e a assinatura dela com a BeltFlow (faturas, pagamentos e o histórico do contrato). O endereço não pode ser usado por outra academia.
+**O que fica:** o nome e o endereço da academia no sistema, e a assinatura dela com a BeltFlow (faturas, pagamentos, o histórico do contrato e o aceite dele, sem nada que leve a quem aceitou). O endereço não pode ser usado por outra academia.
 
 **O que a função não alcança:** o nome da academia ou de alguém dela escrito nas anotações da assinatura; o que já foi baixado, impresso ou mandado por WhatsApp; e os registros técnicos do Supabase, da Vercel e do Resend, que vencem sozinhos.
 

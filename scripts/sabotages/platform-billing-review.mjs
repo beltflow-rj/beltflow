@@ -8,7 +8,7 @@ export const files = ["49_platform_billing_review"];
 const PILOT = "public.start_academy_pilot(uuid, date, text)";
 const EXTEND = "public.extend_trial(uuid, integer, text)";
 const RECORD = "public.record_platform_payment(uuid, integer, date, text, text, uuid)";
-const GENERATE = "public.generate_platform_invoices(date, uuid)";
+const GENERATE = "private.create_platform_invoices(date, uuid, date, boolean)";
 /** A trava consultiva da geração, nas três funções da A4. */
 const LOCK = "perform pg_advisory_xact_lock(hashtextextended('generate_platform_invoices', 0));";
 const PAYMENTS_GUARD = "private.platform_payments_guard()";
@@ -258,8 +258,8 @@ export const sabotages = [
       replaceInFunction(
         "S669f",
         GENERATE,
-        "into v_count from ins;",
-        `into v_count from ins;\n  ${LOCK}`,
+        "into v_ids from ins;",
+        `into v_ids from ins;\n  ${LOCK}`,
       ),
     ].join("\n"),
   ],

@@ -124,7 +124,8 @@ select ok(coalesce(bool_and(regexp_instr(f.def, 'private\.require_platform_admin
                             and regexp_instr(f.def, 'pg_advisory_xact_lock\(') between 1 and regexp_instr(f.def, 'public\.platform_invoices i|private\.platform_invoice_candidates\(')), false)
           and count(*) = 3,
   'T4: nas três, a trava vem depois da permissão e antes de ler ou travar qualquer fatura')
-from (select pg_get_functiondef(p.oid) as def from pg_proc p
+from (select pg_get_functiondef(p.oid) || case p.proname when 'generate_platform_invoices' then
+             pg_get_functiondef('private.create_platform_invoices(date, uuid, date, boolean)'::regprocedure) else '' end as def from pg_proc p
       where p.pronamespace = 'public'::regnamespace and p.proname = any ('{generate_platform_invoices,extend_trial,start_academy_pilot}'::text[])) f;
 
 -- =========================================================================================
@@ -251,7 +252,7 @@ select tests.authenticate_as('99999999-9999-4999-8999-999999999999');
 select lives_ok($$ select public.start_academy_pilot(pg_temp.id('AC'), null, 'Volta para o piloto') $$, 'D1: em dia e sem fatura, vai para o piloto');
 select lives_ok($$ select public.start_academy_pilot(pg_temp.id('TF'), null, 'O teste acabou no piloto') $$, 'D2: o teste que já acabou também');
 select throws_ok($$ select public.start_academy_pilot(pg_temp.id('IO'), null, 'Com fatura em aberto') $$, 'platform_pilot_has_invoices', 'D3: com fatura em aberto, não');
-select throws_ok($$ select public.start_academy_pilot(pg_temp.id('IT'), null, 'Em teste com fatura') $$, 'platform_pilot_has_invoices', 'D4: em teste com fatura, não');
+select lives_ok($$ select public.start_academy_pilot(pg_temp.id('IT'), null, 'Em teste com fatura') $$, 'D4: com o teste valendo, a fatura sem pagamento é cancelada junto (21c)');
 select throws_ok($$ select public.start_academy_pilot(pg_temp.id('IP'), null, 'Paga em parte') $$, 'platform_pilot_has_invoices', 'D5: com fatura paga em parte, não');
 select throws_ok($$ select public.start_academy_pilot(pg_temp.id('IQ'), null, 'Já pagou') $$, 'platform_pilot_has_invoices', 'D6: com fatura paga, não');
 select throws_ok($$ select public.start_academy_pilot(pg_temp.id('SU'), null, 'Suspensa') $$, 'platform_status_transition_invalid', 'D7: suspensa, não');
@@ -259,9 +260,9 @@ select throws_ok($$ select public.start_academy_pilot(pg_temp.id('CA'), null, 'E
 reset role;
 select results_eq($$ select n, (pg_temp.sub(n)).stored_status, (pg_temp.sub(n)).billing_starts_on is null
                      from unnest(array['AC', 'TF', 'IO', 'IT', 'IP', 'IQ', 'SU', 'CA']) with ordinality u (n, o) order by o $$,
-  $$ values ('AC'::text, 'pilot'::text, true), ('TF', 'pilot', true), ('IO', 'active', false), ('IT', 'trial', false),
+  $$ values ('AC'::text, 'pilot'::text, true), ('TF', 'pilot', true), ('IO', 'active', false), ('IT', 'pilot', true),
             ('IP', 'active', false), ('IQ', 'active', false), ('SU', 'suspended', false), ('CA', 'cancelled', false) $$,
-  'D9: só as duas mudaram');
+  'D9: só as três mudaram');
 select results_eq($$ select from_value, to_value from pg_temp.last_event('TF', 'status_change') $$, $$ values ('active'::text, 'pilot'::text) $$,
   'D10: o evento do teste que acabou diz "em dia" para "piloto"');
 select is((pg_temp.sub('AC')).pilot_until, null::date, 'D11: sem data, o piloto fica sem data');

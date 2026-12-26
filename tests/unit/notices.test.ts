@@ -191,6 +191,36 @@ describe("o e-mail de reserva", () => {
     await fake.close();
   });
 
+  it.each([
+    [401, "blocked"],
+    [403, "blocked"],
+    [422, "failed"],
+    [429, "retry"],
+    [500, "retry"],
+  ] as const)("o Resend responde %i: %s", async (status, outcome) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const provider = resendProvider(
+      { RESEND_API_KEY: "chave-ficticia", NOTICE_EMAIL_FROM: "avisos@beltflow.test" },
+      { fetch: () => Promise.resolve(new Response("{}", { status })) },
+    );
+    const answer = await provider?.send({
+      id: "a",
+      to: "p@beltflow.test",
+      academyName: "Academia",
+      body: "Sem aula em 20/01.",
+      url: "https://x.test/",
+      unsubscribeUrl: "https://x.test/",
+    });
+    expect(answer?.outcome).toBe(outcome);
+    // Só a chave recusada vai para o log, sem a chave nem o endereço.
+    expect(log.mock.calls).toEqual(
+      outcome === "blocked"
+        ? [[`e-mail: Resend refused the key or the domain, status ${status}`]]
+        : [],
+    );
+    log.mockRestore();
+  });
+
   it("a mesma chave com outro texto (409): o primeiro pode ter saído, e não se repete", async () => {
     const fake = await fakePushService(() => ({ status: 409 }));
     const env = { RESEND_API_KEY: "chave-ficticia", NOTICE_EMAIL_FROM: "avisos@beltflow.test" };
@@ -423,6 +453,8 @@ describe("a rodada", () => {
       ["sent", 16_000, ["sent", "sent", "sent", "unsent", "unsent"]],
       ["unknown", 6000, ["unknown", "unsent", "unsent", "unsent", "unsent"]],
       ["retry", 100, ["retry", "unsent", "unsent", "unsent", "unsent"]],
+      // Chave ou domínio recusados pelo Resend: nada é dado como falho, e nenhum outro sai na rodada.
+      ["blocked", 100, ["unsent", "unsent", "unsent", "unsent", "unsent"]],
     ] as const) {
       let clock = 0;
       const { fake, claims, reports } = gateway([Array.from({ length: 5 }, mail), []]);

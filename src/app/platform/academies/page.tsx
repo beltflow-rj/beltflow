@@ -17,6 +17,7 @@ import { StatCard } from "@/components/app/stat-card";
 import { AcademyFiltersForm } from "@/components/billing/academy-filters";
 import { BillingFeedbackProvider, BillingSheet } from "@/components/billing/billing-sheet";
 import { SubscriptionStatusPill } from "@/components/billing/pills";
+import { InvoiceRunCard } from "@/components/billing/invoice-run-card";
 import { GenerateInvoicesForm } from "@/components/billing/sheet-forms";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -49,7 +50,10 @@ import {
   type PlatformAcademyOverviewRow,
   platformAcademiesOverview,
   platformBillingSummary,
+  platformInvoiceRunStatus,
+  platformMissingInvoices,
 } from "@/lib/data/platform-billing";
+import { loadSection } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Assinaturas das academias" };
@@ -161,9 +165,11 @@ export default async function PlatformAcademiesPage({ searchParams }: Props) {
   const status = isSubscriptionStatus(rawStatus) ? rawStatus : null;
   const plan = isPlanCode(rawPlan) ? rawPlan : null;
 
-  const [summary, academies] = await Promise.all([
+  const [summary, academies, run, missing] = await Promise.all([
     platformBillingSummary(),
     platformAcademiesOverview({ status, planCode: plan }),
+    loadSection(platformInvoiceRunStatus()),
+    loadSection(platformMissingInvoices()),
   ]);
   const period = currentPeriod();
   const today = billingToday();
@@ -196,7 +202,7 @@ export default async function PlatformAcademiesPage({ searchParams }: Props) {
                   variant="action"
                   triggerLabel="Gerar faturas do mês"
                   title="Gerar faturas do mês"
-                  description="Uma fatura por academia na competência escolhida, com o valor da assinatura menos o desconto vigente. Antes de gerar, você vê a lista."
+                  description="Uma fatura por academia na competência escolhida, com o valor da assinatura menos o desconto vigente, mais a personalização que estiver esperando. Antes de gerar, você vê a lista."
                 >
                   <GenerateInvoicesForm
                     previewAction={previewPlatformInvoicesAction.bind(null, null)}
@@ -208,6 +214,8 @@ export default async function PlatformAcademiesPage({ searchParams }: Props) {
               </>
             }
           />
+
+          <InvoiceRunCard run={run} missing={missing} />
 
           <section aria-label="Números da plataforma" className="grid gap-4 max-md:order-last">
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

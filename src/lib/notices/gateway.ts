@@ -4,11 +4,13 @@ import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { publicEnv } from "@/lib/env";
+import { INVOICE_EMAIL_KINDS } from "@/lib/billing/domain";
 import { NOTICE_KINDS } from "@/lib/notices/domain";
 import type { Database } from "@/types/database";
 
 // Sprint 20b — o segundo e último arquivo que usa a chave de serviço (o outro é src/lib/public/lead-intake.ts). Só chama as
-// três portas do envio de avisos: pegar, contar o resultado e parar os e-mails de uma conta. O teste estático
+// portas do envio: as três dos avisos (pegar, contar o resultado e parar os e-mails de uma conta) e, na 21c, as dos e-mails de cobrança
+// ao dono da academia (pegar um e contar o resultado) e a que diz se a rotina das faturas parou. O teste estático
 // tests/unit/lead-intake-static.test.ts prende os dois arquivos e quem os importa. Nada daqui vai para o log.
 
 const delivery = z.object({
@@ -55,8 +57,45 @@ export type NoticeGateway = {
   stopEmails(academyId: string, userId: string): Promise<boolean>;
 };
 
+const invoiceEmail = z.object({
+  id: z.uuid(),
+  kind: z.enum(INVOICE_EMAIL_KINDS),
+  academy_name: z.string(),
+  academy_slug: z.string(),
+  today: z.string(),
+  /** Só com o teste ainda valendo. */
+  trial_ends_on: z.string().nullable(),
+  /** Uma; na atrasada, todas as da academia. */
+  invoices: z
+    .array(
+      z.object({
+        period: z.string(),
+        due_on: z.string(),
+        monthly_cents: z.number().int(),
+        extras: z.array(z.object({ description: z.string(), amount_cents: z.number().int() })),
+        paid_cents: z.number().int(),
+        balance_cents: z.number().int().positive(),
+      }),
+    )
+    .min(1),
+  email: z.string().min(3),
+  dedupe_key: z.string().min(1),
+});
+export type InvoiceEmail = z.infer<typeof invoiceEmail>;
+export type InvoiceEmailGateway = {
+  /** O próximo, já reservado e conferido agora; null: nenhum, ou o limite do dia acabou. */
+  claimInvoiceEmail(dailyLimit: number): Promise<InvoiceEmail | null>;
+  reportInvoiceEmail(
+    id: string,
+    outcome: "sent" | "unknown" | "retry" | "failed" | "unsent",
+    retryAfter: number | null,
+  ): Promise<boolean>;
+  /** A rotina das faturas falhou ou parou: o que dizer à equipe. null: em dia, ou desligada. */
+  invoiceAlarm(): Promise<string | null>;
+};
+
 /** Null sem a chave de serviço. */
-export function noticeGateway(): NoticeGateway | null {
+export function noticeGateway(): (NoticeGateway & InvoiceEmailGateway) | null {
   const key = process.env.SUPABASE_SECRET_KEY;
   if (typeof key !== "string" || key.length < 20) return null;
   const client = createClient<Database>(publicEnv.NEXT_PUBLIC_SUPABASE_URL, key, {
@@ -81,6 +120,26 @@ export function noticeGateway(): NoticeGateway | null {
         ...(retryAfter ? { p_retry_after: Math.min(retryAfter, 86_400) } : {}),
       });
       return !error;
+    },
+    async claimInvoiceEmail(dailyLimit) {
+      const { data, error } = await client.rpc("claim_platform_invoice_email", {
+        p_daily_limit: dailyLimit,
+      });
+      if (error) throw new Error("claim_platform_invoice_email");
+      return invoiceEmail.nullable().parse(data);
+    },
+    async reportInvoiceEmail(id, outcome, retryAfter) {
+      const { error } = await client.rpc("report_platform_invoice_email", {
+        p_id: id,
+        p_outcome: outcome,
+        ...(retryAfter ? { p_retry_after: Math.min(retryAfter, 86_400) } : {}),
+      });
+      return !error;
+    },
+    async invoiceAlarm() {
+      const { data, error } = await client.rpc("platform_invoice_alarm");
+      if (error) throw new Error("platform_invoice_alarm");
+      return data || null;
     },
     async stopEmails(academyId, userId) {
       const { error } = await client.rpc("stop_notice_emails", {

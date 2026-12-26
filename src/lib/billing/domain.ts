@@ -163,8 +163,10 @@ export const PILOT_END_TARGET_LABELS: Record<PilotEndTarget, string> = {
  */
 export function hasInvoiceBlockingPilot(
   invoices: readonly { status: PlatformInvoiceStatus }[],
+  /** O teste ainda vale: a fatura sem pagamento é cancelada junto, e só a que tem pagamento impede. */
+  inTrial = false,
 ): boolean {
-  return invoices.some((inv) => inv.status !== "cancelled");
+  return invoices.some((inv) => inv.status !== "cancelled" && !(inTrial && inv.status === "open"));
 }
 
 /**
@@ -449,6 +451,264 @@ export const PLATFORM_PAYMENT_METHOD_LABELS: Record<PlatformPaymentMethod, strin
 };
 export const PAYMENT_REFERENCE_MAX = 80;
 
+// ---------------------------------------------------------------------------- personalização (21c)
+/**
+ * A cobrança única da personalização do aplicativo, como o banco a vê (private.platform_customization): dá para lançar, espera
+ * a próxima fatura, está numa fatura, já foi paga (no todo ou em parte) ou não se aplica (piloto e os outros planos).
+ */
+export const CUSTOMIZATION_STATES = [
+  "available",
+  "pending",
+  "invoiced",
+  "paid",
+  "unavailable",
+] as const;
+export type CustomizationState = (typeof CUSTOMIZATION_STATES)[number];
+export type Customization = {
+  state: CustomizationState;
+  /** Do banco: a tela nunca escreve o valor. */
+  amountCents: number;
+  /** AAAA-MM-01 da fatura em que está. */
+  period: string | null;
+  /** A fatura que receberia a linha agora. null: ela esperaria a próxima. */
+  targetPeriod: string | null;
+  /** O último e-mail daquela fatura que já saiu, com o valor sem a linha. */
+  targetEmail: InvoiceEmailKind | null;
+};
+
+/** O que a folha de lançar diz: onde a linha entra, e se o dono já recebeu a fatura com outro valor. */
+export function customizationTargetText({ targetPeriod, targetEmail }: Customization): {
+  text: string;
+  warning: string | null;
+} {
+  if (!targetPeriod)
+    return {
+      text: "Não há fatura em aberto, sem pagamento e no prazo: ela espera a próxima.",
+      warning: null,
+    };
+  const month = formatPeriod(targetPeriod);
+  return {
+    text: `Entra na fatura de ${month}, que já existe.`,
+    warning:
+      targetEmail === null
+        ? null
+        : targetEmail === "new_invoice"
+          ? `O dono já recebeu a fatura de ${month} por e-mail, com o valor de antes. O e-mail de 2 dias antes do vencimento leva o valor novo, mas avise o dono agora.`
+          : `Os e-mails da fatura de ${month} já saíram com o valor de antes, e não sai outro antes do vencimento. Avise o dono você mesmo.`,
+  };
+}
+
+/** A linha "Personalização do aplicativo" da tela da equipe. null: a tela não mostra nada. */
+export function customizationText({ state, amountCents, period }: Customization): string | null {
+  const amount = formatBRL(amountCents);
+  const where = period ? `na fatura de ${formatPeriod(period)}` : "numa fatura";
+  switch (state) {
+    case "available":
+      return `Não lançada (${amount}, uma vez só)`;
+    case "pending":
+      return `${amount}, espera a próxima fatura`;
+    case "invoiced":
+      return `${amount} ${where}`;
+    case "paid":
+      return `${amount} ${where}, já paga no todo ou em parte`;
+    default:
+      return null;
+  }
+}
+
+// ---------------------------------------------------------------------------- e-mails de cobrança (21c)
+/** Os e-mails ao dono da academia (CHECK de platform_invoice_emails). */
+export const INVOICE_EMAIL_KINDS = ["new_invoice", "due_soon", "overdue"] as const;
+export type InvoiceEmailKind = (typeof INVOICE_EMAIL_KINDS)[number];
+
+// ---------------------------------------------------------------------------- geração automática (21c)
+export const INVOICE_RUN_STATES = ["never", "ok", "failed", "late"] as const;
+export type InvoiceRunStatus = {
+  state: (typeof INVOICE_RUN_STATES)[number];
+  ranAt: string | null;
+  createdCount: number | null;
+  /** O código do erro do banco, para a equipe procurar. */
+  errorCode: string | null;
+  lastOkAt: string | null;
+  /** O agendamento existe na nuvem? null: não deu para saber. */
+  scheduled: boolean | null;
+};
+
+const runMoment = new Intl.DateTimeFormat("pt-BR", {
+  dateStyle: "short",
+  timeStyle: "short",
+  timeZone: "America/Sao_Paulo",
+});
+
+/** O que a Plataforma diz da geração automática, e se pede atenção. */
+export function invoiceRunText(run: InvoiceRunStatus): { text: string; warning: boolean } {
+  const moment = (at: string | null) => (at ? runMoment.format(new Date(at)) : "");
+  const when = moment(run.ranAt);
+  const lastOk = run.lastOkAt ? ` A última que deu certo foi em ${moment(run.lastOkAt)}.` : "";
+  const byHand = "Enquanto isso, use “Gerar faturas do mês”.";
+  if (run.state === "never") {
+    if (run.scheduled === true)
+      return {
+        text: "A geração automática está ligada e ainda não rodou. Ela roda todo dia, às 5h.",
+        warning: false,
+      };
+    return run.scheduled === false
+      ? {
+          text: "A geração automática ainda não foi ligada: as faturas saem pelo botão.",
+          warning: false,
+        }
+      : {
+          text: "A geração automática ainda não rodou. Se ela já foi ligada, veja o agendamento.",
+          warning: false,
+        };
+  }
+  if (run.state === "late")
+    return {
+      text:
+        run.scheduled === false
+          ? `A geração automática está desligada: não há agendamento. A última rodada foi em ${when}. Use “Gerar faturas do mês”.`
+          : `A rotina não roda desde ${when}. Ela deveria rodar todo dia, às 5h. ${byHand}`,
+      warning: true,
+    };
+  if (run.state === "failed")
+    return {
+      text: `A última rodada, em ${when}, falhou${run.errorCode ? ` (código ${run.errorCode})` : ""} e não gerou nada.${lastOk} A próxima é às 5h. ${byHand}`,
+      warning: true,
+    };
+  const n = run.createdCount ?? 0;
+  const made = n === 0 ? "nenhuma fatura" : n === 1 ? "1 fatura" : `${n} faturas`;
+  return {
+    text: `Última rodada em ${when}: ${made}. Cada fatura sai 7 dias antes de vencer.`,
+    warning: false,
+  };
+}
+
+/** Um mês sem fatura que a rotina não gera sozinha (platform_missing_invoices). */
+export const MISSING_INVOICE_REASONS = ["past", "short"] as const;
+export type MissingInvoice = {
+  academyId: string;
+  name: string;
+  slug: string;
+  period: string;
+  dueOn: string;
+  reason: (typeof MISSING_INVOICE_REASONS)[number];
+};
+
+/** "janeiro de 2027: o vencimento, 10/01/2027, já passou". */
+export function missingInvoiceText({ period, dueOn, reason }: MissingInvoice): string {
+  return reason === "past"
+    ? `${formatPeriod(period)}: o vencimento, ${formatBillingDate(dueOn)}, já passou`
+    : `${formatPeriod(period)}: vence em ${formatBillingDate(dueOn)}, perto demais para a rotina gerar`;
+}
+
+/** A página da academia, com o mês já escolhido em "Gerar fatura". */
+export function generateInvoicePath(slug: string, period: string): string {
+  return `${platformSubscriptionPath(slug)}?mes=${period.slice(0, 7)}#faturas`;
+}
+
+/** O mês da URL, se dá para gerar fatura nele (do anterior ao próximo); senão, o de hoje. */
+export function monthToGenerate(raw: unknown, today: string): string {
+  const current = periodOf(today);
+  const ok = [-1, 0, 1].map((n) => addPeriods(current, n).slice(0, 7));
+  return typeof raw === "string" && ok.includes(raw) ? raw : current.slice(0, 7);
+}
+
+// ---------------------------------------------------------------------------- encerrar e mudar o vencimento (21c)
+export type EndingInvoices = {
+  /** O teste ainda vale: quem desiste não deve a fatura sem pagamento, e o banco a cancela. */
+  inTrial: boolean;
+  /** Em aberto, sem nenhum pagamento. */
+  unpaid: { count: number; cents: number };
+  /** Pagas em parte: nunca são canceladas junto. */
+  partial: { count: number; openCents: number; paidCents: number };
+  /** Tudo o que já entrou, também nas faturas pagas inteiras. */
+  paidCents: number;
+};
+
+/** O que acontece com as faturas se o contrato for encerrado agora (o banco confere de novo). */
+export function endingInvoices(
+  subscription: { storedStatus: StoredSubscriptionStatus; trialEndsOn: string | null },
+  invoices: readonly { status: PlatformInvoiceStatus; amountCents: number; paidCents: number }[],
+  today: string,
+): EndingInvoices {
+  const unpaid = invoices.filter((i) => i.status === "open");
+  const partial = invoices.filter((i) => i.status === "partial");
+  const live = invoices.filter((i) => i.status !== "cancelled");
+  const sum = (list: typeof unpaid, of: (i: (typeof unpaid)[number]) => number) =>
+    list.reduce((total, i) => total + of(i), 0);
+  return {
+    inTrial:
+      (subscription.storedStatus === "trial" || subscription.storedStatus === "suspended") &&
+      subscription.trialEndsOn !== null &&
+      subscription.trialEndsOn >= today,
+    unpaid: { count: unpaid.length, cents: sum(unpaid, (i) => i.amountCents) },
+    partial: {
+      count: partial.length,
+      openCents: sum(partial, (i) => i.amountCents - i.paidCents),
+      paidCents: sum(partial, (i) => i.paidCents),
+    },
+    paidCents: sum(live, (i) => i.paidCents),
+  };
+}
+
+/** As frases da confirmação de encerrar. `cancelUnpaid`: a equipe marcou para cancelar as sem pagamento. */
+export function endingInvoicesText(e: EndingInvoices, cancelUnpaid: boolean): string[] {
+  const out: string[] = [];
+  const n = (count: number) => (count === 1 ? "1 fatura" : `${count} faturas`);
+  if (e.unpaid.count > 0) {
+    const total = formatBRL(e.unpaid.cents);
+    if (e.inTrial)
+      out.push(
+        `O teste ainda vale: ${n(e.unpaid.count)} sem pagamento (${total}) ${e.unpaid.count === 1 ? "é cancelada" : "são canceladas"} junto, e nada é cobrado.`,
+      );
+    else if (cancelUnpaid)
+      out.push(
+        `${n(e.unpaid.count)} sem pagamento (${total}) ${e.unpaid.count === 1 ? "é cancelada" : "são canceladas"} junto.`,
+      );
+    else
+      out.push(
+        `${e.unpaid.count === 1 ? "Fica" : "Ficam"} ${n(e.unpaid.count)} em aberto, sem pagamento: ${total}.`,
+      );
+  }
+  if (e.partial.count > 0 && e.inTrial)
+    out.push(
+      `${n(e.partial.count)} com pagamento em parte não ${e.partial.count === 1 ? "é cancelada" : "são canceladas"}: ${formatBRL(e.partial.openCents)} em aberto.`,
+    );
+  else if (e.partial.count > 0)
+    out.push(
+      `${n(e.partial.count)} com pagamento em parte não ${e.partial.count === 1 ? "é cancelada" : "são canceladas"}: ${formatBRL(e.partial.paidCents)} já ${e.partial.count === 1 ? "pagos" : "pagos no total"}, ${formatBRL(e.partial.openCents)} em aberto. Combine com o dono o que fazer.`,
+    );
+  if (out.length === 0) out.push("Não há fatura em aberto.");
+  if (e.inTrial && e.paidCents > 0)
+    out.push(
+      `Esta academia pagou ${formatBRL(e.paidCents)} durante o teste. O app não devolve dinheiro: combine a devolução com o dono.`,
+    );
+  return out;
+}
+
+/** Um dia de vencimento possível, e o que ele faz com as próximas faturas (platform_due_day_outlook). */
+export type DueDayOutlook = {
+  dueDay: number;
+  nextPeriod: string | null;
+  nextDueOn: string | null;
+  /** O mês que ficaria sem fatura automática. */
+  missingPeriod: string | null;
+  /** Mantendo o dia de hoje naquele mês, quando ele venceria. null: também já não dá. */
+  keptDueOn: string | null;
+};
+
+export function dueDayText(o: DueDayOutlook): { next: string; missing: string | null } {
+  return {
+    next:
+      o.nextPeriod && o.nextDueOn
+        ? `Próxima fatura: ${formatPeriod(o.nextPeriod)}, com vencimento em ${formatBillingDate(o.nextDueOn)}.`
+        : "Sem próxima fatura: a academia não está sendo cobrada.",
+    missing: o.missingPeriod
+      ? `Com esse dia, ${formatPeriod(o.missingPeriod)} fica sem fatura automática.`
+      : null,
+  };
+}
+
 // ---------------------------------------------------------------------------- eventos
 export const SUBSCRIPTION_EVENT_KINDS = [
   "status_change",
@@ -460,6 +720,10 @@ export const SUBSCRIPTION_EVENT_KINDS = [
   "invoice_cancelled",
   "payment_recorded",
   "payment_voided",
+  "extra_added",
+  "extra_removed",
+  "trial_payment",
+  "invoice_emails_set",
 ] as const;
 export type SubscriptionEventKind = (typeof SUBSCRIPTION_EVENT_KINDS)[number];
 export const SUBSCRIPTION_EVENT_LABELS: Record<SubscriptionEventKind, string> = {
@@ -472,6 +736,10 @@ export const SUBSCRIPTION_EVENT_LABELS: Record<SubscriptionEventKind, string> = 
   invoice_cancelled: "Cancelou fatura",
   payment_recorded: "Registrou pagamento",
   payment_voided: "Cancelou pagamento",
+  extra_added: "Lançou a personalização",
+  extra_removed: "Retirou a personalização",
+  trial_payment: "Pagou durante o teste e desistiu",
+  invoice_emails_set: "Mudou os e-mails de cobrança",
 };
 
 // ---------------------------------------------------------------------------- faixa de aviso
@@ -761,7 +1029,10 @@ export function describeEventValue(
   if (isSubscriptionStatus(v)) return SUBSCRIPTION_STATUS_LABELS[v];
   const period = (ym: string) => formatPeriod(`${ym}-01`);
   if (/^\d{4}-\d{2}$/.test(v)) return `fatura de ${period(v)}`;
-  if ((kind === "payment_recorded" || kind === "payment_voided") && /^\d+$/.test(v)) {
+  if (
+    (kind === "payment_recorded" || kind === "payment_voided" || kind === "trial_payment") &&
+    /^\d+$/.test(v)
+  ) {
     return formatBRL(Number(v));
   }
   return v

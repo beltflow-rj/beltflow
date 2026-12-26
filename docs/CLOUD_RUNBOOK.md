@@ -165,6 +165,18 @@ Sem este passo, os avisos ficam desligados e o resto do app funciona. **Faça s�
 
 O mesmo erro manda no máximo dois e-mails por dia (um até o meio-dia e um depois), e o app inteiro, no máximo 20, para não gastar os 100 gratuitos. **Nem todo erro vira e-mail:** a lista completa está no registro da Vercel; procure por `[request-error]`, `[db]` e `Seção indisponível`.
 
+## 6e. As faturas do mês e os e-mails de cobrança (Sprint 21c; só com o "pode" do fundador)
+**Ligar é começar a cobrar.** Sem este passo, a equipe gera as faturas pelo botão, como hoje. Academia em piloto não recebe fatura nem e-mail.
+
+| # | Quem | Passo | Esperado |
+|---|---|---|---|
+| 6e.1 | Você | SQL Editor do `beltflow-prod`: `select * from public.platform_next_invoice_run();`. Não grava nada | Toda academia aparece. **Gera:** o que sairia na próxima rodada, com valor e vencimento. **Fica de fora:** decida e gere pelo botão, se for para cobrar. **Não recebe:** aqui têm de estar as do piloto. Alguém no lugar errado? Resolva antes de seguir |
+| 6e.2 | Você | SQL Editor do `beltflow-prod`: colar `supabase/production/08_invoices.sql` e rodar | O agendamento `beltflow-generate-invoices`, ativo, do `postgres` |
+| 6e.3 | Você | No dia seguinte, depois das 5h: Plataforma → Assinaturas | "Geração automática das faturas" diz a hora da última rodada e quantas saíram: as mesmas da lista "Gera". Antes da primeira rodada, ela diz que está ligada e ainda não rodou |
+| 6e.4 | Você | Os e-mails usam a chave, o remetente e o agendamento da 6b (`RESEND_API_KEY`, `NOTICE_EMAIL_FROM`, `NOTICE_DISPATCH_SECRET` e o `07_notices.sql`). **Se a 6b já está ligada, eles começam assim que o app novo for publicado.** Não quer para uma academia: Plataforma → a academia → **E-mails de cobrança** → **Desligar** | Entre 9h e 19h30, o dono recebe a fatura nova em até 5 minutos |
+
+**Voltar atrás:** `select cron.unschedule('beltflow-generate-invoices');`. As faturas já geradas ficam; a que não devia sair, cancele na Plataforma: a rotina não gera de novo o mês cancelado.
+
 ## 7. Backup testado (D-10b-6)
 
 **Num comando só:** com o Docker aberto e o Supabase local no ar (`npm run db:start`), rode **no seu terminal** `npm run cloud:weekly`. Ele abre o login de novo (use a conta da BeltFlow), copia o `beltflow-prod`, sai da conta, testa a cópia e anota. Tem de terminar com **"TUDO CERTO"** e **"Conta do Supabase: fechada."** Ele sai da conta e desliga a pasta: se ainda faltar um passo do dia que usa a nuvem, refaça o 2.0 e o 2.1. O resto está em `docs/OPERATIONS.md`, seção 1.

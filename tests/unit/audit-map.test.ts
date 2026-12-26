@@ -291,7 +291,8 @@ const ownWriters = new Map([
 
 // O nome da própria conta aparece, antes e depois: o professor que se dá o nome do dono passava por ele no Caixa. É só da
 // equipe, só o dono lê, e a exclusão da conta apaga a linha (private.audit_profile_name).
-const SHOWN_NAMES = new Set(["profiles.full_name"]);
+// E uma chave de sim ou não (21c): o nome da coluna fala em e-mail, mas ela não guarda endereço nenhum.
+const SHOWN_NAMES = new Set(["profiles.full_name", "platform_subscriptions.invoice_emails"]);
 
 // ------------------------------------------------------------------ testes
 
