@@ -84,6 +84,23 @@ describe("prepareAppIcons", () => {
     expect((await sharp((await made(input)).source).metadata()).width).toBe(300);
   });
 
+  it("o que conta é o desenho: pequeno no meio de uma imagem grande é recusado", async () => {
+    const inside = async (side: number) =>
+      prepareAppIcons(
+        await sharp({
+          create: { width: 1000, height: 1000, channels: 4, background: "#00000000" },
+        })
+          .composite([{ input: await logo(side, side).png().toBuffer() }])
+          .png()
+          .toBuffer(),
+        "image/png",
+        COLOR,
+      );
+    for (const side of [30, 250])
+      expect(await inside(side)).toEqual({ ok: false, message: APP_ICON_MESSAGES.smallDrawing });
+    expect((await inside(260)).ok).toBe(true);
+  });
+
   it("tira os metadados da foto", async () => {
     const input = await logo(400, 400)
       .removeAlpha()

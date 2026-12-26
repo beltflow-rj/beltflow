@@ -26,6 +26,8 @@ export const APP_ICON_MESSAGES = {
   tooLarge: "O arquivo passa de 2 MB. Escolha um menor.",
   type: "Use um arquivo PNG, JPG ou WebP.",
   small: "A imagem é pequena demais e sairia borrada. Use uma com pelo menos 256 pixels.",
+  smallDrawing:
+    "O desenho é pequeno demais dentro da imagem e sairia borrado. Use um logo com pelo menos 256 pixels, sem contar a sobra em volta.",
   unreadable: "Não foi possível ler esta imagem. Tente outro arquivo.",
 } as const;
 
@@ -93,6 +95,10 @@ export async function prepareAppIcons(
       .trim({ threshold: 10 })
       .toBuffer()
       .catch(() => upright);
+    // O tamanho que vale é o do desenho: um logo de 30 pixels no meio de uma imagem de 1.000 passava, e saía borrado.
+    const drawing = await sharp(trimmed, options).metadata();
+    if (Math.max(drawing.width, drawing.height) < APP_ICON_MIN_SIDE)
+      return { ok: false, message: APP_ICON_MESSAGES.smallDrawing };
     for (const side of [1024, 768, 512, 384]) {
       const source = await sharp(trimmed, options)
         .resize({ width: side, height: side, fit: "inside", withoutEnlargement: true })
