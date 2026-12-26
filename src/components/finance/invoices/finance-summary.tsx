@@ -6,7 +6,8 @@ import { formatBRL } from "@/lib/finance/money";
 import { cn } from "@/lib/utils";
 
 import { ReceivedRing } from "./received-ring";
-import { DELINQUENCY_FORMULA,
+import {
+  DELINQUENCY_FORMULA,
   delinquencyPeriod,
   formatPercent,
   plural,

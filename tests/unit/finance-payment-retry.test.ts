@@ -362,7 +362,11 @@ it("estornar e cancelar com a tela velha: ao fechar, a tela se atualiza", async 
 it("cancelar a de quem parou oferece a ficha, também quando a linha sai da lista", async () => {
   server.stopStudentId = "a1";
   const list = (rows: ReactNode, present: string[]) =>
-    createElement(InvoiceRows, { slug: "academia-demo", present, children: rows });
+    createElement<Partial<Parameters<typeof InvoiceRows>[0]>>(
+      InvoiceRows as never,
+      { slug: "academia-demo", present },
+      rows,
+    );
   const offers = () =>
     box
       .all()
