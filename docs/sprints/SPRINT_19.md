@@ -103,9 +103,9 @@ Tudo no Supabase do ensaio, com academias criadas pelos próprios testes e dados
 - **Capturas olhadas** em 390 e 320 px, no Claro e no Escuro.
 
 ### Depois da revisão independente (26/12/2026)
-Corrigido nas próprias migrations, que ainda não saíram daqui. Cada item tem teste que falhava antes e, no banco, sabotagem.
+Corrigido nas próprias migrations, que ainda não saíram daqui. No banco, cada item tem teste que foi visto falhar antes da correção, e sabotagem. Nas telas, o teste entrou junto com a correção.
 - **Ausência combinada de quem voltou antes:** o treino depois do dia em que ela foi combinada acaba com ela. Se ele sumir de novo, o aviso volta a nascer. A ficha diz "Voltou em tal dia", e a turma e a chamada tiram o selo. Nada é apagado: corrigida a presença, ela volta a valer.
-- **Ficha arquivada sem uso:** só sai de Novas matrículas e das saídas se foi arquivada em até 7 dias depois do cadastro (Z6). Um mês fechado não muda mais porque alguém arquivou uma ficha antiga.
+- **Ficha arquivada sem uso:** só sai de Novas matrículas e das saídas se foi arquivada em até 7 dias depois do cadastro (Z6). Arquivar uma ficha antiga não muda mais um mês que já passou. **Ainda muda** o mês de quem foi cadastrado no fim dele e arquivado em até 7 dias.
 - **Desfazer dias sem aula** diz quais continuam parados por outro registro.
 - **Portal com recessos seguidos:** acha o próximo treino depois do último, até 18 semanas à frente.
 - **Tirar uma ausência já vencida** fecha o aviso contado da volta. Antes ficavam dois do mesmo aluno.
@@ -113,7 +113,13 @@ Corrigido nas próprias migrations, que ainda não saíram daqui. Cada item tem 
 - **Experimental em dia sem aula:** a tela avisa, sem impedir e sem o motivo.
 - **Dinheiro da semana:** vem da mesma leitura do Caixa.
 
-@@PROVAS@@
+**Provas, com a 19a já junta:**
+- **Banco:** 75 arquivos pgTAP, 5.201 asserções, sem falha, também com o relógio em 31/12 às 23:30, 01/01 às 00:30 e 28/02 às 23:30. As 1.338 sabotagens se aplicam. Rodadas inteiras: 19b-dias, 19b-leituras e revisao-matricula, todas pegas.
+- **Migration 2600 (19c):** aplicada por cima destas numa cópia, sem mudar nada. Os testes dela e os destas passam.
+- **App:** 7.703 unitários passaram e 4 são pulados; 306 mutações do espelho do banco pegas; tipos, build, SQL de produção, compatibilidade e segredos limpos.
+- **Navegador, no computador e no celular:** 357 passaram e 2 falharam na rodada grande, com a máquina cheia: um tempo de busca acima de 5 s e um elemento redesenhado na hora do clique. Os dois passaram na repetição, junto com `days-off` inteiro.
+- **Ensaio:** as funções corrigidas foram reaplicadas. Dezembro da Tatame Azul continua com 5 matrículas novas.
+
 ### Não provado
 - iPhone (motor do Safari), leitor de tela e o WhatsApp abrindo de verdade.
 - Academia com mais de 90 alunos em Sua semana.
