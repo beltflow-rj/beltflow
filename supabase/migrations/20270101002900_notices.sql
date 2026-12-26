@@ -389,8 +389,13 @@ begin
   select s.academy_id into v_academy from public.students s where s.id = p_student_id;
   if not found or not private.is_academy_member(v_academy) then raise exception 'not_found'; end if;
   perform private.require_read_role(v_academy, array['owner', 'admin', 'instructor']::public.academy_role[]);
+  -- "Recebe um aviso no celular" só se ele sai mesmo: aparelho ligado, a academia usa este aviso e a pessoa o quer.
   return query
-    select r.reader_name, r.relation, exists (select 1 from private.live_devices(v_academy) d where d.user_id = r.user_id)
+    select r.reader_name, r.relation,
+           private.notice_enabled(v_academy, 'student_message')
+             and exists (select 1 from private.live_devices(v_academy) d where d.user_id = r.user_id)
+             and not exists (select 1 from public.notice_preferences p
+                             where p.academy_id = v_academy and p.user_id = r.user_id and 'student_message' = any (p.muted))
     from private.portal_readers(v_academy, p_student_id) r
     order by r.reader_name, r.user_id;
 end;

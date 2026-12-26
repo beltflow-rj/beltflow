@@ -4,7 +4,7 @@
 --   K. limpeza, exclusão e Histórico.
 -- O relógio do envio é um parâmetro das funções private: as bordas do dia, do mês e do fuso são datas fixas.
 begin;
-select plan(177);
+select plan(180);
 
 create function pg_temp.u(p integer) returns uuid language sql immutable as $$ select ('00000000-0000-4000-8000-0000000000' || lpad(p::text, 2, '0'))::uuid $$;
 create function pg_temp.a() returns uuid language sql immutable as $$ select 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid $$;
@@ -151,6 +151,21 @@ select is(pg_temp.kinds(), 'invoice_due_soon invoice_overdue(off) no_class stude
 select throws_ok(format('select public.set_notice_preference(%L, %L, %s)', 'aviso-a', k, v), 'P0001', 'notice_kind_invalid', 'C5: recusa ' || coalesce(k, 'nulo') || ' ' || v)
 from (values ('inventado', 'false'), (null, 'false'), ('graduation', 'null')) x (k, v);
 select public.set_notice_preference('aviso-a', 'graduation', true);
+
+-- C2. "Recebe um aviso no celular", para quem escreve o recado: aparelho ligado, a academia usa e a pessoa quer.
+create function pg_temp.app() returns boolean language sql stable as $$ select has_app from public.student_message_readers(pg_temp.s(1)) $$;
+grant execute on function pg_temp.app() to authenticated;
+select pg_temp.as_user(1);
+select ok(pg_temp.app(), 'C6: com o aparelho ligado, quem escreve lê que ele recebe um aviso');
+select public.set_notice_setting(pg_temp.a(), 'student_message', false);
+select ok(not pg_temp.app(), 'C7: a academia desligou este aviso: não promete');
+select public.set_notice_setting(pg_temp.a(), 'student_message', true);
+select pg_temp.as_user(10);
+select public.set_notice_preference('aviso-a', 'student_message', false);
+select pg_temp.as_user(1);
+select ok(not pg_temp.app(), 'C8: a pessoa desligou: também não');
+select pg_temp.as_user(10);
+select public.set_notice_preference('aviso-a', 'student_message', true);
 
 -- D. Configuração e alcance -------------------------------------------------------------------------
 select pg_temp.as_user(3);
