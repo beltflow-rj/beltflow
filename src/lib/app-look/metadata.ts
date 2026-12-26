@@ -1,24 +1,21 @@
-import "server-only";
-
 import type { Metadata } from "next";
 
-import { appManifestPath, BELTFLOW_LOOK } from "@/lib/app-look/domain";
-import { getPublicApp } from "@/lib/public/app";
+import { appIconPath, appManifestPath } from "@/lib/app-look/domain";
 
 /**
- * O que o celular lê quando alguém instala a partir de uma página da academia: o manifest, o nome e o ícone dela. Sem
- * aparência publicada, os da BeltFlow. Se a leitura falhar, a página abre do mesmo jeito.
+ * O que o celular lê quando alguém instala a partir de uma página da academia. São só endereços fixos: o Next monta isto
+ * a cada link que aparece na tela (o pré-carregamento), e uma consulta aqui virava vinte ao abrir Alunos. Quem pergunta
+ * ao banco são as rotas do manifest e do ícone, quando o celular as pede. O nome no iPhone vem do InstallTitle, uma vez
+ * por página aberta.
  */
-export async function appMetadata(slug: string, { team = false } = {}): Promise<Metadata> {
-  const app = await getPublicApp(slug).catch(() => null);
-  const look = app?.look ?? BELTFLOW_LOOK;
+export function appMetadata(slug: string, { team = false } = {}): Metadata {
   return {
     manifest: appManifestPath(slug, team),
-    appleWebApp: { capable: true, title: look.shortName, statusBarStyle: "default" },
+    appleWebApp: { capable: true, statusBarStyle: "default" },
     // O `icons` daqui toma o lugar do da raiz inteiro: o da aba do navegador vai de novo.
     icons: {
       icon: { url: "/icon.svg", type: "image/svg+xml" },
-      apple: { url: look.icons["apple-180"], sizes: "180x180", type: "image/png" },
+      apple: { url: appIconPath(slug), sizes: "180x180", type: "image/png" },
     },
   };
 }

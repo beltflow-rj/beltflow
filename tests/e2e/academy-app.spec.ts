@@ -160,13 +160,25 @@ test("do logo ao ícone: a BeltFlow prepara, o dono aprova, e o celular vê a ac
   );
   await expect(head.locator('link[rel="apple-touch-icon"]')).toHaveAttribute(
     "href",
-    /apple-180\.png$/,
+    `${APP}/icone`,
   );
-  await expect(head.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute(
+  const appleIcon = await page.request.get(`${APP}/icone`);
+  expect(appleIcon.url()).toMatch(/apple-180\.png$/);
+  expect((await sharp(await appleIcon.body()).metadata()).width).toBe(180);
+  await expect(head.locator('link[rel="manifest"]')).toHaveCount(1);
+  // O nome debaixo do ícone é uma marca que só o iPhone usa.
+  const iphone = await browser.newContext({
+    baseURL,
+    userAgent: IPHONE,
+    storageState: await owner.storageState(),
+  });
+  const iphonePage = await iphone.newPage();
+  await iphonePage.goto(`/app/${SLUG}/students`);
+  await expect(iphonePage.locator('head meta[name="apple-mobile-web-app-title"]')).toHaveAttribute(
     "content",
     "Demo JJ",
   );
-  await expect(head.locator('link[rel="manifest"]')).toHaveCount(1);
+  await iphone.close();
   await owner.close();
 
   // Voltar ao da BeltFlow vale na hora.

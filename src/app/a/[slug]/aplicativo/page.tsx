@@ -4,6 +4,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 
+import { InstallTitle } from "@/components/academy-app/install-title";
 import { InstallGuide } from "@/components/academy-app/install-guide";
 import { QrCode } from "@/components/academy-app/qr-code";
 import { Logo } from "@/components/brand/logo";
@@ -34,7 +35,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     title: { absolute: `Aplicativo da ${app.academyName}` },
     description: `Instale o aplicativo da ${app.academyName} no celular.`,
     robots: { index: false, follow: false },
-    ...(await appMetadata(app.slug, { team: isForTeam(await searchParams) })),
+    ...appMetadata(app.slug, { team: isForTeam(await searchParams) }),
   };
 }
 
@@ -57,6 +58,7 @@ export default async function AcademyAppPage({ params, searchParams }: Props) {
 
   return (
     <>
+      <InstallTitle slug={app.slug} />
       <main
         id="conteudo"
         className={cn(SITE_CONTAINER, "grid flex-1 content-start gap-8 py-8 sm:py-12")}

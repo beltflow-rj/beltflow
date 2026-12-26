@@ -12,12 +12,14 @@ const state = vi.hoisted(() => {
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_teste_unitario_000000000",
   });
   return {
+    ua: "",
     options: [] as unknown[],
     calls: [] as { fn: string; args: unknown }[],
     result: { data: null as unknown, error: null as { message: string } | null },
   };
 });
 vi.mock("server-only", () => ({}));
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ "user-agent": state.ua }) }));
 vi.mock("@supabase/supabase-js", () => ({
   createClient: (_url: string, _key: string, options: unknown) => {
     state.options.push(options);
@@ -33,6 +35,8 @@ vi.mock("@supabase/supabase-js", () => ({
 const { getPublicApp } = await import("@/lib/public/app");
 const { appMetadata } = await import("@/lib/app-look/metadata");
 const { GET } = await import("@/app/a/[slug]/aplicativo/manifest/route");
+const { GET: icon } = await import("@/app/a/[slug]/aplicativo/icone/route");
+const { InstallTitle } = await import("@/components/academy-app/install-title");
 
 const FOLDER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/e0000000-0000-4000-8000-000000000001";
 const LOOK = { short_name: "Time A", app_name: "Time A Jiu-Jitsu", color: "#aa0000", icon: FOLDER };
@@ -124,16 +128,54 @@ describe("a rota do manifest", () => {
   });
 });
 
-describe("appMetadata", () => {
-  it("o manifest, o título e o ícone do iPhone são os da academia", async () => {
-    expect(await appMetadata("time-a", { team: true })).toMatchObject({
+describe("instalar a partir de uma página da academia", () => {
+  it("os metadados são só endereços fixos: um por link na tela, não podem perguntar ao banco", () => {
+    expect(appMetadata("time-a", { team: true })).toMatchObject({
       manifest: "/a/time-a/aplicativo/manifest?para=equipe",
-      appleWebApp: { title: "Time A" },
-      icons: { apple: { url: expect.stringContaining(`${FOLDER}/apple-180.png`) } },
+      appleWebApp: { capable: true },
+      icons: { apple: { url: "/a/time-a/aplicativo/icone" } },
     });
+    expect(state.calls).toEqual([]);
+    const layouts = ["app/[academySlug]", "portal/[academySlug]"].map((folder) =>
+      readFileSync(`src/app/${folder}/layout.tsx`, "utf8"),
+    );
+    for (const code of layouts) {
+      const metadata = /export async function generateMetadata[\s\S]*?\n}\n/.exec(code)![0];
+      expect(metadata).toContain("appMetadata((await params).academySlug");
+      expect(metadata).not.toMatch(/getPublicApp|requireAcademy|requirePortal/);
+    }
   });
-  it("com o banco fora, a página abre com os da BeltFlow", async () => {
+
+  it("o ícone do iPhone leva ao arquivo da vez, ou ao da BeltFlow", async () => {
+    const goes = async () => {
+      const response = await icon(new Request("http://localhost:3000"), {
+        params: Promise.resolve({ slug: "time-a" }),
+      });
+      expect(response.status).toBe(302);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      return response.headers.get("location");
+    };
+    expect(await goes()).toMatch(new RegExp(`/app-icons/${FOLDER}/apple-180\\.png$`));
+    for (const result of [
+      { data: { name: "Academia A", look: null }, error: null },
+      { data: null, error: null },
+      { data: null, error: { message: "x" } },
+    ]) {
+      state.result = result;
+      expect(await goes()).toBe("/apple-icon.png");
+    }
+  });
+
+  it("o nome debaixo do ícone: só o navegador da Apple pergunta, e a falha não derruba a página", async () => {
+    state.ua = "Mozilla/5.0 (Linux; Android 10; K) Chrome/140.0.0.0 Mobile Safari/537.36";
+    expect(await InstallTitle({ slug: "time-a" })).toBeNull();
+    expect(state.calls).toEqual([]);
+    state.ua = IPHONE;
+    expect((await InstallTitle({ slug: "time-a" }))?.props).toEqual({
+      name: "apple-mobile-web-app-title",
+      content: "Time A",
+    });
     state.result = { data: null, error: { message: "x" } };
-    expect(await appMetadata("time-a")).toMatchObject({ appleWebApp: { title: "BeltFlow" } });
+    expect(await InstallTitle({ slug: "time-a" })).toBeNull();
   });
 });

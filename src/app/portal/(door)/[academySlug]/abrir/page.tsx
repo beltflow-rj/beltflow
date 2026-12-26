@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { InstallTitle } from "@/components/academy-app/install-title";
 import { InstalledApp } from "@/components/academy-app/installed-app";
 import { AuthFrame, AuthTitle } from "@/components/auth/auth-frame";
 import { LinkPending } from "@/components/app/link-pending";
@@ -19,7 +20,7 @@ import { ROLE_LABELS } from "@/lib/permissions/roles";
 type Props = PageProps<"/portal/[academySlug]/abrir">;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  return { title: "Abrir", ...(await appMetadata((await params).academySlug)) };
+  return { title: "Abrir", ...appMetadata((await params).academySlug) };
 }
 
 function Choice({
@@ -73,6 +74,7 @@ export default async function AppDoorPage({ params }: Props) {
   return (
     <AuthFrame logoHref="/app">
       <InstalledApp />
+      <InstallTitle slug={slug} />
       <Card className="[--card-spacing:--spacing(6)] sm:[--card-spacing:--spacing(8)]">
         <CardHeader className="gap-2">
           <CardTitle>

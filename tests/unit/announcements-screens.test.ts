@@ -138,6 +138,8 @@ const { default: NewAnnouncementPage } =
   await import("@/app/app/[academySlug]/announcements/new/page");
 const { default: EditAnnouncementPage } =
   await import("@/app/app/[academySlug]/announcements/[announcementId]/edit/page");
+// O nome do ícone no iPhone tem o teste dele (app-look-public), e este desenho não espera componente que lê.
+vi.mock("@/components/academy-app/install-title", () => ({ InstallTitle: () => null }));
 const { default: AcademyLayout } = await import("@/app/app/[academySlug]/layout");
 const { ENDED_ANNOUNCEMENTS_LIMIT, getAnnouncement, WITHDRAWN_ANNOUNCEMENTS_LIMIT } =
   await import("@/lib/data/announcements");

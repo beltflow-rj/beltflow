@@ -22,6 +22,7 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 
 import { navBadge } from "@/components/actions/view";
+import { InstallTitle } from "@/components/academy-app/install-title";
 import { InstalledApp } from "@/components/academy-app/installed-app";
 import { AcademyReadOnlyProvider } from "@/components/app/academy-read-only";
 import { AppShell, type NavSection } from "@/components/app/app-shell";
@@ -285,6 +286,7 @@ export default async function AcademyLayout({
   return (
     <OpenedByProvider userId={user.id}>
       <InstalledApp />
+      <InstallTitle slug={academy.slug} />
       {supportMessages ? (
         <SupportSheetProvider
           action={sendSupportMessageAction.bind(null, academy.slug)}

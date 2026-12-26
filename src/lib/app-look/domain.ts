@@ -49,6 +49,8 @@ const forTeam = (path: string, team: boolean) =>
 export const appPagePath = (slug: string, team = false) => forTeam(`/a/${slug}/aplicativo`, team);
 export const appManifestPath = (slug: string, team = false) =>
   forTeam(`/a/${slug}/aplicativo/manifest`, team);
+/** O ícone do iPhone, num endereço que não muda com a aparência. */
+export const appIconPath = (slug: string) => `/a/${slug}/aplicativo/icone`;
 export const appSheetPath = (slug: string) => `/a/${slug}/aplicativo/folha`;
 /** Por onde o aplicativo abre: quem é da equipe vai ao painel, quem é aluno, ao portal. */
 export const appDoorPath = (slug: string) => `/portal/${slug}/abrir`;

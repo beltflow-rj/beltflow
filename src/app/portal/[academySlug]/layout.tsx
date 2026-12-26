@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { InstallTitle } from "@/components/academy-app/install-title";
 import { InstalledApp } from "@/components/academy-app/installed-app";
 import { PortalShell } from "@/components/portal/portal-shell";
 import { portalRoleLabel } from "@/components/portal/view";
@@ -12,7 +13,7 @@ export async function generateMetadata({
 }: LayoutProps<"/portal/[academySlug]">): Promise<Metadata> {
   return {
     title: { default: "Portal", template: "%s | Portal BeltFlow" },
-    ...(await appMetadata((await params).academySlug)),
+    ...appMetadata((await params).academySlug),
   };
 }
 
@@ -40,6 +41,7 @@ export default async function PortalAcademyLayout({
       }))}
     >
       <InstalledApp />
+      <InstallTitle slug={academySlug} />
       {children}
     </PortalShell>
   );
