@@ -273,7 +273,8 @@ function HomeAnnouncements({
  * há botão de pagar: não existe pagamento pelo app. Sem Beltinho aqui (Sprint 10c, A5): o Início do
  * portal mostra um só, o da Faixa no destaque, como pede o manual da marca.
  */
-function NextInvoiceCard({
+/** A mensalidade em aberto mais próxima deste filho e, com irmãos, o total da família. */
+export function NextInvoiceCard({
   invoice,
   family,
   href,
@@ -331,7 +332,11 @@ function NextInvoiceCard({
           Nenhuma mensalidade em aberto.
         </p>
       )}
-      <FamilyOpenLine family={family} className="border-border/80 border-t pt-3" />
+      <FamilyOpenLine
+        family={family}
+        phone={invoice ? null : phone}
+        className="border-border/80 border-t pt-3"
+      />
       <div className="mt-auto pt-1">
         <Link href={href} className={portalCardLinkClass}>
           Ver mensalidades
