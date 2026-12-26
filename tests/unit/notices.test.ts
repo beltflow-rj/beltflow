@@ -8,6 +8,7 @@ vi.mock("server-only", () => ({}));
 
 import { combineResults, dispatchNotices } from "@/lib/notices/dispatch";
 import {
+  inviteText,
   NOTICE_KINDS,
   NOTICE_LABELS,
   type NoticeKind,
@@ -81,6 +82,37 @@ describe("os textos", () => {
       `/portal/aviso-a/recados?aluno=${student}#para-voce`,
     );
     expect(noticePath("staff_overdue", "aviso-a", student)).toBe("/app/aviso-a/finance/overdue");
+  });
+});
+
+describe("o convite do Início diz só o que chegaria", () => {
+  const all = (over: Partial<Record<NoticeKind, [boolean, boolean]>> = {}) =>
+    NOTICE_KINDS.map((kind) => {
+      const [academyOn, wanted] = over[kind] ?? [kind !== "invoice_overdue", true];
+      return { kind, academyOn, wanted };
+    });
+  const off: [boolean, boolean] = [false, true];
+
+  it("os padrões da academia", () => {
+    expect(inviteText(all(), false)).toBe(
+      "Mensalidade perto de vencer, dia sem aula, graduação e recados. Você escolhe quais.",
+    );
+  });
+
+  it("o que a academia desligou, ou a pessoa, não é prometido", () => {
+    const some = all({ invoice_due_soon: off, graduation: [true, false], announcement: off });
+    expect(inviteText(some, false)).toBe("Dia sem aula e recados. Você escolhe quais.");
+    const one = { ...{ invoice_due_soon: off, no_class: off, graduation: off }, announcement: off };
+    expect(inviteText(all(one), false)).toBe("Recados. Desligue quando quiser.");
+    expect(inviteText(all({ ...one, student_message: off }), false)).toBeNull();
+  });
+
+  it("só o e-mail, ou só o da equipe, não convida o aluno; e o da equipe segue a academia", () => {
+    expect(inviteText([{ kind: "email", academyOn: true, wanted: true }], false)).toBeNull();
+    const staff = { kind: "staff_overdue" as const, academyOn: true, wanted: true };
+    expect(inviteText([staff], false)).toBeNull();
+    expect(inviteText([staff], true)).toMatch(/^Quando uma mensalidade atrasar/);
+    expect(inviteText([{ ...staff, academyOn: false }], true)).toBeNull();
   });
 });
 

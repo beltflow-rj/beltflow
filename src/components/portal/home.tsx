@@ -72,6 +72,7 @@ export function PortalHome({
   announcements,
   family,
   messages,
+  noticeInvite,
   today,
 }: {
   slug: string;
@@ -89,6 +90,8 @@ export function PortalHome({
   family: SectionResult<FamilyOpen | null>;
   /** Os recados recentes escritos para cada aluno que a conta vê (Sprint 20c), ou a falha da leitura. */
   messages: SectionResult<{ student: PortalStudentContext; messages: PortalMessage[] }[]>;
+  /** O convite para ligar os avisos: o que chegaria; null, não convida. */
+  noticeInvite: string | null;
   /** Hoje (AAAA-MM-DD), para o tempo na faixa (em meses: um dia de diferença de fuso não muda). */
   today: string;
 }) {
@@ -153,11 +156,9 @@ export function PortalHome({
         </p>
       )}
 
-      <NoticeInvite
-        slug={slug}
-        settingsHref={portalNoticesPath(slug)}
-        text="Mensalidade perto de vencer, dia sem aula, graduação e recados. Você escolhe quais."
-      />
+      {noticeInvite ? (
+        <NoticeInvite slug={slug} settingsHref={portalNoticesPath(slug)} text={noticeInvite} />
+      ) : null}
 
       <HomeAnnouncements announcements={announcements} href={link("recados")} />
 

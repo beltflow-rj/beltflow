@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Sprints 20b e 20c: as ações dos avisos e do recado, com o Supabase simulado. O que for recusado nunca chega ao banco.
 
@@ -9,6 +9,7 @@ const DEVICE = {
   endpoint: "https://web.push.apple.com/abc",
   p256dh: `B${"a".repeat(86)}`,
   auth: "a".repeat(22),
+  device: "android" as const,
 };
 
 const mocks = vi.hoisted(() => ({
@@ -17,9 +18,13 @@ const mocks = vi.hoisted(() => ({
   team: ["onda"] as string[],
   portal: [] as string[],
   studentHere: true,
+  active: true,
   ownMessage: true,
   answers: {} as Record<string, unknown>,
   rpc: vi.fn(),
+}));
+vi.mock("@/lib/public/app", () => ({
+  getPublicApp: async () => (mocks.active ? { slug: "onda" } : null),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -64,7 +69,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 const notices = await import("@/features/notices/actions");
-const { renewPushDevice } = await import("@/lib/data/notices");
+const { noticeInviteText, renewPushDevice } = await import("@/lib/data/notices");
 const { sendStudentMessageAction, withdrawStudentMessageAction } =
   await import("@/features/student-messages/actions");
 const idle = { status: "idle" } as const;
@@ -217,25 +222,97 @@ describe("o navegador trocou o endereço", () => {
 
   it("o novo entra só onde o velho estava ligado, e o velho sai", async () => {
     mocks.team = ["onda", "outra"];
-    mocks.answers.push_device_status = true;
+    mocks.answers.my_push_devices = [
+      { id: "1", device: "computer", created_at: "2027-01-18T12:00:00Z", is_current: false },
+      { id: "2", device: "ipad", created_at: "2027-01-18T12:00:00Z", is_current: true },
+    ];
     expect(await renewPushDevice("velho", DEVICE)).toBe(2);
     expect(called()).toEqual([
-      ...["push_device_status", "register_push_device"],
-      ...["push_device_status", "register_push_device", "remove_push_device"],
+      ...["my_push_devices", "register_push_device"],
+      ...["my_push_devices", "register_push_device", "remove_push_device"],
     ]);
+    // O navegador, sozinho, não sabe dizer que é um iPad: o nome continua.
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "register_push_device",
+      expect.objectContaining({ p_device: "ipad" }),
+    );
   });
 
   it("desligado, ou sem resposta, continua desligado", async () => {
-    for (const answer of [false, new Error("x")]) {
+    for (const answer of [[], new Error("x")]) {
       mocks.rpc.mockClear();
-      mocks.answers.push_device_status = answer;
+      mocks.answers.my_push_devices = answer;
       expect(await renewPushDevice("velho", DEVICE)).toBe(0);
-      expect(called()).toEqual(["push_device_status"]);
+      expect(called()).toEqual(["my_push_devices"]);
     }
   });
 });
 
+describe("o convite para ligar os avisos", () => {
+  const settings = [{ kind: "announcement", academy_on: true, wanted: true }];
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_VAPID_PUBLIC_KEY", "chave");
+    Object.assign(mocks, { active: true });
+    mocks.answers.my_notice_preferences = settings;
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("diz o que chegaria", async () =>
+    expect(await noticeInviteText("onda")).toBe("Recados. Desligue quando quiser."));
+
+  it("academia suspensa, nada ligado, sem resposta ou sem a chave: não convida", async () => {
+    mocks.active = false;
+    expect(await noticeInviteText("onda")).toBeNull();
+    mocks.active = true;
+    for (const answer of [[], [{ ...settings[0], academy_on: false }], new Error("x")]) {
+      mocks.answers.my_notice_preferences = answer;
+      expect(await noticeInviteText("onda")).toBeNull();
+    }
+    mocks.answers.my_notice_preferences = settings;
+    vi.stubEnv("NEXT_PUBLIC_VAPID_PUBLIC_KEY", "");
+    expect(await noticeInviteText("onda")).toBeNull();
+  });
+});
+
+describe("os aparelhos da pessoa", () => {
+  it("lista com o nome simples e o dia, e nunca com o endereço", async () => {
+    mocks.answers.my_push_devices = [
+      {
+        id: MESSAGE,
+        device: "iphone",
+        created_at: "2027-01-19T01:00:00Z",
+        is_current: false,
+        endpoint: "https://web.push.apple.com/segredo",
+      },
+      { id: STUDENT, device: "toString", created_at: "2027-01-19T15:00:00Z", is_current: true },
+    ];
+    expect(await notices.listDevicesAction("onda", "me", DEVICE.endpoint)).toEqual([
+      { id: MESSAGE, kind: "iphone", since: "18/01/2027", current: false },
+      { id: STUDENT, kind: "other", since: "19/01/2027", current: true },
+    ]);
+  });
+
+  it("desliga pelo id; id estragado ou outra conta não chega ao banco", async () => {
+    const state = await notices.removeListedDeviceAction("onda", "me", MESSAGE);
+    expect(state.status).toBe("success");
+    expect(mocks.rpc).toHaveBeenCalledWith("remove_my_push_device", { p_id: MESSAGE });
+    mocks.rpc.mockClear();
+    expect((await notices.removeListedDeviceAction("onda", "me", "1 or 1=1")).status).toBe("error");
+    expect((await notices.removeListedDeviceAction("onda", "outra", MESSAGE)).status).toBe("error");
+    expect(await notices.listDevicesAction("onda", "outra", null)).toEqual([]);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+});
+
 describe("recado para o aluno", () => {
+  it("a tabulação colada de uma planilha vira espaço", async () => {
+    expect((await write("Seg\t19h\nQua\t20h")).status).toBe("success");
+    expect(mocks.rpc).toHaveBeenCalledWith("send_student_message", {
+      p_student_id: STUDENT,
+      p_body: "Seg 19h\nQua 20h",
+    });
+  });
+
   it("manda, com a quebra de linha do formulário arrumada, e não repete o texto na resposta", async () => {
     const state = await write("  Oi\r\nTraga o quimono  ");
     expect(state).toEqual({ status: "success", message: "Recado enviado. Já aparece no portal." });

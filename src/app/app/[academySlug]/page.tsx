@@ -52,6 +52,7 @@ import {
   listOpenSessionsBefore,
 } from "@/lib/data/attendance";
 import { getLeadsSummary } from "@/lib/data/leads";
+import { noticeInviteText } from "@/lib/data/notices";
 import { academyOnboarding, onboardingVisible } from "@/lib/data/onboarding";
 import { countGuardiansWaiting } from "@/lib/data/portal-access";
 import { countStudents, countToComplete, getAcademySettings } from "@/lib/data/students";
@@ -476,13 +477,12 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
   ) : null;
 
   // Avisos no celular (20b): hoje só quem dá baixa recebe algum. Só aparece no aplicativo instalado.
-  const invite = canRecordPayments(role, membership.permissions) ? (
+  const inviteText = canRecordPayments(role, membership.permissions)
+    ? await noticeInviteText(slug, true)
+    : null;
+  const invite = inviteText ? (
     <WritableOnly key="notice-invite">
-      <NoticeInvite
-        slug={slug}
-        settingsHref={teamNoticesPath(slug)}
-        text="Quando uma mensalidade atrasar, você é avisado, e a mensagem do WhatsApp já abre pronta."
-      />
+      <NoticeInvite slug={slug} settingsHref={teamNoticesPath(slug)} text={inviteText} />
     </WritableOnly>
   ) : null;
 

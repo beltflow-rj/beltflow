@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // aparecem na Agenda de hoje, só para dono e administrador.
 
 const mocks = vi.hoisted(() => ({
+  inviteText: "texto" as string | null,
   readOnly: false,
   fullName: "Rafael Dono",
   role: "owner",
@@ -26,6 +27,9 @@ const mocks = vi.hoisted(() => ({
   week: [] as object[],
 }));
 
+vi.mock("@/lib/data/notices", () => ({
+  noticeInviteText: async (_slug: string, team: boolean) => (team ? mocks.inviteText : null),
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/data/academies", () => ({
   requireAcademy: async () => ({
@@ -517,7 +521,7 @@ describe("os dias da academia (Sprint 19b)", () => {
   });
 });
 
-it("o convite dos avisos (20b): só para quem dá baixa", async () => {
+it("o convite dos avisos (20b): só para quem dá baixa, e só com o aviso ligado", async () => {
   const invite = "[avisos /app/academia-a/notices]";
   for (const [role, permissions, sees] of [
     ["owner", [], true],
@@ -530,4 +534,7 @@ it("o convite dos avisos (20b): só para quem dá baixa", async () => {
     mocks.permissions = [...permissions];
     expect((await render()).includes(invite), `${role} ${permissions}`).toBe(sees);
   }
+  Object.assign(mocks, { role: "owner", inviteText: null });
+  expect(await render()).not.toContain(invite);
+  mocks.inviteText = "texto";
 });

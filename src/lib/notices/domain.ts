@@ -61,6 +61,36 @@ export const MY_NOTICE_LABELS: Record<NoticeKind | "email", { label: string; hin
   },
 };
 
+type Choice = { kind: NoticeKind | "email"; academyOn: boolean; wanted: boolean };
+const INVITE_WORDS: Record<Exclude<NoticeKind, "staff_overdue">, string> = {
+  invoice_due_soon: "mensalidade perto de vencer",
+  invoice_overdue: "mensalidade em atraso",
+  no_class: "dia sem aula",
+  graduation: "graduação",
+  student_message: "recados",
+  announcement: "recados",
+};
+
+/** O que a pessoa receberia hoje, se ligasse os avisos: só o que a academia usa e ela não desligou. Nada: não convida. */
+export function inviteText(choices: readonly Choice[], team: boolean): string | null {
+  const on = choices.filter((c) => c.academyOn && c.wanted).map((c) => c.kind);
+  if (team)
+    return on.includes("staff_overdue")
+      ? "Quando uma mensalidade atrasar, você é avisado, e a mensagem do WhatsApp já abre pronta."
+      : null;
+  const words = [
+    ...new Set(
+      Object.entries(INVITE_WORDS).flatMap(([kind, word]) =>
+        on.includes(kind as NoticeKind) ? [word] : [],
+      ),
+    ),
+  ];
+  if (words.length === 0) return null;
+  const last = words.pop()!;
+  const list = words.length > 0 ? `${words.join(", ")} e ${last}` : last;
+  return `${list.charAt(0).toUpperCase()}${list.slice(1)}. ${words.length > 0 ? "Você escolhe quais." : "Desligue quando quiser."}`;
+}
+
 /** O que ler antes de ligar a cobrança de atraso ao aluno. */
 export const OVERDUE_NOTICE_WARNING =
   "Ele sai sozinho no 3º dia de atraso. Ligue só se a baixa dos pagamentos estiver em dia: senão, cobra quem já pagou.";

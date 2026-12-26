@@ -10,10 +10,13 @@ import { getMyAcademies } from "@/lib/data/academies";
 import { getAcademySettings } from "@/lib/data/students";
 import { dbErrorKey } from "@/lib/errors";
 import { groupOverdue, type OverdueStudent } from "@/lib/finance/overdue";
-import { NOTICE_KINDS, type NoticeKind } from "@/lib/notices/domain";
+import { DEVICE_NAMES, type DeviceKind, type MyDevice } from "@/lib/notices/device";
+import { inviteText, NOTICE_KINDS, type NoticeKind } from "@/lib/notices/domain";
 import { type ReachRow, summarizeReach } from "@/lib/notices/reach";
 import { fetchAllRows } from "@/lib/paging";
+import { getPublicApp } from "@/lib/public/app";
 import { pushEndpoint } from "@/lib/push/endpoint";
+import { formatDateBR } from "@/lib/students/domain";
 import { createClient } from "@/lib/supabase/server";
 
 // DAL dos avisos (Sprint 20b; contrato docs/sprints/sprint-20/CONTRACT_20B.md, seção 2). Tudo por função do banco, que
@@ -37,6 +40,21 @@ export async function myNoticePreferences(slug: string): Promise<MyNotice[]> {
       ? [{ kind: row.kind, academyOn: row.academy_on, wanted: row.wanted }]
       : [],
   );
+}
+
+/**
+ * O texto do convite para ligar os avisos, no Início; null: não convida. Sem a chave do servidor, sem nada ligado ou com a
+ * academia suspensa (public_app só responde pela ativa), o aviso não chegaria.
+ */
+export async function noticeInviteText(slug: string, team = false): Promise<string | null> {
+  if (!process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY) return null;
+  try {
+    const [choices, app] = await Promise.all([myNoticePreferences(slug), getPublicApp(slug)]);
+    return app ? inviteText(choices, team) : null;
+  } catch {
+    // O convite é o menos importante da página: sem resposta, não aparece.
+    return null;
+  }
 }
 
 /** As academias da pessoa, na equipe ou no portal. É a porta das ações do aparelho e das escolhas dela. */
@@ -103,6 +121,8 @@ export const pushDeviceSchema = z.object({
   endpoint: z.string().refine((value) => pushEndpoint(value) !== null),
   p256dh: z.string().regex(/^B[A-Za-z0-9_-]{86}$/),
   auth: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+  /** O nome simples para a lista da pessoa. O script do aplicativo, sem página, não diz. */
+  device: z.enum(["iphone", "ipad", "android", "computer", "other"]).default("other"),
 });
 export type PushDevice = z.infer<typeof pushDeviceSchema>;
 
@@ -113,6 +133,7 @@ export async function registerPushDevice(slug: string, device: PushDevice) {
     p_endpoint: device.endpoint,
     p_p256dh: device.p256dh,
     p_auth: device.auth,
+    p_device: device.device,
   });
   return error;
 }
@@ -134,6 +155,28 @@ export async function pushDeviceStatus(slug: string, endpoint: string): Promise<
   return error ? null : data === true;
 }
 
+/** Os aparelhos ligados desta pessoa. `endpoint`: o deste, para dizer qual é. null: não deu para saber. */
+export async function myPushDevices(slug: string, endpoint: string | null) {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("my_push_devices", {
+    p_academy_slug: slug,
+    ...(endpoint ? { p_endpoint: endpoint } : {}),
+  });
+  if (error) return null;
+  return (data ?? []).map((d): MyDevice => ({
+    id: d.id,
+    kind: Object.hasOwn(DEVICE_NAMES, d.device) ? (d.device as DeviceKind) : "other",
+    since: formatDateBR(todayIn("America/Sao_Paulo", new Date(d.created_at))),
+    current: d.is_current,
+  }));
+}
+
+export async function removeListedDevice(id: string) {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("remove_my_push_device", { p_id: id });
+  return error;
+}
+
 /** Sem `slug`, em todas as academias. */
 export async function removePushDevice(endpoint: string, slug?: string) {
   const supabase = await createClient();
@@ -151,8 +194,10 @@ export async function removePushDevice(endpoint: string, slug?: string) {
 export async function renewPushDevice(oldEndpoint: string, device: PushDevice): Promise<number> {
   let renewed = 0;
   for (const slug of await myNoticeAcademies()) {
-    if ((await pushDeviceStatus(slug, oldEndpoint)) !== true) continue;
-    if ((await registerPushDevice(slug, device)) === null) renewed += 1;
+    const old = (await myPushDevices(slug, oldEndpoint))?.find((d) => d.current);
+    if (!old) continue;
+    // É o mesmo aparelho: o nome dele continua.
+    if ((await registerPushDevice(slug, { ...device, device: old.kind })) === null) renewed += 1;
   }
   if (renewed > 0 && oldEndpoint !== device.endpoint) await removePushDevice(oldEndpoint);
   return renewed;

@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   rpc: vi.fn<(name: string, args?: Record<string, unknown>) => Answer>(),
 }));
 
+vi.mock("@/lib/data/notices", () => ({ noticeInviteText: async () => null }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/link", () => ({
   default: ({ href, children, ...props }: { href: string; children: ReactNode }) =>
