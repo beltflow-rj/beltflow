@@ -310,7 +310,7 @@ export default async function LeadPage({ params }: PageProps<"/app/[academySlug]
                     classes={classes}
                     today={today}
                     defaultDate={lead.trialOn && lead.trialOn >= today ? lead.trialOn : null}
-                    defaultClassId={lead.trialClassId}
+                    defaultClassId={lead.trialClassId ?? lead.interestClassId}
                     rescheduling={lead.stage === "trial_scheduled"}
                   />
                 ) : null}

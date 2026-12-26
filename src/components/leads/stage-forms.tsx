@@ -75,7 +75,9 @@ export function ScheduleTrialForm({
     initialActionState,
   );
   const values = state.status === "error" ? state.values : undefined;
-  const [picked, setPicked] = useState({ date: defaultDate ?? "", classId: defaultClassId ?? "" });
+  // Turma arquivada não está na lista: sem isto, o campo mostraria a primeira delas como se fosse a escolhida.
+  const firstClassId = classes.find((c) => c.id === defaultClassId)?.id ?? "";
+  const [picked, setPicked] = useState({ date: defaultDate ?? "", classId: firstClassId });
   const offSchedule = offScheduleText(
     classes.find((c) => c.id === picked.classId),
     picked.date,
@@ -111,7 +113,8 @@ export function ScheduleTrialForm({
           name="trialClassId"
           label="Turma"
           required
-          defaultValue={values?.trialClassId ?? defaultClassId ?? ""}
+          defaultValue={values?.trialClassId ?? firstClassId}
+          hint="O professor vê o nome e a idade de quem vem na chamada desta turma, nesse dia."
           errors={state.fieldErrors?.trialClassId}
         >
           <option value="" disabled>
