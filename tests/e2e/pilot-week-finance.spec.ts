@@ -239,6 +239,38 @@ test("trocar de plano antes do primeiro mês: dois passos, e o plano novo vale d
   await expect(section.getByRole("status")).toHaveText("Plano do aluno salvo.");
 });
 
+test("a troca que parou no meio: ao recarregar, o plano antigo não vem escolhido, e a tela diz qual era", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(120_000);
+  await phone(page, isMobile);
+  const id = uniqueSuffix();
+  const academy = await school(id);
+  const { slug, plans } = academy;
+  const nilo = await academy.student(`Nilo Semana ${id}`, plans.monthly);
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  await page.goto(`/app/${slug}/students/${nilo}`);
+  const section = card(page, "Mensalidades");
+  const change = section.getByRole("button", { name: "Trocar de plano" });
+  await waitForHydration(change);
+  await change.click();
+  await section.getByRole("button", { name: "Anular e escolher o plano novo" }).click();
+  await expect(section.getByText("Passo 2 de 2: escolha o plano novo.")).toBeVisible();
+
+  await page.reload();
+  const link = section.getByRole("button", { name: "Ligar a um plano" });
+  await waitForHydration(link);
+  await link.click();
+  const form = section.getByRole("form", { name: "Ligar a um plano" });
+  await expect(form).toContainText(
+    `A troca de plano parou no meio: a ligação com o plano Mensal foi anulada, e o aluno está sem plano. Escolha o plano novo. O início, ${formatDateBR(MONTH)}, e o vencimento (dia 15) são os de antes.`,
+  );
+  await expect(form.getByLabel("Plano", { exact: true })).toHaveValue("");
+  await expect(form.getByLabel("Começa em")).toHaveValue(MONTH);
+  await expectNoHorizontalScroll(page);
+});
+
 test("a mãe de dois: a conta nova manda abrir o e-mail, o link serve de novo, e o portal soma os filhos", async ({
   page,
   isMobile,
