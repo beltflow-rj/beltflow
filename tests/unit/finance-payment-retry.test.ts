@@ -368,12 +368,8 @@ it("estornar e cancelar com a tela velha: ao fechar, a tela se atualiza", async 
 
 it("cancelar a de quem parou oferece a ficha, também quando a linha sai da lista", async () => {
   server.stopStudentId = "a1";
-  const list = (rows: ReactNode, present: string[]) =>
-    createElement<Partial<Parameters<typeof InvoiceRows>[0]>>(
-      InvoiceRows as never,
-      { slug: "academia-demo", present },
-      rows,
-    );
+  const list = (rows: { id: string; node: ReactNode }[]) =>
+    createElement(InvoiceRows, { slug: "academia-demo", rows, empty: null });
   const offers = () =>
     box
       .all()
@@ -390,16 +386,62 @@ it("cancelar a de quem parou oferece a ficha, também quando a linha sai da list
       ...{ amountCents: 18000, paidCents: 0, balanceCents: 18000 },
     },
   });
-  await mount(list(row, [id]));
+  await mount(list([{ id, node: row }]));
   await click("Cancelar mensalidade");
   await send({ reason: "Trancou" });
   const dialog = box.all().find((e) => e.localName === "dialog");
   await act(async () => props(dialog).onClose?.());
   expect(offers()).toEqual([href]);
-  await act(async () => root.render(list(null, [])));
+  await act(async () => root.render(list([])));
   expect(reads("As próximas ainda saem.")).toBe(true);
   expect(offers()).toEqual([href]);
   server.stopStudentId = "";
+});
+
+// "A receber", "Vence em breve" e "Vencidas": paga, a linha sumia sem uma palavra, e o foco ia para o começo da página.
+it("paga, a linha que sai da lista deixa no lugar dela de quem e quanto, com o foco", async () => {
+  const NAMES = ["Ana Fictícia", "Bia Fictícia", "Caio Fictício"];
+  const rows = NAMES.map((studentName, n) => ({
+    id: `inv-${n}`,
+    node: createElement(
+      "li",
+      null,
+      studentName,
+      createElement(InvoiceActions, {
+        slug: "academia-demo",
+        today: "2026-12-22",
+        actions: { pay: true, cancel: false, cancelNeedsReversal: false },
+        invoice: {
+          ...{ id: `inv-${n}`, studentName, studentArchived: false, monthLabel: "janeiro de 2027" },
+          ...{ amountCents: 18000, paidCents: 0, balanceCents: 18000 },
+        },
+      }),
+    ),
+  }));
+  const list = (left: typeof rows) =>
+    createElement(InvoiceRows, { slug: "academia-demo", rows: left, empty: "Nada a receber." });
+  const lines = () =>
+    box
+      .all()
+      .filter((e) => e.localName === "li")
+      .map((e) => e.textContent);
+  const SAID = "Pagamento registrado. Bia Fictícia, janeiro de 2027: R$ 180,00.";
+  await mount(list(rows));
+  const second = box
+    .all()
+    .filter((e) => e.localName === "button" && e.textContent.startsWith("Registrar pagamento"))[1]!;
+  await act(async () => void props(second).onClick({}));
+  await sendPayment("180,00");
+  // Ainda na lista, quem diz é a linha.
+  expect(reads(SAID)).toBe(false);
+  await act(async () => root.render(list([rows[0]!, rows[2]!])));
+  expect(lines()[1]).toBe(SAID);
+  expect(lines()).toHaveLength(3);
+  expect(doc.activeElement.textContent).toBe(SAID);
+  // A última da lista: a frase fica, em cima do aviso de vazia.
+  await act(async () => root.render(list([])));
+  expect(box.all()[0]!.textContent).toBe(SAID);
+  expect(reads(SAID)).toBe(true);
 });
 
 const plan = (current: boolean) =>
