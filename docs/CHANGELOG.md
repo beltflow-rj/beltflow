@@ -1,5 +1,28 @@
 # Changelog
 
+## Não lançado — Sprint 18: o primeiro mês sem atrito
+> 25/12/2026. Relatório: `docs/sprints/SPRINT_18.md`. Migration `20270101002100`.
+### Adicionado
+- **Alunos para completar,** na Visão geral, e o filtro **Para completar** em Alunos.
+- **`npm run cloud:weekly`:** a cópia de segurança da semana num comando só. `-- --dev` ensaia com o banco de teste.
+### Mudou
+- **Aviso respondido** vai sozinho para **Lembrar depois** por 3 dias.
+- **Na hora da aula,** a Visão geral abre a chamada, e o aviso fica no link ao lado.
+- **O convite do portal vale 30 dias.** O da equipe continua em 7.
+- **O "Salvo" aparece onde a pessoa está,** também em formulário comprido.
+- **A busca do Financeiro** acha pelo responsável, e a página fica na lista.
+- **Com aula hoje,** a Visão geral mostra o dia antes de Primeiros passos.
+- **"Silenciado"** passou a se chamar "Lembrar depois" em todo o app.
+### Corrigido
+- **Sem resposta do servidor,** o formulário volta em 30 segundos, com o que foi digitado, e o menu funciona.
+- **A chamada e o Financeiro** não gravam mais no nome de quem entrou depois no mesmo aparelho.
+- **Repetir um cadastro** que ficou sem resposta não grava duas vezes.
+- **Marcar todos presentes** não pergunta de quem já estava marcado.
+- **Academia suspensa:** a chamada aberta fica só para ver.
+- **"Pagou outro valor"** parava no alto da ficha para o dono.
+- **Aluno novo sem resposta** não dizia por que os campos ficavam parados.
+- **Cópia da nuvem interrompida** não deixa mais um programa lendo o banco no Docker.
+
 ## Não lançado — Sprint 17: da matrícula ao pagamento
 > 25/12/2026. Relatório: `docs/sprints/SPRINT_17.md`. Sem migration.
 ### Adicionado

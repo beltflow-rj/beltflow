@@ -24,6 +24,7 @@ vi.mock("react", async (importOriginal) => {
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => {} }),
   usePathname: () => "/app/academia-a/attendance/1",
+  useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock("next/link", () => ({
   default: ({ href, children, ...props }: { href: string; children: ReactNode }) =>
@@ -37,6 +38,7 @@ vi.mock("@/features/attendance/actions", () => {
 
 const { AcademyReadOnlyProvider, readOnlyNoticeText } =
   await import("@/components/app/academy-read-only");
+const { HighlightLink } = await import("@/components/app/highlight-card");
 const { searchStatusText } = await import("@/components/classes/roll-drop-in-search");
 const { RollWorkspace } = await import("@/components/classes/roll-workspace");
 const { RollCall } = await import("@/components/classes/roll-call");
@@ -75,7 +77,6 @@ function render(
   const props: WorkspaceProps = {
     slug: "academia-a",
     sessionId: "22222222-0000-4000-8000-000000000001",
-    userId: "u",
     title: "Adulto, 22/12",
     startTime: "19:00",
     endsAt: "2026-12-22T23:00:00Z",
@@ -171,6 +172,27 @@ describe("rodapé da chamada: desfazer, cancelar e reabrir", () => {
     const html = render("open", [student("Ana", "present")], {}, "suspended");
     expect(buttons(html)).not.toContain("Desfazer marcações");
     expect(textOf(html)).toContain(readOnlyNoticeText("suspended"));
+  });
+
+  it("academia suspensa: nada que grave na chamada, e a frase uma vez só; a leitura continua", () => {
+    const roll = [student("Ana", "present"), student("Bia")];
+    for (const status of ["open", "closed"] as const) {
+      const html = render(
+        status,
+        roll,
+        { enrollHref: "/turma", notice: "Você ainda pode corrigir." },
+        "suspended",
+      );
+      expect(buttons(html), status).toEqual([]);
+      expect(textOf(html).split(readOnlyNoticeText("suspended")), status).toHaveLength(2);
+      expect(textOf(html)).toMatch(/Ana \(fictício\).*Presente.*Bia \(fictício\).*Sem marcação/);
+      expect(textOf(html)).not.toContain("Você ainda pode corrigir.");
+    }
+    // Sem ninguém marcado, "Cancelar aula" também não aparece; e sem ninguém na lista, a frase continua.
+    expect(buttons(render("open", [student("Ana")], {}, "suspended"))).toEqual([]);
+    const empty = render("open", [], { enrollHref: "/turma" }, "suspended");
+    expect(textOf(empty)).toContain(readOnlyNoticeText("suspended"));
+    expect(textOf(empty)).not.toContain("Matricular alunos na turma");
   });
 
   it("a confirmação de desfazer diz quantas marcações saem e o que acontece depois", () => {
@@ -309,6 +331,39 @@ describe("cancelar recusado porque outro aparelho marcou", () => {
     opened.panels = true;
     expect(textOf(refusedRoll("open", [student("Ana")])).split(REFUSED)).toHaveLength(2);
     expect(textOf(refusedRoll("cancelled", [student("Ana")]))).not.toContain(REFUSED);
+  });
+});
+
+describe("a pergunta de Fechar chamada", () => {
+  const ABSENT = "Quem ficou sem marcação vai ficar com falta.";
+  it("só fala em falta quando há alguém sem marcação", () => {
+    opened.panels = true;
+    expect(textOf(render("open", [student("Ana", "present"), student("Bia")]))).toContain(ABSENT);
+    const all = textOf(render("open", [student("Ana", "present"), student("Bia", "excused")]));
+    expect(all).toContain("Todos os alunos da lista já têm marcação.");
+    expect(all).not.toContain(ABSENT);
+  });
+});
+
+describe("o link da chamada aberta no destaque da Visão geral", () => {
+  const link = (kind: AcademyReadOnlyKind, label: string) =>
+    textOf(
+      renderToStaticMarkup(
+        createElement(
+          AcademyReadOnlyProvider,
+          { kind } as ProviderProps,
+          createElement(
+            HighlightLink,
+            { href: "/x" } as Parameters<typeof HighlightLink>[0],
+            label,
+          ),
+        ),
+      ),
+    );
+  it("academia suspensa: só dá para ver a chamada; os outros destaques não mudam", () => {
+    expect(link(null, "Continuar chamada")).toBe("Continuar chamada");
+    expect(link("suspended", "Continuar chamada")).toBe("Ver chamada");
+    expect(link("suspended", "Ver mensalidades")).toBe("Ver mensalidades");
   });
 });
 

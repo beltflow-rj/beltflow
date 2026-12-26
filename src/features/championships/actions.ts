@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import {
   CHAMPIONSHIP_FIELDS,
+  type ChampionshipInput,
   championshipPayload,
   championshipSchema,
   CHAMPIONSHIPS_FORBIDDEN,
@@ -26,7 +27,9 @@ import {
   platformChampionshipPath,
 } from "@/lib/championships/domain";
 import { requireAcademy } from "@/lib/data/academies";
-import { translateDbError } from "@/lib/errors";
+import { listChampionships } from "@/lib/data/championships";
+import { findTwice, isRecent } from "@/lib/data/repeated-send";
+import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, validationError } from "@/lib/forms";
 import { can } from "@/lib/permissions/roles";
 import { createClient } from "@/lib/supabase/server";
@@ -96,6 +99,24 @@ function championshipDbError(
 }
 
 // ---------------------------------------------------------------------------- evento da academia
+/** O evento que este mesmo envio já criou, ou null (repeatedSend): igual em tudo e feito há pouco. */
+async function findSentChampionship(
+  academyId: string,
+  sent: ChampionshipInput,
+): Promise<string | null> {
+  const month = sent.startsOn.slice(0, 7);
+  const same = (await listChampionships(academyId, { month })).find(
+    (c) =>
+      c.isAcademyEvent &&
+      c.checkedAt !== null &&
+      isRecent(c.checkedAt) &&
+      (Object.keys(sent) as (keyof typeof sent)[]).every(
+        (key) => (c[key] ?? "") === (sent[key] ?? ""),
+      ),
+  );
+  return same?.id ?? null;
+}
+
 /**
  * "Novo evento da academia" (championshipId null) ou edição de um evento DELA
  * (save_academy_championship; dono e admin). O banco recusa editar o do catálogo
@@ -104,7 +125,7 @@ function championshipDbError(
 export async function saveAcademyChampionshipAction(
   slug: string,
   championshipId: string | null,
-  _prev: ActionState,
+  prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
   const { academy, membership } = await requireAcademy(slug);
@@ -116,6 +137,20 @@ export async function saveAcademyChampionshipAction(
   const parsed = championshipSchema.safeParse(values);
   if (!parsed.success) return validationError(parsed.error, values);
 
+  const done = (savedId: string) => {
+    revalidateAcademyChampionships(academy.slug, savedId);
+    redirect(championshipPath(academy.slug, savedId));
+  };
+  if (id === null) {
+    let sentBefore: string | null;
+    try {
+      sentBefore = await findTwice(prev, () => findSentChampionship(academy.id, parsed.data));
+    } catch {
+      return { status: "error", message: GENERIC_ERROR, values };
+    }
+    if (sentBefore) done(sentBefore);
+  }
+
   const { data, error } = await rpc("save_academy_championship", {
     p_academy_id: academy.id,
     p_championship_id: id,
@@ -125,8 +160,7 @@ export async function saveAcademyChampionshipAction(
   const savedId = readId(data);
   if (!savedId) return { status: "error", message: translateDbError(null), values };
 
-  revalidateAcademyChampionships(academy.slug, savedId);
-  redirect(championshipPath(academy.slug, savedId));
+  return done(savedId);
 }
 
 /** Arquivar um evento da academia (nunca apaga: os resultados ficam). Dono e admin. */

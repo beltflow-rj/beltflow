@@ -368,6 +368,19 @@ export async function classExists(academyId: string, classId: string): Promise<b
   );
 }
 
+/** O nome da turma desta academia, para dizer de qual uma resposta fala. null: não é daqui. */
+export async function classNameOf(academyId: string, classId: string): Promise<string | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("classes")
+    .select("name")
+    .eq("academy_id", academyId)
+    .eq("id", classId)
+    .maybeSingle();
+  if (error) throw new Error(CLASS_ERROR);
+  return data?.name ?? null;
+}
+
 /** Todas estas turmas são desta academia (arquivadas ou não)? */
 export async function classesExist(
   academyId: string,

@@ -4,8 +4,6 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ActionState } from "@/lib/forms";
-
 // Ensaio do app antes do piloto: formulários que diziam uma coisa e faziam outra. Sem navegador para
 // enviar, o estado depois do envio entra direto em useActionState.
 const mocks = vi.hoisted(() => ({ state: { status: "idle" } as unknown }));
@@ -20,7 +18,7 @@ const { ChampionshipForm } = await import("@/components/championships/championsh
 const { EMPTY_CHAMPIONSHIP_DEFAULTS } = await import("@/components/championships/types");
 const { NoteForm } = await import("../../src/app/app/[academySlug]/students/[studentId]/note-form");
 
-const action = async (): Promise<ActionState> => ({ status: "idle" });
+const action = async () => ({ status: "idle" as const });
 beforeEach(() => {
   mocks.state = { status: "idle" };
 });

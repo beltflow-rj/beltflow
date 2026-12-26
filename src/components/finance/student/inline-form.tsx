@@ -1,13 +1,14 @@
 "use client";
 
-import { type ReactNode, type RefObject, useEffect, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { FormMessage, focusReply } from "@/components/forms/form-parts";
+import { focusIfLost, FormMessage, focusReply } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
 
 import { useRefresh, useRefreshWhenClosed } from "../use-request-id";
 import type { AttemptState } from "./use-attempt-action";
+import { CURRENT_PLAN_ID } from "./view";
 
 /**
  * Abre e fecha um formulário no próprio lugar e guarda o resultado. Uma resposta de sucesso
@@ -48,6 +49,21 @@ export function useInlineForm<T>(
       if (refused) refresh();
     },
   };
+}
+
+/**
+ * Encerrar ou anular um plano ficou sem resposta, a pessoa fechou, e a página nova diz que tinha dado certo: o botão que
+ * recebeu o foco sai da tela com o plano (`gone`), e o foco vai para "Plano atual", que conta o que aconteceu. Quem
+ * chama liga `current` ao fechar depois de um erro.
+ */
+export function usePlanGone(gone: boolean): RefObject<boolean> {
+  const doubt = useRef(false);
+  useEffect(() => {
+    if (!gone || !doubt.current) return;
+    doubt.current = false;
+    focusIfLost(document.getElementById(CURRENT_PLAN_ID));
+  }, [gone]);
+  return doubt;
 }
 
 /** "Voltar" ou "Cancelar": para durante o envio, que fechar o formulário não desfaz. */

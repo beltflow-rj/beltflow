@@ -74,6 +74,7 @@ import {
   type LinkAnswers,
   mappingFieldName,
 } from "@/features/students/import-schemas";
+import { BATCH_LIMIT_MS } from "@/lib/answer-limit";
 import { competenceMonth, competenceOf, formatCompetence } from "@/lib/finance/domain";
 import { financePath } from "@/lib/finance/paths";
 import { initialActionState, settledAction } from "@/lib/forms";
@@ -390,7 +391,7 @@ function ImportFlow({
   const [localErrors, setLocalErrors] = useState<string[]>([]);
   const [preview, previewDispatch, previewPending] = useActionState<ImportPreviewState, FormData>(
     // Só confere a planilha: sem conexão, a frase não pode falar em "já foi salvo".
-    settledAction(previewAction, [], { saves: false }),
+    settledAction(previewAction, [], { saves: false, limitMs: BATCH_LIMIT_MS }),
     initialActionState,
   );
   // De onde veio o último envio: o arquivo ou uma das etapas seguintes. O erro aparece perto de onde
@@ -420,7 +421,7 @@ function ImportFlow({
 
   // A gravação: as linhas da prévia que está na tela (commitForm).
   const [commit, commitDispatch, committing] = useActionState<ImportCommitState, FormData>(
-    settledAction(commitAction),
+    settledAction(commitAction, [], { limitMs: BATCH_LIMIT_MS }),
     initialActionState,
   );
   // O erro da gravação só vale para a prévia em que a pessoa tocou "Importar".

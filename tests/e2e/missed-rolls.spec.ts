@@ -784,7 +784,7 @@ test("a turma muda de hora com a lista aberta: Abrir chamada atualiza a tela, e 
   await moveClass(academy, kids, "18:00");
   await open.click();
   await expect(rows(page).getByRole("alert")).toHaveText(
-    "A grade da turma mudou, e a tela já foi atualizada. Se ainda faltar a chamada, toque de novo em Abrir chamada.",
+    "A grade da turma Infantil mudou, e a tela já foi atualizada. Se ainda faltar a chamada, toque de novo em Abrir chamada.",
   );
   await expect(rows(page)).toContainText("17:30–18:30");
   await open.click();
@@ -810,7 +810,7 @@ test("com a Visão geral aberta, a turma de hoje muda de hora: o toque na agenda
   await expect(agenda(page)).toContainText(`${after}–`);
   // A aula que recebeu o toque saiu da lista: a resposta fica nela, com o foco.
   await expect(page.locator(":focus")).toHaveText(
-    "A grade da turma mudou, e a tela já foi atualizada. Se ainda faltar a chamada, toque de novo em Abrir chamada.",
+    "A grade da turma Infantil mudou, e a tela já foi atualizada. Se ainda faltar a chamada, toque de novo em Abrir chamada.",
   );
   await open.click();
   await page.waitForURL(/\/attendance\/[0-9a-f-]{36}$/);
@@ -825,11 +825,11 @@ test("com a tela velha, Abrir chamada no destaque: a aula sai dele, e a resposta
   const academy = await createRollAcademy(uniqueSuffix());
   await loginAs(page, await addMember(academy, "instructor"), PASSWORD);
   const open = openButton(highlightCard(page));
-  const answered = async () => {
+  const answered = async (name: string) => {
     await expect(page.locator(":focus")).toHaveText(
-      "A grade da turma mudou, e a tela já foi atualizada. Se ainda faltar a chamada, toque de novo em Abrir chamada.",
+      `A grade da turma ${name} mudou, e a tela já foi atualizada. Se ainda faltar a chamada, toque de novo em Abrir chamada.`,
     );
-    await expect(page.getByRole("main").getByText("A grade da turma mudou")).toHaveCount(1);
+    await expect(page.getByRole("main").getByText(`A grade da turma ${name} mudou`)).toHaveCount(1);
   };
 
   // Nas duas telas: outra pessoa fez a chamada e corrigiu a hora.
@@ -845,7 +845,7 @@ test("com a tela velha, Abrir chamada no destaque: a aula sai dele, e a resposta
     await open.click();
     await expect(highlightCard(page)).toContainText(text);
     await expect(open).toHaveCount(0);
-    await answered();
+    await answered(name);
     await expectNoHorizontalScroll(page);
     expect(await sessionsOn(academy.owner, grid, 0)).toHaveLength(1);
   }
@@ -859,7 +859,7 @@ test("com a tela velha, Abrir chamada no destaque: a aula sai dele, e a resposta
   await moveClass(academy, grid, later);
   await open.click();
   await expect(highlightCard(page)).toContainText(`Próxima: Avançado às ${later}.`);
-  await answered();
+  await answered("Avançado");
   expect(await sessionsOn(academy.owner, grid, 0)).toHaveLength(0);
 });
 

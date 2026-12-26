@@ -23,7 +23,7 @@ export default async function BatchPaymentsPage({
   params: Promise<{ academySlug: string }>;
 }) {
   const { academySlug } = await params;
-  const { academy, membership, user } = await requireAcademy(academySlug);
+  const { academy, membership } = await requireAcademy(academySlug);
   // Só quem registra (dono e financeiro). O layout já recusou, antes do streaming.
   if (!can.manageFinance(membership.role)) notFound();
   const [{ today }, invoices] = await Promise.all([
@@ -52,7 +52,7 @@ export default async function BatchPaymentsPage({
       />
       <BatchPayments
         slug={academy.slug}
-        owner={{ userId: user.id, academyId: academy.id }}
+        academyId={academy.id}
         invoices={invoices}
         today={today}
         record={recordPaymentBatchAction.bind(null, academy.slug)}

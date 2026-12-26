@@ -757,7 +757,7 @@ test.describe("Sprint 16 — a planilha do jeito que vem", () => {
     // Antes: a prévia só trazia a Ana. A Bia e o Caio tinham ido parar dentro da célula dela, e nada dizia.
     await uploadSpreadsheet(page, sheet("", '"boa aluna'));
     await expect(formAlert(page)).toHaveText(
-      'Na linha 2, coluna "Anotações", as aspas abrem e não fecham, e o que vem depois foi parar dentro da mesma célula. Corrija essa célula na planilha e envie de novo.',
+      'Na linha 2, coluna "Anotações", as aspas abrem e não fecham, e o que vem depois foi parar dentro da mesma célula. Corrija essa célula na planilha e envie de novo. Se for só uma anotação comprida, encurte ou apague o texto.',
     );
     await uploadSpreadsheet(page, sheet(long, ""));
     await expect(formAlert(page)).toHaveText(

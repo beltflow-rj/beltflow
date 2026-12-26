@@ -1087,8 +1087,8 @@ const PORTAL = [
     replaceInFunction("S134", CREATE_INV, "private.hash_token(v_token)", "v_token"),
   ],
   [
-    "S135 convite com 30 dias",
-    "alter table public.portal_invitations alter column expires_at set default now() + interval '30 days';",
+    "S135 convite com 7 dias, como antes",
+    "alter table public.portal_invitations alter column expires_at set default now() + interval '7 days';",
   ],
   [
     "S136 convite reutilizável",

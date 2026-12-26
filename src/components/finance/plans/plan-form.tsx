@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
 
+import { useOpenedBy } from "@/components/app/opened-by";
 import { Field, FormFields, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,7 @@ type Props = {
   mode: "create" | "edit";
   /** saveMembershipPlanAction com (slug, planId) no bind: planId null cria. */
   action: (
+    userId: string,
     prev: ActionState<{ planId: string }>,
     formData: FormData,
   ) => Promise<ActionState<{ planId: string }>>;
@@ -39,13 +41,15 @@ type Props = {
  * com o que foi digitado (`values` da ação). Salvo, volta para a lista, que já mostra o plano.
  */
 export function PlanForm({ mode, action, defaults, updatedAt, listHref }: Props) {
+  const userId = useOpenedBy();
   const router = useRouter();
   const [state, formAction, pending] = useActionState<ActionState<{ planId: string }>, FormData>(
-    settledAction(async (prev, formData) => {
-      const result = await action(prev, formData);
+    async (prev, formData) => {
+      const result = await settledAction(action.bind(null, userId), PLAN_FIELDS)(prev, formData);
+      // Depois da espera: a resposta que chega tarde não leva a pessoa de onde ela já está.
       if (result.status === "success") router.push(listHref);
       return result;
-    }, PLAN_FIELDS),
+    },
     initialActionState,
   );
 

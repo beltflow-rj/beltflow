@@ -1,5 +1,5 @@
 import { type BrowserContext, expect, type Page, test } from "./fixtures";
-import { confirmedAccount } from "./billing-helpers";
+import { confirmedAccount, reactivateIfSuspended } from "./billing-helpers";
 import {
   addMinutesHHMM,
   expectNoHorizontalScroll,
@@ -9,6 +9,7 @@ import {
   uniqueSuffix,
   waitForHydration,
 } from "./helpers";
+import { suspendAcademy } from "./pilot-helpers";
 import { otherSession } from "./portal-helpers";
 import {
   archiveStudent,
@@ -1016,6 +1017,50 @@ test.describe("chamada com o sinal ruim", () => {
     await expect.poll(() => recordedMarks(academy, second.sessionId)).toEqual(everyone("present"));
   });
 
+  test("Marcar todos presentes com a leitura perdida, ou a página recarregada logo depois: quem já estava marcado fica como está, sem pergunta", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const { network, recorded, sessionId } = await openRoll(page);
+    const all = page.getByRole("button", { name: "Marcar todos presentes" });
+    const asked = page.getByText("Este aluno mudou no sistema");
+    const expected = { ...everyone("present"), Bia: "excused", Caio: "absent" };
+    await markElsewhere(academy, sessionId, "Bia", "excused");
+    await markElsewhere(academy, sessionId, "Caio", "absent");
+    network.set("up", "stuck");
+    await freeze(page);
+    await all.click();
+    await page.clock.runFor(10_100);
+    await page.clock.runFor(3_100);
+    await expect(page.getByText(`8 marcações estão sem confirmação. ${WAITING}`)).toBeVisible();
+    network.set("up");
+    await page.clock.resume();
+    await page.clock.fastForward(NEXT_READ_MS);
+    await expect.poll(recorded).toEqual(expected);
+    // Antes: a Bia e o Caio viravam pergunta, e a frase falava em falta de sinal.
+    await nothingParked(page);
+    await expect(asked).toHaveCount(0);
+    await isPressed(page, "Bia", "Justificada");
+    await isPressed(page, "Caio", "Falta");
+
+    const second = await newRoll();
+    const again = await rollNetwork(page, second.path);
+    await page.goto(second.path);
+    await waitForHydration(all);
+    await markElsewhere(academy, second.sessionId, "Bia", "excused");
+    await markElsewhere(academy, second.sessionId, "Caio", "absent");
+    again.set("up", "stuck");
+    await all.click();
+    await isPressed(page, "Hugo", "Presente");
+    page.on("dialog", (dialog) => void dialog.accept().catch(() => {}));
+    again.set("up");
+    await page.reload();
+    await expect.poll(() => recordedMarks(academy, second.sessionId)).toEqual(expected);
+    await nothingParked(page);
+    await expect(asked).toHaveCount(0);
+    await isPressed(page, "Bia", "Justificada");
+  });
+
   test("Marcar todos presentes numa chamada que outra pessoa acabou de fechar: nada muda sozinho, e um toque troca as faltas", async ({
     page,
   }) => {
@@ -1446,7 +1491,16 @@ test.describe("chamada com o sinal ruim", () => {
     await page.clock.install();
     const { network, recorded } = await openRoll(page);
     const acts = [
-      () => page.evaluate(() => window.scrollBy(0, 60)),
+      // Espera a página dizer que rolou: numa máquina lenta, o Safari avisa bem depois do scrollBy.
+      () =>
+        page.evaluate(
+          () =>
+            new Promise<void>((resolve) => {
+              window.addEventListener("scroll", () => resolve(), { once: true });
+              const atEnd = window.innerHeight + window.scrollY + 60 > document.body.scrollHeight;
+              window.scrollBy(0, atEnd ? -60 : 60);
+            }),
+        ),
       () =>
         rollRow(page, "Caio").evaluate((row) =>
           row.dispatchEvent(new WheelEvent("wheel", { bubbles: true })),
@@ -2097,6 +2151,51 @@ test.describe("chamada com o sinal ruim", () => {
     await expect(refused("a aula não foi reaberta")).toBeVisible();
     await expect(page.getByRole("link", { name: "Entrar de novo" })).toBeVisible();
     expect(await statusOf(sessionId)).toBe("cancelled");
+  });
+
+  test("academia suspensa com a chamada aberta e uma marcação parada: os botões saem, ela não some, e sai quando a academia volta", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const { network, recorded, path } = await openRoll(page);
+    network.set("down");
+    await park(page, "Ana", "Presente");
+    network.set("up", "down");
+    const notice = page.locator("main [data-read-only-notice]");
+    await suspendAcademy(academy.academyId);
+    try {
+      // A tela ainda não sabe: o primeiro toque é recusado, e ela se atualiza sozinha.
+      await markButton(page, "Bia", "Presente").click();
+      await expect(notice).toHaveText(
+        "Academia suspensa: nada pode ser salvo. Fale com a equipe BeltFlow.",
+      );
+      const writes = page.getByRole("main").getByRole("button", {
+        name: /Presente|Falta|Justificada|Marcar|avulso|Fechar chamada|Cancelar aula|Desfazer|Trocar|Tentar/,
+      });
+      await expect(writes).toHaveCount(0);
+      await expect(page.getByRole("main")).not.toContainText(/[Tt]ent(ar|e) de novo/);
+      await expect(rollRow(page, "Ana").getByText("Sem confirmação: Presente.")).toBeVisible();
+      expect(await recorded()).toEqual({});
+      // Recarregar também não perde a marcação parada.
+      network.set("up");
+      await page.reload();
+      await expect(rollRow(page, "Ana").getByText("Sem confirmação: Presente.")).toBeVisible();
+      await expect(writes).toHaveCount(0);
+      await page.goto(`/app/${academy.slug}/attendance`);
+      await expect(
+        page.locator(`main a[href="${path}"]`).filter({ hasText: "Ver chamada" }).first(),
+      ).toBeVisible();
+      // O aviso da marcação guardada também não promete que ela sai agora.
+      const parked = page.getByRole("alert").filter({ hasText: "Chamada de Adulto Noite" });
+      await expect(parked).toContainText("2 marcações estão sem confirmação.");
+      await expect(parked).not.toContainText("de novo");
+      await expect(page.getByRole("main")).not.toContainText("Continuar chamada");
+      expect(await recorded()).toEqual({});
+    } finally {
+      await reactivateIfSuspended(academy.academyId);
+    }
+    await page.goto(path);
+    await expect.poll(recorded).toEqual({ Ana: "present", Bia: "present" });
   });
 
   test("a conta deixou de ver a chamada com a marcação parada: a tela diz com quem falar, e não manda entrar de novo", async ({

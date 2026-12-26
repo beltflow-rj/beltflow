@@ -1,8 +1,16 @@
 "use client";
 
 import { CircleAlert, CircleCheck, LoaderCircle } from "lucide-react";
-import { type ComponentProps, type ReactNode, type Ref, useEffect, useRef, useState } from "react";
-import { useFormStatus } from "react-dom";
+import {
+  type ComponentProps,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { createPortal, useFormStatus } from "react-dom";
 
 import { ReadOnlyNotice, useAcademyReadOnly } from "@/components/app/academy-read-only";
 import { SignInAgain } from "@/components/forms/sign-in-again";
@@ -71,6 +79,15 @@ export function SubmitButton({
 }
 
 /**
+ * O "Cancelar", ou "Voltar", de dentro do formulário: para durante o envio, que fechar não desfaz. Fechado no meio, o
+ * registro parecia cancelado, e a resposta caía numa tela que não falava mais dele.
+ */
+export function CancelButton(props: Omit<ComponentProps<typeof Button>, "type">) {
+  const { pending } = useFormStatus();
+  return <Button variant="ghost" {...props} type="button" disabled={pending || props.disabled} />;
+}
+
+/**
  * Os campos param enquanto o envio está no ar. O que se corrigisse ali sumiria: a resposta traz de volta o que foi
  * enviado, e no dinheiro um segundo toque registrava o valor velho. O envio já saiu (campo parado não entra no
  * FormData), o que está escrito continua legível, e o foco que estava num campo volta com a resposta (focusReply).
@@ -130,8 +147,14 @@ function firstInvalid(box: HTMLElement, fieldErrors: ActionState["fieldErrors"])
  * formulário que remonta na resposta.
  */
 let movedSinceSubmit = false;
+/** O botão do último envio. */
+let submitter: HTMLElement | null = null;
 if (typeof document !== "undefined") {
-  document.addEventListener("submit", () => (movedSinceSubmit = false), true);
+  const sent = (event: SubmitEvent) => {
+    movedSinceSubmit = false;
+    submitter = event.submitter;
+  };
+  document.addEventListener("submit", sent, true);
   const mark = () => {
     if (!focusIsLost()) movedSinceSubmit = true;
   };
@@ -166,7 +189,109 @@ export function focusReply(message: HTMLElement | null, field: HTMLElement | nul
 }
 
 /**
+ * Deu certo, e ninguém está com o foco (o botão parou no envio): ele volta para o botão que enviou, de onde a pessoa
+ * continua, sem mexer na tela. O formulário que remontou tem outro, no mesmo lugar. A mensagem não o recebe: o leitor
+ * de tela, que já a ouve (role="status"), a leria duas vezes.
+ */
+function focusSubmitter(message: HTMLElement) {
+  const form = message.closest("form");
+  const here = submitter?.isConnected && (!form || form.contains(submitter));
+  const moved = movedSinceSubmit;
+  const button = here ? submitter : form?.querySelector<HTMLElement>('[type="submit"]');
+  button?.focus({ preventScroll: true });
+  movedSinceSubmit = moved;
+}
+
+/** As respostas que a pessoa já viu, para o formulário que fecha e abre de novo não repetir o aviso. */
+const seenReplies = new WeakSet<object>();
+
+/** O tempo de ler uma frase curta; a comprida ganha mais. */
+const MIN_READING_MS = 6_000;
+
+type OutOfSight = { state: object; box: HTMLElement; side: "above" | "below" };
+
+/**
+ * A mensagem do que deu certo nasceu fora da vista (formulário comprido: ela no alto, o botão no fim)? Diz para que
+ * lado, até a pessoa chegar nela ou dar tempo de ler.
+ */
+function useOutOfSight(
+  ref: RefObject<HTMLDivElement | null>,
+  state: ActionState<unknown>,
+  pending: boolean,
+): OutOfSight | null {
+  const [away, setAway] = useState<OutOfSight | null>(null);
+  useEffect(() => {
+    const box = ref.current;
+    if (pending || state.status !== "success" || !state.message || !box || seenReplies.has(state))
+      return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const done = () => {
+      seenReplies.add(state);
+      observer.disconnect();
+      clearTimeout(timer);
+      setAway(null);
+    };
+    // Atrás do cabeçalho preso do celular também não se vê: é a folga que as âncoras já têm (globals.css).
+    const header = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        const { height, top } = entry!.boundingClientRect;
+        // Numa folha ou seção fechada, ela não tem lugar na tela.
+        if (height === 0) return;
+        if (entry!.intersectionRatio >= 0.5) return done();
+        timer ??= setTimeout(done, Math.max(MIN_READING_MS, state.message!.length * 70));
+        setAway({ state, box, side: top < header ? "above" : "below" });
+      },
+      { rootMargin: `-${header}px 0px 0px 0px`, threshold: [0, 0.5] },
+    );
+    observer.observe(box);
+    return () => {
+      observer.disconnect();
+      clearTimeout(timer);
+    };
+  }, [ref, state, pending]);
+  return away?.state === state ? away : null;
+}
+/**
+ * A mesma frase, à vista, do lado em que a mensagem está. Como o "Toque de novo" da chamada: flutua, não empurra a
+ * tela de quem lê e não segura toque nenhum. Só para os olhos: a frase é desenhada pelo CSS, e no documento, para o
+ * leitor de tela, continua uma só.
+ */
+function SeenHere({ box, side, text }: OutOfSight & { text: string }) {
+  return createPortal(
+    <div
+      aria-hidden
+      data-seen-here
+      className={cn(
+        "pointer-events-none fixed inset-x-4 z-50 flex justify-center",
+        side === "above"
+          ? "top-[max(1rem,env(safe-area-inset-top))]"
+          : "bottom-[max(1rem,env(safe-area-inset-bottom))]",
+      )}
+    >
+      <div className="bg-foreground text-background shadow-raised flex max-w-xl items-start gap-2 rounded-xl px-4 py-3 text-sm font-semibold">
+        <CircleCheck className="mt-0.5 size-4 shrink-0" />
+        <span data-text={text} className="min-w-0 wrap-anywhere before:content-[attr(data-text)]" />
+      </div>
+    </div>,
+    // A folha do Financeiro é um <dialog> aberto: o que fica fora dela não aparece por cima.
+    box.closest("dialog") ?? document.body,
+  );
+}
+
+/**
+ * O botão que tinha o foco saiu da tela com a página que se atualizou: o foco vai para `target`, e não para o começo da
+ * página. Quem está em outro lugar fica nele.
+ */
+export function focusIfLost(target: HTMLElement | null) {
+  if (focusIsLost()) focusReply(target);
+}
+
+/**
  * Mensagem geral do formulário. Não usa só cor: tem ícone e texto.
+ *
+ * O que deu certo também fica à vista: com a mensagem fora da tela, a mesma frase aparece flutuando (SeenHere). Rolar
+ * até ela, como no erro, tiraria do lugar quem não tem nada para corrigir.
  *
  * O erro sempre fica à vista. Em formulário longo a mensagem mora no topo e o botão, no fim: no
  * celular ela nascia fora da tela, e parecia que o toque não tinha feito nada. A cada erro novo a
@@ -210,6 +335,13 @@ export function FormMessage({
       if (focusIsLost()) focusReply(ref.current);
     });
   }, [focus, pending, state]);
+  const away = useOutOfSight(ref, state, pending);
+  useEffect(() => {
+    if (!focus || pending || state.status !== "success" || !state.message) return;
+    queueMicrotask(() => {
+      if (ref.current && focusIsLost()) focusSubmitter(ref.current);
+    });
+  }, [focus, pending, state]);
   if (status === "idle" || !message)
     // Erro só no campo (Esqueci minha senha): sem texto, fica a marca do lugar, que leva ao formulário.
     return status === "error" ? <div ref={ref} hidden /> : null;
@@ -234,6 +366,7 @@ export function FormMessage({
         <p className="min-w-0 wrap-anywhere">{message}</p>
         {state.code === "session_changed" ? <SignInAgain /> : null}
       </div>
+      {away ? <SeenHere {...away} text={message} /> : null}
     </div>
   );
 }

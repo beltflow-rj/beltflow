@@ -18,6 +18,7 @@ import { SectionCard } from "@/components/app/section-card";
 import { Field, FormMessage, focusReply, useFormError } from "@/components/forms/form-parts";
 import { BeltInfo } from "@/components/students/belt-chip";
 import { Button } from "@/components/ui/button";
+import { BATCH_LIMIT_MS } from "@/lib/answer-limit";
 import { studentPath } from "@/lib/classes/paths";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 import { approverWarnings } from "@/lib/graduation/domain";
@@ -117,7 +118,7 @@ export function StartingBeltList({
   empty,
 }: Props) {
   const [state, formAction, isPending] = useActionState<ActionState<StartingBeltsResult>, FormData>(
-    settledAction(action),
+    settledAction(action, [], { limitMs: BATCH_LIMIT_MS }),
     initialActionState,
   );
   const [edits, setEdits] = useState<StartingBeltEdits>(() => drafts.get(membershipId) ?? {});

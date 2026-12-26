@@ -5,6 +5,7 @@ import { z } from "zod";
 import { dbDate, dbTimestamp, dbUuid, parseRows } from "@/lib/actions/db";
 import { type Announcement, ANNOUNCEMENT_AUDIENCES } from "@/lib/announcements/domain";
 import { byPtName, isUuid } from "@/lib/data/classes";
+import { recently } from "@/lib/data/repeated-send";
 import { createClient } from "@/lib/supabase/server";
 
 // Sprint 14 — o Mural do lado da equipe. A RLS mostra os recados a toda a equipe ativa da academia; quem escreve são
@@ -115,4 +116,33 @@ export async function getAnnouncement(academyId: string, id: string): Promise<An
     .maybeSingle();
   if (error) throw new Error(LOAD_ERROR);
   return data ? (parseRows(rowSchema, [data], LOAD_ERROR)[0] ?? null) : null;
+}
+
+/**
+ * O recado que este mesmo envio já publicou, ou null (repeatedSend): o mesmo texto, até o mesmo dia e para as mesmas
+ * turmas. Para outra turma é outro recado, e o que foi tirado não conta.
+ */
+export async function findSentAnnouncement(
+  academyId: string,
+  userId: string,
+  sent: { title: string; body: string; classIds: readonly string[]; expiresOn: string },
+): Promise<string | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("announcements")
+    .select("id, title, body, expires_on, announcement_classes(class_id)")
+    .eq("academy_id", academyId)
+    .eq("created_by", userId)
+    .is("withdrawn_at", null)
+    .gt("created_at", recently());
+  if (error) throw new Error(LOAD_ERROR);
+  const classes = (ids: readonly string[]) => [...new Set(ids)].sort().join();
+  const same = data.find(
+    (a) =>
+      a.title === sent.title &&
+      a.body === sent.body &&
+      a.expires_on === sent.expiresOn &&
+      classes(a.announcement_classes.map((c) => c.class_id)) === classes(sent.classIds),
+  );
+  return same?.id ?? null;
 }

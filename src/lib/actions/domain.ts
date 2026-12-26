@@ -101,6 +101,8 @@ export const ALERT_NOTE_MAX = 300;
 export const SNOOZE_MAX_DAYS = 30;
 /** Atalhos de "Lembrar em…" (plano, seção 3.2). */
 export const SNOOZE_PRESET_DAYS = [3, 7] as const;
+/** Registrado o contato, o aviso vai sozinho para "Lembrar depois" por estes dias (Sprint 18, S1). */
+export const ANSWERED_REST_DAYS = 3;
 /** Modelo de mensagem: até 500 caracteres (message_templates.body). */
 export const TEMPLATE_BODY_MAX = 500;
 
@@ -112,6 +114,9 @@ export const WHATSAPP_SENT = { channel: "whatsapp", outcome: "message_sent" } as
   channel: AlertChannel;
   outcome: AlertOutcome;
 };
+
+/** O que a resposta de um aviso traz além da frase: o dia em que ele volta (AAAA-MM-DD), se foi guardado. */
+export type AlertReply = { until: string };
 
 /** Faixas aceitas por save_alert_settings (contrato, seção 1). */
 export const ALERT_SETTINGS_LIMITS = {
@@ -178,7 +183,7 @@ export const ALERT_KIND_DESCRIPTIONS: Record<AlertKind, string> = {
 
 export const ALERT_STATUS_LABELS: Record<AlertStatus, string> = {
   open: "Aberto",
-  snoozed: "Silenciado",
+  snoozed: "Lembrar depois",
   done: "Feito",
   dismissed: "Dispensado",
   resolved: "Resolvido sozinho",
@@ -188,7 +193,7 @@ export const ALERT_STATUS_LABELS: Record<AlertStatus, string> = {
 export const ALERT_EVENT_KIND_LABELS: Record<AlertEventKind, string> = {
   opened: "Aviso aberto",
   action: "Ação registrada",
-  snooze: "Silenciado",
+  snooze: "Lembrar depois",
   dismiss: "Dispensado",
   auto_close: "Fechado sozinho",
   reopen: "Reaberto",

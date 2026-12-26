@@ -8,6 +8,7 @@ import { StatusPill, type StatusTone } from "@/components/app/status-pill";
 import { CopyButton } from "@/components/copy-button";
 import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
+import { PORTAL_INVITATION_DAYS } from "@/lib/invitations";
 
 import { ConfirmAction } from "./confirm-action";
 import { CopyMessageButton, InviteReady } from "./invite-ready";
@@ -212,7 +213,7 @@ export function PortalAccessPanel({
         <InviteReady
           title="Convite criado. Copie e mande pelo canal que preferir."
           message={message}
-          footnote="O link aparece só agora e vale por 7 dias, uma vez. Se ele se perder, revogue o convite e crie outro."
+          footnote={`O link aparece só agora e vale por ${PORTAL_INVITATION_DAYS} dias, uma vez. Se ele se perder, revogue o convite e crie outro.`}
         >
           <CopyButton
             value={created}

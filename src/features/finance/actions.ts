@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import { refuseOtherAccount } from "@/features/auth/other-account";
 import { isCalendarDate, todayIn } from "@/lib/classes/domain";
 import { ROUTE_FILES } from "@/lib/classes/paths";
 import { requireAcademy } from "@/lib/data/academies";
@@ -76,6 +77,8 @@ import { revalidateFinanceViews } from "./revalidate";
 // "Registro não encontrado." academy_id nunca vem do formulário. Dinheiro chega como texto em
 // reais ("180,00") e vai ao banco em centavos inteiros (parseBRLToCents, pelos schemas). Datas
 // vazias viram hoje no fuso da academia. Revalidação e links usam o slug canônico da academia.
+// Toda ação leva o id de quem abriu a tela (`userId`), e com a sessão de outra conta nada é feito
+// (refuseOtherAccount).
 
 const FORBIDDEN = translateDbError({ message: "forbidden" });
 const NOT_FOUND = translateDbError({ message: "not_found" });
@@ -97,12 +100,15 @@ async function scoped<T>(check: Promise<T>): Promise<{ ok: true; value: T } | { 
   }
 }
 
-/** Vencimento padrão da academia (update_finance_settings). Campo: defaultDueDay. */
+/** Vencimento padrão da academia (update_finance_settings). Bind: (slug, userId). Campo: defaultDueDay. */
 export async function updateFinanceSettingsAction(
   slug: string,
+  userId: string,
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  const refused = await refuseOtherAccount(userId, "o vencimento padrão não foi salvo");
+  if (refused) return { ...refused, values: formValues(formData, [...FINANCE_SETTINGS_FIELDS]) };
   const { academy, membership } = await requireAcademy(slug);
   if (!can.manageFinance(membership.role)) return { status: "error", message: FORBIDDEN };
   const values = formValues(formData, [...FINANCE_SETTINGS_FIELDS]);
@@ -129,7 +135,7 @@ export async function updateFinanceSettingsAction(
 }
 
 /**
- * Cria (planId null) ou edita um plano (save_membership_plan). Bind: (slug, planId). Campos:
+ * Cria (planId null) ou edita um plano (save_membership_plan). Bind: (slug, planId, userId). Campos:
  * name, amount (reais), description e, na edição, PLAN_VERSION_FIELD (o updatedAt que a tela leu):
  * com a tela velha, nada é salvo. O valor novo vale só para as próximas mensalidades.
  * Sucesso: `data.planId`.
@@ -137,9 +143,12 @@ export async function updateFinanceSettingsAction(
 export async function saveMembershipPlanAction(
   slug: string,
   planId: string | null,
+  userId: string,
   _prev: ActionState<{ planId: string }>,
   formData: FormData,
 ): Promise<ActionState<{ planId: string }>> {
+  const refused = await refuseOtherAccount(userId, "o plano não foi salvo");
+  if (refused) return { ...refused, values: formValues(formData, [...PLAN_FIELDS]) };
   const { academy, membership } = await requireAcademy(slug);
   if (!can.manageFinance(membership.role)) return { status: "error", message: FORBIDDEN };
   const id = planId === null || planId === undefined ? null : uuidSchema.safeParse(planId);
@@ -192,13 +201,19 @@ export async function saveMembershipPlanAction(
   };
 }
 
-/** Arquiva ou desarquiva um plano (set_plan_archived). Bind: (slug, planId, archived). */
+/** Arquiva ou desarquiva um plano (set_plan_archived). Bind: (slug, planId, archived, userId). */
 export async function setPlanArchivedAction(
   slug: string,
   planId: string,
   archived: boolean,
+  userId: string,
   _prev: ActionState,
 ): Promise<ActionState> {
+  const refused = await refuseOtherAccount(
+    userId,
+    archived ? "o plano não foi arquivado" : "o plano não foi desarquivado",
+  );
+  if (refused) return refused;
   const { academy, membership } = await requireAcademy(slug);
   if (!can.manageFinance(membership.role)) return { status: "error", message: FORBIDDEN };
   const id = uuidSchema.safeParse(planId);
@@ -224,16 +239,19 @@ export async function setPlanArchivedAction(
 
 /**
  * Liga o aluno a um plano (subscribe_student): abre a assinatura ou troca o plano (a anterior
- * termina na véspera de startsOn). Bind: (slug, studentId). Campos: SUBSCRIPTION_FIELDS;
+ * termina na véspera de startsOn). Bind: (slug, studentId, userId). Campos: SUBSCRIPTION_FIELDS;
  * startsOn vazio = hoje; discountPercent (1 a 99) ou discountAmount (reais) conforme discountKind;
  * dueDay vazio = o padrão da academia. Sucesso: `data.subscriptionId`.
  */
 export async function subscribeStudentAction(
   slug: string,
   studentId: string,
+  userId: string,
   _prev: ActionState<{ subscriptionId: string }>,
   formData: FormData,
 ): Promise<ActionState<{ subscriptionId: string }>> {
+  const refused = await refuseOtherAccount(userId, "o plano do aluno não foi salvo");
+  if (refused) return { ...refused, values: formValues(formData, [...SUBSCRIPTION_FIELDS]) };
   const { academy, membership } = await requireAcademy(slug);
   if (!can.manageFinance(membership.role)) return { status: "error", message: FORBIDDEN };
   const student = uuidSchema.safeParse(studentId);
@@ -281,15 +299,18 @@ export async function subscribeStudentAction(
 }
 
 /**
- * Encerra a assinatura aberta (end_subscription). Bind: (slug, subscriptionId). Campo: endsOn,
+ * Encerra a assinatura aberta (end_subscription). Bind: (slug, subscriptionId, userId). Campo: endsOn,
  * o último dia (inclusive); vazio = hoje.
  */
 export async function endSubscriptionAction(
   slug: string,
   subscriptionId: string,
+  userId: string,
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  const refused = await refuseOtherAccount(userId, "o plano do aluno não foi encerrado");
+  if (refused) return { ...refused, values: formValues(formData, [...END_SUBSCRIPTION_FIELDS]) };
   const { academy, membership } = await requireAcademy(slug);
   if (!can.manageFinance(membership.role)) return { status: "error", message: FORBIDDEN };
   const id = uuidSchema.safeParse(subscriptionId);
@@ -325,15 +346,18 @@ export async function endSubscriptionAction(
 
 /**
  * Corrige o último dia de um plano já encerrado (a data da troca ou do encerramento saiu errada).
- * Bind: (slug, subscriptionId). Campo: endsOn, sem data padrão. A mesma RPC de encerrar, que aqui só
+ * Bind: (slug, subscriptionId, userId). Campo: endsOn, sem data padrão. A mesma RPC de encerrar, que aqui só
  * antecipa: nunca para antes do início nem de um mês já cobrado.
  */
 export async function correctSubscriptionEndAction(
   slug: string,
   subscriptionId: string,
+  userId: string,
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  const refused = await refuseOtherAccount(userId, "o último dia do plano não foi corrigido");
+  if (refused) return { ...refused, values: formValues(formData, [...END_SUBSCRIPTION_FIELDS]) };
   const { academy, membership } = await requireAcademy(slug);
   if (!can.manageFinance(membership.role)) return { status: "error", message: FORBIDDEN };
   const id = uuidSchema.safeParse(subscriptionId);
@@ -366,15 +390,18 @@ export async function correctSubscriptionEndAction(
 
 /**
  * Anula uma ligação feita errada, aberta ou já encerrada (void_subscription), com motivo. Bind:
- * (slug, subscriptionId). Campo: reason. O banco recusa se ela ainda tem mensalidade não cancelada,
+ * (slug, subscriptionId, userId). Campo: reason. O banco recusa se ela ainda tem mensalidade não cancelada,
  * e não reabre o plano anterior.
  */
 export async function voidSubscriptionAction(
   slug: string,
   subscriptionId: string,
+  userId: string,
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  const refused = await refuseOtherAccount(userId, "a ligação não foi anulada");
+  if (refused) return { ...refused, values: formValues(formData, [...REASON_FIELDS]) };
   const { academy, membership } = await requireAcademy(slug);
   if (!can.manageFinance(membership.role)) return { status: "error", message: FORBIDDEN };
   const id = uuidSchema.safeParse(subscriptionId);
@@ -414,9 +441,12 @@ export async function voidSubscriptionAction(
  */
 export async function generateInvoicesAction(
   slug: string,
+  userId: string,
   _prev: ActionState<{ created: number; competence: string }>,
   formData: FormData,
 ): Promise<ActionState<{ created: number; competence: string }>> {
+  const refused = await refuseOtherAccount(userId, "as mensalidades não foram geradas");
+  if (refused) return { ...refused, values: formValues(formData, [...GENERATE_FIELDS]) };
   const { academy, membership } = await requireAcademy(slug);
   if (!can.manageFinance(membership.role)) return { status: "error", message: FORBIDDEN };
   const values = formValues(formData, [...GENERATE_FIELDS]);
@@ -478,13 +508,16 @@ export async function generateInvoicesAction(
   };
 }
 
-/** Cancela uma mensalidade sem pagamento ativo (cancel_invoice). Bind: (slug, invoiceId). Campo: reason. */
+/** Cancela uma mensalidade sem pagamento ativo (cancel_invoice). Bind: (slug, invoiceId, userId). Campo: reason. */
 export async function cancelInvoiceAction(
   slug: string,
   invoiceId: string,
+  userId: string,
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  const refused = await refuseOtherAccount(userId, "a mensalidade não foi cancelada");
+  if (refused) return { ...refused, values: formValues(formData, [...REASON_FIELDS]) };
   const { academy, membership } = await requireAcademy(slug);
   if (!can.manageFinance(membership.role)) return { status: "error", message: FORBIDDEN };
   const id = uuidSchema.safeParse(invoiceId);
@@ -523,9 +556,12 @@ export async function cancelInvoiceAction(
 export async function recordPaymentAction(
   slug: string,
   invoiceId: string,
+  userId: string,
   _prev: ActionState<PaymentResult>,
   formData: FormData,
 ): Promise<ActionState<PaymentResult>> {
+  const refused = await refuseOtherAccount(userId, "o pagamento não foi registrado");
+  if (refused) return { ...refused, values: formValues(formData, [...PAYMENT_FIELDS]) };
   const { academy, membership } = await requireAcademy(slug);
   if (!can.manageFinance(membership.role)) return { status: "error", message: FORBIDDEN };
   const id = uuidSchema.safeParse(invoiceId);
@@ -582,13 +618,16 @@ export async function recordPaymentAction(
   };
 }
 
-/** Estorna um pagamento (reverse_payment), com motivo. Bind: (slug, paymentId). Campo: reason. */
+/** Estorna um pagamento (reverse_payment), com motivo. Bind: (slug, paymentId, userId). Campo: reason. */
 export async function reversePaymentAction(
   slug: string,
   paymentId: string,
+  userId: string,
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  const refused = await refuseOtherAccount(userId, "o pagamento não foi estornado");
+  if (refused) return { ...refused, values: formValues(formData, [...REASON_FIELDS]) };
   const { academy, membership } = await requireAcademy(slug);
   if (!can.manageFinance(membership.role)) return { status: "error", message: FORBIDDEN };
   const id = uuidSchema.safeParse(paymentId);

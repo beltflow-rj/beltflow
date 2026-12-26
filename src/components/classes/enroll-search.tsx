@@ -24,6 +24,7 @@ import {
   type ActionState,
   failedReadMessage,
   initialActionState,
+  readAction,
   settleFormAction,
 } from "@/lib/forms";
 import { formatRegistration } from "@/lib/students/domain";
@@ -118,7 +119,9 @@ export function EnrollSearch({ slug, classId, ageWarning, startRange = null }: P
     startSearch(async () => {
       let next: SearchState;
       try {
-        const result = await searchEnrollmentCandidatesAction(slug, classId, value);
+        const result = await readAction(() =>
+          searchEnrollmentCandidatesAction(slug, classId, value),
+        );
         next = result.ok
           ? { status: "done", query: value, students: result.students }
           : { status: "error", query: value, message: result.error };

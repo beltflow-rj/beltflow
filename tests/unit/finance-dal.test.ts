@@ -249,17 +249,61 @@ describe("listInvoices", () => {
     expect(paid?.calls).toContainEqual(["eq", "status", "paid"]);
   });
 
-  it("busca por nome sem acento e por matrícula; busca de uma letra não consulta", async () => {
-    await dal.listInvoices(ACADEMY, { q: "Jóse" });
-    expect(calls("invoices")[0]?.calls).toContainEqual(["ilike", "students.search_name", "%jose%"]);
-    await dal.listInvoices(ACADEMY, { q: "12" });
-    expect(calls("invoices")[1]?.calls).toContainEqual([
-      "or",
-      "search_name.ilike.%12%,registration_number.eq.12",
-      { referencedTable: "students" },
-    ]);
+  /** Theo, filho de Ana Lima (legal) e Beto Conceição; Bia Lima, adulta. */
+  const family = () => {
+    const guardian = (full_name: string, is_legal_guardian: boolean) => ({
+      is_legal_guardian,
+      guardians: { full_name },
+    });
+    const row = (id: string, full_name: string, n: number, guardians: object[]) => {
+      const base = invoiceRow({ id });
+      const students = { ...base.students, full_name, registration_number: n };
+      return { ...base, students: { ...students, student_guardians: guardians } };
+    };
+    mocks.results.invoices = {
+      data: [
+        row("theo", "Theo Martins", 7, [
+          guardian("Beto Conceição", false),
+          guardian("Ana Lima", true),
+        ]),
+        row("bia", "Bia Lima", 12, []),
+      ],
+      error: null,
+      count: 2,
+    };
+  };
+  const found = async (q: string) => (await dal.listInvoices(ACADEMY, { q })).items;
+
+  it("a busca acha pelo aluno, pelo responsável, sem acento, e pela matrícula", async () => {
+    family();
+    expect((await found("lima")).map((i) => i.id)).toEqual(["bia", "theo"]);
+    expect((await found("CONCEICAO beto")).map((i) => i.id)).toEqual(["theo"]);
+    expect((await found("martins theo")).map((i) => i.id)).toEqual(["theo"]);
+    expect((await found("0012")).map((i) => i.id)).toEqual(["bia"]);
+    // As palavras têm de ser da mesma pessoa.
+    expect(await found("ana conceicao")).toEqual([]);
+  });
+
+  it("achada pelo responsável, a linha diz quem são, o legal primeiro; pelo aluno, não", async () => {
+    family();
+    expect((await found("beto"))[0]?.foundByGuardians).toEqual(["Ana Lima", "Beto Conceição"]);
+    expect((await found("theo"))[0]?.foundByGuardians).toBeUndefined();
+  });
+
+  it("o que foi digitado não vai na consulta, e sem busca os responsáveis não são lidos", async () => {
+    family();
+    await found("beto");
+    await dal.listInvoices(ACADEMY);
+    const [searched, all] = calls("invoices").map((q) => JSON.stringify(q.calls));
+    expect(searched).toContain("student_guardians(");
+    expect(searched).not.toContain("beto");
+    expect(searched).toContain(ACADEMY);
+    expect(all).not.toContain("guardians");
+  });
+
+  it("busca de uma letra não consulta, nem mês inválido", async () => {
     mocks.queries.length = 0;
-    expect((await dal.listInvoices(ACADEMY, { q: "a" })).items).toEqual([]);
+    expect(await found("a")).toEqual([]);
     expect((await dal.listInvoices(ACADEMY, { competence: "2026-12-15" })).items).toEqual([]);
     expect(calls("invoices")).toHaveLength(0);
   });

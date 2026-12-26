@@ -15,6 +15,7 @@ import {
   type RollState,
   rollSync,
   rowsToResend,
+  SUSPENDED_CODE,
   tapIsRecent,
   UNANSWERED,
   unsavedText,
@@ -292,10 +293,10 @@ function markOf(session: Session, entry: OutboxEntry): PersistedMark | undefined
  * O resultado encerra a marcação: ela sai da fila guardada. Só a gravação confirmada ou a recusa
  * do banco (com a chave do erro) dizem o que aconteceu; sem resposta, ela pode ou não ter sido
  * gravada, e continua guardada: recarregar a página manda de novo (o mesmo seq não muda nada se a
- * primeira chegou).
+ * primeira chegou). A academia suspensa não diz nada da marcação: ela fica guardada até a academia voltar.
  */
 function settlesMark(result: RecordAttendanceResult): boolean {
-  return result.ok || result.code !== undefined;
+  return result.ok || (result.code !== undefined && result.code !== SUSPENDED_CODE);
 }
 
 /**
@@ -449,7 +450,9 @@ export function createRollStore(
         studentId: entry.studentId,
         status: entry.status,
         seq: entry.seq,
-        tap: kept ?? newTap(row?.saved ?? null, last, entry.seq, now(), session.state.changedAt),
+        tap:
+          kept ??
+          newTap(row?.saved ?? null, last, entry.seq, now(), session.state.changedAt, entry.all),
         // Avulso: o retrato depois de recarregar pode não trazê-lo (a inclusão ainda no ar, ou
         // removido e incluído de novo), e a linha é refeita com estes dados.
         ...(row && row.group === "dropIns"

@@ -43,6 +43,17 @@
 | 41 | **Com a conta de outra pessoa no aparelho, a chamada não fecha, nem cancela, nem reabre:** a tela mostra Entrar de novo (G14) | Ela fechava com faltas erradas, em nome de quem não a fez |
 | 42 | **Planilha com aspas abertas é recusada,** com a linha e a coluna (G15) | Alunos sumiam da prévia sem aviso |
 | 43 | **Sem resposta do servidor, só dá para repetir o mesmo envio,** no aluno novo e nos vários pagamentos. E refazer um cadastro não troca o desconto nem o responsável da ficha que já existe: ela diz onde mudar (P7 e P8) | Evita aluno em dobro e pagamento que entrou sem ninguém saber |
+| 44 | **Aviso respondido sai da lista por 3 dias** e volta se nada mudar (S1) | Os já respondidos se misturavam aos novos |
+| 45 | **Na hora da aula, a chamada fica na frente do aviso** na Visão geral, e o professor vê as turmas dele (S2) | O botão ficava fora da primeira tela |
+| 46 | **O convite do portal vale 30 dias,** e não 7. O da equipe continua em 7 (S3) | Venciam todos juntos, antes de a mãe abrir |
+| 47 | **A cópia da semana** só apaga com o seu "sim", não roda com o BitLocker desligado e sempre sai da conta (S6 a S8) | Protege os dados dos alunos e nunca deixa você sem uma cópia boa |
+| 48 | **Alunos para completar,** na Visão geral: quem está Ativo sem turma ou sem plano (S9) | Aluno treinava sem ser cobrado, ou era cobrado sem estar na chamada |
+| 49 | **Sem resposta em 30 segundos, o formulário volta** com o que foi digitado (S4) | A tela ficava presa, e nem o menu funcionava |
+| 50 | **A chamada e tudo do Financeiro só na conta que abriu a aba** (S5) | Sairiam no nome de quem não os fez |
+| 51 | **O "Salvo" flutua na tela** quando a mensagem está fora da vista, sem rolar a página (S10) | Quem salvava no fim de um formulário comprido não via se deu certo |
+| 52 | **Cadastro igual repetido em menos de 30 minutos conta como um só** (S11) | Evita professor, interessado ou recado em dobro |
+| 53 | **Com aula hoje, o dia vem antes de Primeiros passos** na Visão geral (S12) | No celular, a lista empurrava a aula para fora da tela |
+| 54 | **Marcação recusada pela suspensão da academia fica guardada** na aba por até 12 horas (S13) | Ela se perdia |
 
 ## Como os dados reais são cuidados
 

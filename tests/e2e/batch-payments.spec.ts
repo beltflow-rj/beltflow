@@ -20,6 +20,7 @@ import {
   waitForHydration,
   weekdayOfIso,
 } from "./helpers";
+import { addMember } from "./missed-rolls-helpers";
 import { createPilotAcademy, reactivateIfSuspended, suspendAcademy } from "./pilot-helpers";
 
 // Sprint 17b — vários pagamentos de uma vez: o financeiro marca quem pagou num dia, confere a frase com o extrato e
@@ -212,7 +213,10 @@ test("do extrato à ficha: acha pelo pai e pela mãe, confere a frase e grava s�
 
   // A busca acha pelos dois, sem nenhum pedido ao servidor e sem nome no endereço.
   const requests: string[] = [];
-  const note = (request: { url: () => string }) => void requests.push(request.url());
+  // O Next adianta as páginas do menu quando quer: isso não vem da busca.
+  const note = (request: { url: () => string; headers: () => Record<string, string> }) => {
+    if (!request.headers()["next-router-prefetch"]) requests.push(request.url());
+  };
   page.on("request", note);
   for (const query of [`ana lima ${id}`, `CONCEICAO beto`, `theo`]) {
     await screen.search.fill(query);
@@ -639,12 +643,15 @@ test("duzentas em 320 px: a busca e a barra presas, dois terços livres, e o foc
     await screen.boxes.nth(99).focus();
     for (let i = 0; i < 12; i += 1) {
       await page.keyboard.press(key);
-      const box = await page.evaluate(() => {
-        const { y, height } = document.activeElement!.closest("li")!.getBoundingClientRect();
-        return { y, end: y + height };
-      });
-      expect(box.y, key).toBeGreaterThanOrEqual(top - 1);
-      expect(box.end, key).toBeLessThanOrEqual(bottom + 1);
+      // Numa máquina lenta, o Safari termina de rolar depois da tecla: vale onde a linha para.
+      await expect(async () => {
+        const box = await page.evaluate(() => {
+          const { y, height } = document.activeElement!.closest("li")!.getBoundingClientRect();
+          return { y, end: y + height };
+        });
+        expect(box.y, key).toBeGreaterThanOrEqual(top - 1);
+        expect(box.end, key).toBeLessThanOrEqual(bottom + 1);
+      }).toPass({ timeout: 2_000 });
     }
   }
   const other = screen.rows.nth(98).getByRole("link", { name: /^Pagou outro valor/ });
@@ -938,7 +945,8 @@ test.describe("as regras", () => {
     await expect(page).toHaveURL(new RegExp(`${url(academy.slug)}$`));
     await expect(screen.boxes).toBeChecked();
     expect(await payments()).toEqual([]);
-    // Em outra aba entrou uma conta de outra academia: a mesma frase, no lugar de "Página não encontrada".
+    // Em outra aba entrou uma conta de outra academia: a tela diz que é outra conta, no lugar de "Página não
+    // encontrada", e leva para entrar de novo.
     const other = await createPilotAcademy(uniqueSuffix());
     const tab = await page.context().newPage();
     await loginAs(tab, other.ownerEmail, PASSWORD);
@@ -947,7 +955,12 @@ test.describe("as regras", () => {
     await screen.confirm.click();
     await answered;
     await expect(screen.sheet).toBeHidden();
-    await expect(page.getByRole("alert").filter({ hasText: "Sua sessão terminou" })).toBeVisible();
+    const refused = page.getByRole("alert").filter({ hasText: "Outra conta entrou" });
+    await expect(refused).toContainText(
+      "Outra conta entrou neste aparelho, e os pagamentos não foram registrados. Toque em Entrar de novo para voltar à sua conta.",
+    );
+    await expect(refused.getByRole("link", { name: "Entrar de novo" })).toBeVisible();
+    await expect(page.getByText("Sua sessão terminou")).toHaveCount(0);
     await expect(screen.boxes).toBeChecked();
     expect(await payments()).toEqual([]);
     // Entrou de novo em outra aba: os cookies são os mesmos das duas.
@@ -958,4 +971,46 @@ test.describe("as regras", () => {
     await expect(screen.result).toContainText("1 pagamento registrado");
     expect(await payments()).toHaveLength(1);
   });
+});
+
+test("“Pagou outro valor” abre a ficha já em Mensalidades, para o dono e para o financeiro", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const id = uniqueSuffix();
+  const { add, generate, ...academy } = await financeAcademy(id);
+  await add(`Ana ${id}`);
+  await generate(THIS_MONTH);
+  const financial = await addMember(academy, "financial");
+  const screen = batchPage(page);
+  for (const [who, email] of [
+    ["dono", academy.ownerEmail],
+    ["financeiro", financial],
+  ] as const) {
+    await loginAs(page, email, PASSWORD);
+    await screen.open(academy.slug);
+    // Várias vezes: a ficha do dono chega em pedaços, e o defeito não aparecia sempre.
+    for (let turn = 1; turn <= 4; turn += 1) {
+      const [record] = await Promise.all([
+        page.waitForEvent("popup"),
+        screen.rows
+          .first()
+          .getByRole("link", { name: /^Pagou outro valor/ })
+          .click(),
+      ]);
+      const section = record.locator("#mensalidades");
+      await expect(section).toBeVisible();
+      await expect(section.getByRole("heading", { level: 2 }), `${who}, ${turn}`).toBeInViewport({
+        ratio: 1,
+      });
+      // Quem subiu na ficha fica onde está.
+      if (turn === 1) {
+        await waitForHydration(section.getByRole("button").first());
+        await record.evaluate(() => window.scrollTo(0, 0));
+        await record.waitForTimeout(500);
+        expect(await record.evaluate(() => window.scrollY)).toBe(0);
+      }
+      await record.close();
+    }
+  }
 });

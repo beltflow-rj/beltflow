@@ -75,6 +75,7 @@ const MIGRATIONS = [
   "supabase/migrations/20270101001700_reported_baselines.sql",
   "supabase/migrations/20270101001800_rehearsal_fixes.sql",
   "supabase/migrations/20270101001900_announcements.sql",
+  "supabase/migrations/20270101002100_portal_invitation_validity.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -179,6 +180,7 @@ const [
   SQLBASE,
   SQLREH,
   SQLMURAL,
+  SQLINVITE,
 ] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
@@ -187,6 +189,7 @@ const VALID = "src/lib/validations/classes.ts";
 const ERRORS = "src/lib/errors.ts";
 const MURAL = "src/lib/announcements/domain.ts";
 const TYPES = "src/types/database.ts";
+const INVITATIONS = "src/lib/invitations.ts";
 const OFFICIAL = "src/lib/graduation/official-rules.ts";
 
 /** [nome, arquivo, trecho original (aparece uma vez só), trecho mutado] */
@@ -1129,6 +1132,24 @@ const MUTATIONS = [
     SQLROLL,
     "  v_academy uuid := private.portal_resolve(p_academy_slug, p_student_id);\n  v_today date := private.today_in(v_academy);\n  v_now timestamp",
     "  v_academy uuid := private.portal_resolve(p_academy_slug, p_student_id);\n  v_role public.academy_role := private.require_role(v_academy, array['owner']::public.academy_role[]);\n  v_today date := private.today_in(v_academy);\n  v_now timestamp",
+  ],
+  [
+    "P11 o convite do portal volta a 7 dias no banco",
+    SQLINVITE,
+    "set default (now() + interval '30 days');",
+    "set default (now() + interval '7 days');",
+  ],
+  [
+    "P12 a tela diz 7 dias no convite do portal",
+    INVITATIONS,
+    "PORTAL_INVITATION_DAYS = 30;",
+    "PORTAL_INVITATION_DAYS = 7;",
+  ],
+  [
+    "P13 a tela diz 30 dias no convite da equipe",
+    INVITATIONS,
+    "TEAM_INVITATION_DAYS = 7;",
+    "TEAM_INVITATION_DAYS = 30;",
   ],
   // Sprint 07b: CRM e site (papéis no db-mirror; mapa do histórico e máscara no audit-map.test.ts).
   [

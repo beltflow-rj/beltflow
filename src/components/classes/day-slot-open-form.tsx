@@ -4,6 +4,7 @@ import { ClipboardList } from "lucide-react";
 import { useActionState } from "react";
 
 import { HighlightArrow, highlightButtonClass } from "@/components/app/highlight-card";
+import { useOpenedBy } from "@/components/app/opened-by";
 import { useReportRow } from "@/components/app/row-results";
 import { SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { openSessionAction } from "@/features/attendance/actions";
@@ -44,8 +45,9 @@ export function DaySlotOpenForm({
   tone?: "default" | "highlight";
 }) {
   const report = useReportRow();
+  const userId = useOpenedBy();
   const [state, formAction] = useActionState<ActionState, FormData>(async (prev, formData) => {
-    const next = await settleFormAction(() => openSessionAction(slug, prev, formData));
+    const next = await settleFormAction(() => openSessionAction(slug, userId, prev, formData));
     if (rowId) report(rowId, next);
     return next;
   }, initialActionState);

@@ -39,6 +39,7 @@ vi.mock("next/link", () => ({
 }));
 
 const { BatchPayments } = await import("@/components/finance/payments/batch-payments");
+const { OpenedByProvider } = await import("@/components/app/opened-by");
 const { AcademyReadOnlyProvider } = await import("@/components/app/academy-read-only");
 
 type El = {
@@ -69,6 +70,7 @@ Object.assign(window, {
     removeItem: (key: string) => void saved.delete(key),
   },
 });
+/** Quem abriu a aba, e a academia da página. */
 const OWNER = { userId: "conta-1", academyId: "academia-1" };
 
 const invoice = (n: number, over: Partial<PendingInvoice> = {}): PendingInvoice => ({
@@ -90,14 +92,18 @@ const element = (invoices: PendingInvoice[], kind: "suspended" | null = null, ow
   createElement(
     AcademyReadOnlyProvider,
     { kind } as Parameters<typeof AcademyReadOnlyProvider>[0],
-    createElement(BatchPayments, {
-      slug: "academia-a",
-      owner,
-      invoices,
-      today: "2027-03-15",
-      record: (batch) => (sent.push(batch), answer(batch)),
-      lookUp: (lost) => (lookedUp.push(lost), lookUp(lost)),
-    }),
+    createElement(
+      OpenedByProvider,
+      { userId: owner.userId } as Parameters<typeof OpenedByProvider>[0],
+      createElement(BatchPayments, {
+        slug: "academia-a",
+        academyId: owner.academyId,
+        invoices,
+        today: "2027-03-15",
+        record: (_, batch) => (sent.push(batch), answer(batch)),
+        lookUp: (lost) => (lookedUp.push(lost), lookUp(lost)),
+      }),
+    ),
   );
 async function mount(invoices: PendingInvoice[], kind: "suspended" | null = null, owner = OWNER) {
   const el = doc.createElement("div");

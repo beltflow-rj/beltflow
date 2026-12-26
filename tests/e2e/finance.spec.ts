@@ -734,7 +734,7 @@ test.describe("Sprint 05 — tela Financeiro", () => {
     await page.getByRole("link", { name: `Mês anterior: ${previousLabel}` }).click();
     await expect(page).toHaveURL(new RegExp(`month=${monthParam(previous)}`));
     await expect(listHeading(previousLabel)).toBeVisible();
-    const search = page.getByLabel("Buscar aluno pelo nome ou matrícula");
+    const search = page.getByLabel("Buscar pelo aluno, pelo responsável ou pela matrícula");
     await search.fill(`Fin ${id}`);
     await page.getByRole("button", { name: "Buscar" }).click();
     await expect(page).toHaveURL(new RegExp(`q=Fin`));

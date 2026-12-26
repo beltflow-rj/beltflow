@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { requireAcademy } from "@/lib/data/academies";
 import { instructorUpdatedAt } from "@/lib/data/instructors";
+import { repeatedSend } from "@/lib/data/repeated-send";
 import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, sqlNullable, validationError } from "@/lib/forms";
 import { createClient } from "@/lib/supabase/server";
@@ -37,7 +38,7 @@ export async function updateSettingsAction(
 export async function saveInstructorAction(
   slug: string,
   instructorId: string | null,
-  _prev: ActionState,
+  prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
   const { academy } = await requireAcademy(slug);
@@ -64,6 +65,24 @@ export async function saveInstructorAction(
     }
     if (current !== null && current !== values.updatedAt)
       return { status: "error", message: translateDbError({ message: "stale_record" }), values };
+  }
+  const saved = (): ActionState => {
+    revalidatePath(`/app/${slug}/instructors`);
+    return {
+      status: "success",
+      message: instructorId ? "Professor atualizado." : "Professor cadastrado.",
+    };
+  };
+  if (!id) {
+    const row = {
+      ...{ full_name: d.fullName, belt: d.belt || null, degree: d.degree },
+      ...{ membership_id: d.membershipId || null, active: true },
+    };
+    try {
+      if (await repeatedSend("instructors", academy.id, row, prev)) return saved();
+    } catch {
+      return { status: "error", message: GENERIC_ERROR, values };
+    }
   }
   const supabase = await createClient();
   const { error } = await supabase.rpc("save_instructor", {
@@ -100,9 +119,5 @@ export async function saveInstructorAction(
     };
   }
   if (error) return { status: "error", message: translateDbError(error), values };
-  revalidatePath(`/app/${slug}/instructors`);
-  return {
-    status: "success",
-    message: instructorId ? "Professor atualizado." : "Professor cadastrado.",
-  };
+  return saved();
 }

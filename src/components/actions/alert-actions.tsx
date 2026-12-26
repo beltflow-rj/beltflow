@@ -23,7 +23,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
-import { FormMessage, focusReply, SubmitButton } from "@/components/forms/form-parts";
+import { CancelButton, FormMessage, focusReply, SubmitButton } from "@/components/forms/form-parts";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { ChoicePills } from "@/components/leads/choice-pills";
 import type { FormAction } from "@/components/leads/types";
@@ -39,11 +39,13 @@ import {
   ALERT_NOTE_MAX,
   ALERT_OUTCOME_LABELS,
   ALERT_OUTCOMES,
+  type AlertReply,
   DISMISS_REASON_LABELS,
   DISMISS_REASONS,
   WHATSAPP_SENT,
 } from "@/lib/actions/domain";
 
+import { useReportAlert } from "./alert-report";
 import type { AlertLink, SnoozeOption } from "./view";
 
 const CHANNEL_OPTIONS = ALERT_CHANNELS.map((c) => ({ value: c, label: ALERT_CHANNEL_LABELS[c] }));
@@ -61,6 +63,12 @@ const primaryLink = cn(
 );
 const menuItem =
   "text-foreground data-[highlighted]:bg-muted flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl px-3 text-sm font-semibold outline-none select-none [&_svg]:text-muted-foreground [&_svg]:size-4 [&_svg]:shrink-0";
+
+/** Registrar o contato e "Lembrar depois": a resposta diz até quando o aviso fica guardado. */
+export type AlertReplyAction = (
+  prev: ActionState<AlertReply>,
+  formData: FormData,
+) => Promise<ActionState<AlertReply>>;
 
 type Mode = "idle" | "sent" | "contact" | "snooze" | "dismiss";
 
@@ -119,8 +127,8 @@ export type AlertActionsProps = {
   link: AlertLink | null;
   /** A página do aviso, com o histórico; nulo na própria página. */
   historyHref: string | null;
-  act: FormAction | null;
-  snooze: FormAction | null;
+  act: AlertReplyAction | null;
+  snooze: AlertReplyAction | null;
   dismiss: FormAction | null;
   snoozeOptions: SnoozeOption[];
   snoozeRange: { min: string; max: string };
@@ -133,26 +141,50 @@ export type AlertActionsProps = {
  * "Mais". "Abrir WhatsApp" abre o aplicativo do aparelho com a mensagem pronta (nada sai sozinho)
  * e pergunta "Mandou a mensagem?": só o "Sim" registra a ação (plano, seção 3.3). Uma coisa aberta
  * por vez, sempre com "Cancelar".
+ *
+ * O contato registrado e o "Lembrar depois" tiram o aviso da lista: a resposta fica também no AlertReplies da tela, que
+ * a mostra quando o cartão sai.
  */
 export function AlertActions(props: AlertActionsProps) {
   const { alertId, who, contactKind, whatsappHref, telHref, link, historyHref } = props;
-  const { act, snooze, dismiss } = props;
+  const { dismiss } = props;
+  const report = useReportAlert();
+  const reported =
+    (action: AlertReplyAction, onDone?: () => void): AlertReplyAction =>
+    async (prev, formData) => {
+      const next = await action(prev, formData);
+      if (next.status === "success") {
+        onDone?.();
+        const { snooze, snoozeOptions, snoozeRange } = props;
+        report({ id: alertId, who, state: next, snooze, snoozeOptions, snoozeRange });
+      }
+      return next;
+    };
   const [mode, setMode] = useState<Mode>("idle");
   const pending = usePendingWhatsapp(alertId);
   const idleFocus = useRef<HTMLDivElement>(null);
   /** Uma opção do menu abriu um formulário: o foco vai para ele, não volta ao "Mais". */
   const picked = useRef(false);
+  const act = props.act && reported(props.act);
+  const snooze = props.snooze && reported(props.snooze);
+  // Aqui, e não num efeito do formulário: o cartão pode sair da tela junto com a resposta, e a pergunta voltaria com ele
+  // em "Lembrar depois". O modo vem antes: recarregada, a pergunta só está à vista por causa da pendência.
+  const sent =
+    props.act &&
+    reported(props.act, () => {
+      flushSync(() => setMode("sent"));
+      writePending(alertId, false);
+    });
   const back = () => {
     flushSync(() => setMode("idle"));
     idleFocus.current?.querySelector<HTMLElement>("a, button")?.focus();
   };
 
-  if (act && (mode === "sent" || (mode === "idle" && pending))) {
+  if (sent && (mode === "sent" || (mode === "idle" && pending))) {
     return (
       <SentQuestion
         who={who}
-        act={act}
-        onSent={() => writePending(alertId, false)}
+        act={sent}
         onDone={() => {
           writePending(alertId, false);
           back();
@@ -306,11 +338,14 @@ export function AlertActions(props: AlertActionsProps) {
   );
 }
 
+/** O campo escondido (canal, prazo) não recebe foco: o teclado caía no começo da página. */
+const FIRST_FIELD = 'input:not([type="hidden"]), button, textarea';
+
 /** Foco no primeiro controle quando a parte abre (teclado e leitor de tela seguem junto). */
 function useFocusFirst<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   useEffect(() => {
-    ref.current?.querySelector<HTMLElement>("input, button, textarea")?.focus();
+    ref.current?.querySelector<HTMLElement>(FIRST_FIELD)?.focus();
   }, []);
   return ref;
 }
@@ -322,24 +357,17 @@ function useFocusFirst<T extends HTMLElement>() {
 function SentQuestion({
   who,
   act,
-  onSent,
   onDone,
 }: {
   who: string;
-  act: FormAction;
-  /** O registro deu certo: a pergunta não volta mais depois de recarregar. */
-  onSent: () => void;
+  act: AlertReplyAction;
   onDone: () => void;
 }) {
-  const [state, formAction] = useActionState<ActionState, FormData>(
+  const [state, formAction] = useActionState<ActionState<AlertReply>, FormData>(
     settledAction(act),
     initialActionState,
   );
   const ref = useFocusFirst<HTMLFormElement>();
-  const succeeded = state.status === "success";
-  useEffect(() => {
-    if (succeeded) onSent();
-  }, [succeeded, onSent]);
   return (
     <form
       ref={ref}
@@ -370,14 +398,13 @@ function SentQuestion({
           <FormMessage state={state} />
           <div className="flex flex-wrap gap-2">
             <SubmitButton pendingLabel="Registrando…">Sim, mandei</SubmitButton>
-            <Button
-              type="button"
+            <CancelButton
               variant="outline"
               className="bg-card h-11 rounded-full px-5"
               onClick={onDone}
             >
               Não mandei
-            </Button>
+            </CancelButton>
           </div>
         </>
       )}
@@ -393,11 +420,11 @@ export function ContactForm({
   onCancel,
 }: {
   who: string;
-  action: FormAction;
+  action: AlertReplyAction;
   withNote: boolean;
   onCancel?: () => void;
 }) {
-  const [state, formAction] = useActionState<ActionState, FormData>(
+  const [state, formAction] = useActionState<ActionState<AlertReply>, FormData>(
     settledAction(action, ["channel", "outcome", "note"]),
     initialActionState,
   );
@@ -457,9 +484,9 @@ export function ContactForm({
       <div className="flex flex-wrap gap-2">
         <SubmitButton pendingLabel="Registrando…">Registrar contato</SubmitButton>
         {onCancel ? (
-          <Button type="button" variant="ghost" className="h-11 rounded-full" onClick={onCancel}>
+          <CancelButton className="h-11 rounded-full" onClick={onCancel}>
             Cancelar
-          </Button>
+          </CancelButton>
         ) : null}
       </div>
     </form>
@@ -495,7 +522,7 @@ function ChoicePill({
 }
 
 /** "Lembrar depois": 3 ou 7 dias, ou uma data até 30 dias (snoozeAlertAction: `days` ou `until`). */
-function SnoozeForm({
+export function SnoozeForm({
   who,
   action,
   options,
@@ -503,12 +530,12 @@ function SnoozeForm({
   onCancel,
 }: {
   who: string;
-  action: FormAction;
+  action: AlertReplyAction;
   options: SnoozeOption[];
   range: { min: string; max: string };
   onCancel: () => void;
 }) {
-  const [state, formAction] = useActionState<ActionState, FormData>(
+  const [state, formAction] = useActionState<ActionState<AlertReply>, FormData>(
     settledAction(action, ["days", "until"]),
     initialActionState,
   );
@@ -576,9 +603,9 @@ function SnoozeForm({
       {errors?.length ? <p className="text-destructive text-xs">{errors.join(" ")}</p> : null}
       <div className="flex flex-wrap gap-2">
         <SubmitButton pendingLabel="Guardando…">Lembrar depois</SubmitButton>
-        <Button type="button" variant="ghost" className="h-11 rounded-full" onClick={onCancel}>
+        <CancelButton className="h-11 rounded-full" onClick={onCancel}>
           Cancelar
-        </Button>
+        </CancelButton>
       </div>
     </form>
   );
@@ -632,9 +659,9 @@ function DismissForm({
       </p>
       <div className="flex flex-wrap gap-2">
         <SubmitButton pendingLabel="Dispensando…">Dispensar</SubmitButton>
-        <Button type="button" variant="ghost" className="h-11 rounded-full" onClick={onCancel}>
+        <CancelButton className="h-11 rounded-full" onClick={onCancel}>
           Cancelar
-        </Button>
+        </CancelButton>
       </div>
     </form>
   );

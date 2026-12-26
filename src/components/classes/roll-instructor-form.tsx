@@ -4,6 +4,8 @@ import { UserRoundPen } from "lucide-react";
 import { useActionState, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync, useFormStatus } from "react-dom";
 
+import { useAcademyReadOnly } from "@/components/app/academy-read-only";
+import { useOpenedBy } from "@/components/app/opened-by";
 import { FormMessage, focusReply, SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
 import { Button } from "@/components/ui/button";
@@ -14,8 +16,6 @@ import { type ActionState, formValues, initialActionState, settleFormAction } fr
 type Props = {
   slug: string;
   sessionId: string;
-  /** Usuário da página: o servidor recusa a troca se a sessão for de outra conta. */
-  userId: string;
   /** Professor da aula (pode estar inativo: aparece pelo nome, mas não entra no select). */
   instructor: SlotInstructor | null;
   /** Professores ativos. */
@@ -49,11 +49,13 @@ function BackButton({ onClick }: { onClick: () => void }) {
 export function RollInstructorForm({
   slug,
   sessionId,
-  userId,
   instructor,
   options,
-  canChange,
+  canChange: mayChange,
 }: Props) {
+  const userId = useOpenedBy();
+  // Academia suspensa ou encerrada: só o nome.
+  const canChange = !useAcademyReadOnly() && mayChange;
   const [state, formAction] = useActionState<ActionState, FormData>(
     (prev, formData) =>
       settleFormAction(

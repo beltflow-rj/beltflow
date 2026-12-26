@@ -451,6 +451,14 @@ export async function hasInstructorProfile(
   academyId: string,
   membershipId: string,
 ): Promise<boolean> {
+  return (await linkedInstructorId(academyId, membershipId)) !== null;
+}
+
+/** O id dessa ficha, ou null: é o professor das aulas (DaySlot.instructor). */
+export async function linkedInstructorId(
+  academyId: string,
+  membershipId: string,
+): Promise<string | null> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("instructors")
@@ -460,7 +468,7 @@ export async function hasInstructorProfile(
     .eq("active", true)
     .limit(1);
   if (error) throw new Error(ACTIONS_ERROR);
-  return (data ?? []).length > 0;
+  return data?.[0]?.id ?? null;
 }
 
 /** Os modelos de mensagem de cada tipo: o salvo pelo dono, ou o texto padrão do app. */

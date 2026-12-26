@@ -3,6 +3,7 @@ import Link from "next/link";
 import { type ReactNode, useId } from "react";
 
 import { Beltinho, type BeltinhoPose } from "@/components/app/beltinho";
+import { RollLinkLabel } from "@/components/classes/roll-link-label";
 import { cn } from "@/lib/utils";
 
 // Cartão de destaque do design v2 (docs/design/DESIGN_V2.md): um por tela, no topo. Claro e limpo
@@ -44,6 +45,14 @@ const SIZE = {
     art: "sm:pt-3 sm:pr-4",
     beltinho: "[--beltinho-size:6.5rem] sm:[--beltinho-size:8.5rem]",
   },
+} as const;
+
+/** `brief` no celular: rótulo e saudação numa linha cada, sem o Beltinho, para o botão caber na primeira tela. */
+const BRIEF = {
+  head: "max-sm:px-5 max-sm:pt-5 max-sm:gap-1",
+  title: "max-sm:text-[1.375rem]",
+  body: "max-sm:px-5 max-sm:pt-2",
+  action: "max-sm:px-5 max-sm:pt-4 max-sm:pb-5",
 } as const;
 
 /**
@@ -89,7 +98,8 @@ export function HighlightLink({
         className,
       )}
     >
-      {children}
+      {/* O da Visão geral vem pronto (home-highlight.ts), sem saber da suspensão. */}
+      {children === "Continuar chamada" ? <RollLinkLabel>{children}</RollLinkLabel> : children}
       <HighlightArrow />
     </Tag>
   );
@@ -120,6 +130,7 @@ export function HighlightCard({
   headingLevel = 2,
   tone = "navy",
   size = "default",
+  brief = false,
   className,
 }: {
   /** Rótulo pequeno acima do título (a data, o contexto). Escrito normal: o CSS põe em caixa-alta. */
@@ -135,6 +146,8 @@ export function HighlightCard({
   tone?: "navy" | "orange";
   /** `compact`: respiro, título e Beltinho menores, para colunas estreitas. */
   size?: "default" | "compact";
+  /** Hora da aula: no celular, o cartão encurta (BRIEF). No computador, nada muda. */
+  brief?: boolean;
   className?: string;
 }) {
   const titleId = useId();
@@ -155,7 +168,9 @@ export function HighlightCard({
         className,
       )}
     >
-      <div className={cn("grid content-start gap-2 [grid-area:head]", sz.head)}>
+      <div
+        className={cn("grid content-start gap-2 [grid-area:head]", sz.head, brief && BRIEF.head)}
+      >
         {eyebrow ? (
           <p
             className={cn(
@@ -171,6 +186,7 @@ export function HighlightCard({
           // O tamanho vem antes da entrelinha: no cn, um tamanho depois apagaria o leading.
           className={cn(
             sz.title,
+            brief && BRIEF.title,
             "leading-[1.05] font-extrabold tracking-[-0.03em] text-balance break-words",
           )}
         >
@@ -182,13 +198,14 @@ export function HighlightCard({
           className={cn(
             "text-muted-foreground self-start pt-3 text-base text-pretty [grid-area:body]",
             sz.body,
+            brief && BRIEF.body,
           )}
         >
           {description}
         </div>
       ) : null}
       {action ? (
-        <div className={cn("[grid-area:act]", sz.action)}>{action}</div>
+        <div className={cn("[grid-area:act]", sz.action, brief && BRIEF.action)}>{action}</div>
       ) : (
         <div className={cn("[grid-area:act]", sz.end)} />
       )}
@@ -197,7 +214,7 @@ export function HighlightCard({
           className={cn(
             "flex items-start justify-end pt-3 pr-3 [grid-area:art] sm:items-end",
             sz.art,
-            mobileBeltinho === "hidden" && "max-sm:hidden",
+            (brief || mobileBeltinho === "hidden") && "max-sm:hidden",
           )}
         >
           <Beltinho
@@ -206,7 +223,7 @@ export function HighlightCard({
             decorative={beltinho.decorative}
             // O destaque estreito da chamada fica, no celular, depois da lista inteira de alunos: com
             // preload, a imagem dele disputaria a rede com a lista.
-            priority={size !== "compact" && mobileBeltinho !== "hidden"}
+            priority={!brief && size !== "compact" && mobileBeltinho !== "hidden"}
             className={cn(
               "motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-4 motion-safe:duration-500 motion-safe:ease-(--ease-brand)",
               sz.beltinho,

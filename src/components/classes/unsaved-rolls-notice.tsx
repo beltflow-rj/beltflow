@@ -5,8 +5,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
+import { useAcademyReadOnly } from "@/components/app/academy-read-only";
+import { useOpenedBy } from "@/components/app/opened-by";
 import { leaveQuestion, leavingTo, OFFLINE_LEAVE_QUESTION } from "@/components/classes/leave-guard";
 import { markSpots, rollTouches } from "@/components/classes/roll-refresh";
+import { unsavedText } from "@/components/classes/roll-state";
 import {
   type LeftRoll,
   leftRollsOf,
@@ -55,8 +58,8 @@ function useSettledRolls(rolls: readonly LeftRoll[], page: string | null): reado
 }
 
 /**
- * Aviso do layout da academia, em todas as páginas dela: chamadas desta academia, feitas pelo
- * usuário da página, que saíram da tela (link, voltar do navegador, gesto de voltar) com gravação
+ * Aviso do layout da academia, em todas as páginas dela: chamadas desta academia, feitas por
+ * quem abriu o app nesta aba (useOpenedBy), que saíram da tela (link, voltar do navegador, gesto de voltar) com gravação
  * a caminho ou que falhou (roll-store.ts). Uma falha nomeia o aluno, a matrícula e a marcação (até
  * 3 por chamada; com mais, as 2 primeiras e quantas faltam), e leva de volta à chamada, onde a
  * linha mostra a falha e "Tentar de novo". Se a página recarregou no meio (sem conexão, o Next
@@ -66,7 +69,8 @@ function useSettledRolls(rolls: readonly LeftRoll[], page: string | null): reado
  * qualquer página da academia para fora dela, onde este aviso não aparece. Recarregar ou fechar a aba
  * pergunta em qualquer página (UnsavedRollsGuard, no layout raiz).
  */
-export function UnsavedRollsNotice({ slug, userId }: { slug: string; userId: string }) {
+export function UnsavedRollsNotice({ slug }: { slug: string }) {
+  const userId = useOpenedBy();
   const left = useSyncExternalStore(rollStore.subscribe, rollStore.getLeftRolls, noLeftRolls);
   const pathname = usePathname();
   const rolls = useSettledRolls(
@@ -123,6 +127,8 @@ function RollName({ label }: { label: RollLabel }) {
 export function FailedRoll({ roll }: { roll: LeftRoll }) {
   const { label } = roll;
   const { listed, more } = noticeMarks(roll.failed);
+  // Academia suspensa ou encerrada: nada sai agora, e as marcações continuam guardadas.
+  const readOnly = useAcademyReadOnly();
   return (
     <div role="alert" className="border-destructive/40 grid gap-3 rounded-xl border p-3 text-sm">
       <div className="flex items-start gap-1.5">
@@ -131,7 +137,9 @@ export function FailedRoll({ roll }: { roll: LeftRoll }) {
           <p className="text-destructive font-semibold wrap-anywhere">
             Chamada de <RollName label={label} />
           </p>
-          {roll.stored ? <p>{storedMarksText(roll.stored)}</p> : null}
+          {roll.stored ? (
+            <p>{readOnly ? unsavedText(0, roll.stored) : storedMarksText(roll.stored)}</p>
+          ) : null}
           {listed.length > 0 ? (
             <ul className="grid gap-1">
               {listed.map((mark) => (

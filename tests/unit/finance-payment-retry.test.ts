@@ -53,7 +53,8 @@ const lost = vi.hoisted(() => async () => {
   throw new TypeError("Failed to fetch");
 });
 vi.mock("@/features/finance/actions", () => ({
-  recordPaymentAction: (_slug: string, _id: string, _prev: unknown, fd: FormData) => pay(fd),
+  recordPaymentAction: (_slug: string, _id: string, _by: string, _prev: unknown, fd: FormData) =>
+    pay(fd),
   reversePaymentAction: async () => ({ status: "error", message: "Já estornado." }),
   subscribeStudentAction: lost,
   endSubscriptionAction: lost,
@@ -63,7 +64,7 @@ vi.mock("@/features/finance/actions", () => ({
     if (server.script[0] === "hang-lose") return lost();
     return { status: "error", message: "Já está paga." };
   },
-  generateInvoicesAction: async (_slug: string, _prev: unknown, fd: FormData) => {
+  generateInvoicesAction: async (_slug: string, _by: string, _prev: unknown, fd: FormData) => {
     server.generated.push(fd.getAll("cancelledInvoice") as string[]);
     if (server.stale) return { status: "error", message: "A lista mudou." };
     return { status: "success", message: "1 mensalidade gerada." };

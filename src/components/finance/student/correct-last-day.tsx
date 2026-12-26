@@ -3,6 +3,7 @@
 import { CalendarClock } from "lucide-react";
 import { useId, useRef } from "react";
 
+import { useOpenedBy } from "@/components/app/opened-by";
 import { Field, FormFields, SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
 import { correctSubscriptionEndAction } from "@/features/finance/actions";
@@ -33,7 +34,7 @@ export function CorrectLastDay({
   limits: LastDayLimits | null;
 }) {
   const [state, formAction, pending, sent] = useAttemptAction(
-    correctSubscriptionEndAction.bind(null, slug, subscriptionId),
+    correctSubscriptionEndAction.bind(null, slug, subscriptionId, useOpenedBy()),
     END_SUBSCRIPTION_FIELDS,
   );
   const dateId = `field-last-day-${subscriptionId}`;

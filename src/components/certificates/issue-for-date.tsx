@@ -7,6 +7,7 @@ import { SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { useAttemptAction } from "@/components/finance/student/use-attempt-action";
 import { Button } from "@/components/ui/button";
 import { issueCertificatesForDateAction } from "@/features/certificates/actions";
+import { BATCH_LIMIT_MS } from "@/lib/answer-limit";
 
 import { useCertificatesFlash } from "./certificates-flash";
 import { InlineResult, useInlineForm } from "./inline-form";
@@ -40,6 +41,7 @@ export function IssueCertificatesForDate({
       return result;
     },
     [],
+    { limitMs: BATCH_LIMIT_MS },
   );
   const confirmRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);

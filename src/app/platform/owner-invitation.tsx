@@ -17,6 +17,7 @@ import { CancelButton } from "@/components/portal-access/confirm-action";
 import { Button } from "@/components/ui/button";
 import { type OwnerInviteState, reissueOwnerInvitationAction } from "@/features/platform/actions";
 import { initialActionState, settledAction } from "@/lib/forms";
+import { TEAM_INVITATION_DAYS } from "@/lib/invitations";
 
 import { useReplacedInvites } from "./replaced-invites";
 
@@ -104,8 +105,8 @@ export function ReissueOwnerInvitation({
             errors={error?.fieldErrors?.ownerEmail}
           />
           <p id={descriptionId} className="text-sm text-pretty">
-            O convite vale por 7 dias, só para este e-mail. Se outro link já foi enviado, ele deixa
-            de funcionar na hora.
+            O convite vale por {TEAM_INVITATION_DAYS} dias, só para este e-mail. Se outro link já
+            foi enviado, ele deixa de funcionar na hora.
           </p>
           <div className="flex flex-wrap gap-2">
             <SubmitButton pendingLabel="Gerando convite…" aria-describedby={descriptionId}>

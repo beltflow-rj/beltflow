@@ -1960,6 +1960,21 @@ describe("roll-store: a página recarregou longe da chamada (sair sem sinal derr
     expect(queueKeys(storage)).toEqual([]);
     expect(page(storage).getLeftRolls()).toEqual([]);
   });
+
+  it("recusada porque a academia está suspensa: ela continua guardada, e recarregar não a perde", async () => {
+    const storage = new MemoryStorage();
+    const store = page(storage);
+    const server = fakeServer();
+    openRoll(store, server.send);
+    tap(store, ana, "absent");
+    server.calls[0]!.respond({ ok: false, error: "Suspensa.", code: "academy_suspended" });
+    await tick();
+    expect(rowOf(store, ana)).toMatchObject({ sync: "failed", shown: null });
+    expect(queueKeys(storage)).toHaveLength(1);
+    const again = page(storage);
+    openRoll(again, fakeServer().send);
+    expect(rowOf(again, ana)).toMatchObject({ sync: "failed", failure: { status: "absent" } });
+  });
 });
 
 describe("roll-store: outra conta na mesma aba (O4)", () => {

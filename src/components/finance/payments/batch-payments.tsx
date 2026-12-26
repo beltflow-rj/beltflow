@@ -14,11 +14,13 @@ import {
 } from "react";
 
 import { ReadOnlyNotice, useAcademyReadOnly } from "@/components/app/academy-read-only";
+import { useOpenedBy } from "@/components/app/opened-by";
 import { browserStorage } from "@/components/classes/roll-tab";
 import { Field, FormFields, FormMessage, focusReply } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { BATCH_LIMIT_MS } from "@/lib/answer-limit";
 import { type DraftOwner, loadDraft, saveDraft } from "@/lib/finance/batch-draft";
 import {
   alreadyText,
@@ -58,14 +60,13 @@ import { PendingRow } from "./pending-row";
 
 type Props = {
   slug: string;
-  /** De quem são as marcas guardadas na aba. */
-  owner: DraftOwner;
+  academyId: string;
   /** Todas as que faltam receber, por nome e da mais antiga para a mais nova. */
   invoices: PendingInvoice[];
   /** Hoje no fuso da academia: o último dia que a data aceita. */
   today: string;
   /** recordPaymentBatchAction com o slug no bind. */
-  record: (batch: BatchPayment) => Promise<ActionState<BatchResult>>;
+  record: (userId: string, batch: BatchPayment) => Promise<ActionState<BatchResult>>;
   /** resumePaymentBatchAction com o slug no bind. */
   lookUp: (lost: LostBatch) => Promise<ActionState<PendingInvoice[]>>;
 };
@@ -96,11 +97,16 @@ type Answer = ActionState<BatchResult> & {
  * Tudo isso fica também na aba (batch-draft.ts): sair, recarregar ou abrir uma ficha não perde as marcas. O envio é
  * guardado antes de sair: se a página recarrega sem a resposta, ele volta travado, com o mesmo número.
  */
-export function BatchPayments({ slug, owner, invoices, today, record, lookUp }: Props) {
+export function BatchPayments({ slug, academyId, invoices, today, record, lookUp }: Props) {
   const readOnly = useAcademyReadOnly() !== null;
+  const openedBy = useOpenedBy();
+  /** De quem são as marcas guardadas na aba: de quem a abriu, e não da sessão que trouxe a página. */
+  const owner = useMemo<DraftOwner>(() => ({ userId: openedBy, academyId }), [openedBy, academyId]);
   const [answer, send, pending] = useActionState<Answer, Sending>(
     async (_, sending) => {
-      const state = await settleFormAction(() => record(sending.batch));
+      const state = await settleFormAction(() => record(openedBy, sending.batch), undefined, {
+        limitMs: BATCH_LIMIT_MS,
+      });
       // A recusa sem `data` (sessão, permissão) não fala do envio de antes. A da data fala: ele também foi recusado.
       const told = state.data || state.fieldErrors;
       const lost = state.unanswered || (sending.repeats && !told);

@@ -19,6 +19,10 @@ import { FormPending, LinkPending } from "@/components/app/link-pending";
 import { PageHeader } from "@/components/app/page-header";
 import { FinanceSummaryView } from "@/components/finance/invoices/finance-summary";
 import { GenerateInvoices } from "@/components/finance/invoices/generate-invoices";
+import {
+  INVOICE_LIST_ID,
+  InvoiceListSection,
+} from "@/components/finance/invoices/invoice-list-section";
 import { InvoiceCard } from "@/components/finance/invoices/invoice-card";
 import {
   emptyInvoicesState,
@@ -106,6 +110,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
   ]);
   const previewValue = preview?.ok ? preview.value : null;
   const today = list.today;
+  const found = plural(list.items.length, "mensalidade", "mensalidades");
 
   // Lista vazia sem filtro: confere se há plano ativo para o texto dizer o próximo passo certo.
   const plans =
@@ -260,7 +265,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
         <FinanceSummaryView
           summary={summary.value}
           monthLabel={monthLabel}
-          overdueHref={href({ status: "overdue", q: "" })}
+          overdueHref={`${href({ status: "overdue", q: "" })}#${INVOICE_LIST_ID}`}
         />
       ) : (
         <Card className="px-5 sm:px-6">
@@ -290,29 +295,30 @@ export default async function FinancePage({ params, searchParams }: Props) {
         />
       ) : null}
 
-      <section
-        aria-labelledby="invoices-title"
+      <InvoiceListSection
+        query={q}
+        view={`${view.month} ${status} ${q}`}
+        announcement={`${INVOICE_FILTER_LABELS[status]}${q ? `, busca por ${q}` : ""}: ${found}`}
         className="bg-card shadow-card ring-foreground/[0.06] grid min-w-0 overflow-hidden rounded-(--radius-card) ring-1"
       >
         <div className="grid min-w-0 gap-4 px-4 pt-5 pb-4 sm:px-6 sm:pt-6">
           <h2
             id="invoices-title"
+            tabIndex={-1}
             className="flex flex-wrap items-baseline gap-x-2 text-xl font-extrabold tracking-[-0.02em]"
           >
             Mensalidades de {monthLabel}
-            <span className="text-muted-foreground text-sm font-medium tabular-nums">
-              {plural(list.items.length, "mensalidade", "mensalidades")}
-            </span>
+            <span className="text-muted-foreground text-sm font-medium tabular-nums">{found}</span>
           </h2>
 
           {/* Mês sem nenhuma mensalidade (e sem filtro): busca e filtros não teriam o que achar. */}
           {list.items.length === 0 && !filtered ? null : (
             <>
-              <form role="search" action={financePath(slug)} className="flex gap-2">
+              <Form role="search" action={financePath(slug)} scroll={false} className="flex gap-2">
                 {view.isCurrent ? null : <input type="hidden" name="month" value={view.month} />}
                 {status !== "all" ? <input type="hidden" name="status" value={status} /> : null}
                 <label htmlFor="finance-search" className="sr-only">
-                  Buscar aluno pelo nome ou matrícula
+                  Buscar pelo aluno, pelo responsável ou pela matrícula
                 </label>
                 <div className="relative min-w-0 flex-1">
                   <Search
@@ -323,7 +329,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
                     id="finance-search"
                     name="q"
                     defaultValue={q}
-                    placeholder="Nome ou matrícula"
+                    placeholder="Aluno ou responsável"
                     maxLength={FINANCE_SEARCH_MAX}
                     className="bg-background h-11 rounded-full pl-10"
                     autoComplete="off"
@@ -332,7 +338,8 @@ export default async function FinancePage({ params, searchParams }: Props) {
                 <Button type="submit" variant="outline" className="h-11 rounded-full px-5">
                   Buscar
                 </Button>
-              </form>
+                <FormPending />
+              </Form>
 
               <nav
                 aria-label="Filtrar por situação"
@@ -345,6 +352,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
                     <Link
                       key={f}
                       href={href({ status: f })}
+                      scroll={false}
                       aria-current={active ? "page" : undefined}
                       className={cn(
                         "flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors duration-150",
@@ -376,6 +384,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
             <p className="-mt-2 text-sm">
               <Link
                 href={href({ status: "all", q: "" })}
+                scroll={false}
                 className="text-action-ink inline-flex min-h-11 items-center font-semibold underline-offset-4 hover:underline"
               >
                 Limpar filtros
@@ -386,9 +395,11 @@ export default async function FinancePage({ params, searchParams }: Props) {
         </div>
 
         {empty ? (
-          <div className="grid justify-items-center gap-1 border-t px-6 py-10 text-center">
+          <div className="grid justify-items-center gap-1 border-t px-6 py-6 text-center sm:py-10">
             <Beltinho pose="duvida" decorative small className="[--beltinho-size:7rem]" />
-            <p className="mt-2 font-bold">{empty.title}</p>
+            <p data-list-result className="mt-2 font-bold">
+              {empty.title}
+            </p>
             {/* Para quem gera, o texto manda gerar ou ligar plano: na academia suspensa, não dá. */}
             {canManage && !filtered ? <WritableOnly>{emptyText}</WritableOnly> : emptyText}
             {empty.link === "plans" ? (
@@ -409,7 +420,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
             ) : null}
           </div>
         ) : (
-          <ul className="grid min-w-0 divide-y border-t">
+          <ul data-list-result className="grid min-w-0 divide-y border-t">
             {list.items.map((invoice) => (
               <InvoiceCard
                 key={invoice.id}
@@ -422,7 +433,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
             ))}
           </ul>
         )}
-      </section>
+      </InvoiceListSection>
     </div>
   );
 }

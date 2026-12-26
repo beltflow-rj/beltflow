@@ -459,6 +459,8 @@ export class World {
   checkLost = false;
   /** Quem "Marcar todos presentes" marcou, sem outro toque depois. */
   fromAll = new Set<string>();
+  /** Neste passo, quem saiu de lá porque já tinha marcação no banco. */
+  gaveWay = new Set<string>();
   /** Quantos envios esta tela já pôs na fila (RollCall: sends). */
   sends = 0;
   /** Marcações (aluno|seq) de páginas anteriores que a página atual retomou da fila guardada. */
@@ -724,7 +726,10 @@ export class World {
     if (entries.length === 0) return;
     this.count(target === "all" ? "tentar:todas" : "tentar:uma");
     this.checkButton(target === "all" ? "Tentar todas" : "Tentar de novo", entries);
+    // A mesma marcação de novo continua sendo a de "Marcar todos presentes".
+    const again = entries.filter((e) => e.seq !== undefined && this.fromAll.has(e.studentId));
     this.submit(entries, true);
+    for (const e of again) this.fromAll.add(e.studentId);
   }
 
   /** "Marcar todos presentes" (RollCall: markAllPresent): a tela marca já, e a fila lê o banco antes de mandar. */
@@ -1599,7 +1604,6 @@ export class World {
     this.mount = null;
     this.reading = null;
     this.queueRead = null;
-    this.fromAll.clear();
     this.epoch += 1;
     if (user !== this.user) this.userSince = this.epoch;
     this.user = user;
@@ -1610,6 +1614,9 @@ export class World {
     this.resumed = new Set(
       loadQueue(this.storage, user, SESSION, 0).map((m) => `${m.studentId}|${m.seq}`),
     );
+    // A de "Marcar todos presentes" continua sendo dela depois de recarregar.
+    const queued = new Set(loadQueue(this.storage, user, SESSION, 0).map((m) => m.studentId));
+    for (const id of this.fromAll) if (!queued.has(id)) this.fromAll.delete(id);
     this.store = this.newStore();
     this.count("recarregar");
     this.note(
@@ -1757,6 +1764,7 @@ export class World {
     this.step += 1;
     this.checkLost = false;
     this.touched.clear();
+    this.gaveWay.clear();
     this.confirmedNow.clear();
     let before = this.failuresNow();
     if (this.logging) this.log.push(`${this.step}. ${JSON.stringify(a)}`);
@@ -2171,6 +2179,22 @@ export class World {
     // não tem) não vale mais, nem com a aula reaberta.
     if (snap.cancelled) this.intent.clear();
     const st = this.state();
+    // T-todos: quem só entrou em "Marcar todos presentes" não vira pergunta quando outra pessoa o marcou. A linha fica
+    // com o que está no sistema, e o que a pessoa escolheu em massa não vale para ele.
+    for (const id of this.fromAll) {
+      const row = st?.rows[id];
+      if (!row) continue;
+      if (row.failure?.system === "changed" && row.saved !== null)
+        this.fail("T-todos", `${this.key(id)} pergunta, e só "Marcar todos" o marcou`);
+      // Também a que veio de um toque de antes de a página recarregar: escolhida para o aluno, vale mais que a em massa.
+      const theirs = this.markIn(snap, id)?.status;
+      if (!theirs || theirs === "present" || row.sync !== "idle" || row.shown !== row.saved)
+        continue;
+      this.count("marcar-todos:deu-lugar");
+      this.fromAll.delete(id);
+      this.gaveWay.add(id);
+      this.intent.set(id, row.shown);
+    }
     if (!st || !fresh) return;
     // I3 (a dúvida acaba): retrato novo, feito depois da última gravação da linha, e nada vivo
     // que ainda possa gravar o aluno: a dúvida tem de acabar.
@@ -2243,6 +2267,7 @@ export class World {
       else if (!told) this.count("lista:saiu-com-marcacao");
       if (row && row.sync === "pending" && row.shown === f.status) continue; // a fila reenvia a mesma
       if (this.dbStatus(id) === f.status || this.sessionStatus === "cancelled") continue;
+      if (this.gaveWay.has(id)) continue;
       if (this.cfg.external && (this.externalAt.get(id) ?? 0) > 0) continue;
       if (f.status === null && this.lastWrite.get(id)?.by === "close") continue;
       this.fail(

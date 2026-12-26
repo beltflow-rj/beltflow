@@ -662,7 +662,10 @@ describe("backup-cloud", () => {
       expect(out).toContain("node scripts/verify-backup.mjs");
       expect(out).not.toContain("restore-local");
       const last = cliCalls().at(-1)!;
-      expect(last[last.indexOf("--schema") + 1]).toBe("public,private,auth,storage");
+      // O quinto não existe: é a marca do contêiner desta execução.
+      expect(last[last.indexOf("--schema") + 1]).toMatch(
+        /^public,private,auth,storage,bf_copy_[0-9a-f]{32}$/,
+      );
       // Sem os comentários, o dump de verdade não diz que chegou ao fim.
       expect(last).toContain("--keep-comments");
       expect(read("schema.sql")).toBe(`${EXTENSION}\n${TABLES}${COMPLETE}`);

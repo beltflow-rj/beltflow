@@ -7,6 +7,7 @@ import { useActionState, useEffect, useRef } from "react";
 import { ConfirmStep } from "@/app/app/[academySlug]/students/[studentId]/confirm-step";
 import { FormMessage, focusReply } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
+import { BATCH_LIMIT_MS } from "@/lib/answer-limit";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 import { UNDO_CONFIRMED_FIELD } from "@/lib/import/undo";
 
@@ -23,7 +24,7 @@ export function UndoImportForm({
   importHref: string;
 }) {
   const [state, formAction] = useActionState<ActionState, FormData>(
-    settledAction(action),
+    settledAction(action, [], { limitMs: BATCH_LIMIT_MS }),
     initialActionState,
   );
   const resultRef = useRef<HTMLDivElement>(null);

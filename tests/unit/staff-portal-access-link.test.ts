@@ -100,6 +100,11 @@ it.each<[string, PortalAccessState]>([
   expect(text()).not.toContain(LINK);
 });
 
+it("o link recém-criado diz que vale 30 dias, o prazo do convite do portal", async () => {
+  await createdHere();
+  expect(text()).toContain("O link aparece só agora e vale por 30 dias, uma vez.");
+});
+
 it("depois que ele cai, dá para convidar de novo, e o link novo aparece", async () => {
   await createdHere();
   await show(NONE);

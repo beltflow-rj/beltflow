@@ -2,7 +2,7 @@ import "server-only";
 
 import { cache } from "react";
 
-import type { DiscountKind } from "@/lib/finance/domain";
+import { competenceOf, type DiscountKind, planCountsIn } from "@/lib/finance/domain";
 import { fetchAllRows } from "@/lib/paging";
 import type { BeltColor, GuardianRelationship, StudentStatus } from "@/lib/students/domain";
 import { nameKey, normalizeSearch, todayIn, withBrazilCode } from "@/lib/students/domain";
@@ -49,6 +49,8 @@ export type StudentListItem = {
   declaredBelt: BeltColor | null;
   declaredDegree: number | null;
   archived: boolean;
+  /** O que falta em quem está em "Para completar". Só com o filtro toComplete. */
+  missing?: { class: boolean; plan: boolean };
 };
 
 export type StudentListQuery = {
@@ -63,6 +65,12 @@ export type StudentListQuery = {
    * conta, quem entra é o responsável. Quem não vê os convites pela RLS lê todos como sem convite.
    */
   portal?: { state: "none" | "pending" | "active"; now: string; adultBornUntil: string };
+  /**
+   * "Para completar" (Sprint 18): os Ativos não arquivados sem matrícula aberta em turma não arquivada ou, com
+   * `planMonth` (AAAA-MM-01), sem plano nesse mês, pela regra de "Ativos sem plano" (listWithoutPlan). Vale no lugar de
+   * `status` e `archived`. `planMonth` null: quem vê não fica sabendo de dinheiro, e os planos nem são pedidos.
+   */
+  toComplete?: { planMonth: string | null };
 };
 
 export type StudentListPage = {
@@ -77,23 +85,43 @@ export type StudentListPage = {
 const LIST_COLUMNS =
   "id, full_name, registration_number, status, birth_date, declared_belt, declared_degree, archived_at";
 /** Com o convite do portal junto, para filtrar por ele. A coluna não é lida: o tipo segue o da lista. */
-const LIST_COLUMNS_WITH_INVITE =
-  `${LIST_COLUMNS}, invite:portal_invitations(id)` as typeof LIST_COLUMNS;
+const INVITE_COLUMN = "invite:portal_invitations(id)";
+/** O que falta em "Para completar": sem linha, falta. O tipo segue o da lista, e quem lê é missingOf. */
+const CLASS_COLUMN = "open_class:class_enrollments(id, classes!inner(id))";
+const PLAN_COLUMN = "open_plan:student_subscriptions(id)";
 
 /** Alunos da academia com os filtros da lista (arquivados, status e busca), com contagem exata. */
 function filteredStudents(
   supabase: Awaited<ReturnType<typeof createClient>>,
   academyId: string,
-  { q, status, archived = false, portal }: StudentListQuery,
+  { q, status, archived = false, portal, toComplete }: StudentListQuery,
   head: boolean,
 ) {
   const byInvite = portal !== undefined && portal.state !== "active";
+  const columns = [
+    LIST_COLUMNS,
+    ...(byInvite ? [INVITE_COLUMN] : []),
+    ...(toComplete ? [CLASS_COLUMN] : []),
+    ...(toComplete?.planMonth ? [PLAN_COLUMN] : []),
+  ].join(", ") as typeof LIST_COLUMNS;
   let query = supabase
     .from("students")
-    .select(byInvite ? LIST_COLUMNS_WITH_INVITE : LIST_COLUMNS, { count: "exact", head })
+    .select(columns, { count: "exact", head })
     .eq("academy_id", academyId);
-  query = archived ? query.not("archived_at", "is", null) : query.is("archived_at", null);
-  if (status) query = query.eq("status", status);
+  query =
+    archived && !toComplete ? query.not("archived_at", "is", null) : query.is("archived_at", null);
+  if (toComplete) {
+    query = query
+      .eq("status", "active")
+      .is("open_class.ends_on", null)
+      .is("open_class.classes.archived_at", null);
+    if (toComplete.planMonth)
+      query = query
+        .is("open_plan.voided_at", null)
+        .or(planCountsIn(toComplete.planMonth), { referencedTable: "open_plan" })
+        .or("open_class.is.null,open_plan.is.null");
+    else query = query.is("open_class", null);
+  } else if (status) query = query.eq("status", status);
   if (portal && !byInvite) query = query.not("profile_id", "is", null);
   if (portal && byInvite) {
     // Quem cruza aluno e convite é o banco. Com os ids no endereço, uns 200 convites abertos já passavam do
@@ -159,11 +187,35 @@ export async function listStudents(
       declaredBelt: s.declared_belt,
       declaredDegree: s.declared_degree,
       archived: s.archived_at !== null,
+      ...(filters.toComplete ? { missing: missingOf(s, filters.toComplete.planMonth) } : {}),
     })),
     total,
     page,
     pages: lastPage(total),
   };
+}
+
+function missingOf(row: object, planMonth: string | null) {
+  const { open_class, open_plan } = row as { open_class?: unknown[]; open_plan?: unknown[] };
+  return { class: !open_class?.length, plan: planMonth !== null && !open_plan?.length };
+}
+
+/** Quantos estão em "Para completar" (o filtro toComplete), no mês de hoje da academia. Falha é erro, nunca zero. */
+export async function countToComplete(
+  academyId: string,
+  { plan }: { plan: boolean },
+): Promise<number> {
+  const { timezone } = await getAcademySettings(academyId);
+  const planMonth = plan ? competenceOf(todayIn(timezone)) : null;
+  const supabase = await createClient();
+  const { count, error } = await filteredStudents(
+    supabase,
+    academyId,
+    { toComplete: { planMonth } },
+    true,
+  );
+  if (error || count === null) throw new Error("Falha ao contar os alunos para completar.");
+  return count;
 }
 
 export type StudentDetail = StudentListItem & {

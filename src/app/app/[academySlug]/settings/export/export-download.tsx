@@ -7,6 +7,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { focusReply } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
+import { EXPORT_LIMIT_MS } from "@/lib/answer-limit";
 import { NETWORK_ERROR } from "@/lib/errors";
 import { EXPORT_FETCH_HEADER, exportFetchError } from "@/lib/export/academy";
 
@@ -74,6 +75,7 @@ export function ExportDownload({
         headers: { [EXPORT_FETCH_HEADER]: "fetch" },
         credentials: "same-origin",
         cache: "no-store",
+        signal: AbortSignal.timeout(EXPORT_LIMIT_MS),
       });
       const type = response.headers.get("Content-Type") ?? "";
       if (response.ok && type.startsWith("application/zip")) {

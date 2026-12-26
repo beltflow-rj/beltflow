@@ -155,8 +155,18 @@ class E extends N {
   get options() {
     return this.all().filter((e) => e.localName === "option");
   }
-  /** Só seletor de um atributo: [nome] ou [nome="valor"]. */
+  /** Só seletor de um atributo, [nome] ou [nome="valor"], ou uma lista de tags: "input, button". */
   querySelector(sel: string) {
+    if (/^[a-z0-9]+(:not\(\[type="hidden"\]\))?(, [a-z0-9]+)*$/.test(sel))
+      return (
+        this.all().find((e) =>
+          sel
+            .split(", ")
+            .some(
+              (s) => s.split(":")[0] === e.localName && !(s.includes(":") && e.type === "hidden"),
+            ),
+        ) ?? null
+      );
     const m = /^\[([\w-]+)(?:="(.*)")?\]$/.exec(sel);
     if (!m) throw new Error(`seletor fora do mini-dom: ${sel}`);
     return (
@@ -221,10 +231,32 @@ const win: any = {
   location: { protocol: "https:", href: "https://localhost/" },
 };
 doc.defaultView = win;
+/** Quem está olhando se um elemento aparece na tela (IntersectionObserver). O mini-dom não tem layout: o teste diz. */
+const watchers = new Set<{ target: any; tell: (entry: object) => void }>();
+/** Avisa quem olha o elemento: `ratio` é quanto dele aparece, e `top`, onde ele começa na tela. */
+export function sight(target: any, ratio: number, top: number) {
+  for (const w of watchers)
+    if (w.target === target)
+      w.tell({ intersectionRatio: ratio, boundingClientRect: { height: 40, top } });
+}
 Object.assign(globalThis, {
   window: win,
   document: doc,
   HTMLElement: E,
+  IntersectionObserver: class {
+    watcher: { target: any; tell: (entry: object) => void };
+    constructor(tell: (entries: object[]) => void) {
+      this.watcher = { target: null, tell: (entry) => tell([entry]) };
+    }
+    observe(target: any) {
+      this.watcher.target = target;
+      watchers.add(this.watcher);
+    }
+    disconnect() {
+      watchers.delete(this.watcher);
+    }
+  },
+  getComputedStyle: () => ({ scrollPaddingTop: "64px" }),
   IS_REACT_ACT_ENVIRONMENT: true,
   requestAnimationFrame: (f: any) => {
     f(0);

@@ -126,14 +126,18 @@ test.describe("Sprint 08a — Ações", () => {
     await waitForHydration(alertCard(page, id).getByRole("link", { name: /Abrir WhatsApp/ }));
     await clickOpenWhatsApp(page, alertCard(page, id));
     await alertCard(page, id).getByRole("button", { name: "Sim, mandei" }).click();
-    await expect(alertCard(page, id).getByRole("status")).toBeVisible();
+    // O contato não fecha o aviso: ele descansa 3 dias em "Lembrar depois", e a resposta fica à vista (Sprint 18).
+    const reply = page.getByRole("region", { name: `Resposta do aviso: ${student.fullName}` });
+    await expect(reply).toContainText(
+      /Contato registrado\. O aviso volta em \d\d\/\d\d se nada mudar\./,
+    );
+    await expect(alertCard(page, id)).toHaveCount(0);
     await expect.poll(() => alertEventCount(id)).toBe(1);
     expect(lastAction(id)).toMatchObject({ channel: "whatsapp", outcome: "message_sent" });
-    // A ação não fecha o aviso: ele fecha sozinho quando o aluno treinar de novo.
-    expect(alertStatus(id)).toBe("open");
+    expect(alertStatus(id)).toBe("snoozed");
 
     // O cartão mostra o último contato, e o histórico diz o que aconteceu.
-    await page.reload();
+    await page.goto(`${ACTIONS_URL}?show=snoozed`);
     await expect(alertCard(page, id)).toContainText(/Último contato: hoje, WhatsApp/);
     await page.goto(alertUrl(id));
     await expect(cardByTitle(page, "Histórico")).toContainText("Mensagem enviada pelo WhatsApp.");
@@ -163,11 +167,10 @@ test.describe("Sprint 08a — Ações", () => {
       note: "Liguei duas vezes à tarde.",
     });
 
-    // Registrado, o formulário dá lugar à confirmação: um segundo toque não grava outro contato.
-    await expect(card.getByText("Contato registrado.")).toBeVisible();
-    await expect(form).toHaveCount(0);
-    await card.getByRole("button", { name: "Fechar" }).click();
-    await expect(open).toBeVisible();
+    // Registrado, o aviso sai da lista: um segundo toque não grava outro contato.
+    const reply = page.getByRole("region", { name: `Resposta do aviso: ${student.fullName}` });
+    await expect(reply).toContainText("Contato registrado.");
+    await expect(card).toHaveCount(0);
 
     await page.goto(alertUrl(id));
     const history = cardByTitle(page, "Histórico");

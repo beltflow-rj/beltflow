@@ -1,5 +1,6 @@
 import { daysBetween } from "@/lib/billing/domain";
 import { WEEKDAY_LABELS, weekdayOf } from "@/lib/classes/domain";
+import { punctuationAsSpace } from "@/lib/classes/search";
 import { formatCompetence, type PaymentMethod } from "@/lib/finance/domain";
 import { formatBRL } from "@/lib/finance/money";
 import { formatDateBR, formatRegistration, nameKey } from "@/lib/students/domain";
@@ -135,24 +136,46 @@ export const isOldDate = (paidOn: string, today: string) =>
 
 // ---------------------------------------------------------------- busca
 
+/** Alguém na lista do Financeiro, com os nomes já em nameKey. */
+type Payer = { registrationNumber: number; student: string; guardians: readonly string[] };
+
 /**
- * A busca da tela, na lista que já veio: todas as palavras no nome do aluno ou no de um mesmo responsável,
- * sem acento, ou o número da matrícula. Vazia, acha todas.
+ * Quem a busca do Financeiro acha: todas as palavras no nome do aluno ou no de um mesmo responsável, sem acento e com
+ * a pontuação como espaço (punctuationAsSpace), ou o número da matrícula. "guardian": só pelo responsável. null: a busca está vazia, e não filtra ninguém.
  */
+export function payerMatcher(
+  query: string,
+): ((payer: Payer) => "student" | "guardian" | null) | null {
+  if (!query.trim()) return null;
+  const key = punctuationAsSpace(nameKey(query));
+  // Só pontuação não acha ninguém.
+  if (!key) return () => null;
+  const number = /^\d{1,6}$/.test(key) ? Number(key) : null;
+  const words = key.split(" ");
+  const has = (name: string) => {
+    const plain = punctuationAsSpace(name);
+    return words.every((word) => plain.includes(word));
+  };
+  return ({ registrationNumber, student, guardians }) =>
+    registrationNumber === number || has(student)
+      ? "student"
+      : guardians.some(has)
+        ? "guardian"
+        : null;
+}
+
+/** A busca da tela, na lista que já veio (payerMatcher). Vazia, acha todas. */
 export function pendingMatcher(
   invoices: readonly PendingInvoice[],
 ): (query: string) => PendingInvoice[] {
-  const keys = invoices.map((i) => [i.studentName, ...i.guardians].map(nameKey));
+  const payers = invoices.map((i) => ({
+    registrationNumber: i.registrationNumber,
+    student: nameKey(i.studentName),
+    guardians: i.guardians.map(nameKey),
+  }));
   return (query) => {
-    const key = nameKey(query);
-    if (!key) return [...invoices];
-    const number = /^\d{1,6}$/.test(key) ? Number(key) : null;
-    const words = key.split(" ");
-    return invoices.filter(
-      (invoice, i) =>
-        invoice.registrationNumber === number ||
-        keys[i]!.some((name) => words.every((word) => name.includes(word))),
-    );
+    const match = payerMatcher(query);
+    return match ? invoices.filter((_, i) => match(payers[i]!)) : [...invoices];
   };
 }
 

@@ -15,6 +15,7 @@ import { FormMessage } from "@/components/forms/form-parts";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { removePhotoAction, uploadPhotoAction } from "@/features/students/actions";
+import { BATCH_LIMIT_MS } from "@/lib/answer-limit";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 import { PHOTO_UNREADABLE_MESSAGE, photoTooLargeMessage } from "@/lib/students/domain";
 import { shrinkPhoto } from "@/lib/students/shrink-photo";
@@ -46,7 +47,7 @@ export function StudentPhotoForm({
   accept,
 }: Props) {
   const [uploadState, uploadAction, uploading] = useActionState<ActionState, FormData>(
-    settledAction(uploadPhotoAction.bind(null, slug, studentId)),
+    settledAction(uploadPhotoAction.bind(null, slug, studentId), [], { limitMs: BATCH_LIMIT_MS }),
     initialActionState,
   );
   const [removeState, removeAction] = useActionState<ActionState, FormData>(

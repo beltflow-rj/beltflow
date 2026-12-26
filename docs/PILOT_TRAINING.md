@@ -55,13 +55,13 @@ O cartão **Primeiros passos**, na Visão geral, acompanha essa lista. O passo d
 3. O que o financeiro não vê (detalhe da chamada, observações), e por quê.
 
 ## 4. Aluno e responsável (portal)
-1. **Alunos → Convidar para o portal**, turma por turma. A tela separa **Falta conferir**, **Falta convidar** e **Precisa de acerto** (sem e-mail, por exemplo), cria o link e abre o WhatsApp com o texto pronto. O BeltFlow não manda nada: quem envia é o mestre. São até 30 convites por hora.
+1. **Alunos → Convidar para o portal**, turma por turma. A tela separa **Falta conferir**, **Falta convidar** e **Precisa de acerto** (sem e-mail, por exemplo), cria o link e abre o WhatsApp com o texto pronto. O BeltFlow não manda nada: quem envia é o mestre. São até 30 convites por hora, e cada link vale 30 dias, uma vez só.
 2. O que o aluno vê: os recados do Mural, frequência, faixa, certificados, mensalidades, campeonatos e horários.
 3. **Responsável: conferir primeiro.** Na porta do treino, o mestre pergunta quem é responsável por quem e confere na mesma tela. Tocou na pessoa errada? **Conferiu por engano? Desfazer**, no próprio cartão. Quem é conferido antes do convite entra e já vê o filho. Quem entrou sem conferência não vê nada, e a Visão geral avisa o mestre.
 4. O e-mail que confirma a conta é do BeltFlow e tem limite: no plano gratuito do Resend, 100 por dia. Mais um motivo para convidar por turma.
 
 ## Acompanhamento
 - Conversa semanal com o mestre; ler as mensagens em **Plataforma → Mensagens** antes de cada conversa.
-- Na primeira semana, conferir com ele os avisos "Sem treinar": os prazos (7 e 15 dias) se ajustam em Ações → Prazos e mensagens. O aviso só abre para quem perdeu aula, e a aula só conta quando alguém abre a chamada dela.
+- Na primeira semana, conferir com ele os avisos "Sem treinar" (depois de **Sim, mandei**, o aviso sai da lista e volta em 3 dias se nada mudar): os prazos (7 e 15 dias) se ajustam em Ações → Prazos e mensagens. O aviso só abre para quem perdeu aula, e a aula só conta quando alguém abre a chamada dela.
 - Bugs que impedem o uso vêm antes de qualquer recurso novo.
 - Comparar os números com os de antes no fim do piloto, sem atribuir à BeltFlow o que ela não causou.

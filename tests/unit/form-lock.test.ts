@@ -1,9 +1,12 @@
 import { doc, props } from "./support/mini-dom";
 
+import { readFileSync } from "node:fs";
+
 import { act, createElement, type ReactNode, startTransition } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { planValues } from "@/features/billing/schemas";
 import type { ActionState } from "@/lib/forms";
 
 // Os campos param enquanto o envio está no ar (FormFields). Com sinal fraco, quem corrigia 150 para 100 via o 150
@@ -36,6 +39,11 @@ vi.mock("@/features/finance/actions", () => ({
   subscribeStudentAction: waits,
   endSubscriptionAction: waits,
   voidSubscriptionAction: waits,
+}));
+vi.mock("next/image", () => ({ default: () => null }));
+vi.mock("@/features/attendance/actions", () => ({
+  openSessionAction: waits,
+  skipMissedRollAction: waits,
 }));
 vi.mock("@/features/certificates/actions", () => ({
   issueCertificateAction: waits,
@@ -84,6 +92,11 @@ vi.mock("@/components/ui/select", () => {
   };
 });
 
+const { ContactForm: AlertContactForm } = await import("@/components/actions/alert-actions");
+const { ArchiveChampionshipControl } = await import("@/components/championships/archive-control");
+const { MissedRollActions } = await import("@/components/classes/missed-roll-actions");
+const { QuickContactForm } = await import("@/components/leads/contact-form");
+const { LostForm } = await import("@/components/leads/stage-forms");
 const { BillingFeedbackProvider, BillingSheet } =
   await import("@/components/billing/billing-sheet");
 const { BillingSettingsForm } = await import("@/components/billing/billing-settings-form");
@@ -448,6 +461,30 @@ const FORMS: {
     },
   },
   {
+    name: "anular graduação",
+    node: () =>
+      createElement(VoidGraduation, {
+        slug: "academia-demo",
+        studentId: "s1",
+        graduationId: "g1",
+        label: "faixa azul",
+      }),
+    opens: "Anular graduação",
+    sent: { reason: "Lançada no aluno errado" },
+  },
+  {
+    name: "cancelar certificado",
+    node: () =>
+      createElement(RevokeCertificate, {
+        slug: "academia-demo",
+        certificateId: "c1",
+        label: "nº 2026-0001",
+        revoked: false,
+      }),
+    opens: "Cancelar certificado",
+    sent: { reason: "Nome errado" },
+  },
+  {
     name: "convite da equipe",
     node: () =>
       createElement(InviteForm, { slug: "academia-demo", roles: ["admin", "instructor"] }),
@@ -766,4 +803,100 @@ it("números de antes: com Apagar no ar, a folha inteira para, e não só os cam
   await answer({ status: "error", message: "Não deu." });
   expect(stopped(field("activeStudents"))).toBe(false);
   expect(props(button("Salvar números")).disabled).toBeFalsy();
+});
+
+// Fechar no meio do envio parecia desfazer o que já tinha saído (Sprint 18a). Estes não sabem do envio pelo estado, e
+// sim pelo <form> em volta: CancelButton.
+describe("Ações, Campeonatos, Interessados e Não houve aula: o Cancelar para com o envio no ar", () => {
+  it.each([
+    [
+      "Registrar contato, em Ações",
+      "Cancelar",
+      () =>
+        createElement(AlertContactForm, {
+          ...{ who: "Ana", action: waits, withNote: false, onCancel: () => {} },
+        }),
+      null,
+    ],
+    [
+      "Arquivar evento",
+      "Cancelar",
+      () =>
+        createElement(ArchiveChampionshipControl, {
+          ...{ action: waits, doneHref: "/eventos", eventName: "Copa" },
+        }),
+      "Arquivar evento",
+    ],
+    [
+      "Registrar contato, em Interessados",
+      "Cancelar",
+      () => createElement(QuickContactForm, { action: waits, who: "Bia" }),
+      "Registrar contato com Bia",
+    ],
+    [
+      "Marcar como perdido",
+      "Cancelar",
+      () => createElement(LostForm, { action: waits }),
+      "Marcar como perdido",
+    ],
+    [
+      "Não houve aula",
+      "Voltar",
+      () =>
+        createElement(MissedRollActions, {
+          ...{ slug: "a", rowId: "l1", classId: "t1", scheduleId: "h1" },
+          ...{ sessionDate: "2026-12-23", context: "Treino" },
+        }),
+      "Não houve aula: Treino",
+    ],
+  ] as const)("%s: %s", async (_, closes, node, opens) => {
+    await mount(node());
+    if (opens) await click(opens);
+    expect(props(button(closes)).disabled).toBeFalsy();
+    status.pending = true;
+    await render(node());
+    expect(props(button(closes)).disabled).toBe(true);
+    status.pending = false;
+    await render(node());
+    expect(props(button(closes)).disabled).toBeFalsy();
+  });
+
+  it("em Ações, os quatro que fecham são da mesma peça", () => {
+    const source = readFileSync("src/components/actions/alert-actions.tsx", "utf8");
+    expect(source.match(/<CancelButton/g)).toHaveLength(4);
+  });
+});
+
+it("plano da plataforma recusado: a caixa do suporte volta como foi enviada, e não como estava", async () => {
+  for (const wanted of [true, false]) {
+    await mount(
+      inSheet(
+        createElement(PlanForm, {
+          ...{
+            action: waits,
+            idPrefix: "start",
+            name: "Start",
+            priceCents: 7990,
+            studentLimit: 50,
+          },
+          features: wanted ? [] : ["priority_support"],
+        }),
+      ),
+    );
+    await click("abrir");
+    const box = () => all("input").find((el) => el.type === "checkbox")!;
+    expect(props(box()).defaultChecked).toBe(!wanted);
+    const data = new FormData();
+    for (const [name, value] of Object.entries({ name: "Start", price: "x", studentLimit: "60" }))
+      data.set(name, value);
+    data.append("features", "students");
+    if (wanted) data.append("features", "priority_support");
+    await act(async () => startTransition(() => props(all("form")[0]!).action(data)));
+    expect(props(box()).defaultChecked, "no ar").toBe(wanted);
+    // A recusa do servidor traz os valores pela mesma função.
+    await answer({ status: "error", message: "Valor inválido.", values: planValues(data) });
+    expect(props(box()).defaultChecked, "recusado").toBe(wanted);
+    await act(async () => root.unmount());
+  }
+  await mount(null);
 });

@@ -282,7 +282,11 @@ export function checkEnrollment(
 }
 
 export const ENROLLMENT_UNANSWERED =
-  "Não recebemos a resposta do servidor. Confira a conexão e toque em Cadastrar aluno de novo: se ele já entrou, abrimos a ficha, sem criar outra. O que precisar mudar, mude na ficha.";
+  "Não recebemos a resposta do servidor. Para não cadastrar duas vezes, os campos ficam parados. Confira a conexão e toque em Cadastrar aluno de novo: se ele já entrou, abrimos a ficha. O que precisar mudar, mude nela.";
+
+/** O mesmo, ao lado de uma falha que não conta o que houve com o envio de antes. */
+const FIELDS_STOPPED =
+  "Para não cadastrar duas vezes, os campos ficam parados. Toque em Cadastrar aluno de novo.";
 
 /**
  * A resposta do cadastro, contando com o envio anterior. Sem resposta (`unanswered`), o aluno pode ter entrado: a tela
@@ -293,7 +297,11 @@ export function afterAttempt<T>(prev: ActionState<T>, answer: ActionState<T>): A
   if (answer.unanswered) return { ...answer, message: ENROLLMENT_UNANSWERED };
   const nothingSaved = answer.fieldErrors !== undefined || answer.data !== undefined;
   return prev.unanswered && answer.status === "error" && !nothingSaved
-    ? { ...answer, unanswered: true }
+    ? {
+        ...answer,
+        message: [answer.message, FIELDS_STOPPED].filter(Boolean).join(" "),
+        unanswered: true,
+      }
     : answer;
 }
 

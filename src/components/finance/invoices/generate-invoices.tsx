@@ -6,9 +6,11 @@ import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { ReadOnlyNotice, useAcademyReadOnly } from "@/components/app/academy-read-only";
+import { useOpenedBy } from "@/components/app/opened-by";
 import { FormMessage, focusReply, SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
 import { generateInvoicesAction } from "@/features/finance/actions";
+import { BATCH_LIMIT_MS } from "@/lib/answer-limit";
 import { studentPath } from "@/lib/classes/paths";
 import {
   type GenerationPreview,
@@ -108,13 +110,15 @@ export function GenerateInvoices({
   canChangeStatus = false,
   past,
 }: Props) {
+  const userId = useOpenedBy();
   const [state, formAction, pending] = useActionState<
     ActionState<{ created: number; competence: string }>,
     FormData
   >(
     settledAction(
-      (prev, formData) => generateInvoicesAction(slug, prev, formData),
+      (prev, formData) => generateInvoicesAction(slug, userId, prev, formData),
       GENERATE_FIELDS,
+      { limitMs: BATCH_LIMIT_MS },
     ),
     initialActionState,
   );

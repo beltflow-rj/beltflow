@@ -5,6 +5,7 @@ import Link from "next/link";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
+import { useOpenedBy } from "@/components/app/opened-by";
 import {
   Field,
   FormFields,
@@ -31,7 +32,7 @@ import { FINANCE_LIMITS as L } from "@/lib/validations/finance";
 import { formatDateBR } from "@/lib/students/domain";
 
 import { useRefresh, useRefreshWhenClosed } from "../use-request-id";
-import { CloseButton } from "./inline-form";
+import { CloseButton, usePlanGone } from "./inline-form";
 import { PlanFields, type PlanValues } from "./plan-fields";
 import { useAttemptAction } from "./use-attempt-action";
 import {
@@ -105,16 +106,17 @@ export function SubscriptionControls({
   canSubscribe,
   plansHref,
 }: Props) {
+  const userId = useOpenedBy();
   const [subState, subAction, subPending, subSent] = useAttemptAction(
-    subscribeStudentAction.bind(null, slug, studentId),
+    subscribeStudentAction.bind(null, slug, studentId, userId),
     SUBSCRIPTION_FIELDS,
   );
   const [endState, endAction, endPending, endSent] = useAttemptAction(
-    endSubscriptionAction.bind(null, slug, current?.id ?? ""),
+    endSubscriptionAction.bind(null, slug, current?.id ?? "", userId),
     END_SUBSCRIPTION_FIELDS,
   );
   const [voidState, voidAction, voidPending, voidSent] = useAttemptAction(
-    voidSubscriptionAction.bind(null, slug, current?.id ?? ""),
+    voidSubscriptionAction.bind(null, slug, current?.id ?? "", userId),
     REASON_FIELDS,
   );
   const states = { subscribe: subState, end: endState, void: voidState };
@@ -140,6 +142,7 @@ export function SubscriptionControls({
   const result = last?.status === "success" && last.attempt > opened.attempt ? last : null;
   const mode: Mode = result ? "idle" : opened.mode;
 
+  const doubtRef = usePlanGone(current === null);
   const refresh = useRefresh();
   useRefreshWhenClosed(subState, mode === "subscribe");
   useRefreshWhenClosed(endState, mode === "end");
@@ -164,6 +167,7 @@ export function SubscriptionControls({
     dismiss();
     flushSync(() => setOpened({ mode: "idle", attempt: 0 }));
     ({ subscribe: subscribeRef, end: endRef, void: voidRef })[from].current?.focus();
+    doubtRef.current = error !== null;
     if (error) refresh();
   }
 

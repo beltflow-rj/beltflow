@@ -23,6 +23,11 @@ const mocks = vi.hoisted(() => ({
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: (path: string) => mocks.revalidated.push(path) }));
 vi.mock("@/lib/data/academies", () => ({ requireAcademy: async () => ({ academy: ACADEMY }) }));
+// O envio repetido: repeated-send-actions.test.ts.
+vi.mock("@/lib/data/repeated-send", async (original) => ({
+  ...(await original<typeof import("@/lib/data/repeated-send")>()),
+  repeatedSend: async () => null,
+}));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     from: (table: string) => {
