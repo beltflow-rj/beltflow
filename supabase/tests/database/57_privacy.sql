@@ -268,8 +268,10 @@ insert into public.student_declared_belt_dates (student_id, academy_id, belt_sin
 insert into public.student_planned_absences (academy_id, student_id, away_until) values (pg_temp.id('A'), pg_temp.id('kid'), pg_temp.d(20));
 -- O recado, os avisos que saíram por ele, o aparelho e as preferências da mãe (Sprint 20).
 insert into public.student_messages (academy_id, student_id, body, created_by) values (pg_temp.id('A'), pg_temp.id('kid'), 'qzmarca treinou muito bem hoje', pg_temp.id('dono'));
+-- E um recado antigo do outro aluno, do tempo em que ela também respondia por ele.
+insert into public.student_messages (academy_id, student_id, body, created_by) values (pg_temp.id('A'), pg_temp.id('irmao'), 'Traga a faixa', pg_temp.id('dono'));
 insert into public.student_message_recipients (academy_id, message_id, user_id)
-select m.academy_id, m.id, pg_temp.id('mae_conta') from public.student_messages m where m.student_id = pg_temp.id('kid');
+select m.academy_id, m.id, pg_temp.id('mae_conta') from public.student_messages m where m.student_id in (pg_temp.id('kid'), pg_temp.id('irmao'));
 insert into public.notices (academy_id, user_id, kind, ref, student_id, channel, status, delivery_id, claimed_at) values
   (pg_temp.id('A'), pg_temp.id('mae_conta'), 'student_message', 'recado do cenário', pg_temp.id('kid'), 'push', 'sent', gen_random_uuid(), now()),
   (pg_temp.id('A'), pg_temp.id('mae_conta'), 'announcement', 'mural do cenário', null, 'push', 'sent', gen_random_uuid(), now());

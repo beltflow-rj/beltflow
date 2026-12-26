@@ -57,6 +57,8 @@ select '${academy}', 'Aluno Junto', '1990-01-01', 'active', row_number() over ()
 insert into public.push_devices (academy_id, user_id, session_id, endpoint, p256dh, auth_secret)
 select '${academy}', id, id, 'https://web.push.apple.com/' || id, 'B' || repeat('a', 86), repeat('b', 22) from auth.users where email like '%@${slug}.test';
 insert into public.student_messages (academy_id, student_id, body) select '${academy}', id, 'x' from public.students where academy_id = '${academy}';
+insert into public.student_message_recipients (academy_id, message_id, user_id)
+select m.academy_id, m.id, s.profile_id from public.student_messages m join public.students s on s.id = m.student_id where m.academy_id = '${academy}';
 `);
 
 const ids = (out) =>
