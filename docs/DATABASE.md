@@ -857,6 +857,16 @@ Contrato: `docs/sprints/sprint-10d/CONTRACT_10D.md`. Não destrutiva.
   - Colchete, "(planejado)" e caractere invisível são recusados (`private.has_draft_mark` e `private.has_invisible_text`, na função e em `CHECK`).
   - Na `private.erase_academy`, o aceite fica (como as faturas) e perde o nome, o e-mail e `accepted_by`, também nas linhas do Histórico dele. Auditadas (`settings`) com nome, e-mail e texto ocultos.
   - pgTAP `79_subscription_contract.sql` (159 asserções) e sabotagens S1600 a S1652.
+- **Faturas sozinhas, personalização e e-mails de cobrança (Sprint 21c, `20270101003100` a `20270101003300`; contrato `docs/sprints/sprint-21/CONTRACT_21C.md`):**
+  - **`platform_invoice_extras`:** a personalização de R$ 100,00 numa fatura. `invoice_id` nulo: espera a próxima. Só acrescenta; retirar grava `withdrawn_at`, `withdrawn_by` e `withdraw_reason`. Uma valendo por academia (`platform_invoice_extras_once`). O valor é o de `private.platform_customization_cents()`, e só ele.
+  - **O total é `private.platform_invoice_total(fatura)`.** `platform_invoices.amount_cents` continua sendo só a mensalidade; **toda conta nova sobre fatura usa o total.** Em `my_platform_invoices` e `platform_academy_invoices`, `amount_cents` é o total, `monthly_cents` é a mensalidade e `extras`, as linhas. O MRR não inclui a linha.
+  - **Equipe BeltFlow:** `add_platform_customization(academia)`, `remove_platform_customization(academia, motivo)`, `set_platform_invoice_emails(academia, liga)` e `platform_invoice_run_status()`. `platform_academy_subscription` ganhou `invoice_emails` e `customization` no fim; `my_platform_subscription`, `pending_extra`.
+  - **`private.create_platform_invoices(mês, academia, hoje, até)`** é a geração, uma só: o botão chama sem `até`, e a rotina, com. As regras de quem paga e de quanto continuam em `private.platform_invoice_candidates`.
+  - **`private.run_platform_invoices()`**, pelo `pg_cron` (`supabase/production/08_invoices.sql`). Cada rodada fica em `platform_invoice_runs` (hora, quantas ou o código do erro; 400 dias).
+  - **`platform_invoice_emails`:** o que já saiu, único por fatura, pessoa e tipo. **Só da chave de serviço:** `claim_platform_invoice_email(limite do dia)`, um por vez e conferido na hora, e `report_platform_invoice_email`. `private.service_emails_today` soma estes e os de `notices`; `claim_notices` passou a usá-la.
+  - A ordem das travas é a da `20270101000200` (`private.platform_lock_billing`): a geração, as faturas que valem, a assinatura.
+  - Na `private.erase_academy`, a linha fica com a fatura e o registro dos e-mails sai.
+  - pgTAP `80_platform_invoices.sql`; sabotagens S1700 a S1754; conexões de verdade em `supabase/tests/concurrency/platform_invoices.mjs`; o envio de ponta a ponta em `scripts/rehearsal/invoice-emails.mjs`.
 
 ## Planejamento original (proposta para as próximas sprints)
 Já implementadas na Sprint 02, com os nomes e colunas acima: `academy_settings`, `students`, `guardians`, `student_guardians` e `instructors`. Na Sprint 03: `classes`, `class_schedules`, `class_enrollments` (no plano, `enrollments`), `class_sessions` e `attendance`. O `branch_id` das turmas ficou de fora, porque múltiplas unidades estão fora do MVP.

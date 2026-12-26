@@ -491,7 +491,15 @@ describe("Sprint 21c: a personalização, os e-mails e a geração automática",
     );
     expect(
       await academies({ ...at, state: "failed", createdCount: null, errorCode: "40P01" }),
-    ).toContain("falhou (código 40P01)");
+    ).toContain("falhou (código 40P01) e não gerou nada. A próxima");
+    expect(
+      await academies({
+        ...at,
+        state: "failed",
+        errorCode: "40P01",
+        lastOkAt: "2027-01-07T08:00:00Z",
+      }),
+    ).toContain("A última que deu certo foi em 07/01/2027, 05:00.");
     expect(await academies({ ...at, state: "late" })).toContain("não roda desde 08/01/2027");
   });
 });

@@ -101,8 +101,21 @@ try {
     if (i > 120 || app.exitCode !== null) throw new Error(`o app não subiu:\n${log}`);
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
+  const created = await fetch(`${API_URL}/auth/v1/admin/users`, {
+    method: "POST",
+    headers: {
+      apikey: SECRET_KEY,
+      authorization: `Bearer ${SECRET_KEY}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      email: owner,
+      password: randomBytes(16).toString("hex"),
+      email_confirm: true,
+    }),
+  });
+  if (!created.ok) throw new Error(`conta da dona: ${created.status}`);
   psql(`create or replace function private.notice_hour(p_now timestamptz, p_tz text) returns boolean language sql immutable set search_path = '' as $$ select true $$;
-select tests.create_user('${randomUUID()}', '${owner}') \\g /dev/null
 insert into public.academies (id, name, slug) values ('${academy}', 'Academia Tatame Fictício', 'cobranca-${id}');
 insert into public.platform_subscriptions (academy_id, plan_id, stored_status, started_on, due_day, price_cents)
 select '${academy}', p.id, 'pilot', '2026-06-01', least(extract(day from '${today}'::date + 5)::integer, 28), p.price_cents
@@ -130,7 +143,8 @@ select private.run_platform_invoices();`,
   if (keep) writeFileSync(keep, mail.html);
   check(mail.subject.endsWith("R$ 179,90"), "com o total, mensalidade e personalização");
   check(
-    mail.text.includes(`${APP}/app/cobranca-${id}/settings/subscription`) &&
+    // O endereço do site entra na compilação do app; o caminho é o que importa aqui.
+    mail.text.includes(`/app/cobranca-${id}/settings/subscription`) &&
       mail.text.includes("Academia Tatame Fictício") &&
       mail.headers === undefined,
     "com a academia e o link da Assinatura, sem cancelamento de lista",

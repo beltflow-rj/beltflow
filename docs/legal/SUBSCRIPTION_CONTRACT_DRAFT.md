@@ -39,13 +39,14 @@ A Academia nova usa o BeltFlow de graça por 14 dias. A BeltFlow pode dar mais d
 - A data do fim do teste e a da primeira fatura aparecem na tela do aceite. [Confirmar: ver a pergunta 4.]
 
 ### 4. Personalização
-- **(planejado)** No plano de R$ 79,90, pôr o nome e o ícone da Academia no aplicativo custa **R$ 100,00, uma vez só**, numa linha da fatura.
+- No plano de R$ 79,90, pôr o nome e o ícone da Academia no aplicativo custa **R$ 100,00, uma vez só**, numa linha da fatura.
 - Quem personalizar depois de pagar a primeira fatura paga os R$ 100,00 na **próxima** fatura.
 - Se a Academia subir de plano **antes** de pagar, essa linha sai. Se subir **depois** de pagar, os R$ 100,00 não são devolvidos.
 - Nos outros planos, a personalização está incluída. [Confirmar.]
 
 ### 5. Vencimento e pagamento
 - Cada mês tem uma fatura, com o valor do plano e o desconto que estiver valendo. O dia do vencimento é combinado, de 1 a 28, e aparece em **Configurações, Assinatura**.
+- **Aviso por e-mail:** o dono recebe um e-mail quando a fatura sai, quando faltam 2 dias para vencer e quando ela fica atrasada (seção 6), cada um uma vez por fatura. O e-mail é um lembrete: não receber não muda o vencimento, que está sempre em **Configurações, Assinatura**. [Confirmar.]
 - **Hoje, o pagamento é por Pix ou transferência,** seguindo as instruções dessa tela. A BeltFlow registra o pagamento quando ele chega.
 - **(planejado)** Pagamento por Pix ou cartão numa página da Stripe, empresa de pagamentos. O número do cartão não passa pelo BeltFlow nem fica guardado nele.
 - **(planejado)** Cobrança automática no cartão, só se o dono ligar. Ele desliga quando quiser.
@@ -117,7 +118,7 @@ O dono da Academia aceita este contrato dentro do sistema, marcando que leu e to
 1. **Quem assina pela BeltFlow** enquanto não houver CNPJ? A pessoa física do fundador pode vender assinatura? (O contador responde a parte fiscal.)
 2. **O aceite no app basta como assinatura?** O sistema guarda quem (conta, nome e e-mail), quando, a versão, as condições da academia e o código do texto. Ele **não** guarda o endereço de internet (IP) nem o aparelho, e não confere se a pessoa pode mesmo assinar pela academia. Precisa de algo a mais, como CPF ou CNPJ?
 3. **Versão nova:** pode valer só para quem aceitar, como está na seção 13? Ou precisa valer depois de um prazo, para a BeltFlow não ficar com contratos diferentes?
-4. **Do teste para a assinatura:** o app não pede cartão, e quem não avisa até o fim do teste passa a dever a primeira fatura, que vence no dia seguinte. Esse silêncio vale como contratação? É preciso um aviso antes do fim do teste, ou uma confirmação? Hoje o app mostra ao dono uma faixa nos últimos 7 dias; não manda e-mail.
+4. **Do teste para a assinatura:** o app não pede cartão, e quem não avisa até o fim do teste passa a dever a primeira fatura, que vence no dia seguinte. Esse silêncio vale como contratação? É preciso um aviso antes do fim do teste, ou uma confirmação? Hoje o app mostra ao dono uma faixa nos últimos 7 dias. Não há e-mail só sobre o fim do teste, mas o da primeira fatura sai uns 7 dias antes de ela vencer, ainda durante o teste.
 5. **Consumidor ou empresa:** a academia pequena, às vezes de pessoa física, é tratada como consumidora? Muda o arrependimento de 7 dias, a multa e o foro?
 6. **Papéis na LGPD:** a seção 8 basta, ou é preciso um acordo de tratamento de dados à parte? E a transferência internacional (Resend, Google Drive, os serviços de aviso e, no futuro, a Stripe)?
 7. **Prova depois da saída:** ao apagar a academia, o sistema tira o nome, o e-mail e a ligação com a conta de quem aceitou e deixa a versão, as condições, a data e o código. Isso é o que o termo do piloto promete. Para cobrar uma dívida ou se defender, a BeltFlow precisa guardar o nome por um prazo? Qual?
@@ -138,7 +139,8 @@ O dono da Academia aceita este contrato dentro do sistema, marcando que leu e to
 | Passar do limite não trava | VP2; `academy_billing_banner` só avisa o dono |
 | Teste de 14 dias, 5 dias de tolerância, vencimento de 1 a 28 | `platform_settings` e `platform_subscriptions`; a equipe BeltFlow pode mudar os dias por academia |
 | Primeira fatura no dia seguinte ao fim do teste | `generate_platform_invoices` |
-| Personalização de R$ 100,00 | VP7 e VP8 em `docs/sprints/SPRINT_21_PLAN.md`; **não construída** (21c) |
+| Personalização de R$ 100,00 | VP7 e VP8 em `docs/sprints/SPRINT_21_PLAN.md`; `platform_invoice_extras` (`docs/sprints/sprint-21/CONTRACT_21C.md`) |
+| Fatura do mês e avisos por e-mail ao dono | `private.run_platform_invoices` e `platform_invoice_emails` (`docs/sprints/sprint-21/CONTRACT_21C.md`). **Só funcionam depois de ligados na nuvem** (`docs/CLOUD_RUNBOOK.md`, 6e) |
 | Pix ou cartão pela Stripe | `docs/sprints/SPRINT_21_PLAN.md`, 21c; **não construído** |
 | Nada é suspenso sozinho; suspensa é só leitura | VP6; D-S9-5 e D-S9-6; `private.require_writable_academy`. O aviso antes de suspender é combinado: o sistema não manda nem confere |
 | Site fora do ar na suspensa | `public_site` só responde por academia ativa |

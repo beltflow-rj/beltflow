@@ -200,7 +200,7 @@ export default async function PlatformAcademiesPage({ searchParams }: Props) {
                   variant="action"
                   triggerLabel="Gerar faturas do mês"
                   title="Gerar faturas do mês"
-                  description="Uma fatura por academia na competência escolhida, com o valor da assinatura menos o desconto vigente. Antes de gerar, você vê a lista."
+                  description="Uma fatura por academia na competência escolhida, com o valor da assinatura menos o desconto vigente, mais a personalização que estiver esperando. Antes de gerar, você vê a lista."
                 >
                   <GenerateInvoicesForm
                     previewAction={previewPlatformInvoicesAction.bind(null, null)}

@@ -20,11 +20,12 @@ import {
   expectTapTarget,
   expectWithinScreenWidth,
   PASSWORD,
+  signIn,
   SUPER_ADMIN,
   uniqueSuffix,
   waitForHydration,
 } from "./helpers";
-import { loginAs, otherSession, signIn } from "./portal-helpers";
+import { loginAs, otherSession } from "./portal-helpers";
 
 // Sprint 21c — a personalização de R$ 100,00 na fatura, a chave dos e-mails de cobrança e o que a Plataforma diz da geração
 // automática. Inteiro no computador e no celular (360 px). A academia é descartável. A rotina em si é do pgTAP (80) e do

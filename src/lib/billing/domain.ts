@@ -514,7 +514,9 @@ const runMoment = new Intl.DateTimeFormat("pt-BR", {
 
 /** O que a Plataforma diz da geração automática, e se pede atenção. */
 export function invoiceRunText(run: InvoiceRunStatus): { text: string; warning: boolean } {
-  const when = run.ranAt ? runMoment.format(new Date(run.ranAt)) : "";
+  const moment = (at: string | null) => (at ? runMoment.format(new Date(at)) : "");
+  const when = moment(run.ranAt);
+  const lastOk = run.lastOkAt ? ` A última que deu certo foi em ${moment(run.lastOkAt)}.` : "";
   const byHand = "Enquanto isso, use “Gerar faturas do mês”.";
   switch (run.state) {
     case "never":
@@ -524,7 +526,7 @@ export function invoiceRunText(run: InvoiceRunStatus): { text: string; warning: 
       };
     case "failed":
       return {
-        text: `A última rodada, em ${when}, falhou${run.errorCode ? ` (código ${run.errorCode})` : ""} e não gerou nada. A próxima é amanhã, às 5h. ${byHand}`,
+        text: `A última rodada, em ${when}, falhou${run.errorCode ? ` (código ${run.errorCode})` : ""} e não gerou nada.${lastOk} A próxima é amanhã, às 5h. ${byHand}`,
         warning: true,
       };
     case "late":

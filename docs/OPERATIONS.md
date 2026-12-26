@@ -125,6 +125,13 @@ Num arquivo só, `supabase/production/01_schedules.sql` (Sprint 10b), rodado uma
 - **"Não recebi":** a pessoa ligou os avisos e continua com a conta aberta naquele aparelho? O aviso está ligado na academia e para ela? Foi entre 9h e 19h30? No iPhone, o aplicativo tem de estar na tela inicial.
 - **Parar tudo:** `select cron.unschedule('beltflow-send-notices');`. O resto do app continua. Para voltar, rode o arquivo de novo.
 
+**Faturas do mês e e-mails de cobrança (Sprint 21c),** em `supabase/production/08_invoices.sql`: a geração, às 05:00. O que olhar:
+- **Rodou?** Plataforma → Assinaturas diz a última rodada, se falhou ou se parou. O código do erro é o do Postgres: `select * from public.platform_invoice_runs order by id desc limit 10;`.
+- **"N academias sem a fatura deste mês":** o dia do vencimento já passou quando a rotina olhou (saiu do piloto, voltou da suspensão, ou a rotina ficou dias parada). Ela não cobra esse caso: decida e, se for para cobrar, gere pelo botão.
+- **O que saiu de e-mail,** sem ver pessoa nenhuma: `select kind, status, count(*) from public.platform_invoice_emails where claimed_at > now() - interval '7 days' group by 1, 2 order by 1, 2;`. No log da Vercel, procure `invoices:`.
+- **O limite do dia** (`NOTICE_EMAIL_DAILY_LIMIT`, 40) é um só para os avisos e para estes. Os de cobrança saem primeiro.
+- **Parar as faturas:** `select cron.unschedule('beltflow-generate-invoices');`. **Parar os e-mails:** desligue por academia, na Plataforma; parar o `beltflow-send-notices` para também os avisos no celular.
+
 ## 6. Se uma chave vazar
 Vale para a chave secreta do Supabase (`sb_secret_...`), a senha do banco, o segredo do IP (`LEAD_IP_HMAC_SECRET`), a chave interna do Next (`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`) e a chave do Resend. Trocar é sempre mais barato que investigar se alguém usou. **Conta como vazada** também a chave de produção que ficou num arquivo da pasta do projeto ou do OneDrive: as IAs podem ter lido, e o OneDrive guarda cópia na internet.
 
