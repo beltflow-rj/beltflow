@@ -729,8 +729,13 @@ describe("homeHighlight", () => {
             expect(view([other, mine], { role })).toMatchObject({
               description: "Adulto começa às 19:00.",
               action: { kind: "open", slot: mine },
-              note: "A de Kids das 18:00 está na Agenda de hoje.",
+              note: "A de Kids das 18:00, com lia, está na Agenda de hoje.",
             });
+          // Acabou com a chamada aberta: também diz de quem é.
+          const later = { role, now: new Date("2026-12-19T22:05:00Z"), alerts: null };
+          expect(view([going(six), mine], later).note).toBe(
+            "A chamada de Kids das 18:00, com lia, continua aberta.",
+          );
           expect(view([six], { role })).toMatchObject({
             description: "Kids, com lia, está acontecendo agora, até as 19:00.",
             action: { kind: "open", slot: six },

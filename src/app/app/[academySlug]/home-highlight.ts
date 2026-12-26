@@ -90,11 +90,15 @@ function whenText(slot: DaySlot, nowMs: number, instructorId: string | null): st
     : `${lesson} começa às ${slot.startTime}`;
 }
 
-/** "A chamada de Kids das 19:00 está aberta." */
-function openText(slot: DaySlot, instructorId: string | null): string {
+/** "Kids das 19:00", ou "Kids das 19:00, com Raul Andrade,": a aula no meio de uma frase. */
+function lessonText(slot: DaySlot, instructorId: string | null): string {
   const whose = withWhom(slot, instructorId);
-  return `A chamada de ${slot.className} das ${slot.startTime}${whose}${whose && ","} está aberta.`;
+  return `${slot.className} das ${slot.startTime}${whose}${whose && ","}`;
 }
+
+/** "A chamada de Kids das 19:00 está aberta." */
+const openText = (slot: DaySlot, instructorId: string | null) =>
+  `A chamada de ${lessonText(slot, instructorId)} está aberta.`;
 
 /** Uma aula do professor, de outro dia, sem chamada e ainda no prazo dele. As datas já vêm escritas. */
 export type MissedBefore = {
@@ -299,14 +303,14 @@ export function homeHighlight({
     if (other)
       text.push(
         others.length === 1
-          ? `A de ${other.className} das ${other.startTime} está na Agenda de hoje.`
+          ? `A de ${lessonText(other, instructorId)} está na Agenda de hoje.`
           : `Mais ${others.length} aulas deste horário estão na Agenda de hoje.`,
       );
     // A chamada da aula que acabou agora há pouco: ninguém pode esquecer de fechar.
     const left = slots.find(
       (slot) => slot.action === "continue" && endOf(slot) <= nowMs && notOthers(slot),
     );
-    if (left) text.push(`A chamada de ${left.className} das ${left.startTime} continua aberta.`);
+    if (left) text.push(`A chamada de ${lessonText(left, instructorId)} continua aberta.`);
     if (missed) text.push(missed.what);
     if (before) text.push(before);
     // A de ontem que ainda acontece já é a do cartão.
