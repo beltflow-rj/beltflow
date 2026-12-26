@@ -412,6 +412,7 @@ test("plataforma", async ({ page }) => {
     "/platform/plans",
     "/platform/billing-settings",
     "/platform/messages",
+    "/platform/contract",
     "/platform/championships",
     "/platform/academies/academia-demo/site",
     "/platform/academies/academia-demo/subscription",

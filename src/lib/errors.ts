@@ -261,6 +261,25 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   app_look_not_found: "Não há aparência em preparo. Recarregue a página.",
   app_look_changed:
     "A BeltFlow mudou algo depois que você abriu esta tela. Recarregue e confira de novo.",
+  // Sprint 21b — o contrato da assinatura (20270101003000_subscription_contract.sql)
+  contract_title: "O título do contrato precisa ter de 3 a 120 letras.",
+  contract_body:
+    "O texto do contrato precisa ter de 200 a 100.000 letras, sem caractere invisível.",
+  contract_change_summary: "Diga o que mudou, em até 1.000 letras.",
+  contract_version_taken:
+    "Outra pessoa publicou uma versão enquanto você escrevia. Guarde o seu texto, recarregue a página e confira.",
+  contract_unchanged: "O texto é igual ao da versão em vigor. Nada foi publicado.",
+  contract_changed:
+    "O contrato mudou enquanto você lia. Nada foi aceito. A versão nova já está na tela: leia e aceite de novo.",
+  contract_terms_changed:
+    "As condições da sua academia mudaram enquanto você lia. Nada foi aceito. As novas já estão na tela, acima do texto: confira e aceite de novo.",
+  contract_draft_marks:
+    'O texto ainda tem marca de rascunho: colchete ou "(planejado)". Volte e corrija.',
+  contract_invisible_chars:
+    "O texto tem caractere invisível. Volte e peça a prévia de novo: ela tira sozinha.",
+  contract_not_applicable: "Não há contrato para aceitar agora. Recarregue a página.",
+  contract_name_required:
+    "Falta o seu nome. Escreva em Minha conta e volte: ele fica registrado no aceite.",
   // Sprint 08a — ações da academia e resultados (20261228000100_actions.sql e 000200_results.sql)
   alert_not_found: "Aviso não encontrado. Ele pode ter sido fechado ou não ser da sua área.",
   alert_closed: "Este aviso já foi fechado. Atualize a página para ver a lista de agora.",

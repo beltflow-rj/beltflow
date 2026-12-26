@@ -247,6 +247,7 @@ Só pagamento **manual**: não há intermediador de pagamento, cartão, boleto n
 | Faturas e pagamentos (valor, competência, vencimento, forma, referência, cancelamentos com motivo) | `platform_invoices`, `platform_payments` | Academia | Cobrança e prova de pagamento | Equipe BeltFlow; o Dono vê as da própria academia, com a referência (`my_platform_invoices`) | Execução de contrato; obrigação legal (fiscal) | Nunca apagados (prazo fiscal a definir com o contador) | Nenhum dado de cartão; a referência é texto curto escrito pela Equipe BeltFlow |
 | Eventos da assinatura (quem, quando, de quê para quê, motivo) | `platform_subscription_events` | Academia; o autor é pessoa da Equipe BeltFlow | Registro imutável | Só a Equipe BeltFlow. O Dono vê as mudanças da assinatura pelo Histórico, como "Equipe BeltFlow" | Legítimo interesse | Imutável; o autor vira vazio se a conta for apagada | Texto livre até 300 no motivo |
 | Instruções de pagamento e contato de suporte | `platform_settings` | BeltFlow | Dizer ao dono como pagar | Equipe BeltFlow e o Dono. A equipe da academia suspensa ou encerrada vê só o contato (`academy_billing_banner`) | — | Enquanto valer | Escritas pelo fundador quando a conta da BeltFlow existir |
+| Aceite do contrato da assinatura (Sprint 21b): nome e e-mail de quem aceitou, data e hora, versão, condições da academia (plano, limite, preço, desconto e datas) e código do texto | `platform_contract_acceptances`; os textos, em `platform_contract_versions` | O dono da academia; a pessoa da Equipe BeltFlow que publicou | Provar quem aceitou qual contrato | O Dono vê os da própria academia; a Equipe BeltFlow vê todos. A equipe da academia não vê | Execução de contrato (a validar) | Nunca muda nem é apagado. Na exclusão da academia, saem o nome, o e-mail e o código da conta, também do Histórico; ficam a versão, as condições, a data e o código do texto | Sem IP nem aparelho. Nenhum dado de aluno. No Histórico, o nome, o e-mail e o texto ficam ocultos |
 
 ### 4.10g Pronto para o piloto (Sprint 10a)
 
@@ -396,6 +397,8 @@ As 74 tabelas do banco da BeltFlow, para o advogado ver que cada uma foi olhada.
 | `onboarding_dismissals` | Código da conta | A própria pessoa | Não | 4.10g |
 | `payments` | Pagamento do aluno, referência livre, motivo do estorno, quem registrou e quem estornou | Dono, Admin e Fin. | Sim | 4.8 |
 | `platform_admins` | Código da conta da Equipe BeltFlow | Ninguém | Sim | 4.2 |
+| `platform_contract_acceptances` | Nome e e-mail do dono que aceitou o contrato, conta, data, condições da academia | Só por função | Sim, sem o nome e o e-mail | 4.10f |
+| `platform_contract_versions` | Só o autor | Só por função | Sim, sem o texto | 4.10f |
 | `platform_invoices` | Fatura da academia, motivo livre, autor | Só por função | Sim | 4.10f |
 | `platform_payments` | Pagamento da academia, referência e motivo livres, autor | Só por função | Sim | 4.10f |
 | `platform_plans` | Só o autor | Só por função | Sim | 4.10f |
