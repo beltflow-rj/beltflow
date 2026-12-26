@@ -1,4 +1,4 @@
-// Sprint 21b: o contrato da assinatura aceito no app (20270101003000, S1600 a S1636).
+// Sprint 21b: o contrato da assinatura aceito no app (20270101003000, S1600 a S1652).
 import { replaceInFunction } from "../lib/sabotage.mjs";
 
 export const sprint = "21b-contrato";
@@ -10,8 +10,9 @@ const OVERVIEW = "public.platform_contract_overview()";
 const STATUS = "public.my_contract_status(uuid)";
 const TEXT = "public.my_contract(uuid, integer)";
 const MINE = "public.my_contract_acceptances(uuid)";
-const ACCEPT = "public.accept_platform_contract(uuid, integer, text)";
+const ACCEPT = "public.accept_platform_contract(uuid, integer, text, text)";
 const STATE = "private.platform_contract_state(uuid)";
+const TERMS = "private.platform_contract_terms(uuid)";
 const GUARD = "private.platform_contract_guard()";
 const ERASE = "private.erase_academy(uuid, text)";
 const V = "public.platform_contract_versions";
@@ -26,6 +27,7 @@ const inAccept = inside(ACCEPT);
 const inState = inside(STATE);
 const inText = inside(TEXT);
 const inGuard = inside(GUARD);
+const inTerms = inside(TERMS);
 const PLATFORM = "perform private.require_platform_admin();";
 const OWNER_READ =
   "perform private.require_read_role(p_academy_id, array['owner']::public.academy_role[]);";
@@ -150,10 +152,94 @@ create trigger platform_contract_acceptances_audit after insert or update or del
   ],
   [
     "S1635 a exclusão da academia deixa o nome e o e-mail",
-    replaceInFunction("S1635", ERASE, "and t.accepted_name is not null", "and false"),
+    replaceInFunction(
+      "S1635",
+      ERASE,
+      "and (t.accepted_name is not null or t.accepted_by is not null)",
+      "and false",
+    ),
   ],
   [
     "S1636 a exclusão da academia esquece a tabela",
     replaceInFunction("S1636", ERASE, ", 'platform_contract_acceptances']", "]"),
+  ],
+  // As condições da academia.
+  inAccept(
+    "S1637",
+    "aceita condições que mudaram no meio",
+    "private.platform_contract_terms_sha256(v_terms) is distinct from p_terms_sha256",
+    "false",
+  ),
+  inTerms(
+    "S1638",
+    "as condições escondem o desconto",
+    "then s.discount_percent end",
+    "then null::integer end",
+  ),
+  inTerms(
+    "S1639",
+    "desconto vencido vira condição",
+    "case when s.discount_until >= t.today then s.discount_cents end",
+    "s.discount_cents",
+  ),
+  inTerms(
+    "S1640",
+    "primeira fatura no último dia do teste",
+    "s.trial_ends_on + 1",
+    "s.trial_ends_on",
+  ),
+  inTerms("S1641", "primeira fatura de quem já foi cobrado", "i.status <> 'cancelled'", "false"),
+  inText(
+    "S1642",
+    "a cópia mostra as condições de hoje, e não as do aceite",
+    "coalesce(a.terms, v_terms), private",
+    "v_terms, private",
+  ),
+  inTerms("S1643", "primeira fatura no dia errado do mês", "+ s.due_day - 1", "+ s.due_day"),
+  // O rascunho e os caracteres invisíveis.
+  inPublish(
+    "S1644",
+    "a função não recusa rascunho",
+    "raise exception 'contract_draft_marks';",
+    "null;",
+  ),
+  inPublish(
+    "S1645",
+    "a função não recusa caractere invisível",
+    "raise exception 'contract_invisible_chars';",
+    "null;",
+  ),
+  inside("private.has_draft_mark(text)")("S1646", "colchete passa", "p_text ~ '[\\[\\]]' or ", ""),
+  inside("private.has_draft_mark(text)")(
+    "S1647",
+    "(planejado) passa",
+    " or p_text ~* '\\(\\s*planejado\\s*\\)'",
+    "",
+  ),
+  inside("private.has_invisible_text(text)")(
+    "S1648",
+    "o separador de linha passa",
+    "\\u2028-\\u202E",
+    "\\u202A-\\u202E",
+  ),
+  inside("private.has_invisible_text(text)")("S1649", "o hífen invisível passa", "\\u00AD", ""),
+  // A exclusão da academia não deixa ligação com a pessoa.
+  [
+    "S1650 o código da conta fica no aceite",
+    `${replaceInFunction("S1650a", GUARD, "     and v_new -> 'accepted_by' = 'null'::jsonb\n", "")}
+${replaceInFunction("S1650b", ERASE, ", accepted_by = null\n", "\n")}`,
+  ],
+  [
+    "S1651 o código da conta fica no Histórico",
+    replaceInFunction(
+      "S1651",
+      ERASE,
+      "new_data = l.new_data - 'accepted_by'",
+      "new_data = l.new_data",
+    ),
+  ],
+  [
+    "S1652 o autor fica no Histórico",
+    replaceInFunction("S1652", ERASE, "set actor_id = gen_random_uuid(), old_data", "set old_data"),
   ],
 ];

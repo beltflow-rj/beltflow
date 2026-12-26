@@ -21,7 +21,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.academy_results(p_academy_id uuid, p_month date)`
 - `public.academy_results_rows(p_academy_id uuid, p_month date, p_metric text)`
 - `public.accept_invitation(p_token text)`
-- `public.accept_platform_contract(p_academy_id uuid, p_version integer, p_sha256 text)`
+- `public.accept_platform_contract(p_academy_id uuid, p_version integer, p_sha256 text, p_terms_sha256 text)`
 - `public.accept_portal_invitation(p_token text, p_terms_version text)`
 - `public.act_on_alert(p_academy_id uuid, p_alert_id uuid, p_channel text, p_outcome text, p_note text)`
 - `public.add_lead_event(p_lead_id uuid, p_kind text, p_channel text, p_outcome text, p_note text)`

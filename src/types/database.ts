@@ -1345,14 +1345,14 @@ isOneToOne: true
                   ]
                 },"platform_contract_acceptances": {
                   Row: {
-                    "academy_id": string,"accepted_at": string,"accepted_by": string | null,"accepted_email": string | null,"accepted_name": string | null,"id": string,"sha256": string,"version": number
+                    "academy_id": string,"accepted_at": string,"accepted_by": string | null,"accepted_email": string | null,"accepted_name": string | null,"id": string,"sha256": string,"terms": NonNullable<Json>,"version": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "academy_id": string,"accepted_at"?: string,"accepted_by"?: string | null,"accepted_email"?: string | null,"accepted_name"?: string | null,"id"?: string,"sha256": string,"version": number
+                    "academy_id": string,"accepted_at"?: string,"accepted_by"?: string | null,"accepted_email"?: string | null,"accepted_name"?: string | null,"id"?: string,"sha256": string,"terms": NonNullable<Json>,"version": number
                   }
                   Update: {
-                    "academy_id"?: string,"accepted_at"?: string,"accepted_by"?: string | null,"accepted_email"?: string | null,"accepted_name"?: string | null,"id"?: string,"sha256"?: string,"version"?: number
+                    "academy_id"?: string,"accepted_at"?: string,"accepted_by"?: string | null,"accepted_email"?: string | null,"accepted_name"?: string | null,"id"?: string,"sha256"?: string,"terms"?: NonNullable<Json>,"version"?: number
                   }
                   Relationships: [
                     {
@@ -2123,7 +2123,7 @@ isOneToOne: false
 { Args: { "p_token": string }; Returns: string
                            },
 "accept_platform_contract":
-{ Args: { "p_academy_id": string,"p_sha256": string,"p_version": number }; Returns: string
+{ Args: { "p_academy_id": string,"p_sha256": string,"p_terms_sha256": string,"p_version": number }; Returns: string
                            },
 "accept_portal_invitation":
 { Args: { "p_terms_version": string,"p_token": string }; Returns: string
@@ -2389,12 +2389,12 @@ isOneToOne: false
                            },
 "my_contract":
 { Args: { "p_academy_id": string,"p_version"?: number }; Returns: {
-              "accepted_at": string,"accepted_email": string,"accepted_name": string,"body": string,"change_summary": string,"published_at": string,"sha256": string,"title": string,"version": number
+              "accepted_at": string,"accepted_email": string,"accepted_name": string,"body": string,"change_summary": string,"published_at": string,"sha256": string,"terms": Json,"terms_sha256": string,"title": string,"version": number
             }[]
                            },
 "my_contract_acceptances":
 { Args: { "p_academy_id": string }; Returns: {
-              "accepted_at": string,"accepted_email": string,"accepted_name": string,"sha256": string,"title": string,"version": number
+              "accepted_at": string,"accepted_email": string,"accepted_name": string,"sha256": string,"terms": Json,"title": string,"version": number
             }[]
                            },
 "my_contract_status":
