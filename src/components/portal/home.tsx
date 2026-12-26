@@ -1,5 +1,6 @@
 import {
   CalendarClock,
+  CalendarOff,
   CircleCheck,
   Flame,
   ListChecks,
@@ -18,12 +19,14 @@ import { BeltGraphic, beltLabel } from "@/components/students/belt-chip";
 import { Card } from "@/components/ui/card";
 import type { PortalAnnouncement } from "@/lib/announcements/domain";
 import type { FamilyOpen, PortalOverview } from "@/lib/data/portal";
+import { portalOffText } from "@/lib/days/domain";
 import { formatCompetence } from "@/lib/finance/domain";
 import { formatBRL } from "@/lib/finance/money";
 import type { SectionResult } from "@/lib/sections";
 import { formatDateBR } from "@/lib/students/domain";
 import { cn } from "@/lib/utils";
 
+import { AcademyPhone } from "./academy-phone";
 import { AnnouncementItem } from "./announcement-list";
 import { FamilyOpenLine } from "./family-open";
 import {
@@ -133,6 +136,7 @@ export function PortalHome({
           invoice={overview.nextInvoice}
           family={family}
           href={link("mensalidades")}
+          phone={overview.academyPhone}
           className="md:col-span-2 lg:col-span-1"
         />
 
@@ -172,10 +176,15 @@ export function PortalHome({
           }
           support={
             next
-              ? next.durationMinutes
-                ? `Até ${endTimeOf(next.startsAt, next.durationMinutes)}`
-                : null
-              : "Nenhum treino na grade das próximas duas semanas."
+              ? // Na parada, o que importa é ela: a hora em que o treino acaba está em Horários.
+                overview.noClass
+                ? null
+                : next.durationMinutes
+                  ? `Até ${endTimeOf(next.startsAt, next.durationMinutes)}`
+                  : null
+              : overview.noClass
+                ? null
+                : "Nenhum treino na grade das próximas duas semanas."
           }
           actions={
             <Link href={link("horarios")} className={portalCardLinkClass}>
@@ -183,7 +192,14 @@ export function PortalHome({
               <LinkPending />
             </Link>
           }
-        />
+        >
+          {overview.noClass ? (
+            <p className="bg-info-soft flex items-start gap-2 rounded-xl px-3 py-2 text-sm font-semibold">
+              <CalendarOff className="text-info mt-0.5 size-4 shrink-0" aria-hidden />
+              {portalOffText(overview.noClass, overview.today)}
+            </p>
+          ) : null}
+        </StatCard>
       </div>
 
       {streak ? (
@@ -261,11 +277,14 @@ function NextInvoiceCard({
   invoice,
   family,
   href,
+  phone,
   className,
 }: {
   invoice: PortalOverview["nextInvoice"];
   family: SectionResult<FamilyOpen | null>;
   href: string;
+  /** O telefone da academia; null: sem ele, nada aparece. */
+  phone: string | null;
   className?: string;
 }) {
   const remaining = invoice ? Math.max(invoice.amountCents - invoice.paidCents, 0) : 0;
@@ -304,6 +323,7 @@ function NextInvoiceCard({
           <p className="text-muted-foreground -mt-1 text-sm text-pretty">
             O pagamento é feito direto com a academia.
           </p>
+          <AcademyPhone phone={phone} />
         </>
       ) : (
         <p className="text-muted-foreground flex items-center gap-2 text-sm">

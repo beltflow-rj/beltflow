@@ -7,11 +7,19 @@ import { formatCompetence, PAYMENT_METHOD_LABELS } from "@/lib/finance/domain";
 import { formatBRL } from "@/lib/finance/money";
 import { formatDateBR } from "@/lib/students/domain";
 
+import { AcademyPhone } from "./academy-phone";
 import { PortalEmptyState } from "./portal-empty";
 import { invoiceDisplayStatus } from "./view";
 
 /** Mensalidades, da mais recente para a mais antiga. Sem botão de pagar: o pagamento é na academia. */
-export function PortalInvoices({ invoices }: { invoices: readonly PortalInvoice[] }) {
+export function PortalInvoices({
+  invoices,
+  phone = null,
+}: {
+  invoices: readonly PortalInvoice[];
+  /** O telefone da academia, para quem tem o que pagar; null: nada aparece. */
+  phone?: string | null;
+}) {
   if (invoices.length === 0) {
     return (
       <PortalEmptyState
@@ -29,6 +37,9 @@ export function PortalInvoices({ invoices }: { invoices: readonly PortalInvoice[
         <Info className="mt-0.5 size-4 shrink-0" aria-hidden />O pagamento é feito direto com a
         academia. Depois que ela registrar, a mensalidade aparece aqui como paga.
       </p>
+      {invoices.some((i) => i.status === "open" || i.status === "partial") ? (
+        <AcademyPhone phone={phone} className="-mt-1" />
+      ) : null}
       <ul className="grid gap-4">
         {sorted.map((invoice) => {
           const cancelled = invoice.status === "cancelled";

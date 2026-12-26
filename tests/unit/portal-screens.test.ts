@@ -126,3 +126,30 @@ describe("mensalidades", () => {
     expect(render({ status: "open", paidCents: 0, payments: [] })).not.toContain("Já pago");
   });
 });
+
+// Sprint 19b — o telefone das Configurações, para a família saber com quem falar.
+describe("o telefone da academia", () => {
+  const open: PortalInvoice = {
+    ...{ id: "22222222-0000-4000-8000-000000000001", competence: "2026-12-01" },
+    ...{ dueOn: "2026-12-10", amountCents: 15000, paidCents: 0, status: "open", overdue: false },
+    payments: [],
+  };
+  const links = (phone: string | null, over: Partial<PortalInvoice> = {}) =>
+    [
+      ...renderToStaticMarkup(PortalInvoices({ invoices: [{ ...open, ...over }], phone })).matchAll(
+        /href="([^"]*)"/g,
+      ),
+    ].map((m) => m[1]);
+
+  it("celular daqui: ligar e WhatsApp, sem texto pronto; fixo e número de fora: sem WhatsApp", () => {
+    expect(links("21988887777")).toEqual(["tel:+5521988887777", "https://wa.me/5521988887777"]);
+    expect(links("5521988887777")).toEqual(["tel:+5521988887777", "https://wa.me/5521988887777"]);
+    expect(links("2133334444")).toEqual(["tel:+552133334444"]);
+    expect(links("351912345678")).toEqual([]);
+  });
+
+  it("sem telefone, ou sem nada a pagar, não aparece", () => {
+    expect(links(null)).toEqual([]);
+    expect(links("21988887777", { status: "paid", paidCents: 15000 })).toEqual([]);
+  });
+});
