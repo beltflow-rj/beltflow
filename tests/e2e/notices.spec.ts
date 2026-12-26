@@ -74,6 +74,97 @@ test("a pergunta do celular só vem depois do toque; ligado, o convite some; sai
   expect(devicesAt(endpoint)).toBe("0");
 });
 
+test("outra conta entrou no mesmo celular sem o Sair: a anterior não recebe mais, e a tela não mente", async ({
+  page,
+  context,
+}) => {
+  test.skip(!HAS_KEY, NO_KEY);
+  const { endpoint } = await phoneWithApp(context);
+  await signIn(page, PORTAL.guardian, DEMO_PASSWORD, { next: portalUrl() });
+  await invite(page).getByRole("button", { name: "Ligar os avisos" }).click();
+  await expect(page.getByRole("heading", { name: "Avisos ligados" })).toBeVisible();
+  const sessions = () =>
+    psql(
+      `select count(*) from auth.sessions s join auth.users u on u.id = s.user_id join public.push_devices d on d.session_id = s.id and d.endpoint = '${endpoint}'`,
+    );
+  expect(sessions()).toBe("1");
+  // Direto pela tela de entrar, como quem pega o celular do outro. Sem abrir os avisos.
+  await signIn(page, PORTAL.student, DEMO_PASSWORD, { next: "/account" });
+  await expect.poll(sessions).toBe("0");
+
+  await page.goto(PREFS);
+  await expect(page.getByText("Desligado neste aparelho")).toBeVisible();
+  expect(devicesAt(endpoint)).toBe("0");
+
+  // A sessão anterior perdida no navegador, e ainda viva no servidor: abrir qualquer tela já resolve.
+  await page.getByRole("button", { name: "Ligar os avisos" }).click();
+  await expect(page.getByText("Ligado neste aparelho")).toBeVisible();
+  await loginAs(page, PORTAL.guardian);
+  await page.goto(portalUrl(SLUG, "horarios"));
+  await expect.poll(() => devicesAt(endpoint)).toBe("0");
+});
+
+test("ligado pelo aplicativo, uma aba comum do mesmo navegador mostra e desliga", async ({
+  page,
+  context,
+}) => {
+  test.skip(!HAS_KEY, NO_KEY);
+  const { endpoint } = await phoneWithApp(context);
+  await signIn(page, PORTAL.guardian, DEMO_PASSWORD, { next: PREFS });
+  await page.getByRole("button", { name: "Ligar os avisos" }).click();
+  await expect(page.getByText("Ligado neste aparelho")).toBeVisible();
+  // A mesma página, agora numa aba comum.
+  await page.addInitScript(() => {
+    const now = window.matchMedia.bind(window);
+    window.matchMedia = (query) =>
+      query.includes("display-mode")
+        ? ({
+            matches: false,
+            addEventListener() {},
+            removeEventListener() {},
+          } as unknown as MediaQueryList)
+        : now(query);
+  });
+  await page.reload();
+  await expect(page.getByText("Ligado neste aparelho")).toBeVisible();
+  await page.getByRole("button", { name: "Desligar neste aparelho" }).click();
+  await expect.poll(() => devicesAt(endpoint)).toBe("0");
+  await page.reload();
+  await expect(page.getByText("Primeiro, o aplicativo")).toBeVisible();
+});
+
+test("os aparelhos da pessoa: o outro aparece com nome simples e desliga daqui", async ({
+  page,
+  context,
+}) => {
+  test.skip(!HAS_KEY, NO_KEY);
+  const { endpoint } = await phoneWithApp(context);
+  await signIn(page, PORTAL.guardian, DEMO_PASSWORD, { next: PREFS });
+  const lost = "https://web.push.apple.com/e2e-perdido";
+  const other = await supabaseAs(PORTAL.guardian);
+  const made = await other.rpc("register_push_device", {
+    p_academy_slug: SLUG,
+    p_endpoint: lost,
+    p_p256dh: `B${"a".repeat(86)}`,
+    p_auth: "a".repeat(22),
+    p_device: "iphone",
+  });
+  expect(made.error).toBeNull();
+  await page.getByRole("button", { name: "Ligar os avisos" }).click();
+  await expect(page.getByText("Ligado neste aparelho")).toBeVisible();
+  const list = page.getByRole("list", { name: "Seus aparelhos ligados" });
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await expect(list.getByText("Este aparelho")).toHaveCount(1);
+  const iphone = list.getByRole("listitem").filter({ hasNotText: "Este aparelho" });
+  await expect(iphone).toContainText(/iPhone.*Ligado em \d\d\/\d\d\/\d{4}/s);
+  expect(await page.content()).not.toContain("web.push.apple.com");
+  await look(page, "portal-aparelhos");
+  await iphone.getByRole("button", { name: /Desligar/ }).click();
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  expect(devicesAt(lost)).toBe("0");
+  expect(devicesAt(endpoint)).toBe("1");
+});
+
 test("“Agora não” vale para sempre, e os avisos continuam ao alcance no rodapé", async ({
   page,
   context,
@@ -169,6 +260,8 @@ test("o aviso chega cifrado, aparece sem nome nem texto, e leva ao recado", asyn
     expect(payload).not.toMatch(/Lia|quimono/);
     await page.goto(shown.url!);
     await expect(page.getByText(text)).toBeInViewport();
+    // Aberto pelo aviso, sem passar pelo Início: ainda é novo.
+    await expect(page.locator("#para-voce").getByText("Novo", { exact: true })).toBeVisible();
 
     // Saiu da conta: nada mais chega.
     await signOut(page);
@@ -190,7 +283,7 @@ test("a pessoa escolhe, o e-mail para com um botão e volta por ali", async ({ p
   await waitForHydration(board);
   await board.click();
   await expect(board).toHaveAttribute("aria-checked", "false");
-  await expect(board).toBeEnabled();
+  await expect(board).toBeFocused();
   await page.reload();
   await expect(board).toHaveAttribute("aria-checked", "false");
 
@@ -232,10 +325,13 @@ test("a academia liga e desliga, lê antes de cobrar atraso, e vê quem falta", 
   // O primeiro toque só pergunta.
   await expect(late).toHaveAttribute("aria-checked", "false");
   await page.getByRole("button", { name: "Voltar" }).click();
+  // O foco volta para onde estava, e não para o começo da página.
+  await expect(late).toBeFocused();
   await late.click();
   await page.getByRole("button", { name: "Ligar o aviso" }).click();
   await expect(late).toHaveAttribute("aria-checked", "true");
   await expect(page.getByText("Mensalidade em atraso: ligado para a academia.")).toBeVisible();
+  await expect(late).toBeFocused();
   await page.reload();
   await expect(late).toHaveAttribute("aria-checked", "true");
 

@@ -76,6 +76,8 @@ test("o professor vê quem vai ler, manda, a família lê, e retirado some", asy
   await home.getByRole("link", { name: /Ver os recados/ }).click();
   await expect(portal).toHaveURL(new RegExp(`aluno=${SEED_STUDENTS.lia}#para-voce$`));
   await expect(portal.locator("#para-voce")).toContainText(text);
+  await expect(portal.locator("#para-voce").getByText("Novo", { exact: true })).toBeVisible();
+  await expect(box.getByText(/quem ganhar acesso ao portal depois/i)).toBeVisible();
   await look(portal, "portal-recados");
   expect(await portal.content()).not.toContain(secret);
   // Lido: a marca sai do Início. O do outro filho não tem recado.
