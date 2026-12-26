@@ -2,10 +2,11 @@ import "server-only";
 
 import { cache } from "react";
 
+import { payerMatcher } from "@/lib/finance/batch-payments";
 import { competenceOf, type DiscountKind, planCountsIn } from "@/lib/finance/domain";
 import { fetchAllRows } from "@/lib/paging";
 import type { BeltColor, GuardianRelationship, StudentStatus } from "@/lib/students/domain";
-import { nameKey, normalizeSearch, todayIn, withBrazilCode } from "@/lib/students/domain";
+import { nameKey, phoneDigits, todayIn, withBrazilCode } from "@/lib/students/domain";
 import { photoNeedsGuardian, type PhotoTarget } from "@/lib/students/photo-batch";
 import { createClient } from "@/lib/supabase/server";
 
@@ -51,9 +52,12 @@ export type StudentListItem = {
   archived: boolean;
   /** O que falta em quem está em "Para completar". Só com o filtro toComplete. */
   missing?: { class: boolean; plan: boolean };
+  /** Só quando a busca achou pelo responsável, e não pelo aluno: o nome de cada um que ela achou. */
+  foundByGuardians?: string[];
 };
 
 export type StudentListQuery = {
+  /** Nome do aluno ou do responsável (sem acento), telefone do responsável ou matrícula (studentMatcher). */
   q?: string;
   status?: StudentStatus;
   page?: number;
@@ -90,16 +94,51 @@ const INVITE_COLUMN = "invite:portal_invitations(id)";
 const CLASS_COLUMN = "open_class:class_enrollments(id, classes!inner(id))";
 const PLAN_COLUMN = "open_plan:student_subscriptions(id)";
 
-/** Alunos da academia com os filtros da lista (arquivados, status e busca), com contagem exata. */
+/** Os responsáveis, só para a busca: sem ela, a lista não os lê. */
+const GUARDIANS_COLUMN = "student_guardians(guardians(full_name, phone))";
+type SearchedRow = {
+  student_guardians: { guardians: { full_name: string; phone: string | null } }[];
+};
+
+/** Quantos dígitos fazem um telefone (um fixo sem o DDD). Menos que isso pode ser a matrícula. */
+const PHONE_DIGITS = 8;
+
+/**
+ * Quem a busca de Alunos acha: a regra da busca do Financeiro (payerMatcher), mais o telefone do responsável, com ou sem
+ * DDD e +55. Devolve os responsáveis que ela achou, vazio quando foi pelo aluno, ou null. Quem vê a lista já vê os
+ * responsáveis na ficha: a RLS deixa os quatro papéis.
+ */
+function studentMatcher(q: string) {
+  const match = payerMatcher(q);
+  const digits = /[^\d\s()+.-]/.test(q) ? "" : phoneDigits(q);
+  const isPhone = (phone: string | null) =>
+    digits.length >= PHONE_DIGITS && withBrazilCode(phone).endsWith(digits);
+  return (s: { full_name: string; registration_number: number } & SearchedRow): string[] | null => {
+    const student = { registrationNumber: s.registration_number, student: nameKey(s.full_name) };
+    if (!match || match({ ...student, guardians: [] })) return [];
+    const guardians = s.student_guardians
+      .map((link) => link.guardians)
+      .filter(
+        ({ full_name, phone }) =>
+          isPhone(phone) ||
+          match({ registrationNumber: -1, student: "", guardians: [nameKey(full_name)] }),
+      );
+    return guardians.length > 0 ? guardians.map((g) => g.full_name) : null;
+  };
+}
+
+/** Alunos da academia com os filtros da lista (arquivados e status, sem a busca), com contagem exata. */
 function filteredStudents(
   supabase: Awaited<ReturnType<typeof createClient>>,
   academyId: string,
   { q, status, archived = false, portal, toComplete }: StudentListQuery,
   head: boolean,
 ) {
+  const search = Boolean(q?.trim());
   const byInvite = portal !== undefined && portal.state !== "active";
   const columns = [
     LIST_COLUMNS,
+    ...(search ? [GUARDIANS_COLUMN] : []),
     ...(byInvite ? [INVITE_COLUMN] : []),
     ...(toComplete ? [CLASS_COLUMN] : []),
     ...(toComplete?.planMonth ? [PLAN_COLUMN] : []),
@@ -136,24 +175,38 @@ function filteredStudents(
         ? query.not("invite", "is", null)
         : query.is("invite", null).lte("birth_date", portal.adultBornUntil);
   }
-  const term = q
-    ? normalizeSearch(q)
-        .replace(/[%_,()]/g, " ")
-        .trim()
-    : "";
-  if (term) {
-    const asNumber = /^\d{1,6}$/.test(term) ? Number(term) : null;
-    query = asNumber
-      ? query.or(`search_name.ilike.%${term}%,registration_number.eq.${asNumber}`)
-      : query.ilike("search_name", `%${term}%`);
-  }
-  return query;
+  // Matrícula desempata nomes iguais: a mesma pessoa não aparece em duas páginas.
+  return query.order("full_name").order("registration_number");
 }
 
 function lastPage(total: number): number {
   return Math.max(1, Math.ceil(total / PAGE_SIZE));
 }
 
+/** Uma linha da lista → o item da tela. */
+function toListItem(
+  s: StudentListRow,
+  toComplete: StudentListQuery["toComplete"],
+): StudentListItem {
+  return {
+    id: s.id,
+    fullName: s.full_name,
+    registrationNumber: s.registration_number,
+    status: s.status,
+    birthDate: s.birth_date,
+    declaredBelt: s.declared_belt,
+    declaredDegree: s.declared_degree,
+    archived: s.archived_at !== null,
+    ...(toComplete ? { missing: missingOf(s, toComplete.planMonth) } : {}),
+  };
+}
+
+type StudentListRow = NonNullable<Awaited<ReturnType<typeof filteredStudents>>["data"]>[number];
+
+/**
+ * Os alunos da tela, em páginas. Com busca, lê todos os do filtro e procura aqui, como o Financeiro (listInvoices): cruzar
+ * aluno e responsável no banco pediria uma função nova, e o que foi digitado não vai no endereço da consulta.
+ */
 export async function listStudents(
   academyId: string,
   filters: StudentListQuery,
@@ -161,11 +214,25 @@ export async function listStudents(
   const supabase = await createClient();
   const page = filters.page ?? 1;
   const from = (page - 1) * PAGE_SIZE;
-  const { data, count, error } = await filteredStudents(supabase, academyId, filters, false)
-    // Matrícula desempata nomes iguais: a mesma pessoa não aparece em duas páginas.
-    .order("full_name")
-    .order("registration_number")
-    .range(from, from + PAGE_SIZE - 1);
+  if (filters.q?.trim()) {
+    const match = studentMatcher(filters.q);
+    const rows = await fetchAllRows(
+      (first, last) => filteredStudents(supabase, academyId, filters, false).range(first, last),
+      "Falha ao carregar alunos.",
+    );
+    const items = rows.flatMap((row): StudentListItem[] => {
+      const guardians = match(row as typeof row & SearchedRow);
+      if (!guardians) return [];
+      const item = toListItem(row, filters.toComplete);
+      return [guardians.length > 0 ? { ...item, foundByGuardians: guardians } : item];
+    });
+    const total = items.length;
+    return { items: items.slice(from, from + PAGE_SIZE), total, page, pages: lastPage(total) };
+  }
+  const { data, count, error } = await filteredStudents(supabase, academyId, filters, false).range(
+    from,
+    from + PAGE_SIZE - 1,
+  );
 
   if (error?.code === "PGRST103") {
     // Página além da última: o PostgREST responde 416 e não manda a contagem. Conta de novo
@@ -178,17 +245,7 @@ export async function listStudents(
   if (error) throw new Error("Falha ao carregar alunos.");
   const total = count ?? 0;
   return {
-    items: (data ?? []).map((s) => ({
-      id: s.id,
-      fullName: s.full_name,
-      registrationNumber: s.registration_number,
-      status: s.status,
-      birthDate: s.birth_date,
-      declaredBelt: s.declared_belt,
-      declaredDegree: s.declared_degree,
-      archived: s.archived_at !== null,
-      ...(filters.toComplete ? { missing: missingOf(s, filters.toComplete.planMonth) } : {}),
-    })),
+    items: (data ?? []).map((row) => toListItem(row, filters.toComplete)),
     total,
     page,
     pages: lastPage(total),

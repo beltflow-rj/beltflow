@@ -263,13 +263,13 @@ test.describe("Sprint 02 — busca, professores e configurações", () => {
     await page.goto(`${BASE}/students`);
     const results = page.getByRole("main").getByRole("listitem");
 
-    await page.getByLabel("Buscar por nome ou matrícula").fill("joao");
+    await page.getByLabel(/^Buscar pelo aluno/).fill("joao");
     await page.getByRole("button", { name: "Buscar" }).click();
     await expect(page).toHaveURL(/q=joao/);
     await expect(results.first()).toContainText("João");
     for (const text of await results.allInnerTexts()) expect(text).toContain("João");
 
-    await page.getByLabel("Buscar por nome ou matrícula").fill("0007");
+    await page.getByLabel(/^Buscar pelo aluno/).fill("0007");
     await page.getByRole("button", { name: "Buscar" }).click();
     await expect(results).toHaveCount(1);
     await expect(results.first()).toContainText("Matrícula 0007");

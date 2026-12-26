@@ -343,7 +343,7 @@ test("alunos para completar: o dono vê turma e plano, o administrador só turma
   );
   await expectNoHorizontalScroll(page);
   // A busca fica dentro do filtro.
-  await page.getByLabel("Buscar por nome ou matrícula").fill("Semnada");
+  await page.getByLabel(/^Buscar pelo aluno/).fill("Semnada");
   await page.getByRole("button", { name: "Buscar" }).click();
   await expect(rows).toHaveCount(1);
   await expect(page).toHaveURL(/missing=1/);
