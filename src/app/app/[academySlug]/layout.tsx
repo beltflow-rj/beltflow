@@ -43,7 +43,7 @@ import { getMyAcademies, requireAcademy } from "@/lib/data/academies";
 import { alertCounts, refreshAlerts } from "@/lib/data/actions";
 import { billingBanner } from "@/lib/data/subscription";
 import { mySupportMessages } from "@/lib/data/support";
-import { batchPaymentsPath, financePath } from "@/lib/finance/paths";
+import { batchPaymentsPath, cashPath, financePath } from "@/lib/finance/paths";
 import { graduationPath } from "@/lib/graduation/paths";
 import { type AcademyRole, can, ROLE_LABELS } from "@/lib/permissions/roles";
 import { PATHNAME_HEADER } from "@/lib/request-path";
@@ -213,6 +213,9 @@ export default async function AcademyLayout({
   if (pathname === teamAppPath(academy.slug) && !can.managePortalAccess(role)) notFound();
   // Vários pagamentos de uma vez (17b): só quem registra (dono e financeiro).
   if (pathname === batchPaymentsPath(academy.slug) && !can.manageFinance(role)) notFound();
+  // Caixa (19a): dono, administrador e financeiro.
+  const cash = cashPath(academy.slug);
+  if ((pathname === cash || pathname.startsWith(`${cash}/`)) && !can.seeFinance(role)) notFound();
   const dataExport = `/app/${academy.slug}/settings/export`;
   if (
     (pathname === dataExport || pathname.startsWith(`${dataExport}/`)) &&
@@ -258,7 +261,7 @@ export default async function AcademyLayout({
         supportMessages ? <SupportSheetTrigger /> : null
       }
       notice={
-        <>
+        <div className="contents print:hidden">
           {/* Faixa da assinatura (09a): suspensa e encerrada para todos; o resto só para o dono. */}
           <BillingBannerStrip
             banners={banners}
@@ -275,7 +278,7 @@ export default async function AcademyLayout({
               <UnsavedRollsNotice slug={academy.slug} />
             </AcademyReadOnlyProvider>
           ) : null}
-        </>
+        </div>
       }
     >
       <AcademyReadOnlyProvider kind={readOnly}>{children}</AcademyReadOnlyProvider>

@@ -58,7 +58,7 @@ export function MobileNav({
     };
   }, [open]);
   return (
-    <header className="bg-sidebar/95 border-border/70 sticky top-0 z-30 flex h-16 items-center gap-2 border-b px-2 backdrop-blur-md sm:px-4 lg:hidden">
+    <header className="bg-sidebar/95 border-border/70 sticky top-0 z-30 flex h-16 items-center gap-2 border-b px-2 backdrop-blur-md sm:px-4 lg:hidden print:hidden">
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger
           aria-label="Abrir menu"

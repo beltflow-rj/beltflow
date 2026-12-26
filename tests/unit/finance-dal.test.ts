@@ -249,6 +249,44 @@ describe("listInvoices", () => {
     expect(paid?.calls).toContainEqual(["eq", "status", "paid"]);
   });
 
+  it("filtro 'due_soon': de hoje a 7 dias, de qualquer mês, e só ele lê o contato", async () => {
+    const guardians = {
+      is_legal_guardian: true,
+      linked_at: "2026-12-01T10:00:00Z",
+      guardians: { id: "g", full_name: "Carla", phone: "+5521977776666", contact_opt_out: false },
+    };
+    const base = invoiceRow({ due_on: addDaysIso(today, 7) });
+    mocks.results.invoices = {
+      data: [
+        {
+          ...base,
+          students: {
+            ...base.students,
+            ...{ birth_date: addDaysIso(today, -3000), phone: null, contact_opt_out: false },
+            student_guardians: [guardians],
+          },
+        },
+      ],
+      error: null,
+      count: 1,
+    };
+    const { items, stopped } = await dal.listInvoices(ACADEMY, {
+      filter: "due_soon",
+      competence: "2020-01-01",
+    });
+    expect(items[0]).toMatchObject({ contact: { target: "guardian", name: "Carla" } });
+    expect(stopped).toBeNull();
+    const q = calls("invoices")[0]?.calls ?? [];
+    expect(q).toContainEqual(["eq", "academy_id", ACADEMY]);
+    expect(q).toContainEqual(["in", "status", ["open", "partial"]]);
+    expect(q).toContainEqual(["gte", "due_on", today]);
+    expect(q).toContainEqual(["lte", "due_on", addDaysIso(today, 7)]);
+    expect(q.some(([, column]) => column === "competence")).toBe(false);
+
+    await dal.listInvoices(ACADEMY, { filter: "pending" });
+    expect(JSON.stringify(calls("invoices")[1]?.calls)).not.toContain("phone");
+  });
+
   /** Theo, filho de Ana Lima (legal) e Beto Conceição; Bia Lima, adulta. */
   const family = () => {
     const guardian = (full_name: string, is_legal_guardian: boolean) => ({

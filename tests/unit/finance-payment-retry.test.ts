@@ -142,6 +142,13 @@ const form = () => {
   return el;
 };
 const requestId = () => form().querySelector('[name="requestId"]')?.value;
+/** "Primeira mensalidade": este mês, mês que vem ou outra data. */
+const pickMonth = (choice: "this" | "next" | "other") => {
+  const radio = box
+    .all()
+    .find((e) => props(e)?.name === "firstMonth" && props(e).value === choice)!;
+  return act(async () => props(radio).onChange());
+};
 const reads = (text: string) => box.all().some((e) => e.textContent.includes(text));
 async function send(fields: Record<string, string>) {
   const fd = new FormData();
@@ -485,9 +492,34 @@ describe.each([
 it("ligar a um plano: só a mensalidade gerada no próprio mês ganha 7 dias", async () => {
   await mount(plan(false));
   await click("Ligar a um plano");
+  await pickMonth("other");
   expect(reads("Gerada naquele mesmo mês, com o vencimento já passado, ela vence em 7 dias.")).toBe(
     true,
   );
+});
+
+it("ligar a um plano: vem o mês que vem, e cada escolha diz quando é a primeira", async () => {
+  await mount(plan(false));
+  await click("Ligar a um plano");
+  // Um campo só com a data, seja qual for a escolha: é ele que vai no envio.
+  const starts = () => {
+    const fields = box.all().filter((e) => props(e)?.name === "startsOn");
+    expect(fields).toHaveLength(1);
+    return props(fields[0]!).value;
+  };
+  expect(starts()).toBe("2027-01-01");
+  expect(reads("Janeiro de 2027, vence em 10/01/2027.")).toBe(true);
+  expect(reads("Dezembro de 2026, vence em 29/12/2026 se for gerada hoje.")).toBe(true);
+  await pickMonth("this");
+  expect(starts()).toBe("2026-12-22");
+  await pickMonth("other");
+  expect(starts()).toBe("2026-12-22");
+  const date = box.all().find((e) => props(e)?.name === "startsOn")!;
+  await act(async () => props(date).onChange({ target: { value: "2027-02-20" } }));
+  expect(starts()).toBe("2027-02-20");
+  expect(reads("Fevereiro de 2027, vence em 20/02/2027.")).toBe(true);
+  await pickMonth("next");
+  expect(starts()).toBe("2027-01-01");
 });
 
 describe("Gerar mensalidades", () => {

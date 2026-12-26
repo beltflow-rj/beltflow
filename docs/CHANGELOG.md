@@ -14,6 +14,28 @@
 - O navegador não oferece mais instalar a BeltFlow geral, só o aplicativo de uma academia.
 - A política de segurança das páginas diz de onde vêm o manifest e o service worker: só do próprio site.
 
+## Não lançado — Sprint 19a: o dinheiro do dia
+> 26/12/2026. Relatório: `docs/sprints/SPRINT_19.md`. Escolhas T7 a T16 em `docs/DECISIONS.md`. Sem migration.
+### Adicionado
+- **Caixa,** no Financeiro: quanto entrou hoje, na semana, no mês ou entre duas datas, pelo dia do pagamento, com o total de cada forma, quem pagou e quem registrou. Baixa em planilha e imprime.
+- **Vence em breve,** nas mensalidades: quem vence em até 7 dias, de qualquer mês, com o WhatsApp e a mensagem prontos.
+- **Recibo** em cada pagamento, na ficha e no Caixa: copiar ou abrir no WhatsApp.
+- **Primeira mensalidade:** "Este mês", "Mês que vem" ou outra data, com o valor e o vencimento de cada uma, em Novo aluno, Virou aluno e Ligar a um plano.
+### Mudou
+- **A cobrança do aluno novo** começa no mês que vem, se ninguém mudar. Antes começava no dia do cadastro.
+- **No papel,** o menu do app não sai mais.
+- **A data de início do plano** é obrigatória: em branco, a tela recusa. Antes valia hoje, e cobrava este mês sem ninguém escolher.
+- **O Caixa de um período longo** abre em cerca de 1 segundo. O total conta tudo, a tela mostra os 200 pagamentos mais recentes, e a planilha traz todos.
+### Documentos
+- Guia do financeiro: fechar o caixa, avisar antes de vencer e o recibo. Guia do mestre: quando começa a cobrança.
+
+## Não lançado — Calendário do piloto com meta mais cedo
+> 26/12/2026. Só documentos. Decisões PC0 a PC5 em `docs/DECISIONS.md`.
+### Mudou
+- **Meta:** subida em 08/01/2027 e primeiro dia em 18/01/2027. 15/02 continua como data limite.
+- **`docs/PILOT_CALENDAR.md`** refeito: a lista do que é do fundador, o que foi apertado, o que acontece se atrasar e quando pagar cada coisa.
+- **Repositório privado e academia do mestre** passam para depois da subida, em 11/01, com o termo assinado.
+
 ## Não lançado — Revisão dos consertos do ensaio
 > 26/12/2026. Escolhas W16 a W19 em `docs/DECISIONS.md`. Sem migration.
 ### Mudou

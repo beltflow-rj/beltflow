@@ -16,7 +16,11 @@ import { type Resolver, useForm, useWatch } from "react-hook-form";
 import { useAcademyReadOnly } from "@/components/app/academy-read-only";
 import { PlanFields, type PlanValues } from "@/components/finance/student/plan-fields";
 import { useAttemptAction } from "@/components/finance/student/use-attempt-action";
-import { type PlanOption, subscriptionDefaults } from "@/components/finance/student/view";
+import {
+  type PlanOption,
+  subscriptionDefaults,
+  suggestedStart,
+} from "@/components/finance/student/view";
 import { Field, FormFields, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { PhoneField } from "@/components/forms/phone-field";
 import { CheckboxField, SelectField } from "@/components/forms/select-field";
@@ -548,6 +552,7 @@ export function StudentForm({
                 onChange={change}
                 errors={Object.fromEntries(PLAN_FIELDS.map((name) => [name, err(name)]))}
                 defaultDueDay={setup.defaultDueDay}
+                firstMonth={{ today, lastEndedOn: null }}
                 optionalLabel="Sem plano agora"
               />
             </>
@@ -628,8 +633,8 @@ export function StudentForm({
   );
 }
 
-/** O bloco Plano começa sem plano, em hoje e sem desconto. */
+/** O bloco Plano começa sem plano, com a cobrança no mês que vem e sem desconto. */
 function planDefaults(today: string): PlanValues {
-  const { notes: _notes, ...values } = subscriptionDefaults(today, null);
+  const { notes: _notes, ...values } = subscriptionDefaults(suggestedStart(today, null), null);
   return values;
 }

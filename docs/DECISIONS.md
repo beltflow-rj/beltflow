@@ -878,6 +878,32 @@ Escolhas de detalhe do contrato, tomadas sem ele; **a confirmar**:
 | W18 | Ligação anulada com o motivo "Troca de plano…" não traz o plano de volta. Muda a Y1 | Quem parava a troca no meio a desfazia sem ver. Quem escreve outro motivo continua com o plano escolhido: o banco só guarda o motivo |
 | W19 | A chamada esquecida de hoje, quando é uma só e sem dúvida, abre direto do destaque | Eram dois passos, e a lista abria em outra aula |
 
+## Sprint 19 — O dinheiro do dia e os dias sem aula (25/12/2026, T1 a T6 aprovadas pelo fundador: "Aprovo com todas")
+| # | Decisão |
+|---|---|
+| T1 | O Caixa é de quem já vê o Financeiro: dono, administrador e financeiro |
+| T2 | O recibo é texto, para copiar ou mandar pelo WhatsApp. O PDF fica para depois do piloto |
+| T3 | Na matrícula e ao ligar o plano, "Mês que vem" vem marcado. O mestre confirma na conversa |
+| T4 | Dia sem aula não conta nos "7 dias sem treinar" (19b) |
+| T5 | O professor vê quem vem para a aula experimental: só o nome e a idade, na chamada daquele dia (19b) |
+| T6 | O prazo do professor para a chamada passa de 48 para 72 horas (19b) |
+
+### 19a: escolhas tomadas na construção (26/12/2026, **a confirmar**)
+| # | Decisão | Por quê |
+|---|---|---|
+| T7 | O estorno sai do total do dia em que o dinheiro entrou, mesmo feito depois. Ele aparece nos dois dias, e a tela diz qual total mudou | É a conta que bate com os pagamentos. **Custo:** um dia já fechado pode mudar, e quem devolve em dinheiro precisa lembrar da saída da gaveta |
+| T8 | A semana do Caixa começa na segunda-feira e vai até hoje | É como a academia fala da semana |
+| T9 | Quem vê o Caixa baixa a planilha dele. O app não anota quem baixou | Anotar pede mudar o banco. São os mesmos dados da tela, sem telefone, e-mail nem motivo do estorno |
+| T10 | O recibo diz o que falta **agora**, e não no dia do pagamento, e "Recebido por" é quem registrou. O administrador também tira recibo | É o que a família precisa saber. O app não sabe quem pegou o dinheiro na mão |
+| T11 | "Não quer mensagens" tira o Abrir WhatsApp do lembrete e do recibo. O Copiar continua | É a regra dos avisos |
+| T12 | O texto de Vence em breve é fixo. O que o dono edita em Prazos e mensagens continua só para as vencidas | Um modelo a mais pede mudar o banco. Dá para mudar o texto no próprio WhatsApp |
+| T13 | Vence em breve mostra também quem parou de treinar e ainda deve, com a situação ao lado do nome | A dívida continua. Quem cobra decide se avisa |
+| T14 | "Este mês" começa hoje e cobra o mês inteiro. Ele não aparece se o plano de antes acabou neste mês | O mês é do plano de antes, e o banco só gera uma mensalidade por mês |
+| T15 | O menu do app não sai mais no papel, em tela nenhuma | No ensaio, a folha impressa vinha com o menu e o mascote |
+| T16 | Ao refazer uma ligação anulada, a tela não pergunta "Este mês" ou "Mês que vem": fica a data de lá (Y1). Embaixo da data, ela diz o primeiro mês cobrado, o valor e o vencimento | Quando o plano de antes já acabou, a data sugerida é hoje, e isso cobra este mês. Assim ninguém cobra sem ver |
+
+Os textos do Caixa e do guia do financeiro seguem a PG1: o aluno paga a academia, e a equipe dá baixa.
+
 ## Quem pede para ver os próprios dados (25/12/2026, tomadas sem o fundador; **a confirmar**)
 | # | Decisão | Por quê |
 |---|---|---|
@@ -945,3 +971,20 @@ A1 a A9 estão no plano (`docs/sprints/SPRINT_20_PLAN.md`). Contrato com as font
 | A17 | A página "Aplicativo da academia" é do dono e do administrador, que já convidam para o portal. Aprovar é só do dono | O professor não convida hoje (D-S7-4) |
 
 **Migration futura:** quem repetir `revoke execute on all functions in schema public from public, anon` devolve ao `anon` a `public_site(text)` **e a `public_app(text)`**. O teste 01 falha se uma sumir.
+
+## Data do piloto, meta mais cedo (26/12/2026)
+**Decisão do fundador:** "15 de fevereiro é muito tempo (...) quero botar lá para rodar o mais rápido possível". Troca as datas de 24/12/2026. As decisões antigas que citam 05/02, 15/02 ou 22/02 (D-S15-1, S7 e V2, por exemplo) continuam valendo, com 08/01, 18/01 e 25/01 no lugar.
+
+| # | Decisão | Por quê |
+|---|---|---|
+| PC0 | **Do fundador:** subida em 08/01/2027 e primeiro dia em 18/01/2027, com 15/02 como limite. Depende do domínio até 29/12, da conversa com o mestre até 08/01 e do termo assinado até 11/01; se um atrasar, a data anda uma semana. A Sprint 20 não atrasa o primeiro dia: se não estiver pronta, entra na semana seguinte. Ele paga o Supabase, a Vercel e o domínio | Começar o mais rápido possível |
+
+**Tomadas para caber na data; a confirmar:**
+
+| # | Decisão | Por quê |
+|---|---|---|
+| PC1 | O dia da subida usa só dados fictícios. A academia do mestre nasce depois, com o termo assinado e o repositório privado | O termo pode chegar três dias depois da subida, e o e-mail do mestre já é dado real |
+| PC2 | GitHub Pro e repositório privado em 11/01, e não antes da subida | Público, os testes são de graça, e a publicação roda a suíte inteira. **Custo:** sobra uma semana, já depois da subida, para ver se os testes funcionam no privado |
+| PC3 | Se a data andar, 08/02 fica de fora: de 01/02 vai para 15/02 | É a semana do Carnaval |
+| PC4 | Entre a subida e a primeira aula só entram textos do advogado e correções | Novidade nesses dias não teria tempo de teste |
+| PC5 | O pedido ao advogado vai em duas partes: até 07/01, o que trava o primeiro aluno; até 15/01, os textos do portal | São 8 dias úteis com o Ano-Novo no meio, e o portal pode abrir depois |

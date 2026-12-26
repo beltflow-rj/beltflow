@@ -1,6 +1,6 @@
 # Sprint 19 — O dinheiro do dia e os dias sem aula (plano)
 
-> 25/12/2026. Vem do ensaio da primeira semana (`docs/sprints/PILOT_WEEK_REHEARSAL.md`). **Espera a aprovação do fundador.** Nada foi construído.
+> 25/12/2026. Vem do ensaio da primeira semana (`docs/sprints/PILOT_WEEK_REHEARSAL.md`). **Aprovada pelo fundador em 25/12/2026 com as seis recomendações** ("Aprovo com todas"): T1 a T6.
 
 ## Por quê
 No ensaio, o app fez bem a chamada, o cadastro e as mensalidades. Faltou o que a academia resolve hoje no caderno: fechar o caixa, dar recibo, lembrar quem vai vencer e dizer que não tem aula.
@@ -37,5 +37,5 @@ A 19a deve sair sem mudar o banco (a conferir no começo). A 19b precisa de migr
 WhatsApp automático (em stand-by), pagamento online (09b), nota fiscal e juntar fichas repetidas.
 
 ## Riscos
-- **Prazo:** cabe antes da subida de 05/02. Se apertar, a 19a vem primeiro.
+- **Prazo** (mudou em 26/12/2026): no `develop` até 06/01, antes da subida de 08/01. Se apertar, a 19a vem primeiro; os dias sem aula precisam estar no ar até 05/02, antes do Carnaval.
 - **LGPD:** a mensagem de cobrança vai para o responsável, no caso de menor, e não cita outro aluno.
