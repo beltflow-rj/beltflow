@@ -7,8 +7,11 @@ import type { ReactNode } from "react";
 import { InstallTitle } from "@/components/academy-app/install-title";
 import { InstalledApp } from "@/components/academy-app/installed-app";
 import { AuthFrame, AuthTitle } from "@/components/auth/auth-frame";
+import { SIGN_OUT_PATH } from "@/components/app/app-shell";
 import { LinkPending } from "@/components/app/link-pending";
+import { SignOutForm } from "@/components/app/sign-out-form";
 import { portalPath } from "@/components/portal/view";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { appDoorPath } from "@/lib/app-look/domain";
 import { appMetadata } from "@/lib/app-look/metadata";
@@ -16,6 +19,7 @@ import { getPortalAccount } from "@/lib/auth/portal";
 import { requireUser } from "@/lib/auth/session";
 import { getMyAcademies } from "@/lib/data/academies";
 import { ROLE_LABELS } from "@/lib/permissions/roles";
+import { getPublicApp } from "@/lib/public/app";
 
 type Props = PageProps<"/portal/[academySlug]/abrir">;
 
@@ -54,6 +58,39 @@ function Choice({
   );
 }
 
+/** A conta aberta não é da academia deste ícone. */
+function OtherAccount({ name, email, next }: { name: string; email: string; next: string }) {
+  return (
+    <AuthFrame logoHref="/app">
+      <InstalledApp />
+      <Card className="[--card-spacing:--spacing(6)] sm:[--card-spacing:--spacing(8)]">
+        <CardHeader className="gap-2">
+          <CardTitle>
+            <AuthTitle>Esta conta não é da {name}</AuthTitle>
+          </CardTitle>
+          <CardDescription className="text-base text-pretty wrap-anywhere">
+            Você está na conta <strong className="text-foreground">{email}</strong>. Para entrar na{" "}
+            {name}, toque em Sair e use a conta de lá.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-3">
+          <SignOutForm
+            action={SIGN_OUT_PATH}
+            next={next}
+            label="Sair"
+            className="[&_button]:justify-center [&_button]:rounded-full"
+          />
+          <Button asChild variant="action" className="w-full">
+            <Link href="/app" prefetch={false}>
+              Continuar nesta conta
+            </Link>
+          </Button>
+        </CardContent>
+      </Card>
+    </AuthFrame>
+  );
+}
+
 /**
  * Por onde o aplicativo da academia abre (Sprint 20a). A mesma porta para todos: quem é da equipe vai ao painel, quem é
  * aluno ou responsável vai ao portal, e quem é os dois escolhe. Fica fora da moldura do portal, que recusa quem não é
@@ -61,13 +98,18 @@ function Choice({
  */
 export default async function AppDoorPage({ params }: Props) {
   const { academySlug: slug } = await params;
-  await requireUser(appDoorPath(slug));
+  const user = await requireUser(appDoorPath(slug));
   const [academies, portal] = await Promise.all([getMyAcademies(), getPortalAccount()]);
   const team = academies.find((academy) => academy.slug === slug);
   const student = portal.contexts.find((context) => context.academySlug === slug);
-  // Sem vínculo aqui: a lista geral leva à academia certa, ou explica o convite e o vínculo à espera.
-  if (!team && !student)
-    redirect(portal.pendingAcademies.some((a) => a.slug === slug) ? "/portal" : "/app");
+  if (!team && !student) {
+    // Vínculo à espera da academia: o portal explica.
+    if (portal.pendingAcademies.some((a) => a.slug === slug)) redirect("/portal");
+    // A conta é de outra pessoa da casa, ou de outra academia: calada, a porta abriria a errada. Só o nome público.
+    const app = await getPublicApp(slug);
+    if (!app) redirect("/app");
+    return <OtherAccount name={app.academyName} email={user.email} next={appDoorPath(slug)} />;
+  }
   if (!student) redirect(`/app/${slug}`);
   if (!team) redirect(portalPath(slug));
 

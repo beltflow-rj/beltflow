@@ -276,6 +276,21 @@ test("a porta do aplicativo: equipe no painel, responsável no portal, quem é o
   await signIn(page, DEMO.instructor, DEMO_PASSWORD, { next: door });
   await expect(page).toHaveURL(new RegExp(`/app/${SLUG}$`));
 
+  // O ícone de outra academia, com esta conta aberta: a tela diz, em vez de abrir a errada.
+  const wrongDoor = `/portal/${OTHER}/abrir`;
+  await page.goto(wrongDoor);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Esta conta não é da Academia Vizinha",
+  );
+  await fits(page, "porta-outra-conta");
+  await page.getByRole("link", { name: "Continuar nesta conta" }).click();
+  await expect(page).toHaveURL(new RegExp(`/app/${SLUG}$`));
+  await page.goto(wrongDoor);
+  const leave = page.getByRole("button", { name: "Sair" });
+  await waitForHydration(leave);
+  await leave.click();
+  await expect(page).toHaveURL(new RegExp(`/login\\?next=${encodeURIComponent(wrongDoor)}`));
+
   const session = await otherSession(browser, testInfo);
   const guardian = await session.newPage();
   await signIn(guardian, PORTAL.guardian, DEMO_PASSWORD, { next: door });
