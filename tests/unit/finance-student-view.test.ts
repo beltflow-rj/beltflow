@@ -156,9 +156,26 @@ describe("linkToRedo", () => {
     });
     expect(redo([voided(), ended("2026-06-01", "2027-01-31")])).toMatchObject({
       startsOn: "2027-02-01",
-      note: "O plano e o vencimento (dia 15) vieram da ligação anulada. Mude o que precisar.",
+      note: "O plano e o vencimento (dia 15) vieram da ligação anulada. A data de início mudou, de 01/01/2027 para 01/02/2027, porque o plano Kids vale até 31/01/2027. Mude o que precisar.",
     });
     expect(redo([voided(), ended("2026-06-01", "2026-12-31")])?.startsOn).toBe("2027-01-01");
+  });
+
+  it("an old link voided after a later one ended: never a past date, and the note says where each part came from", () => {
+    const old = voided({ startsOn: "2026-02-01", endsOn: "2026-05-31" });
+    const back = redo([old, ended("2026-06-01", "2026-08-31")]);
+    expect(back).toMatchObject({
+      startsOn: "2026-12-10",
+      note: "O plano e o vencimento (dia 15) vieram da ligação anulada. A data de início mudou, de 01/02/2026 para hoje, porque o plano Kids foi até 31/08/2026. Mude o que precisar.",
+    });
+    expect(back?.switchNote).toContain(
+      "O vencimento (dia 15) é o de antes. A data de início mudou, de 01/02/2026 para hoje",
+    );
+    // Its own date, even in the past, is still the one that was agreed.
+    const own = redo([voided({ startsOn: "2026-12-01" }), ended("2026-06-01", "2026-11-30")]);
+    expect(own?.startsOn).toBe("2026-12-01");
+    // A gap after the other plan: the day it began is free.
+    expect(redo([voided(), ended("2026-06-01", "2026-12-20")])?.startsOn).toBe("2027-01-01");
   });
 
   it("only the last one voided, and only while nothing came after it", () => {
@@ -1243,6 +1260,15 @@ describe("voidNotice", () => {
     ];
     expect(notice(middle, [middle, ...others], { current: null }).next).toMatch(
       /ligue o aluno de novo a partir de 01\/04\/2027\. O vencimento já vem preenchido\. Para uma data anterior, corrija primeiro o último dia do plano Livre,/,
+    );
+  });
+
+  it("voiding an old plan after a later one ended: the date comes as today, never in the past", () => {
+    const old = { ...wrong, startsOn: "2026-02-01", endsOn: "2026-05-31" };
+    expect(
+      notice(old, [old, full("Kids", "2026-06-01", "2026-08-31")], { current: null }).next,
+    ).toBe(
+      "Depois de anular, ligue o aluno de novo. A data de início vem com o dia de hoje, e o vencimento já vem preenchido. Para uma data até 31/08/2026, corrija primeiro o último dia do plano Kids, em Planos anteriores.",
     );
   });
 

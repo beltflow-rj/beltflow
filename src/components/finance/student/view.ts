@@ -908,7 +908,9 @@ type RedoLink = PlanLink & {
 /**
  * Quem anula para dar o desconto liga de novo com o mesmo plano, a mesma data e o mesmo vencimento, e em branco eles
  * mudavam sem aviso (ensaio do piloto). Vale para a última anulada, há até uma semana e sem outra ligação feita depois.
- * O desconto não vem: é ele que se quer mudar. A data não vem se outro plano ainda vale ou já ocupa aquele dia.
+ * O desconto não vem: é ele que se quer mudar. A data não vem se outro plano já ocupa aquele dia: aí vale a de sempre
+ * (firstStartDate), que nunca fica no passado. O dia seguinte ao fim dele podia ser de meses atrás, e a academia
+ * cobraria os meses que o aluno passou sem plano.
  */
 export function linkToRedo(
   student: {
@@ -928,8 +930,14 @@ export function linkToRedo(
   if (todayIn(timeZone, new Date(link.voidedAt)) < addDaysIso(today, -REDO_DAYS)) return null;
 
   const last = lastEndedPlan(history);
-  const taken = last !== null && (last.endsOn >= today || last.endsOn >= link.startsOn);
-  const startsOn = (taken && neighborDay(last.endsOn, 1)) || link.startsOn;
+  const taken = last !== null && last.endsOn >= link.startsOn ? last : null;
+  const startsOn = taken ? firstStartDate(today, taken.endsOn) : link.startsOn;
+  const moved =
+    taken && startsOn !== link.startsOn
+      ? [
+          `A data de início mudou, de ${formatDateBR(link.startsOn)} para ${startsOn === today ? "hoje" : formatDateBR(startsOn)}, porque o plano ${taken.planName} ${taken.endsOn < today ? "foi" : "vale"} até ${formatDateBR(taken.endsOn)}.`,
+        ]
+      : [];
   const hasPlan = plans.some((p) => p.id === link.planId);
   const due =
     link.dueDay === null
@@ -937,7 +945,7 @@ export function linkToRedo(
       : `o vencimento (dia ${link.dueDay})`;
   const came = [
     ...(hasPlan ? ["o plano"] : []),
-    ...(startsOn === link.startsOn ? ["a data de início"] : []),
+    ...(moved.length === 0 ? ["a data de início"] : []),
     due,
   ];
   const list = new Intl.ListFormat("pt-BR").format(came);
@@ -947,13 +955,16 @@ export function linkToRedo(
       : [`Ela tinha ${redoDiscountText(link)}: escolha o desconto de novo.`];
   const note = [
     `${list.charAt(0).toUpperCase()}${list.slice(1)} ${came.length > 1 ? "vieram" : "veio"} da ligação anulada.`,
+    ...moved,
     ...(hasPlan ? [] : ["O plano dela foi arquivado: escolha outro."]),
     "Mude o que precisar.",
     ...discount,
   ].join(" ");
   const switchNote = [
     `Passo 2 de 2: escolha o plano novo. A ligação com o plano ${link.planName} foi anulada, e o aluno fica sem plano até você salvar.`,
-    `O início, ${formatDateBR(startsOn)}, e ${due} são os de antes.`,
+    ...(moved.length === 0
+      ? [`O início, ${formatDateBR(startsOn)}, e ${due} são os de antes.`]
+      : [sentence(`${due} é o de antes`), ...moved]),
     ...discount,
   ].join(" ");
   return { planId: hasPlan ? link.planId : "", startsOn, dueDay: link.dueDay, note, switchNote };
@@ -1004,10 +1015,15 @@ function linkAgainText(
   today: string,
 ): string {
   const next = last ? neighborDay(last.endsOn, 1) : null;
-  if (!last || !next || (next < link.startsOn && last.endsOn < today))
+  if (!last || !next || next < link.startsOn)
     return "Depois de anular, ligue o aluno de novo. A data de início e o vencimento já vêm preenchidos.";
-  const again = `Depois de anular, ligue o aluno de novo a partir de ${formatDateBR(next)}. O vencimento já vem preenchido.`;
+  // A data sugerida é a de hoje, e daí para trás só os dias do outro plano pedem correção.
+  const past = next > link.startsOn && next < today;
+  const again = past
+    ? "Depois de anular, ligue o aluno de novo. A data de início vem com o dia de hoje, e o vencimento já vem preenchido."
+    : `Depois de anular, ligue o aluno de novo a partir de ${formatDateBR(next)}. O vencimento já vem preenchido.`;
+  const before = past ? `uma data até ${formatDateBR(last.endsOn)}` : "uma data anterior";
   return lastDayLimits(last)
-    ? `${again} Para uma data anterior, corrija primeiro o último dia do plano ${last.planName}, em Planos anteriores.`
+    ? `${again} Para ${before}, corrija primeiro o último dia do plano ${last.planName}, em Planos anteriores.`
     : again;
 }
