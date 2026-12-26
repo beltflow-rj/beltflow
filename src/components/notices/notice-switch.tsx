@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useActionState, useId, useOptimistic, useState } from "react";
+import { type ReactNode, useActionState, useId, useOptimistic, useRef, useState } from "react";
 
 import { useOpenedBy } from "@/components/app/opened-by";
 import { FormMessage } from "@/components/forms/form-parts";
@@ -47,11 +47,17 @@ export function NoticeSwitch({
     initialActionState,
   );
   const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  /** A pergunta some da tela: o foco volta ao interruptor, e não ao começo da página. */
+  const closeQuestion = () => {
+    if (asking) button.current?.focus();
+    setAsking(false);
+  };
   const asks = confirm !== undefined && !on;
   return (
     <form
       action={(data) => {
-        setAsking(false);
+        closeQuestion();
         formAction(data);
       }}
       className="grid min-w-0 gap-3 py-4"
@@ -66,14 +72,17 @@ export function NoticeSwitch({
           </p>
         </div>
         <button
-          type={asks ? "button" : "submit"}
+          ref={button}
+          // Gravando, continua no lugar e com o foco: só não obedece a outro toque.
+          type={asks || pending ? "button" : "submit"}
+          aria-disabled={pending || undefined}
           role="switch"
           aria-checked={shown}
           aria-labelledby={id}
           aria-describedby={`${id}-hint`}
-          disabled={pending || disabled}
-          onClick={asks ? () => setAsking(true) : undefined}
-          className="focus-visible:ring-ring/50 -my-2 inline-flex h-11 min-w-12 shrink-0 items-center rounded-full outline-none focus-visible:ring-3 disabled:opacity-60"
+          disabled={disabled}
+          onClick={asks && !pending ? () => setAsking(true) : undefined}
+          className="focus-visible:ring-ring/50 -my-2 inline-flex h-11 min-w-12 shrink-0 items-center rounded-full outline-none focus-visible:ring-3 disabled:opacity-60 aria-disabled:opacity-60"
         >
           <SwitchTrack on={shown} pending={pending} />
         </button>
@@ -94,7 +103,7 @@ export function NoticeSwitch({
               type="button"
               variant="ghost"
               className="h-11 rounded-full"
-              onClick={() => setAsking(false)}
+              onClick={closeQuestion}
             >
               Voltar
             </Button>
