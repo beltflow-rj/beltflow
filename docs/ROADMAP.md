@@ -54,6 +54,7 @@ MVP: fluxos essenciais + isolamento. Piloto: autorização de dados, treinamento
 | 18 O primeiro mês sem atrito | Concluída e integrada em `develop` (PR #68, CI verde) | 25/12/2026 | `docs/sprints/SPRINT_18.md` |
 | 19 O dinheiro do dia e os dias da academia | Concluída e integrada em `develop` (PRs #73, #74 e #75, CI verde nos obrigatórios) | 26/12/2026 | `docs/sprints/SPRINT_19.md` |
 | 20 O aplicativo da academia, avisos e recado | Concluída e integrada em `develop` (PR #76, CI verde). Falta a prova no celular | 26/12/2026 | `docs/sprints/SPRINT_20.md` |
+| 21 O pacote de vendas | Aprovada em 26/12/2026. 21a (aviso de erro) construída; 21b (contrato) e 21d (página de vendas) em construção; 21c (Stripe) espera as chaves de teste | — | `docs/sprints/SPRINT_21.md` |
 | 09b Pagamento online | Depois do piloto | — | `docs/sprints/SPRINT_09_PLAN.md` |
 | 10a Pronto para o piloto | Concluída e integrada em `develop` (PR #19, CI verde) | 21/12/2026 | `docs/sprints/SPRINT_10A.md` |
 | 10c Ajustes antes do piloto | Concluída e integrada em `develop` (PR #21, CI verde) | 21/12/2026 | `docs/sprints/SPRINT_10C.md` |

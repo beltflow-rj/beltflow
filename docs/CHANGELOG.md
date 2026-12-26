@@ -1,5 +1,12 @@
 # Changelog
 
+## Não lançado — Sprint 21a: saber do erro antes do mestre
+> 26/12/2026. Relatório: `docs/sprints/SPRINT_21.md`.
+### Adicionado
+- **E-mail quando o sistema dá erro,** à equipe BeltFlow: academia, tela, tipo e código, sem repetir o mesmo erro. Sai mesmo com o banco fora do ar, e inclui gravação recusada e parte de página que não abriu.
+- **E-mail quando alguém escreve no Fale com a BeltFlow,** sem o texto, um por academia e por hora.
+- **O vigia** (`ops/uptime`), para rodar noutro repositório: confere de fora o app e o banco a cada 15 minutos.
+
 ## Não lançado — Sprints 20b e 20c: avisos no celular e recado para o aluno (telas)
 > 26/12/2026. Relatório: `docs/sprints/SPRINT_20.md`. Escolhas A36 a A49 em `docs/DECISIONS.md`.
 ### Adicionado

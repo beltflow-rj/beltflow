@@ -18,12 +18,18 @@ const mocks = vi.hoisted(() => ({
   revalidated: [] as string[],
   pathname: "/app/academia/students" as string | null,
   platformAdmin: false,
+  alerted: [] as string[],
 }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: (path: string) => mocks.revalidated.push(path) }));
 vi.mock("next/headers", () => ({
   headers: async () => new Headers(mocks.pathname ? { "x-beltflow-pathname": mocks.pathname } : {}),
+}));
+// O e-mail à equipe sai depois da resposta: aqui, na hora.
+vi.mock("next/server", () => ({ after: (task: () => unknown) => void task() }));
+vi.mock("@/lib/alerts/support-message", () => ({
+  alertSupportMessage: async (slug: string) => void mocks.alerted.push(slug),
 }));
 vi.mock("@/lib/data/academies", () => ({
   requireAcademy: async (slug: string) => {
@@ -327,6 +333,17 @@ describe("commitStudentImportAction", () => {
 describe("sendSupportMessageAction", () => {
   const send = (data: FormData) =>
     supportActions.sendSupportMessageAction(ACADEMY.slug, initialActionState, data);
+
+  it("avisa a equipe só do que foi gravado, e só com o endereço da academia", async () => {
+    mocks.role = "instructor";
+    mocks.alerted = [];
+    mocks.rpcResult = { data: null, error: { message: "rate_limited" } };
+    await send(form({ kind: "problem", body: "A lista não carrega." }));
+    expect(mocks.alerted).toEqual([]);
+    mocks.rpcResult = { data: "44444444-0000-4000-8000-000000000004", error: null };
+    await send(form({ kind: "problem", body: "A lista não carrega." }));
+    expect(mocks.alerted).toEqual([ACADEMY.slug]);
+  });
 
   it.each(["owner", "admin", "instructor", "financial"])(
     "%s manda; a página vem do cabeçalho do proxy (sem query), nunca do formulário",
