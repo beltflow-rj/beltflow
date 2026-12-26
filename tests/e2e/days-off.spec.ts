@@ -433,7 +433,7 @@ test.describe("Sua semana", () => {
       { 1: "07:00", 2: "07:00" },
       { instructorName: "Lia Professora (fictícia)" },
     );
-    const other = await gridClass(academy, "Adulto manhã", { 3: "07:00" });
+    const other = await gridClass(academy, "Adulto manhã", { 3: "07:00", 4: "07:00" });
     const names = ["Ana Presente", "Beto Sumido", "Caio Viajante", "Duda Adulta"];
     const [ana, beto, caio, duda] = (await Promise.all(
       names.map((name) => addStudent(academy, `${name} (fictícia)`)),
@@ -463,6 +463,14 @@ test.describe("Sua semana", () => {
     await roll(mine, 1, [ana]);
     await roll(mine, 2, [ana]);
     await roll(other, 3, []);
+    ok(
+      await owner
+        .rpc("cancel_session", {
+          p_session_id: await openRoll(owner, other, 4),
+          p_reason: "Professor doente",
+        })
+        .then(({ error }) => ({ data: true, error })),
+    );
     // A matrícula de hoje não punha o aluno na chamada de um dia que já passou.
     ok(
       await owner
@@ -515,6 +523,7 @@ test.describe("Sua semana", () => {
         has: page.getByRole("heading", { name: label, exact: true }),
       });
     await expect(stat("Aulas dadas")).toContainText("3Semana anterior: 0");
+    await expect(page.getByRole("main")).toContainText("1 aula foi cancelada.");
     await expect(stat("Presença")).toContainText("29%Semana anterior: Sem dados");
     await expect(stat("Entrou")).toContainText(/120,00.*anterior:.*70,00/);
     const absent = card(page, "Faltaram a todas");

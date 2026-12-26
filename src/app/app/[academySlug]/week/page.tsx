@@ -11,7 +11,13 @@ import { PageHeader } from "@/components/app/page-header";
 import { SectionCard } from "@/components/app/section-card";
 import { RollNotice } from "@/components/classes/roll-notice";
 import { PlannedAbsenceBadge } from "@/components/days/planned-absence-badge";
-import { absencesText, absentAllText, rateText, weekRanges } from "@/components/days/week-view";
+import {
+  absencesText,
+  absentAllText,
+  fewerLessonsText,
+  rateText,
+  weekRanges,
+} from "@/components/days/week-view";
 import { Card } from "@/components/ui/card";
 import { actionsPath } from "@/lib/actions/domain";
 import { listOffer } from "@/lib/actions/messages";
@@ -23,7 +29,13 @@ import { listMissedRolls, listOpenSessionsBefore } from "@/lib/data/attendance";
 import { getCashTotals } from "@/lib/data/cash";
 import { listNoClassPeriods } from "@/lib/data/days";
 import { getAcademySettings } from "@/lib/data/students";
-import { type AbsentRow, getWeekNumbers, listAbsentAll, withContacts } from "@/lib/data/week";
+import {
+  type AbsentRow,
+  countCancelledLessons,
+  getWeekNumbers,
+  listAbsentAll,
+  withContacts,
+} from "@/lib/data/week";
 import { rangeText } from "@/lib/days/domain";
 import { formatBRL } from "@/lib/finance/money";
 import { can } from "@/lib/permissions/roles";
@@ -114,8 +126,8 @@ export default async function WeekPage({ params }: PageProps<"/app/[academySlug]
   const mine = <T extends { instructor: { id: string } | null }>(items: T[]) =>
     teacher ? items.filter((item) => item.instructor?.id === instructorId) : items;
 
-  const [numbers, received, absent, missed, open, alerts, offDays] = unlinked
-    ? [null, null, null, null, null, null, null]
+  const [numbers, received, absent, missed, open, alerts, offDays, cancelled] = unlinked
+    ? [null, null, null, null, null, null, null, null]
     : await Promise.all([
         loadSection(
           Promise.all([
@@ -142,7 +154,13 @@ export default async function WeekPage({ params }: PageProps<"/app/[academySlug]
           ? loadSection(refreshAlerts(academy.id).then(() => alertCounts(academy.id)))
           : emptySection(null),
         loadSection(listNoClassPeriods(academy.id, current)),
+        loadSection(countCancelledLessons(academy.id, current, scope)),
       ]);
+
+  const fewer = fewerLessonsText(
+    offDays?.ok ? offDays.value : [],
+    cancelled?.ok ? cancelled.value : 0,
+  );
 
   const absentRow = (student: AbsentRow) => (
     <li key={student.id} className="grid min-w-0 gap-2 py-3.5 first:pt-0 last:pb-0">
@@ -222,11 +240,7 @@ export default async function WeekPage({ params }: PageProps<"/app/[academySlug]
         </RollNotice>
       ) : (
         <>
-          {offDays?.ok && offDays.value.length > 0 ? (
-            <RollNotice tone="info">
-              {`Houve dias sem aula: ${offDays.value.map((p) => rangeText(p.startsOn, p.endsOn)).join("; ")}.`}
-            </RollNotice>
-          ) : null}
+          {fewer ? <RollNotice tone="info">{fewer}</RollNotice> : null}
 
           <div className="grid grid-cols-2 gap-3 sm:gap-6 lg:grid-cols-3">
             <WeekStat label="Aulas dadas" result={numbers!} text={(n) => String(n.lessons)} />

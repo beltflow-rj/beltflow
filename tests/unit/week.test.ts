@@ -52,7 +52,8 @@ vi.mock("@/lib/supabase/server", () => ({
     rpc: async (...args: unknown[]) => (db.rpc.push(args), { data: db.absent, error: null }),
   }),
 }));
-const { getWeekNumbers, listAbsentAll, withContacts } = await import("@/lib/data/week");
+const { countCancelledLessons, getWeekNumbers, listAbsentAll, withContacts } =
+  await import("@/lib/data/week");
 const { getCashTotals } = await import("@/lib/data/cash");
 const { studentContacts } = await import("@/lib/data/student-contacts");
 
@@ -107,6 +108,18 @@ describe("os números", () => {
       lessons: 0,
       rate: null,
     });
+  });
+
+  it("as canceladas uma a uma: do período, da academia e, para o professor, as dele", async () => {
+    const off = (id: string, over: Row = {}) => session(id, { status: "cancelled", ...over });
+    db.tables.class_sessions = [
+      ...[mine, off("a"), off("b", { instructor_id: "teacher-caio" })],
+      ...[off("antes", { session_date: "2026-12-19" }), off("fora", { academy_id: OTHER })],
+    ];
+    expect(await countCancelledLessons(ACADEMY, WEEK)).toBe(2);
+    expect(await countCancelledLessons(ACADEMY, WEEK, { instructorId: LIA })).toBe(1);
+    db.fails = "class_sessions";
+    await expect(countCancelledLessons(ACADEMY, WEEK)).rejects.toThrow("Falha ao carregar");
   });
 
   it("falha vira erro, e nunca zero", async () => {

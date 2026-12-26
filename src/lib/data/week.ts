@@ -61,6 +61,25 @@ export async function getWeekNumbers(
   };
 }
 
+/** Quantas aulas foram canceladas uma a uma no período: explicam a queda tanto quanto os dias sem aula. */
+export async function countCancelledLessons(
+  academyId: string,
+  { from, to }: WeekRange,
+  { instructorId = null }: Scope = {},
+): Promise<number> {
+  const supabase = await createClient();
+  const query = supabase
+    .from("class_sessions")
+    .select("id", { count: "exact", head: true })
+    .eq("academy_id", academyId)
+    .eq("status", "cancelled")
+    .gte("session_date", from)
+    .lte("session_date", to);
+  const { count, error } = await (instructorId ? query.eq("instructor_id", instructorId) : query);
+  if (error) throw new Error(WEEK_ERROR);
+  return count ?? 0;
+}
+
 export type AbsentStudent = {
   id: string;
   fullName: string;

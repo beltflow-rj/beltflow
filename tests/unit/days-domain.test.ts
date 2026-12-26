@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { eventText } from "@/components/actions/history";
-import { absencesText, absentAllText, rateText, weekRanges } from "@/components/days/week-view";
+import {
+  absencesText,
+  absentAllText,
+  fewerLessonsText,
+  rateText,
+  weekRanges,
+} from "@/components/days/week-view";
 import { noClassTrialText } from "@/components/leads/view";
 import { noClassSchema, plannedAbsenceSchema } from "@/features/days/schemas";
 import {
@@ -247,6 +253,13 @@ describe("Sua semana", () => {
     const gone = { awayUntil: null };
     expect(rateText(71)).toBe("71%");
     expect(rateText(null)).toBe("Sem dados");
+    const recess = { startsOn: "2026-12-24", endsOn: "2027-01-01" };
+    expect(fewerLessonsText([], 0)).toBeNull();
+    expect(fewerLessonsText([], 1)).toBe("1 aula foi cancelada.");
+    expect(fewerLessonsText([recess], 0)).toBe("Houve dias sem aula: de 24/12 a 01/01.");
+    expect(fewerLessonsText([recess], 3)).toBe(
+      "Houve dias sem aula: de 24/12 a 01/01. 3 aulas foram canceladas.",
+    );
     expect(absencesText({ absences: 1, everyLesson: true })).toBe("Faltou à única aula da semana");
     expect(absencesText({ absences: 3, everyLesson: true })).toBe("Faltou às 3 aulas da semana");
     expect(absencesText({ absences: 1, everyLesson: false })).toBe("Faltou a 1 aula");
