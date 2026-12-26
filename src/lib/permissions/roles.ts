@@ -226,8 +226,10 @@ export function canChooseAttendancePeriod(role: AcademyRole): boolean {
 
 /** Permissão extra do vínculo que dá poder de aprovar graduação (academy_memberships.permissions). */
 export const GRADUATION_APPROVE = "graduation.approve";
+/** Permissão extra do vínculo que deixa o professor dar baixa em pagamentos (academy_memberships.permissions). */
+export const PAYMENTS_RECORD = "payments.record";
 /** Todas as permissões extras aceitas pelo CHECK de academy_memberships.permissions. */
-export const MEMBER_PERMISSIONS = [GRADUATION_APPROVE, "payments.record"] as const;
+export const MEMBER_PERMISSIONS = [GRADUATION_APPROVE, PAYMENTS_RECORD] as const;
 
 /** O vínculo pode confirmar faixa e aprovar graduação? Dono, ou professor com a marca. */
 export function canApproveGraduation(role: AcademyRole, permissions: readonly string[]): boolean {
@@ -267,9 +269,6 @@ export function canVoidGraduation(
 //                          (portão do papel)                                   dono, financeiro; o professor
 //                          só com a marca (canRecordPayments)
 // ---------------------------------------------------------------------------
-
-/** Permissão extra do vínculo que deixa o professor dar baixa em pagamentos (academy_memberships.permissions). */
-export const PAYMENTS_RECORD = "payments.record";
 
 /** O vínculo pode registrar pagamento? Dono, financeiro, ou professor com a marca. */
 export function canRecordPayments(role: AcademyRole, permissions: readonly string[]): boolean {

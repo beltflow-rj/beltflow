@@ -138,6 +138,7 @@ const MIGRATIONS = [
 // SQLMURAL (Sprint 14) cria o Mural (N04 a N12).
 // SQLDAYS, SQLABS e SQLREADS (Sprint 19b): dias sem aula, ausência combinada e as leituras (N13 a N19); a exportação
 // (M73), o portal (P10) e o prazo do professor (S01, S02) mutam a versão em vigor, nelas.
+// SQLRECV (Sprint 19c): o professor que dá baixa (N20 a N23); recria set_graduation_approver (G06) e record_payment (F01).
 const [
   SQL,
   SQL04,
@@ -425,9 +426,9 @@ const MUTATIONS = [
   ],
   [
     "G06 admin liga a marca",
-    SQL04,
-    "perform private.require_role(v_m.academy_id, array['owner']::public.academy_role[]);",
-    "perform private.require_role(v_m.academy_id, array['owner', 'admin']::public.academy_role[]);",
+    SQLRECV,
+    "perform private.require_role(v_m.academy_id, array['owner']::public.academy_role[]);\n  select * into v_m from public.academy_memberships m where m.id = p_membership_id for update;\n  if v_m.status <> 'active' or v_m.role <> 'instructor' then raise",
+    "perform private.require_role(v_m.academy_id, array['owner', 'admin']::public.academy_role[]);\n  select * into v_m from public.academy_memberships m where m.id = p_membership_id for update;\n  if v_m.status <> 'active' or v_m.role <> 'instructor' then raise",
   ],
   [
     "G07 admin aprova graduação",
@@ -936,8 +937,8 @@ const MUTATIONS = [
   [
     "U06 permissão extra nova no TypeScript",
     ROLES,
-    "export const MEMBER_PERMISSIONS = [GRADUATION_APPROVE] as const;",
-    'export const MEMBER_PERMISSIONS = [GRADUATION_APPROVE, "graduation.void"] as const;',
+    "export const MEMBER_PERMISSIONS = [GRADUATION_APPROVE, PAYMENTS_RECORD] as const;",
+    'export const MEMBER_PERMISSIONS = [GRADUATION_APPROVE, PAYMENTS_RECORD, "graduation.void"] as const;',
   ],
   [
     "U07 marrom a partir dos 17 no TypeScript",
