@@ -1,7 +1,7 @@
 "use client";
 
 import { Ban, HandCoins } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 
 import { useOpenedBy } from "@/components/app/opened-by";
 import { useReportRow } from "@/components/app/row-results";
@@ -93,8 +93,14 @@ export function InvoiceActions({ slug, invoice, actions, today }: Props) {
     recordPaymentAction.bind(null, slug, invoice.id, userId),
     PAYMENT_FIELDS,
   );
-  const [cancelState, cancelAction, cancelPending, cancelInFlight] = useAttemptAction(
-    cancelInvoiceAction.bind(null, slug, invoice.id, userId),
+  // Em "A receber" e "Vencidas", a linha sai da lista junto com a resposta: quem a mostra é a lista (InvoiceRows).
+  const reportRow = useReportRow();
+  const [cancelState, cancelAction, cancelPending, cancelInFlight] = useAttemptAction<CancelResult>(
+    async (prev, formData) => {
+      const next = await cancelInvoiceAction(slug, invoice.id, userId, prev, formData);
+      if (next.status === "success") reportRow(invoice.id, next);
+      return next;
+    },
     REASON_FIELDS,
   );
 
@@ -123,12 +129,6 @@ export function InvoiceActions({ slug, invoice, actions, today }: Props) {
   const cancelSucceeded = cancelState.status === "success" && cancelState !== seenCancel;
   const payOpen = sheet === "pay" && !paySucceeded;
   const cancelOpen = sheet === "cancel" && !cancelSucceeded;
-
-  // Nos filtros "A receber" e "Vencidas", a linha sai da lista junto com a resposta: a lista a mostra no alto.
-  const reportRow = useReportRow();
-  useEffect(() => {
-    if (cancelState.status === "success") reportRow(invoice.id, cancelState);
-  }, [cancelState, invoice.id, reportRow]);
 
   function openPay() {
     renew();
