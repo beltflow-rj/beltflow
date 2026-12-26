@@ -20,15 +20,10 @@ import { attendancePath, homePath, missedRollsPath, studentPath } from "@/lib/cl
 import { requireAcademy } from "@/lib/data/academies";
 import { alertCounts, linkedInstructorId, refreshAlerts } from "@/lib/data/actions";
 import { listMissedRolls, listOpenSessionsBefore } from "@/lib/data/attendance";
+import { getCashTotals } from "@/lib/data/cash";
 import { listNoClassPeriods } from "@/lib/data/days";
 import { getAcademySettings } from "@/lib/data/students";
-import {
-  type AbsentStudent,
-  getWeekNumbers,
-  listAbsentAll,
-  receivedBetween,
-  withContacts,
-} from "@/lib/data/week";
+import { type AbsentStudent, getWeekNumbers, listAbsentAll, withContacts } from "@/lib/data/week";
 import { rangeText } from "@/lib/days/domain";
 import { formatBRL } from "@/lib/finance/money";
 import { can } from "@/lib/permissions/roles";
@@ -131,8 +126,8 @@ export default async function WeekPage({ params }: PageProps<"/app/[academySlug]
         can.seeFinance(role)
           ? loadSection(
               Promise.all([
-                receivedBetween(academy.id, current),
-                receivedBetween(academy.id, previous),
+                getCashTotals(academy.id, current),
+                getCashTotals(academy.id, previous),
               ]),
             )
           : null,
@@ -243,7 +238,7 @@ export default async function WeekPage({ params }: PageProps<"/app/[academySlug]
               <WeekStat
                 label="Entrou"
                 result={received}
-                text={formatBRL}
+                text={(totals) => formatBRL(totals.cents)}
                 className="col-span-2 lg:col-span-1"
               />
             ) : null}

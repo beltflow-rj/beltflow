@@ -79,6 +79,7 @@ describe("junto do Recebido", () => {
         summary: { ...base, ...over },
         monthLabel: "janeiro de 2027",
         overdueHref: "/x",
+        cashHref: "/c",
       }),
     );
   const LINE = "Conta pelo mês da mensalidade, e não pelo dia em que o dinheiro entrou.";

@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { HighlightCard, HighlightLink } from "@/components/app/highlight-card";
 import type { BeltinhoPose } from "@/components/app/beltinho";
 import { Card } from "@/components/ui/card";
@@ -111,10 +113,13 @@ export function FinanceSummaryView({
   summary,
   monthLabel,
   overdueHref,
+  cashHref,
 }: {
   summary: FinanceSummary;
   monthLabel: string;
   overdueHref: string;
+  /** O Caixa, que conta pelo dia do pagamento. */
+  cashHref: string;
 }) {
   const s = summary;
   // Mês sem nenhuma mensalidade gerada: uma frase em vez de cinco valores zerados.
@@ -163,7 +168,16 @@ export function FinanceSummaryView({
               </p>
             ) : null}
             <p>{highlight.text}</p>
-            <p className="text-sm">{RECEIVED_BY_MONTH}</p>
+            <p className="text-sm">
+              {RECEIVED_BY_MONTH} O de cada dia está no{" "}
+              <Link
+                href={cashHref}
+                className="text-brand -my-3 inline-block py-3 font-semibold underline underline-offset-4"
+              >
+                Caixa
+              </Link>
+              .
+            </p>
           </>
         }
         action={

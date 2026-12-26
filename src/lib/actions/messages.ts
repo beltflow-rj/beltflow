@@ -197,10 +197,14 @@ export type MessageValues = {
   vencimento?: string | null;
 };
 
+/** O nome numa linha só, sem caractere de controle. */
+export function plainName(name: string | null | undefined): string {
+  return (name ?? "").replace(UNSAFE_CHARS_GLOBAL, " ").trim();
+}
+
 /** Só o primeiro nome, sem caractere de controle. */
 export function firstName(fullName: string | null | undefined): string {
-  const clean = (fullName ?? "").replace(UNSAFE_CHARS_GLOBAL, " ").trim();
-  return clean.split(/\s+/)[0] ?? "";
+  return plainName(fullName).split(/\s+/)[0] ?? "";
 }
 
 function fieldText(field: MessageField, values: MessageValues): string | null {
@@ -209,10 +213,8 @@ function fieldText(field: MessageField, values: MessageValues): string | null {
       return firstName(values.nome) || null;
     case "aluno":
       return firstName(values.aluno) || null;
-    case "academia": {
-      const name = (values.academia ?? "").replace(UNSAFE_CHARS_GLOBAL, " ").trim();
-      return name || null;
-    }
+    case "academia":
+      return plainName(values.academia) || null;
     case "dias":
       return values.dias != null && Number.isFinite(values.dias) ? String(values.dias) : null;
     case "valor":

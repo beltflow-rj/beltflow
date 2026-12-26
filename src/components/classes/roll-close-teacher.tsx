@@ -1,19 +1,21 @@
 "use client";
 
 import { UserRoundCheck } from "lucide-react";
-import { startTransition, useActionState, useEffect, useRef } from "react";
+import { use, useEffect, useRef } from "react";
+import { useFormStatus } from "react-dom";
 
 import { useOpenedBy } from "@/components/app/opened-by";
+import { TeacherSwapContext, useTeacherSwap } from "@/components/classes/roll-close-swap";
 import { FormMessage, focusReply } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
 import { setSessionInstructorAction } from "@/features/attendance/actions";
-import { type ActionState, initialActionState, settleFormAction } from "@/lib/forms";
+import { initialActionState, settleFormAction } from "@/lib/forms";
 
 /**
  * Na confirmação de "Fechar chamada", quando quem fecha tem ficha de professor e a aula está no nome de outro: quem deu a
  * aula? O substituto põe no nome dele com um toque; quem só está fechando para o colega segue sem tocar em nada. Nunca
  * troca sozinho. É um botão, e não um formulário: já está dentro do de fechar. Fica montado depois da troca, para a
- * resposta continuar à vista.
+ * resposta continuar à vista. "Confirmar e fechar" espera a troca (roll-close-swap): fechar antes escondia a falha dela.
  */
 export function RollCloseTeacher({
   slug,
@@ -29,11 +31,9 @@ export function RollCloseTeacher({
   self: { id: string; fullName: string };
 }) {
   const userId = useOpenedBy();
-  const [state, swap, pending] = useActionState<ActionState, FormData>(
-    (prev, formData) =>
-      settleFormAction(() => setSessionInstructorAction(slug, sessionId, userId, prev, formData)),
-    initialActionState,
-  );
+  const own = useTeacherSwap();
+  const { state, pending, run } = use(TeacherSwapContext) ?? own;
+  const closing = useFormStatus().pending;
   const replyRef = useRef<HTMLParagraphElement>(null);
   const swapped = state.status === "success";
   // O botão tocado sai da tela: o foco vai para a resposta.
@@ -54,16 +54,28 @@ export function RollCloseTeacher({
         <strong className="font-bold">Quem deu esta aula?</strong> Ela está no nome de{" "}
         {instructor.fullName}. Se está certo, é só fechar.
       </p>
-      {state.status === "error" ? <FormMessage state={state} /> : null}
+      {state.status === "error" && !pending ? (
+        <>
+          <FormMessage state={state} />
+          <p className="text-pretty">
+            Tente de novo ou feche assim mesmo. Fechando, a aula{" "}
+            {state.unanswered ? "pode ficar" : "fica"} no nome de {instructor.fullName}.
+          </p>
+        </>
+      ) : null}
       <Button
         type="button"
         variant="outline"
         className="bg-card h-auto min-h-11 w-fit max-w-full px-4 py-2 text-left whitespace-normal"
-        disabled={pending}
+        disabled={pending || closing}
         onClick={() => {
           const formData = new FormData();
           formData.set("instructorId", self.id);
-          startTransition(() => swap(formData));
+          run(() =>
+            settleFormAction(() =>
+              setSessionInstructorAction(slug, sessionId, userId, initialActionState, formData),
+            ),
+          );
         }}
       >
         <UserRoundCheck aria-hidden />

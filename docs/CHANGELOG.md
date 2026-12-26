@@ -14,6 +14,11 @@
 - **Interessados** pede a turma ao agendar a experimental.
 - **Convite com a conta errada:** a tela diz e oferece sair, antes de a pessoa tentar aceitar.
 - **A mensagem do aviso de sumiço** não conta os dias que não tiveram aula.
+### Corrigido na revisão independente
+- **Ausência combinada** acaba quando o aluno treina de novo, e a ficha diz quando ele voltou. Tirar uma já vencida não deixa mais dois avisos.
+- **Desfazer dias sem aula** diz quais continuam parados por outro registro.
+- **Portal:** com recessos seguidos, acha o próximo treino depois do último.
+- **Agendar experimental** num dia sem aula avisa.
 
 ## Não lançado — Sprint 19b: os dias da academia (banco)
 > 26/12/2026. Contrato: `docs/sprints/sprint-19/CONTRACT.md`. Migrations `20270101002200` a `20270101002500`. As telas vêm depois.
@@ -28,8 +33,46 @@
 - **O professor mexe na chamada até 72 horas** depois do fim da aula (eram 48).
 - **O aviso de sumiço** não conta os dias sem aula nem os da ausência combinada.
 - **O portal** não anuncia treino em dia sem aula.
-- **Novas matrículas** não conta ficha repetida arquivada nem quem saiu e voltou no mesmo dia; a retenção também não conta a repetida como saída.
+- **Novas matrículas** não conta a ficha repetida, arquivada em até 7 dias depois do cadastro, nem quem saiu e voltou no mesmo dia; a retenção também não conta a repetida como saída.
 - **Scripts do banco:** cada branch pode ter o seu molde (`BF_TEMPLATE`, `node scripts/db-clones.mjs branch-template`).
+
+## Não lançado — Sprint 19a: o dinheiro do dia
+> 26/12/2026. Relatório: `docs/sprints/SPRINT_19.md`. Escolhas T7 a T16 em `docs/DECISIONS.md`. Sem migration.
+### Adicionado
+- **Caixa,** no Financeiro: quanto entrou hoje, na semana, no mês ou entre duas datas, pelo dia do pagamento, com o total de cada forma, quem pagou e quem registrou. Baixa em planilha e imprime.
+- **Vence em breve,** nas mensalidades: quem vence em até 7 dias, de qualquer mês, com o WhatsApp e a mensagem prontos.
+- **Recibo** em cada pagamento, na ficha e no Caixa: copiar ou abrir no WhatsApp.
+- **Primeira mensalidade:** "Este mês", "Mês que vem" ou outra data, com o valor e o vencimento de cada uma, em Novo aluno, Virou aluno e Ligar a um plano.
+### Mudou
+- **A cobrança do aluno novo** começa no mês que vem, se ninguém mudar. Antes começava no dia do cadastro.
+- **No papel,** o menu do app não sai mais.
+- **A data de início do plano** é obrigatória: em branco, a tela recusa. Antes valia hoje, e cobrava este mês sem ninguém escolher.
+- **O Caixa de um período longo** abre em cerca de 1 segundo. O total conta tudo, a tela mostra os 200 pagamentos mais recentes, e a planilha traz todos.
+### Documentos
+- Guia do financeiro: fechar o caixa, avisar antes de vencer e o recibo. Guia do mestre: quando começa a cobrança.
+
+## Não lançado — Calendário do piloto com meta mais cedo
+> 26/12/2026. Só documentos. Decisões PC0 a PC5 em `docs/DECISIONS.md`.
+### Mudou
+- **Meta:** subida em 08/01/2027 e primeiro dia em 18/01/2027. 15/02 continua como data limite.
+- **`docs/PILOT_CALENDAR.md`** refeito: a lista do que é do fundador, o que foi apertado, o que acontece se atrasar e quando pagar cada coisa.
+- **Repositório privado e academia do mestre** passam para depois da subida, em 11/01, com o termo assinado.
+
+## Não lançado — Revisão dos consertos do ensaio
+> 26/12/2026. Escolhas W16 a W19 em `docs/DECISIONS.md`. Sem migration.
+### Mudou
+- **Link do e-mail já usado, com uma conta aberta no aparelho:** a tela diz qual é a conta, com Continuar e Sair.
+- **O destaque da Visão geral** abre a chamada esquecida, ou a única do dia, em vez da lista.
+- **Ações:** o título conta só o que pede ação, o mesmo número do menu, e diz os prontos para avaliação à parte.
+- **Ficha de quem parou** diz a mensalidade em aberto antes de mandar encerrar o plano.
+### Corrigido
+- **Ligar de novo depois de anular um plano antigo** não sugere mais uma data que já passou.
+- **Troca de plano parada no meio:** o plano antigo não vem mais escolhido.
+- **Fechar a chamada** espera a troca de professor, e a falha dela fica à vista.
+- **Criar conta e Esqueci minha senha** respondem no mesmo tempo para quem tem conta e para quem não tem.
+- **Agenda de hoje** não esconde mais a aula esquecida nem a que está acontecendo.
+- **WhatsApp de fora do Brasil,** no site, não aparece mais como número daqui.
+- **Quem parou e ainda deve** aparece também com a busca de uma letra.
 
 ## Não lançado — Consertos do ensaio da primeira semana
 > 25/12/2026. Relatório: `docs/sprints/PILOT_WEEK_REHEARSAL.md`. Escolhas W1 a W15 em `docs/DECISIONS.md`. Sem migration.

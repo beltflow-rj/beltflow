@@ -285,6 +285,8 @@ test("app da academia: dono", async ({ page }) => {
     `${DEMO_BASE}/graduation/certificates`,
     `${DEMO_BASE}/graduation/rules`,
     `${DEMO_BASE}/finance`,
+    `${DEMO_BASE}/finance?status=due_soon`,
+    `${DEMO_BASE}/finance/cash?period=month`,
     `${DEMO_BASE}/finance/payments`,
     `${DEMO_BASE}/finance/plans`,
     `${DEMO_BASE}/finance/plans/new`,

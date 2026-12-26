@@ -7,11 +7,10 @@ import { loadSection } from "@/lib/sections";
 import { createClient } from "@/lib/supabase/server";
 
 // Sprint 19b — "Sua semana" (contrato docs/sprints/sprint-19/CONTRACT.md, seção 8). Tudo com a sessão de quem vê: a RLS
-// e as funções do banco decidem o que cada papel lê. O dinheiro é uma leitura à parte (receivedBetween), que a página só
-// chama para can.seeFinance. `instructorId`: só as aulas dele (o professor).
+// e as funções do banco decidem o que cada papel lê. O dinheiro é a leitura do Caixa (getCashTotals), que a página só chama
+// para can.seeFinance. `instructorId`: só as aulas dele (o professor).
 
 const WEEK_ERROR = "Falha ao carregar os números da semana.";
-const RECEIVED_ERROR = "Falha ao carregar o que entrou na semana.";
 const ABSENT_ERROR = "Falha ao carregar quem faltou a todas.";
 
 export type WeekRange = { from: string; to: string };
@@ -60,28 +59,6 @@ export async function getWeekNumbers(
     lessons: lessons.count ?? 0,
     rate: total === 0 ? null : Math.round((came / total) * 100),
   };
-}
-
-/**
- * Quanto entrou, em centavos: os pagamentos do período pelo dia do pagamento, sem os estornados, como no Caixa (19a). Só
- * para quem vê o Financeiro (can.seeFinance): para os outros, a RLS devolveria zero, e a tela mostraria um zero falso.
- */
-export async function receivedBetween(academyId: string, { from, to }: WeekRange): Promise<number> {
-  const supabase = await createClient();
-  const rows = await fetchAllRows(
-    (first, last) =>
-      supabase
-        .from("payments")
-        .select("id, amount_cents", { count: "exact" })
-        .eq("academy_id", academyId)
-        .is("reversed_at", null)
-        .gte("paid_on", from)
-        .lte("paid_on", to)
-        .order("id")
-        .range(first, last),
-    RECEIVED_ERROR,
-  );
-  return rows.reduce((sum, row) => sum + row.amount_cents, 0);
 }
 
 export type AbsentStudent = {

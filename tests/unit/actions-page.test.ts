@@ -53,6 +53,12 @@ vi.mock("@/lib/data/actions", () => ({
   refreshAlerts: async () => null,
   refreshGraduationAlerts: async () => null,
   listAlerts: async () => mocks.alerts,
+  alertCounts: async () => {
+    const open = mocks.alerts as { kind: string; status: string }[];
+    const of = (ready: boolean) =>
+      open.filter((a) => a.status === "open" && (a.kind === "graduation_ready") === ready).length;
+    return { byKind: { graduation_ready: of(true) }, total: open.length, pressing: of(false) };
+  },
   getMessageTemplates: async () => ({}),
   hasInstructorProfile: async (...args: unknown[]) => {
     mocks.asked.push(args);
@@ -124,7 +130,7 @@ describe("professor sem a ficha ligada ao acesso", () => {
   it("com aviso de outro tipo: conta o que há e continua dizendo o que falta", async () => {
     mocks.alerts = [certificate];
     const seen = await open();
-    expect(seen).toContain("1 aviso pedindo ação.");
+    expect(seen).toContain("1 aviso pede ação.");
     expect(seen).toContain("Ana (fictícia)");
     expect(seen).toContain(MISSING);
   });
@@ -200,6 +206,7 @@ describe("prontos para avaliação", () => {
         }),
       );
     const all = await html();
+    expect(all).toContain("1 aviso pede ação. 2 alunos prontos para avaliação.");
     expect(all).toContain("2 alunos cumprem os critérios de graduação. A avaliação é do mestre.");
     expect(all).toMatch(/<a[^>]*href="\/app\/academia-a\/graduation"[^>]*>Ver em Graduações/);
     expect(all).not.toMatch(/Aluno 1[01]/);

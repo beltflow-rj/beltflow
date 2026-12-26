@@ -31,6 +31,7 @@ import {
 } from "@/lib/actions/domain";
 import { requireAcademy } from "@/lib/data/academies";
 import {
+  alertCounts,
   getMessageTemplates,
   hasInstructorProfile,
   listAlerts,
@@ -143,8 +144,10 @@ export default async function ActionsPage({
   ]);
   const timeZone = settings.timezone;
   const today = todayIn(timeZone);
-  const [all, templates, linked, neverCame] = await Promise.all([
+  const [all, counts, templates, linked, neverCame] = await Promise.all([
     listAlerts(academy.id, { includeSnoozed: true }),
+    // O número do título é o do menu.
+    alertCounts(academy.id),
     getMessageTemplates(academy.id),
     role === "instructor" ? hasInstructorProfile(academy.id, membership.id) : true,
     // Falha sozinha: os avisos continuam na tela.
@@ -197,7 +200,12 @@ export default async function ActionsPage({
         title="Ações"
         description={
           <>
-            {actionsHeadline({ open: open.length, neverCame: neverCameCount, linked })}
+            {actionsHeadline({
+              pressing: counts.pressing,
+              ready: counts.byKind.graduation_ready,
+              neverCame: neverCameCount,
+              linked,
+            })}
             <span className="mt-1 block text-sm">
               {alertScopeText(role, canApproveGraduation(role, membership.permissions), linked)}
             </span>

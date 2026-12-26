@@ -5,7 +5,8 @@ import type { ReactNode } from "react";
 import { LinkPending } from "@/components/app/link-pending";
 import { SectionCard } from "@/components/app/section-card";
 import { Button } from "@/components/ui/button";
-import { getWeekNumbers, listAbsentAll, receivedBetween } from "@/lib/data/week";
+import { getCashTotals } from "@/lib/data/cash";
+import { getWeekNumbers, listAbsentAll } from "@/lib/data/week";
 import { rangeText, weekPath } from "@/lib/days/domain";
 import { formatBRL } from "@/lib/finance/money";
 import { loadSection } from "@/lib/sections";
@@ -59,7 +60,7 @@ export async function WeekHomeCard({ academyId, slug, today, instructorId, money
     Promise.all([
       getWeekNumbers(academyId, current, { instructorId }),
       listAbsentAll(academyId, current, { instructorId }),
-      money ? receivedBetween(academyId, current) : null,
+      money ? getCashTotals(academyId, current) : null,
     ]),
   );
   if (!result.ok)
@@ -77,7 +78,9 @@ export async function WeekHomeCard({ academyId, slug, today, instructorId, money
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:flex sm:flex-wrap sm:gap-x-10">
         <WeekNumber label="Aulas dadas">{lessons}</WeekNumber>
         <WeekNumber label="Presença">{rateText(rate)}</WeekNumber>
-        {received === null ? null : <WeekNumber label="Entrou">{formatBRL(received)}</WeekNumber>}
+        {received === null ? null : (
+          <WeekNumber label="Entrou">{formatBRL(received.cents)}</WeekNumber>
+        )}
       </dl>
       <p className="text-sm text-pretty">{absentAllText(absent)}</p>
     </Shell>

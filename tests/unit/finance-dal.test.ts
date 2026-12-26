@@ -249,6 +249,44 @@ describe("listInvoices", () => {
     expect(paid?.calls).toContainEqual(["eq", "status", "paid"]);
   });
 
+  it("filtro 'due_soon': de hoje a 7 dias, de qualquer mês, e só ele lê o contato", async () => {
+    const guardians = {
+      is_legal_guardian: true,
+      linked_at: "2026-12-01T10:00:00Z",
+      guardians: { id: "g", full_name: "Carla", phone: "+5521977776666", contact_opt_out: false },
+    };
+    const base = invoiceRow({ due_on: addDaysIso(today, 7) });
+    mocks.results.invoices = {
+      data: [
+        {
+          ...base,
+          students: {
+            ...base.students,
+            ...{ birth_date: addDaysIso(today, -3000), phone: null, contact_opt_out: false },
+            student_guardians: [guardians],
+          },
+        },
+      ],
+      error: null,
+      count: 1,
+    };
+    const { items, stopped } = await dal.listInvoices(ACADEMY, {
+      filter: "due_soon",
+      competence: "2020-01-01",
+    });
+    expect(items[0]).toMatchObject({ contact: { target: "guardian", name: "Carla" } });
+    expect(stopped).toBeNull();
+    const q = calls("invoices")[0]?.calls ?? [];
+    expect(q).toContainEqual(["eq", "academy_id", ACADEMY]);
+    expect(q).toContainEqual(["in", "status", ["open", "partial"]]);
+    expect(q).toContainEqual(["gte", "due_on", today]);
+    expect(q).toContainEqual(["lte", "due_on", addDaysIso(today, 7)]);
+    expect(q.some(([, column]) => column === "competence")).toBe(false);
+
+    await dal.listInvoices(ACADEMY, { filter: "pending" });
+    expect(JSON.stringify(calls("invoices")[1]?.calls)).not.toContain("phone");
+  });
+
   /** Theo, filho de Ana Lima (legal) e Beto Conceição; Bia Lima, adulta. */
   const family = () => {
     const guardian = (full_name: string, is_legal_guardian: boolean) => ({
@@ -306,6 +344,32 @@ describe("listInvoices", () => {
     expect(await found("a")).toEqual([]);
     expect((await dal.listInvoices(ACADEMY, { competence: "2026-12-15" })).items).toEqual([]);
     expect(calls("invoices")).toHaveLength(0);
+  });
+});
+
+describe("listStoppedOwing", () => {
+  it("lê todas as páginas, e o mês inválido nem consulta", async () => {
+    const row = (n: number) => ({
+      ...{ id: `i${n}`, status: "open", amount_cents: 18000, paid_cents: 0 },
+      students: {
+        ...{ id: `s${n}`, full_name: `Aluno ${String(n).padStart(4, "0")}` },
+        ...{ status: "inactive", archived_at: null },
+      },
+    });
+    const all = Array.from({ length: 1003 }, (_, n) => row(n));
+    mocks.results.invoices = (sent) => {
+      const [, from, to] = sent.find(([op]) => op === "range") as [string, number, number];
+      return { data: all.slice(from, to + 1), error: null, count: all.length };
+    };
+    const stopped = await dal.listStoppedOwing(ACADEMY, thisMonth);
+    expect(stopped).toHaveLength(1003);
+    expect(stopped.at(-1)).toEqual({
+      ...{ id: "s1002", name: "Aluno 1002", status: "inactive", archived: false },
+      balanceCents: 18000,
+    });
+    expect(calls("invoices")).toHaveLength(2);
+    expect(await dal.listStoppedOwing(ACADEMY, "2026-12-15")).toEqual([]);
+    expect(calls("invoices")).toHaveLength(2);
   });
 });
 

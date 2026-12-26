@@ -8,7 +8,7 @@ Para o fundador usar no primeiro dia com a academia do piloto. Cada bloco cabe e
 
 ## Antes do dia
 - Entrevista com o mestre feita (`docs/PILOT.md`) e os números de hoje anotados: frequência, inadimplência, retenção, matrículas e tempo administrativo.
-- Academia criada pela plataforma, colocada em piloto (Plataforma → Assinaturas → a academia → **"Colocar em piloto"**), e o convite do dono **aceito no dia da subida**. O link vale 7 dias e aparece uma vez só. Perdeu, venceu ou o e-mail saiu errado: "Gerar novo convite", na Plataforma.
+- Academia criada pela plataforma, colocada em piloto (Plataforma → Assinaturas → a academia → **"Colocar em piloto"**), e o convite do dono **aceito**. Ela só nasce com o termo assinado (`docs/PILOT_CALENDAR.md`, 11/01). O link vale 7 dias e aparece uma vez só. Perdeu, venceu ou o e-mail saiu errado: "Gerar novo convite", na Plataforma.
 - Com o mestre, por escrito: as turmas com dia e horário, os planos com preço e dia de vencimento, e quem dá aula.
 - A planilha de alunos em mãos, salva em CSV. Se as colunas forem diferentes do modelo, a importação pede para ligar cada uma ao campo certo. **Turma, Plano, Vencimento, Na faixa desde e Último grau em** poupam a maior parte do trabalho do primeiro dia: vale completar essas colunas antes. A **Data de matrícula** também: sem ela a ficha fica com a data da importação.
 - **Aparelhos:** celular ou computador com o navegador atualizado. No iPhone, iOS 16.4 ou mais novo (do iPhone 8 em diante). Pergunte antes qual celular o mestre e os professores usam no tatame: em iPhone mais antigo que isso o app pode abrir quebrado.

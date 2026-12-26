@@ -28,6 +28,8 @@ function query(table: string) {
     gte: (c: string, v: string) => keep((r) => (at(r, c) as string) >= v),
     lte: (c: string, v: string) => keep((r) => (at(r, c) as string) <= v),
     order: () => chain,
+    // Nenhum teste daqui passa de uma página.
+    limit: () => chain,
     range: (from: number, to: number) => {
       total = rows.length;
       rows = rows.slice(from, to + 1);
@@ -50,8 +52,8 @@ vi.mock("@/lib/supabase/server", () => ({
     rpc: async (...args: unknown[]) => (db.rpc.push(args), { data: db.absent, error: null }),
   }),
 }));
-const { getWeekNumbers, listAbsentAll, receivedBetween, withContacts } =
-  await import("@/lib/data/week");
+const { getWeekNumbers, listAbsentAll, withContacts } = await import("@/lib/data/week");
+const { getCashTotals } = await import("@/lib/data/cash");
 const { studentContacts } = await import("@/lib/data/student-contacts");
 
 const WEEK = { from: "2026-12-20", to: "2026-12-26" };
@@ -115,7 +117,15 @@ describe("os números", () => {
 
 it("quanto entrou: pelo dia do pagamento, sem o estornado, o de fora do período e o de outra academia", async () => {
   const payment = (id: string, amount_cents: number, over: Row = {}): Row => ({
-    ...{ id, amount_cents, academy_id: ACADEMY, paid_on: "2026-12-26", reversed_at: null },
+    ...{
+      id,
+      amount_cents,
+      academy_id: ACADEMY,
+      paid_on: "2026-12-26",
+      reversed_at: null,
+      method: "pix",
+      recorded_at: "2026-12-26T12:00:00Z",
+    },
     ...over,
   });
   db.tables.payments = [
@@ -123,9 +133,9 @@ it("quanto entrou: pelo dia do pagamento, sem o estornado, o de fora do período
     payment("estornado", 900, { reversed_at: "2026-12-26T12:00:00Z" }),
     ...[payment("antes", 700, { paid_on: "2026-12-19" }), payment("x", 1, { academy_id: OTHER })],
   ];
-  expect(await receivedBetween(ACADEMY, WEEK)).toBe(17050);
+  expect((await getCashTotals(ACADEMY, WEEK)).cents).toBe(17050);
   db.fails = "payments";
-  await expect(receivedBetween(ACADEMY, WEEK)).rejects.toThrow("Falha ao carregar o que entrou");
+  await expect(getCashTotals(ACADEMY, WEEK)).rejects.toThrow("Falha ao carregar o caixa");
 });
 
 describe("quem faltou a todas", () => {
