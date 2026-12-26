@@ -4,7 +4,7 @@
 --   K. limpeza, exclusão e Histórico.
 -- O relógio do envio é um parâmetro das funções private: as bordas do dia, do mês e do fuso são datas fixas.
 begin;
-select plan(171);
+select plan(173);
 
 create function pg_temp.u(p integer) returns uuid language sql immutable as $$ select ('00000000-0000-4000-8000-0000000000' || lpad(p::text, 2, '0'))::uuid $$;
 create function pg_temp.a() returns uuid language sql immutable as $$ select 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid $$;
@@ -427,6 +427,7 @@ select pg_temp.as_user(3);
 select results_eq($$ select student_name, balance_cents, contact_target, contact_name, contact_phone, contact_blocked from public.overdue_students(pg_temp.a()) $$,
   $$ values ('Sem Aparelho', 10000, 'student', 'Sem Aparelho', null, 'no_phone'), ('Criança Dois', 6000, 'guardian', 'Mãe De Dois', '21911110011', null),
             ('Adulto Um', 10000, 'student', 'Adulto Um', '21911110001', null) $$, 'I1: o professor com a marca vê quem atrasou, quanto falta e o contato certo; o que vence hoje, não');
+select is((select bool_or(has_more) from public.overdue_students(pg_temp.a())), false, 'I1b: e que não há mais nenhum');
 select is((select count(*)::int from public.invoices), 0, 'I2: e continua sem ler a tabela');
 select pg_temp.as_user(5);
 select throws_ok($$ select * from public.overdue_students(pg_temp.a()) $$, 'P0001', 'forbidden', 'I3: sem a marca, nada');
@@ -436,10 +437,22 @@ select pg_temp.as_user(4);
 select is((select count(*)::int from public.overdue_students(pg_temp.a())), 3, 'I5: o financeiro vê');
 reset role;
 select set_eq($$ select column_name::text from information_schema.columns where false union select unnest(p.proargnames[2:]) from pg_proc p where p.oid = 'public.overdue_students(uuid)'::regprocedure $$,
-  array['student_id', 'student_name', 'invoice_id', 'competence', 'balance_cents', 'due_on', 'contact_target', 'contact_name', 'contact_phone', 'contact_blocked'], 'I6: sem total, plano, desconto nem valor cheio');
+  array['student_id', 'student_name', 'invoice_id', 'competence', 'balance_cents', 'due_on', 'contact_target', 'contact_name', 'contact_phone', 'contact_blocked', 'has_more'], 'I6: sem total, plano, desconto nem valor cheio');
 update public.guardians set contact_opt_out = true where academy_id = pg_temp.a();
 select pg_temp.as_user(1);
 select results_eq($$ select contact_phone, contact_blocked from public.overdue_students(pg_temp.a()) where student_id = pg_temp.s(2) $$, $$ values (null::text, 'opt_out') $$, 'I7: quem não quer mensagens aparece sem telefone');
+
+reset role;
+savepoint many;
+insert into public.students (id, academy_id, full_name, birth_date, status, registration_number, data_notice_version)
+select ('5d000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, pg_temp.a(), 'Aluno Em Atraso', '1990-01-01', 'active', 1000 + n, 'v1' from generate_series(1, 498) n;
+insert into public.student_subscriptions (academy_id, student_id, plan_id, starts_on) select academy_id, id, pg_temp.i(90), '2026-01-01' from public.students where full_name = 'Aluno Em Atraso';
+insert into public.invoices (academy_id, student_id, subscription_id, plan_id, competence, due_on, base_amount_cents, discount_cents, amount_cents, paid_cents, status)
+select b.academy_id, b.student_id, b.id, b.plan_id, date_trunc('month', pg_temp.today() - 40)::date, pg_temp.today() - 40, 100, 0, 100, 0, 'open' from public.student_subscriptions b join public.students s on s.id = b.student_id where s.full_name = 'Aluno Em Atraso';
+select pg_temp.as_user(1);
+select results_eq($$ select count(*)::int, bool_and(has_more) from public.overdue_students(pg_temp.a()) $$, $$ values (500, true) $$, 'I8: com 501, vêm 500 e o aviso de que há mais');
+reset role;
+rollback to many;
 
 -- J. Outra academia ----------------------------------------------------------------------------------------------------------------
 select pg_temp.as_user(6);

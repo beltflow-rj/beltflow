@@ -380,7 +380,7 @@ $$;
 -- responsável legal; "não quer mensagens" tira o telefone.
 create function public.overdue_students(p_academy_id uuid)
 returns table (student_id uuid, student_name text, invoice_id uuid, competence date, balance_cents integer, due_on date,
-  contact_target text, contact_name text, contact_phone text, contact_blocked text)
+  contact_target text, contact_name text, contact_phone text, contact_blocked text, has_more boolean)
 language plpgsql stable security definer set search_path = ''
 as $$
 #variable_conflict use_column
@@ -392,7 +392,9 @@ begin
   v_today := private.today_in(p_academy_id);
   return query
     select s.id, s.full_name, i.id, i.competence, i.amount_cents - i.paid_cents, i.due_on,
-           case when m.minor then 'guardian' else 'student' end, c.name, case when c.blocked is null then c.phone end, c.blocked
+           case when m.minor then 'guardian' else 'student' end, c.name, case when c.blocked is null then c.phone end, c.blocked,
+           -- Só o sim ou não: quantos são ao todo não sai daqui.
+           count(*) over () > 500
     from public.invoices i
     join public.students s on s.id = i.student_id and s.academy_id = i.academy_id
     cross join lateral (select private.is_minor_on(s.birth_date, v_today) as minor) m

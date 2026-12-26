@@ -37,7 +37,7 @@ O título é o nome da academia. O texto nunca traz nome de pessoa, valor nem o 
 | `notice_reach(p_academy_id)` | uma linha por aluno e por quem lê por ele: `student_id`, `student_name`, `reader_name`, `relation` (`self`, `guardian`), `state` (`app`: recebe no celular; `account`: tem conta, sem aparelho; `no_account`) | |
 
 ### Dono, financeiro e professor com a marca
-`overdue_students(p_academy_id)`: até 500 mensalidades vencidas, da mais antiga: `student_id`, `student_name`, `invoice_id`, `competence`, `balance_cents`, `due_on`, `contact_target` (`student`, `guardian`), `contact_name`, `contact_phone`, `contact_blocked` (`opt_out`, `no_phone`, `no_legal_guardian` ou nulo). Uma linha por mês devido. Sem totais, caixa, planos nem descontos. O contato segue a regra das Ações. O administrador não chama: ele já lê o Financeiro.
+`overdue_students(p_academy_id)`: até 500 mensalidades vencidas, da mais antiga: `student_id`, `student_name`, `invoice_id`, `competence`, `balance_cents`, `due_on`, `contact_target` (`student`, `guardian`), `contact_name`, `contact_phone`, `contact_blocked` (`opt_out`, `no_phone`, `no_legal_guardian` ou nulo) e `has_more`, igual em todas as linhas: verdadeiro quando há mais de 500. **A tela tem de avisar:** "Há mais mensalidades em atraso. Estas são as 500 mais antigas." Uma linha por mês devido. Sem totais, caixa, planos nem descontos. O contato segue a regra das Ações. O administrador não chama: ele já lê o Financeiro.
 
 ### Recado para o aluno (20c)
 Tabela `student_messages`: `id`, `student_id`, `body` (1 a 500), `created_by`, `created_at`, `withdrawn_at`, `withdrawn_by`. Leem: dono, administrador e professor. O financeiro não.
