@@ -32,13 +32,13 @@ const linkFailed = (request: NextRequest, next: string) =>
   goTo(request, "/login", { error: "link", next });
 
 /**
- * O link de confirmar o cadastro, aberto de novo por quem já entrou: segue para o destino, em vez de "Entrar". Só
- * nesse tipo: o link da senha nova ou da troca de e-mail que não valeu ainda deixa algo por fazer, e o login diz o quê.
+ * O link de confirmar o cadastro, aberto de novo com uma conta aberta no aparelho: uma tela diz qual é ela, com
+ * Continuar e Sair, em vez de "Entrar". Seguir calado deixava a pessoa na conta de outra, sem saber. Só nesse tipo: o link da senha nova ou da troca de e-mail que não valeu ainda deixa algo por fazer, e o login diz o quê.
  */
 async function linkUsed(request: NextRequest, type: EmailOtpType, next: string) {
   const signedIn =
     (type === "email" || type === "signup") && (await getCurrentUser().catch(() => null)) !== null;
-  return signedIn ? goTo(request, next) : linkFailed(request, next);
+  return signedIn ? goTo(request, "/email-link/used", { next }) : linkFailed(request, next);
 }
 
 /**

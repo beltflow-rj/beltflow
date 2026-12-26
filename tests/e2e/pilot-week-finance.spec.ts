@@ -288,12 +288,21 @@ test("a mãe de dois: a conta nova manda abrir o e-mail, o link serve de novo, e
 
   const sent = new URL(await getConfirmationLink(email));
   const link = `/auth/confirm${sent.search}`;
-  for (let time = 0; time < 2; time++) {
-    // Na segunda vez o link já foi usado, e ela continua conectada.
-    await page.goto(link);
-    await page.getByRole("button", { name: "Confirmar e-mail" }).click();
-    await page.waitForURL((url) => url.pathname === invite);
-  }
+  await page.goto(link);
+  await page.getByRole("button", { name: "Confirmar e-mail" }).click();
+  await page.waitForURL((url) => url.pathname === invite);
+  // Na segunda vez o link já foi usado, e ela continua conectada: a tela diz em que conta, e ela segue.
+  await page.goto(link);
+  await page.getByRole("button", { name: "Confirmar e-mail" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Este link já foi usado ou venceu" }),
+  ).toBeVisible();
+  await expect(page.getByText(`Você está na conta ${email}.`)).toBeVisible();
+  await expectTapTarget(page.getByRole("button", { name: "Sair" }));
+  await expectTapTarget(page.getByRole("link", { name: "Continuar" }));
+  await expectNoHorizontalScroll(page);
+  await page.getByRole("link", { name: "Continuar" }).click();
+  await page.waitForURL((url) => url.pathname === invite);
   await acceptByApi(email, token);
 
   const total = "Em aberto dos seus filhos: R$ 240,00. Nada venceu ainda.";

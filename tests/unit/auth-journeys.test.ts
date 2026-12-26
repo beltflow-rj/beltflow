@@ -53,6 +53,7 @@ vi.mock("react", async (importOriginal) => {
 });
 
 import EmailLinkPage from "@/app/(auth)/email-link/page";
+import UsedLinkPage from "@/app/(auth)/email-link/used/page";
 import ForgotPasswordPage from "@/app/(auth)/forgot-password/page";
 import LoginPage from "@/app/(auth)/login/page";
 import SignUpPage from "@/app/(auth)/signup/page";
@@ -206,6 +207,7 @@ async function fakeAuth(input: string | URL, init: RequestInit = {}): Promise<Re
 type Screen = { path: string; html: string };
 const PAGES: Record<string, (props: never) => unknown> = {
   "/email-link": EmailLinkPage,
+  "/email-link/used": UsedLinkPage,
   "/forgot-password": ForgotPasswordPage,
   "/login": LoginPage,
   "/signup": SignUpPage,
@@ -595,12 +597,15 @@ describe("o link de confirmar aberto de novo", () => {
     return used;
   }
 
-  it("quem continua conectado segue para o app ou o portal, e não para Entrar", async () => {
+  it("quem continua conectado lê em que conta está, e Continuar leva ao app ou ao portal, e não para Entrar", async () => {
     for (const next of ["/portal", "/app", INVITE]) {
       auth.accounts.clear();
       mocks.cookies.clear();
       const used = await confirmed(next);
-      expect((await press(await visit(used))).path).toBe(next);
+      const screen = await press(await visit(used));
+      expect(new URL(screen.path, SITE).pathname).toBe("/email-link/used");
+      expect(screen.html).toContain(EMAIL);
+      expect(link(screen, "Continuar")).toBe(next);
     }
   });
 
