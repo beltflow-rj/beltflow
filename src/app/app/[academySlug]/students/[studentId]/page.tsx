@@ -10,6 +10,7 @@ import {
   IdCard,
   Info,
   ListChecks,
+  MessageSquareText,
   NotebookPen,
   Pencil,
   TriangleAlert,
@@ -36,6 +37,7 @@ import { ReceivePanel } from "@/components/finance/receive/receive-panel";
 import { planBrief, statusNotice } from "@/components/finance/student/view";
 import { PlannedAbsencePanel } from "@/components/days/planned-absence";
 import { PlannedAbsenceBadge } from "@/components/days/planned-absence-badge";
+import { StudentMessagePanel } from "@/components/student-messages/message-panel";
 import { BeltChip } from "@/components/students/belt-chip";
 import {
   ActiveNotice,
@@ -84,6 +86,7 @@ import {
   listGuardians,
   STUDENT_HISTORY_LIMIT,
 } from "@/lib/data/students";
+import { messageReaders, sentMessages } from "@/lib/data/student-messages";
 import { initials } from "@/lib/people";
 import {
   DEGREE_CERTIFICATE_TEXT,
@@ -270,6 +273,7 @@ export default async function StudentPage({
     optOut,
     competitions,
     planned,
+    messages,
   ] = await Promise.all([
     getAcademySettings(academy.id),
     getStudent(academy.id, id.data, {
@@ -330,6 +334,18 @@ export default async function StudentPage({
           getAcademySettings(academy.id).then(({ timezone }) =>
             getPlannedAbsence(academy.id, id.data, todayIn(timezone)),
           ),
+        )
+      : null,
+    // Recado para o aluno (Sprint 20c): o financeiro não vê nem escreve. Falha sozinho.
+    can.writeStudentMessages(role)
+      ? loadSection(
+          Promise.all([
+            messageReaders(id.data),
+            sentMessages(academy.id, id.data, {
+              userId: user.id,
+              onlyOwn: role === "instructor",
+            }),
+          ]),
         )
       : null,
   ]);
@@ -485,6 +501,7 @@ export default async function StudentPage({
     { id: "dados", label: "Dados" },
     { id: "responsaveis", label: "Responsáveis" },
     ...(showPortal ? [{ id: "portal", label: "Portal" }] : []),
+    ...(messages ? [{ id: "recado", label: "Recado" }] : []),
     { id: "turmas", label: "Turmas" },
     ...(showAttendance ? [{ id: "frequencia", label: "Frequência" }] : []),
     ...(showGraduation ? [{ id: "graduacao", label: "Graduação" }] : []),
@@ -767,6 +784,32 @@ export default async function StudentPage({
             />
           ) : null}
 
+          {messages ? (
+            <SectionCard
+              id="recado"
+              title="Recado para o aluno"
+              icon={<MessageSquareText />}
+              tone="green"
+              description="Ele lê no portal. Do menor de 18 anos, quem lê é o responsável legal."
+            >
+              {messages.ok ? (
+                <StudentMessagePanel
+                  slug={academy.slug}
+                  studentId={student.id}
+                  studentName={student.fullName}
+                  readers={messages.value[0]}
+                  sent={messages.value[1]}
+                  timeZone={timeZone}
+                />
+              ) : (
+                <SectionUnavailable>
+                  Não foi possível carregar os recados agora. Recarregue a página para tentar de
+                  novo.
+                </SectionUnavailable>
+              )}
+            </SectionCard>
+          ) : null}
+
           <SectionCard id="turmas" title="Turmas" icon={<CalendarDays />}>
             {enrollments.ok ? (
               <ClassesSection
@@ -953,9 +996,9 @@ export default async function StudentPage({
           {student.notes !== null ? (
             <SectionCard
               id="observacoes"
-              title="Observações"
+              title="Observações da equipe"
               icon={<NotebookPen />}
-              description="Visíveis só para dono, administradores e professores."
+              description="O aluno nunca vê. Só dono, administradores e professores."
               contentClassName="grid gap-5"
             >
               <NoteForm slug={academy.slug} studentId={student.id} />

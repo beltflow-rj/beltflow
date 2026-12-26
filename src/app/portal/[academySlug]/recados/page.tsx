@@ -5,15 +5,16 @@ import Link from "next/link";
 import { LinkPending } from "@/components/app/link-pending";
 import { PortalAnnouncements } from "@/components/portal/announcement-list";
 import { PortalPageTitle } from "@/components/portal/page-title";
+import { PortalStudentMessages } from "@/components/portal/student-messages";
 import { portalPath, readStudentParam } from "@/components/portal/view";
 import { requirePortal } from "@/lib/auth/portal";
-import { listPortalAnnouncements } from "@/lib/data/portal";
+import { listPortalAnnouncements, listPortalMessages } from "@/lib/data/portal";
 
 export const metadata: Metadata = { title: "Recados" };
 
 /**
- * Recados do Mural (Sprint 14): todos os que valem hoje para o aluno, os da academia toda e os das turmas
- * dele. Não é uma aba: chega-se pelo "Ver todos" do Início, e a volta leva o filho escolhido.
+ * Recados: os escritos para o aluno (Sprint 20c) e os do Mural (Sprint 14) que valem hoje para ele, os da academia toda e
+ * os das turmas dele. Não é uma aba: chega-se pelo "Ver todos" do Início, e a volta leva o filho escolhido.
  */
 export default async function PortalAnnouncementsPage({
   params,
@@ -22,7 +23,11 @@ export default async function PortalAnnouncementsPage({
   const { academySlug } = await params;
   const sp = await searchParams;
   const portal = await requirePortal(academySlug, readStudentParam(sp.aluno));
-  const announcements = await listPortalAnnouncements(portal);
+  const [announcements, messages] = await Promise.all([
+    listPortalAnnouncements(portal),
+    listPortalMessages(portal),
+  ]);
+  const forGuardian = portal.student.relation === "guardian";
   return (
     <>
       <Link
@@ -39,14 +44,31 @@ export default async function PortalAnnouncementsPage({
       </Link>
       <PortalPageTitle
         title="Recados"
-        description="Os recados para a academia toda e para as suas turmas. Cada um sai daqui quando deixa de valer."
+        description="Os que a academia escreveu para você e os do Mural, para todos."
         guardianDescription={(name) =>
-          `Os recados para a academia toda e para as turmas de ${name}. Cada um sai daqui quando deixa de valer.`
+          `Os que a academia escreveu para ${name} e os do Mural, para todos.`
         }
         studentName={portal.student.studentName}
-        forGuardian={portal.student.relation === "guardian"}
+        forGuardian={forGuardian}
       />
-      <PortalAnnouncements announcements={announcements} />
+      <PortalStudentMessages
+        key={portal.student.studentId}
+        studentId={portal.student.studentId}
+        studentName={portal.student.studentName}
+        forGuardian={forGuardian}
+        messages={messages}
+      />
+      <section aria-labelledby="board-title" className="grid gap-4">
+        <div className="grid gap-1">
+          <h2 id="board-title" className="text-xl font-extrabold tracking-[-0.02em]">
+            Mural
+          </h2>
+          <p className="text-muted-foreground text-[0.9375rem] text-pretty">
+            Para a academia toda e para as turmas. Cada um sai daqui quando deixa de valer.
+          </p>
+        </div>
+        <PortalAnnouncements announcements={announcements} />
+      </section>
     </>
   );
 }

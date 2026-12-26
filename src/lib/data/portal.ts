@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { dbDate, parseRows, untyped } from "@/lib/actions/db";
 import type { PortalAnnouncement } from "@/lib/announcements/domain";
-import type { PortalSession } from "@/lib/auth/portal";
+import type { PortalSession, PortalStudentContext } from "@/lib/auth/portal";
 import type { CertificateSnapshot } from "@/lib/certificates/types";
 import {
   AGE_DIVISIONS,
@@ -19,6 +19,7 @@ import { isCertificateLogoPath, readCertificateLogo, toSnapshot } from "@/lib/da
 import { isUuid } from "@/lib/data/classes";
 import { dbErrorKey } from "@/lib/errors";
 import { balanceCents } from "@/lib/finance/domain";
+import { type PortalMessage, recentMessages } from "@/lib/student-messages/domain";
 import { BELT_LABELS, todayIn } from "@/lib/students/domain";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
@@ -391,6 +392,39 @@ export async function listPortalInvoices(target: PortalTarget): Promise<PortalIn
   });
   if (error) failPortal(error, "as mensalidades");
   return withoutReplaced((data ?? []).map(mapInvoice));
+}
+
+/**
+ * Os recados que a equipe escreveu para o aluno (Sprint 20c), do mais novo ao mais antigo, até 50. Os retirados não vêm, e as
+ * observações da equipe não passam por aqui.
+ */
+export async function listPortalMessages(target: PortalTarget): Promise<PortalMessage[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("portal_student_messages", {
+    p_academy_slug: target.academy.slug,
+    p_student_id: target.student.studentId,
+  });
+  if (error) failPortal(error, "os recados");
+  return (data ?? []).map((m) => ({
+    id: m.id,
+    body: m.body,
+    author: m.author_name,
+    createdAt: m.created_at,
+  }));
+}
+
+/** Os recados recentes de cada aluno que a conta vê, para o Início. Só quem tem algum. */
+export async function recentPortalMessages(
+  portal: Pick<PortalSession, "academy" | "students">,
+  now: Date = new Date(),
+): Promise<{ student: PortalStudentContext; messages: PortalMessage[] }[]> {
+  const all = await Promise.all(
+    portal.students.map(async (student) => ({
+      student,
+      messages: recentMessages(await listPortalMessages({ academy: portal.academy, student }), now),
+    })),
+  );
+  return all.filter(({ messages }) => messages.length > 0);
 }
 
 /** O que falta pagar dos filhos que a conta vê, somado, e quanto disso já venceu. Em centavos. */
