@@ -51,6 +51,7 @@ import { getMessageTemplates, studentAlerts } from "@/lib/data/actions";
 import { missedRollsOfAlerts } from "@/lib/data/alert-missed-rolls";
 import { getContactOptOut } from "@/lib/data/contact-opt-out";
 import {
+  certifiesDegrees,
   listCertificatesForGraduations,
   listStudentCertificateSteps,
 } from "@/lib/data/certificates";
@@ -75,7 +76,12 @@ import {
   STUDENT_HISTORY_LIMIT,
 } from "@/lib/data/students";
 import { initials } from "@/lib/people";
-import { graduationNoticeText, latestActiveGraduation } from "@/lib/graduation/student-view";
+import {
+  DEGREE_CERTIFICATE_TEXT,
+  graduationNoticeText,
+  isUncertifiedDegree,
+  latestActiveGraduation,
+} from "@/lib/graduation/student-view";
 import {
   allowedStatusTargets,
   can,
@@ -370,7 +376,18 @@ export default async function StudentPage({
     graduation.ok && graduation.value ? latestActiveGraduation(graduation.value[1]) : null;
   const query = await searchParams;
   // Só na volta de "Aprovar graduação" e de "Confirmar faixa atual".
-  const graduationNotice = graduationNoticeText(query.graduacao, latest);
+  const approved = graduationNoticeText(query.graduacao, latest);
+  // Aprovado um grau, o mestre procurava o certificado, que esta academia não emite.
+  const degrees =
+    approved && latest?.kind === "promotion"
+      ? await loadSection(certifiesDegrees(academy.id))
+      : null;
+  const graduationNotice =
+    graduation.ok &&
+    graduation.value &&
+    isUncertifiedDegree(latest, graduation.value[1], degrees?.ok ? degrees.value : null)
+      ? `${approved} ${DEGREE_CERTIFICATE_TEXT}`
+      : approved;
   const voidableId =
     latest && canVoidGraduation(role, membership.permissions, latest.approvedBy, user.id)
       ? latest.id
