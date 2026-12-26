@@ -57,7 +57,13 @@ insert into guard_exceptions values
   ('public.export_academy_data(uuid)', 'D-S10-3: o dono exporta os dados também na suspensa (o dado é da academia)'),
   ('public.dismiss_onboarding(uuid)', 'preferência pessoal (esconder os primeiros passos), não é dado da academia'),
   ('public.send_support_message(uuid, text, text, text)', 'pedir ajuda à BeltFlow vale justamente na suspensa'),
-  ('public.set_support_message_status(uuid, text)', 'plataforma: marca a mensagem como vista ou resolvida');
+  ('public.set_support_message_status(uuid, text)', 'plataforma: marca a mensagem como vista ou resolvida'),
+  -- Sprint 20b: desligar avisos é da pessoa e vale sempre; o envio (chave de serviço) só pega academia ativa.
+  ('public.remove_push_device(text, text)', 'a pessoa desliga o próprio aparelho'),
+  ('public.set_notice_preference(text, text, boolean)', 'a pessoa escolhe os próprios avisos'),
+  ('public.stop_notice_emails(uuid, uuid)', 'parar de receber e-mail, sem login (chave de serviço)'),
+  ('public.claim_notices(timestamp with time zone, boolean, integer, integer)', 'envio: só pega academias ativas (chave de serviço)'),
+  ('public.report_notice(uuid, text, uuid[], integer)', 'envio: o resultado do que já saiu (chave de serviço)');
 
 -- Corpos sem comentários; grava = INSERT/UPDATE/DELETE/MERGE em public, storage ou private, ou
 -- EXECUTE dinâmico; fecho transitivo (chama outra função que grava).

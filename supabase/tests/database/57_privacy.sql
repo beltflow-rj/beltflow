@@ -266,6 +266,14 @@ end $$;
 insert into public.student_declared_belt_dates (student_id, academy_id, belt_since) values (pg_temp.id('kid'), pg_temp.id('A'), pg_temp.d(-300));
 -- A ausência que ele combinou (Sprint 19b).
 insert into public.student_planned_absences (academy_id, student_id, away_until) values (pg_temp.id('A'), pg_temp.id('kid'), pg_temp.d(20));
+-- O recado, os avisos que saíram por ele, o aparelho e as preferências da mãe (Sprint 20).
+insert into public.student_messages (academy_id, student_id, body, created_by) values (pg_temp.id('A'), pg_temp.id('kid'), 'qzmarca treinou muito bem hoje', pg_temp.id('dono'));
+insert into public.notices (academy_id, user_id, kind, ref, student_id, channel, status, delivery_id, claimed_at) values
+  (pg_temp.id('A'), pg_temp.id('mae_conta'), 'student_message', 'recado do cenário', pg_temp.id('kid'), 'push', 'sent', gen_random_uuid(), now()),
+  (pg_temp.id('A'), pg_temp.id('mae_conta'), 'announcement', 'mural do cenário', null, 'push', 'sent', gen_random_uuid(), now());
+insert into public.push_devices (academy_id, user_id, session_id, endpoint, p256dh, auth_secret) values
+  (pg_temp.id('A'), pg_temp.id('mae_conta'), gen_random_uuid(), 'https://web.push.apple.com/mae', 'B' || repeat('a', 86), repeat('a', 22));
+insert into public.notice_preferences (academy_id, user_id, muted) values (pg_temp.id('A'), pg_temp.id('mae_conta'), '{graduation}');
 -- A outra academia: um aluno com a mesma conta do aluno "duplo" de A.
 insert into public.students (id, academy_id, profile_id, full_name, birth_date, status, registration_number, data_notice_version)
 values ('5b000000-0000-4000-8000-000000000001', pg_temp.id('B'), '8a000000-0000-4000-8000-000000000003', 'Qzduplo Em B', '1985-05-05', 'active', 1, 'v1');
@@ -332,8 +340,8 @@ select is(pg_temp.fingerprint(), pg_temp.v('fp'), 'C5: e também não grava nada
 select set_eq($$ select distinct split_part(split_part(t, ':', 1), '.', 2) from pg_temp.kid_traces() t $$,
   $$ values ('alert_events'), ('alerts'), ('audit_logs'), ('certificates'), ('competition_entries'), ('competition_results'),
             ('graduations'), ('guardians'), ('invoices'), ('lead_events'), ('payments'), ('portal_invitations'), ('profiles'),
-            ('student_notes'), ('student_status_events'), ('student_subscriptions'), ('students') $$,
-  'D1: antes, o marcador está nas 17 tabelas com texto do aluno (a prova não é vazia)');
+            ('student_messages'), ('student_notes'), ('student_status_events'), ('student_subscriptions'), ('students') $$,
+  'D1: antes, o marcador está nas 18 tabelas com texto do aluno (a prova não é vazia)');
 create temporary table report on commit drop as
   select row_number() over () as n, r.* from private.erase_student(pg_temp.id('kid'), true) r;
 select is_empty($$ select * from pg_temp.kid_traces() $$,
@@ -350,8 +358,12 @@ select is((select count(*)::int from public.student_notes where student_id = pg_
           + (select count(*)::int from public.student_guardians where student_id = pg_temp.id('kid'))
           + (select count(*)::int from public.portal_invitations where student_id = pg_temp.id('kid') or guardian_id = pg_temp.id('mae'))
           + (select count(*)::int from public.student_planned_absences where student_id = pg_temp.id('kid'))
+          + (select count(*)::int from public.student_messages where student_id = pg_temp.id('kid'))
+          + (select count(*)::int from public.notices where student_id = pg_temp.id('kid') or user_id = pg_temp.id('mae_conta'))
+          + (select count(*)::int from public.push_devices where user_id = pg_temp.id('mae_conta'))
+          + (select count(*)::int from public.notice_preferences where user_id = pg_temp.id('mae_conta'))
           + (select count(*)::int from public.student_declared_belt_dates where student_id = pg_temp.id('kid')), 0,
-  'D5: observações, vínculos, convites, ausência combinada e datas da planilha somem por inteiro');
+  'D5: observações, recados, avisos, aparelhos, vínculos, convites, ausência combinada e datas da planilha somem por inteiro');
 select results_eq($$ select snapshot ->> 'student_name', revocation_reason, revoked_at is not null, revoked_by is not null
                      from public.certificates where graduation_id = pg_temp.id('g1') order by number $$,
   $$ values ('Aluno removido a pedido', 'Removido a pedido', true, true), ('Aluno removido a pedido', 'Removido a pedido', true, false) $$,
@@ -645,23 +657,24 @@ select is_empty($$
     and c.column_name in ('student_id', 'guardian_id', 'lead_id', 'invoice_id', 'graduation_id', 'entry_id', 'alert_id',
                           'converted_student_id', 'subscription_id', 'profile_id')
     and c.table_name <> all ('{alert_events,alerts,attendance,attendance_mark_clock,certificates,class_enrollments,
-      competition_entries,competition_results,graduations,guardians,invoices,lead_events,leads,payments,platform_payments,
-      portal_invitations,student_declared_belt_dates,student_guardians,student_notes,student_planned_absences,student_ranks,student_status_events,
+      competition_entries,competition_results,graduations,guardians,invoices,lead_events,leads,notices,payments,platform_payments,
+      portal_invitations,student_declared_belt_dates,student_guardians,student_messages,student_notes,student_planned_absences,student_ranks,student_status_events,
       student_subscriptions,students}'::text[]) $$,
   'L1: nenhuma tabela nova com dado do aluno ficou fora da exclusão');
 select is_empty($$
   select c.table_name || '.' || c.column_name from information_schema.columns c
   where c.table_schema = 'public' and c.data_type in ('text', 'character varying', 'jsonb', 'json', 'ARRAY')
     and c.table_name = any ('{alert_events,alerts,attendance,attendance_mark_clock,certificates,class_enrollments,
-      competition_entries,competition_results,graduations,guardians,invoices,lead_events,leads,payments,portal_invitations,
-      profiles,student_declared_belt_dates,student_guardians,student_notes,student_planned_absences,student_ranks,student_status_events,
+      competition_entries,competition_results,graduations,guardians,invoices,lead_events,leads,notices,payments,portal_invitations,
+      profiles,student_declared_belt_dates,student_guardians,student_messages,student_notes,student_planned_absences,student_ranks,student_status_events,
       student_subscriptions,students}'::text[])
     and c.table_name || '.' || c.column_name <> all ('{
       alert_events.note,alerts.details,certificates.snapshot,certificates.revocation_reason,competition_entries.weight_division,
       competition_results.notes,graduations.justification,graduations.notes,graduations.void_reason,guardians.full_name,
       guardians.search_name,guardians.email,guardians.phone,invoices.cancel_reason,lead_events.outcome,lead_events.note,
       leads.full_name,leads.phone,leads.email,leads.participant_first_name,leads.message,payments.reference,
-      payments.reversal_reason,portal_invitations.email,portal_invitations.token_hash,profiles.full_name,student_notes.body,
+      payments.reversal_reason,portal_invitations.email,portal_invitations.token_hash,profiles.full_name,student_messages.body,student_notes.body,
+      notices.kind,notices.ref,notices.channel,notices.status,
       student_status_events.reason,student_subscriptions.notes,student_subscriptions.void_reason,students.full_name,
       students.search_name,students.email,students.phone,students.photo_path,
       alert_events.kind,alert_events.channel,alert_events.outcome,alert_events.reason,alert_events.evidence,alerts.kind,

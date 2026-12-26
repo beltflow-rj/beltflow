@@ -158,6 +158,10 @@ with request as (
     "student_status_events": {"from_status": ["De", "enum", "student_status"],
       "to_status": ["Para", "enum", "student_status"], "reason": ["Motivo"], "changed_by": ["Mudada por"]},
     "certificates": {"approver_name": ["Nome de quem aprovou"], "signatures": ["Outras assinaturas"]},
+    "student_messages": {"body": ["Recado"], "created_by": ["Escrito por"], "withdrawn_at": ["Retirado em"],
+      "withdrawn_by": ["Retirado por"]},
+    "notices": {"kind": ["Assunto", "enum", "notice"], "channel": ["Por onde", "enum", "notice_channel"],
+      "status": ["Situação", "enum", "notice_status"], "finished_at": ["Resposta em"]},
     "storage.objects": {"uploaded_by": ["Enviada por"]},
     "profiles": {"full_name": ["Nome na conta"], "created_at": ["Conta criada em"]},
     "alerts": {"kind": ["Aviso", "enum", "alert"], "status": ["Situação", "enum", "alert_status"],
@@ -193,6 +197,12 @@ with request as (
       "certificate_issued": "Certificado emitido", "graduation_voided": "Graduação anulada",
       "not_certifiable": "A graduação não pede certificado", "planned_absence": "Ausência combinada",
       "no_class_days": "Não houve aula nesses dias"},
+    "notice": {"staff_overdue": "Quem atrasou, para quem dá baixa", "invoice_due_soon": "Mensalidade perto de vencer",
+      "invoice_overdue": "Mensalidade em atraso", "announcement": "Recado novo no Mural", "no_class": "Dia sem aula",
+      "graduation": "Grau ou faixa nova", "student_message": "Recado para o aluno"},
+    "notice_channel": {"push": "Notificação no celular", "email": "E-mail"},
+    "notice_status": {"sending": "Enviando", "sent": "Enviado", "unknown": "Sem resposta do serviço", "retry": "Vai tentar de novo",
+      "failed": "Não enviado"},
     "contact": {"reached": "Conversamos", "no_answer": "Não atendeu", "left_message": "Deixei recado",
       "message_sent": "Mensagem enviada"},
     "exception": {"world_champion": "Campeão mundial adulto na faixa", "prior_kids_green": "Foi faixa verde no infantil",
@@ -262,6 +272,14 @@ with request as (
   union all
   select 5, p.who, n.created_at, 'student_notes', n.id::text, null, to_jsonb(n), 'Anotação interna da equipe'
   from person p join public.student_notes n on n.student_id = p.id
+  union all
+  select 5, p.who, m.created_at, 'student_messages', m.id::text, 'Recado da equipe para o aluno, lido no portal', to_jsonb(m), null
+  from person p join public.student_messages m on m.student_id = p.id
+  union all
+  -- Sem quem recebeu: numa lista do aluno, seria o código da conta do responsável.
+  select 13, p.who, n.claimed_at, 'notices', n.id::text, 'Aviso enviado pelo aplicativo ou por e-mail',
+         to_jsonb(n) - array['user_id', 'ref', 'delivery_id', 'claimed_at', 'next_try_at', 'attempts'], null
+  from person p join public.notices n on n.student_id = p.id
   union all
   select 6, p.who, e.changed_at, 'student_status_events', e.id::text, null, to_jsonb(e), null
   from person p join public.student_status_events e on e.student_id = p.id
@@ -372,6 +390,22 @@ with request as (
   left join choice v on v.domain = 'login' and v.value = l.payload ->> 'action'
   where c.asked
   group by c.who, c.id, c.caution, coalesce(v.label, l.payload ->> 'action'), l.ip_address
+  union all
+  select 16, c.who, d.created_at, 'push_devices', d.id::text, 'Aparelho que recebe avisos', jsonb_build_object(
+           'Serviço do navegador', split_part(d.endpoint, '/', 3), 'Último registro', d.seen_at), c.caution
+  from account c cross join academy a join public.push_devices d on d.user_id = c.id and d.academy_id = a.id
+  where c.asked
+  union all
+  select 16, c.who, null, 'notice_preferences', c.id::text, 'Avisos que a pessoa desligou',
+         jsonb_build_object('Desligados', array_to_string(f.muted, ', ')), c.caution
+  from account c cross join academy a join public.notice_preferences f on f.user_id = c.id and f.academy_id = a.id
+  where c.asked
+  union all
+  -- Os avisos que chegaram a esta conta; os que falam do aluno da lista já saíram na parte 13.
+  select 16, c.who, n.claimed_at, 'notices', n.id::text, 'Aviso enviado a esta conta',
+         to_jsonb(n) - array['user_id', 'student_id', 'ref', 'delivery_id', 'claimed_at', 'next_try_at', 'attempts'], c.caution
+  from account c cross join academy a join public.notices n on n.user_id = c.id and n.academy_id = a.id
+  where c.asked and not exists (select 1 from student s where s.id = n.student_id)
   union all
   -- A mesma pessoa na equipe da academia.
   select 16, c.who, m.created_at, 'academy_memberships', m.id::text, 'Também é da equipe da academia', to_jsonb(m),
@@ -551,7 +585,7 @@ with request as (
   group by w.n, w.key, w.position, w.label, w.is_author, w.changed
 ), subject (part, name, for_guardian) as (
   values (1, 'Leia antes', true), (2, 'Ficha do aluno', false), (3, 'Responsáveis', true), (4, 'Foto', false),
-    (5, 'Observações da equipe', false), (6, 'Mudanças de situação', false), (7, 'Turmas', false),
+    (5, 'Observações e recados da equipe', false), (6, 'Mudanças de situação', false), (7, 'Turmas', false),
     (8, 'Presenças', false), (9, 'Faixas e graduações', false), (10, 'Certificados', false), (11, 'Campeonatos', false),
     (12, 'Planos, mensalidades e pagamentos', false), (13, 'Avisos da academia', false), (14, 'Interessado', true),
     (15, 'Convites do portal', true), (16, 'Conta de acesso', true), (17, 'Nome citado em outros textos', true),
