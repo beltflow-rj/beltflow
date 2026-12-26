@@ -281,8 +281,10 @@ test("a pessoa escolhe, o e-mail para com um botão e volta por ali", async ({ p
   const board = page.getByRole("switch", { name: "Recado novo no Mural" });
   await expect(board).toHaveAttribute("aria-checked", "true");
   await waitForHydration(board);
-  await board.click();
+  // Pelo teclado: o Safari não dá foco a um botão tocado com o dedo ou o mouse.
+  await board.press("Enter");
   await expect(board).toHaveAttribute("aria-checked", "false");
+  await expect(board).toBeEnabled();
   await expect(board).toBeFocused();
   await page.reload();
   await expect(board).toHaveAttribute("aria-checked", "false");
