@@ -112,6 +112,7 @@ begin
   insert into public.no_class_period_classes (academy_id, period_id, class_id) values (v_a, v_note, v_class);
   insert into public.student_planned_absences (academy_id, student_id, away_until, created_by) values (v_a, v_student, v_today, v_owner);
   insert into public.student_messages (academy_id, student_id, body, created_by) values (v_a, v_student, p_mark || ' treinou bem', v_owner);
+  insert into public.student_message_recipients (academy_id, message_id, user_id) select v_a, m.id, v_owner from public.student_messages m where m.academy_id = v_a;
   insert into public.academy_notice_settings (academy_id, invoice_overdue) values (v_a, true);
   insert into public.notice_preferences (academy_id, user_id, muted) values (v_a, v_owner, '{staff_overdue}');
   insert into public.notice_turns (academy_id, turn_at) values (v_a, now());

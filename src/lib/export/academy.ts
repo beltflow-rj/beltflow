@@ -75,7 +75,7 @@ export const EXPORT_FILES: Record<ExportSubject, { file: string; description: st
   },
   student_messages: {
     file: "recados-para-alunos.csv",
-    description: "Os recados da equipe para cada aluno, inclusive os retirados.",
+    description: "Os recados da equipe para cada aluno, com quem pode ler, inclusive os retirados.",
   },
 };
 
@@ -260,6 +260,7 @@ export const EXPORT_COLUMN_LABELS: Record<string, string> = {
   updated_at: "Atualizado em",
   title: "Título",
   body: "Texto",
+  reader_names: "Quem pode ler",
   class_names: "Turmas",
   expires_on: "Vale até",
   published_at: "Publicado em",
@@ -407,7 +408,7 @@ export const EXPORT_SUBJECT_COLUMNS: Record<ExportSubject, readonly string[]> = 
     "id",
   ],
   student_planned_absences: ["student_name", "away_until", "created_at", "student_id"],
-  student_messages: ["student_name", "body", "created_at", "withdrawn_at", "student_id", "id"],
+  student_messages: ["student_name", "body", "reader_names", "created_at", "withdrawn_at", "student_id", "id"],
   certificates: [
     "student_name",
     "number",

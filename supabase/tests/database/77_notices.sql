@@ -4,7 +4,7 @@
 --   K. limpeza, exclusão e Histórico.
 -- O relógio do envio é um parâmetro das funções private: as bordas do dia, do mês e do fuso são datas fixas.
 begin;
-select plan(175);
+select plan(177);
 
 create function pg_temp.u(p integer) returns uuid language sql immutable as $$ select ('00000000-0000-4000-8000-0000000000' || lpad(p::text, 2, '0'))::uuid $$;
 create function pg_temp.a() returns uuid language sql immutable as $$ select 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid $$;
@@ -54,6 +54,10 @@ create function pg_temp.who(p_now timestamptz, p_kind text, p_email boolean defa
 create function pg_temp.claim(p_now timestamptz, p_email integer default 0, p_max integer default 50) returns table (who integer, kind text, channel text, total integer, delivery uuid)
 language sql volatile as $$
   select right(c.user_id::text, 2)::integer, c.kind, c.channel, c.total, c.delivery_id from private.claim_academy_notices(pg_temp.a(), p_now, true, p_email, p_max) c $$;
+-- Os recados postos direto na tabela, com a lista de quem lê agora.
+create function pg_temp.everyone_reads() returns void language sql as $$
+  insert into public.student_message_recipients (academy_id, message_id, user_id)
+  select m.academy_id, m.id, r.user_id from public.student_messages m cross join lateral private.portal_readers(m.academy_id, m.student_id) r on conflict do nothing $$;
 grant execute on all functions in schema pg_temp to authenticated, anon, service_role;
 
 -- A. O que é fechado -------------------------------------------------------------------------
@@ -242,7 +246,16 @@ rollback to days;
 
 -- Graduação e recado para o aluno.
 insert into public.student_messages (id, academy_id, student_id, body, created_at) values (pg_temp.i(40), pg_temp.a(), pg_temp.s(2), 'Texto que não sai', pg_temp.at());
+insert into public.student_message_recipients (academy_id, message_id, user_id) values (pg_temp.a(), pg_temp.i(40), pg_temp.u(11));
 select is(pg_temp.who(pg_temp.at(), 'student_message') || '|' || pg_temp.who(pg_temp.at(3, '10:01'), 'student_message'), '11:push|', 'E17: o recado avisa só o responsável conferido, por 3 dias');
+savepoint list;
+update public.student_guardians set verified_at = now(), verified_by = pg_temp.u(1) where guardian_id = '6a000000-0000-4000-8000-000000000012';
+select pg_temp.device(12);
+select is(pg_temp.who(pg_temp.at(), 'student_message'), '11:push', 'E17b: o segundo responsável, conferido depois do envio, não recebe o aviso');
+rollback to list;
+delete from public.student_guardians where guardian_id = '6a000000-0000-4000-8000-000000000011' and student_id = pg_temp.s(2);
+select is(pg_temp.who(pg_temp.at(), 'student_message'), '', 'E17c: quem perdeu o vínculo também não, mesmo estando na lista');
+rollback to list;
 update public.student_messages set withdrawn_at = now() where id = pg_temp.i(40);
 select is(pg_temp.who(pg_temp.at(), 'student_message'), '', 'E18: retirado antes de sair, não avisa');
 update public.student_messages set withdrawn_at = null where id = pg_temp.i(40);
@@ -346,6 +359,7 @@ delete from public.notices;
 update public.student_messages set withdrawn_at = null, created_at = now();
 select pg_temp.device(11);
 insert into public.student_messages (academy_id, student_id, body) values (pg_temp.b(), pg_temp.s(5), 'x');
+select pg_temp.everyone_reads();
 select pg_temp.device(15, pg_temp.b());
 create temporary table out (n integer, r jsonb) on commit drop;
 grant all on out to service_role;
@@ -372,6 +386,7 @@ insert into public.push_devices (academy_id, user_id, session_id, endpoint, p256
 select pg_temp.a(), s.profile_id, s.profile_id, pg_temp.ep(s.profile_id::text), pg_temp.pk(), pg_temp.ak() from public.students s where s.full_name = 'Aluno Grande';
 insert into public.student_messages (academy_id, student_id, body) select pg_temp.a(), s.id, 'x' from public.students s where s.full_name = 'Aluno Grande';
 insert into public.student_messages (academy_id, student_id, body) values (pg_temp.b(), pg_temp.s(5), 'y');
+select pg_temp.everyone_reads();
 update public.notice_turns set turn_at = case when academy_id = pg_temp.a() then now() - interval '2 days' else now() - interval '1 day' end, checked_at = null;
 truncate since; insert into since values (clock_timestamp());
 set local role service_role;

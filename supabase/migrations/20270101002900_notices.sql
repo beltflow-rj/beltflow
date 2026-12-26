@@ -507,6 +507,8 @@ as $$
     union all
     select r.user_id, 'student_message', m.id::text, m.student_id, null, null, false
     from public.student_messages m join reader r on r.student_id = m.student_id
+    -- Só quem estava na lista na hora do envio, e ainda pode ler.
+    join public.student_message_recipients w on w.message_id = m.id and w.user_id = r.user_id
     where m.academy_id = p_academy_id and m.withdrawn_at is null and m.created_at > p_now - interval '3 days'
   ), device as materialized (
     select distinct d.user_id from private.live_devices(p_academy_id) d where p_push
@@ -747,6 +749,7 @@ begin
       delete from public.push_devices d where d.academy_id = p_academy_id and d.user_id = v_id;
       delete from public.notice_preferences p where p.academy_id = p_academy_id and p.user_id = v_id;
       delete from public.notices n where n.academy_id = p_academy_id and n.user_id = v_id;
+      delete from public.student_message_recipients c where c.academy_id = p_academy_id and c.user_id = v_id;
     end if;$p$);
 end
 $do$;

@@ -6,7 +6,7 @@
 -- responsável legal conferido do menor. Fica separado de student_notes, que é da equipe: nenhuma função daqui a lê.
 -- Não há edição: o recado é retirado e, se for o caso, escrito de novo.
 --
--- Não destrutiva: uma tabela e funções novas. A exportação, as exclusões, o desfazer da importação e as frases do
+-- Não destrutiva: duas tabelas e funções novas. A exportação, as exclusões, o desfazer da importação e as frases do
 -- Histórico ganham a tabela no corpo EM VIGOR (private.patch_function): esta migration não desfaz o que outra acrescentou.
 -- =============================================================================
 
@@ -29,6 +29,22 @@ comment on table public.student_messages is
   'withdraw_student_message; o portal lê só por portal_student_messages. Não tem relação com student_notes.';
 create index student_messages_student_idx on public.student_messages (student_id, created_at desc);
 create index student_messages_recent_idx on public.student_messages (academy_id, created_at);
+
+-- Quem estava em "Quem vai ler" na hora do envio. Só eles leem: o segundo responsável conferido depois, ou o aluno que fez 18
+-- anos, não vê o que foi escrito para outra pessoa. Perdeu o vínculo, deixa de ler: a regra do portal continua valendo junto.
+create table public.student_message_recipients (
+  academy_id  uuid not null references public.academies (id) on delete restrict,
+  message_id  uuid not null references public.student_messages (id) on delete cascade,
+  user_id     uuid not null references public.profiles (id) on delete cascade,
+  primary key (message_id, user_id)
+);
+comment on table public.student_message_recipients is
+  'As contas que podem ler cada recado, gravadas no envio (Sprint 20c). Fechada para a API: só send_student_message grava, e '
+  'só portal_student_messages, os avisos e a exportação leem.';
+create index student_message_recipients_user_idx on public.student_message_recipients (user_id);
+create index student_message_recipients_academy_idx on public.student_message_recipients (academy_id);
+alter table public.student_message_recipients enable row level security;
+revoke all on public.student_message_recipients from public, anon, authenticated, service_role;
 
 create trigger student_messages_audit after insert or update or delete on public.student_messages
   for each row execute function private.audit_row();
@@ -83,8 +99,8 @@ declare
   v_s public.students;
   v_id uuid;
   v_tz text;
-  -- O navegador manda a quebra de linha do formulário como CR+LF.
-  v_body text := btrim(replace(p_body, E'\r\n', E'\n'), E' \n');
+  -- O navegador manda a quebra de linha do formulário como CR+LF. A tabulação, de quem colou de uma planilha, vira espaço.
+  v_body text := btrim(replace(replace(p_body, E'\r\n', E'\n'), E'\t', ' '), E' \n');
 begin
   select * into v_s from public.students s where s.id = p_student_id;
   -- O aluno de outra academia e o que não existe dão a mesma resposta.
@@ -117,6 +133,8 @@ begin
   exception when check_violation or not_null_violation then
     raise exception 'student_message_invalid';
   end;
+  insert into public.student_message_recipients (academy_id, message_id, user_id)
+  select v_s.academy_id, v_id, r.user_id from private.portal_readers(v_s.academy_id, v_s.id) r;
   return v_id;
 end;
 $$;
@@ -152,6 +170,7 @@ begin
     from public.student_messages m
     left join public.profiles p on p.id = m.created_by
     where m.academy_id = v_academy and m.student_id = p_student_id and m.withdrawn_at is null
+      and exists (select 1 from public.student_message_recipients c where c.message_id = m.id and c.user_id = (select auth.uid()))
     order by m.created_at desc, m.id
     limit 50;
 end;
@@ -202,7 +221,15 @@ begin
   perform private.patch_function('public.export_academy_data(uuid)',
     '''student_planned_absences'', (', $p$'student_messages', (
       select coalesce(jsonb_agg(jsonb_build_object(
-        'student_name', s.full_name, 'body', m.body, 'created_at', m.created_at, 'withdrawn_at', m.withdrawn_at,
+        'student_name', s.full_name, 'body', m.body,
+        'reader_names', (select coalesce(jsonb_agg(distinct n.name order by n.name), '[]'::jsonb)
+                         from public.student_message_recipients c
+                         cross join lateral (
+                           select x.full_name from public.students x where x.academy_id = p_academy_id and x.profile_id = c.user_id
+                           union all
+                           select g.full_name from public.guardians g where g.academy_id = p_academy_id and g.profile_id = c.user_id) n (name)
+                         where c.message_id = m.id),
+        'created_at', m.created_at, 'withdrawn_at', m.withdrawn_at,
         'student_id', m.student_id, 'id', m.id)
         order by m.created_at, m.id), '[]'::jsonb)
       from public.student_messages m
@@ -210,7 +237,7 @@ begin
       where m.academy_id = p_academy_id),
     'student_planned_absences', ($p$);
   perform private.patch_function('private.erase_academy(uuid, text)',
-    '''portal_invitations'', ''alert_events''', '''student_messages'', ''portal_invitations'', ''alert_events''');
+    '''portal_invitations'', ''alert_events''', '''student_message_recipients'', ''student_messages'', ''portal_invitations'', ''alert_events''');
   perform private.patch_function('private.erase_student(uuid, boolean)',
     '-- A tabela é da Sprint 10d: pode não existir neste banco.', $p$delete from public.student_messages m where m.student_id = v_s.id;
     get diagnostics v_n = row_count;

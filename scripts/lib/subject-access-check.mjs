@@ -334,7 +334,7 @@ export function checkSubjectAccess(check, database) {
   );
   // A conta da mãe só sai na lista dela.
   const answerFor = (tbl) =>
-    /^auth\.|\.(profiles|push_devices|notice_preferences)$/.test(tbl) ? forMother : rows;
+    /^auth\.|\.(profiles|push_devices|notice_preferences|student_message_recipients)$/.test(tbl) ? forMother : rows;
   const missing = erased.filter(({ tbl, rec }) => {
     // As cópias de um recado saem pelo texto, sem repetir o que é igual: a conferência dos textos, adiante, cobra.
     if (rec.entity === "announcements") return false;

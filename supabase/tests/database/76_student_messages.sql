@@ -2,7 +2,7 @@
 --   A. grants; B. quem escreve; C. regras do texto e da quantidade; D. quem lê; E. retirar; F. observação nunca vaza;
 --   G. outra academia; H. Histórico; I. suspensa; J. a regra de quem lê é a do portal.
 begin;
-select plan(62);
+select plan(75);
 
 create function pg_temp.u(p integer) returns uuid language sql immutable as $$ select ('00000000-0000-4000-8000-0000000000' || lpad(p::text, 2, '0'))::uuid $$;
 create function pg_temp.a() returns uuid language sql immutable as $$ select 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid $$;
@@ -83,6 +83,10 @@ update public.student_messages set created_at = now() - interval '1 day' where s
 select pg_temp.as_user(3);
 select lives_ok($$ select public.send_student_message(pg_temp.s(1), 'No outro dia') $$, 'C11: no dia seguinte volta a poder');
 
+select pg_temp.as_user(5);
+select lives_ok($$ insert into ids select 'tab', public.send_student_message(pg_temp.s(4), E'Seg\t19h\nQua\t20h') $$, 'C12: a tabulação colada de uma planilha não é recusada');
+select is((select body from public.student_messages where id = pg_temp.id('tab')), E'Seg 19h\nQua 20h', 'C13: vira espaço');
+
 -- D. Quem lê ----------------------------------------------------------------------------------
 select results_eq($$ select reader_name, relation, has_app from public.student_message_readers(pg_temp.s(2)) $$, $$ values ('Mãe Conferida', 'guardian', false) $$,
   'D1: antes de enviar, só o responsável legal conferido aparece');
@@ -93,11 +97,36 @@ select results_eq($$ select body, author_name from public.portal_student_message
   $$ values ('Traga o quimono azul na sexta.', 'msg1@beltflow.test') $$, 'D4: a mãe lê o do filho, com o nome de quem escreveu');
 select throws_ok($$ select * from public.portal_student_messages('recado-a', pg_temp.s(4)) $$, 'P0001', 'not_found', 'D5: e não o do filho que fez 18');
 select pg_temp.as_user(13);
-select is((select count(*)::int from public.portal_student_messages('recado-a', pg_temp.s(4))), 1, 'D6: que agora ele mesmo lê');
+select is((select count(*)::int from public.portal_student_messages('recado-a', pg_temp.s(4))), 2, 'D6: que agora ele mesmo lê');
 select pg_temp.as_user(12);
 select throws_ok($$ select * from public.portal_student_messages('recado-a', pg_temp.s(2)) $$, 'P0001', 'not_found', 'D7: o pai sem conferência não lê');
 select pg_temp.as_user(14);
 select throws_ok($$ select * from public.portal_student_messages('recado-a', pg_temp.s(2)) $$, 'P0001', 'not_found', 'D8: nem quem não é responsável legal');
+
+-- D2. A lista de quem lê é a da hora do envio ------------------------------------------------------
+reset role;
+savepoint later;
+update public.student_guardians set verified_at = now(), verified_by = pg_temp.u(1) where guardian_id = '6a000000-0000-4000-8000-000000000012' and student_id = pg_temp.s(2);
+select pg_temp.as_user(12);
+select is((select count(*)::int from public.portal_student_messages('recado-a', pg_temp.s(2))), 0, 'D9: o segundo responsável, conferido depois, abre o portal e não vê o recado antigo');
+select pg_temp.as_user(3);
+select public.send_student_message(pg_temp.s(2), 'Agora para os dois.');
+select pg_temp.as_user(12);
+select results_eq($$ select body from public.portal_student_messages('recado-a', pg_temp.s(2)) $$, $$ values ('Agora para os dois.') $$, 'D10: e lê os que vierem');
+select pg_temp.as_user(11);
+select is((select count(*)::int from public.portal_student_messages('recado-a', pg_temp.s(2))), 2, 'D11: a primeira continua lendo os dois');
+reset role;
+rollback to later;
+-- Fez 18 anos, com conta própria: o recado era para a mãe.
+update public.students set birth_date = (private.today_in(pg_temp.a()) - interval '18 years')::date, profile_id = pg_temp.u(9) where id = pg_temp.s(2);
+select pg_temp.as_user(9);
+select is((select count(*)::int from public.portal_student_messages('recado-a', pg_temp.s(2))), 0, 'D12: aos 18 anos, ele não lê o que foi escrito para a mãe');
+select pg_temp.as_user(11);
+select throws_ok($$ select * from public.portal_student_messages('recado-a', pg_temp.s(2)) $$, 'P0001', 'not_found', 'D13: nem ela lê mais');
+reset role;
+rollback to later;
+select ok(not has_table_privilege(r, 'public.student_message_recipients', p), 'D14: ninguém da API alcança a lista guardada: ' || r || ', ' || p)
+from unnest(array['anon', 'authenticated', 'service_role']) r, unnest(array['select', 'insert, update, delete']) p;
 
 -- E. Retirar --------------------------------------------------------------------------------------
 select pg_temp.as_user(5);
