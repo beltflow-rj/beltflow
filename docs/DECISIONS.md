@@ -873,6 +873,10 @@ Escolhas de detalhe do contrato, tomadas sem ele; **a confirmar**:
 | W13 | A prévia de gerar mensalidades mostra os nomes: até 10 à vista, e mais que isso em "Ver nomes" | "1 mensalidade será gerada", sem dizer de quem |
 | W14 | No portal, a mensalidade cancelada some quando há outra valendo no mês, e quem tem mais de um filho vê o total em aberto deles | A mãe lia o mesmo mês duas vezes, e somava de cabeça |
 | W15 | Depois de criar a conta: "Agora, abra o seu e-mail", igual para quem já tinha conta | A tela não dizia o próximo passo, e não pode revelar quem tem conta |
+| W16 | Criar conta e Esqueci minha senha levam **2 segundos ou pouco mais** para todos | O tempo dizia quem tem conta. **Custo:** a espera. Se o e-mail demorar mais que isso, a resposta sai aos 4 segundos |
+| W17 | Link de confirmar o e-mail já usado, com uma conta aberta no aparelho: uma tela diz qual é ela, com Continuar e Sair | Seguir calado deixava a pessoa na conta de outra da casa |
+| W18 | Ligação anulada com o motivo "Troca de plano…" não traz o plano de volta. Muda a Y1 | Quem parava a troca no meio a desfazia sem ver. Quem escreve outro motivo continua com o plano escolhido: o banco só guarda o motivo |
+| W19 | A chamada esquecida de hoje, quando é uma só e sem dúvida, abre direto do destaque | Eram dois passos, e a lista abria em outra aula |
 
 ## Quem pede para ver os próprios dados (25/12/2026, tomadas sem o fundador; **a confirmar**)
 | # | Decisão | Por quê |
