@@ -14,6 +14,7 @@ import { DaySlotOpenForm } from "@/components/classes/day-slot-open-form";
 import { RollNotice } from "@/components/classes/roll-notice";
 import { AcademyDashboard } from "@/components/finance/dashboard/dashboard-cards";
 import { LeadsHomeCard, LeadsSpamNotice } from "@/components/leads/home-card";
+import { WeekHomeCard, WeekHomeCardLoading } from "@/components/days/week-home-card";
 import { DismissOnboardingForm } from "@/components/onboarding/dismiss-form";
 import { OnboardingCard } from "@/components/onboarding/onboarding-card";
 import { PortalWaitingNotice } from "@/components/portal-access/waiting-notice";
@@ -54,6 +55,7 @@ import { academyOnboarding, onboardingVisible } from "@/lib/data/onboarding";
 import { countGuardiansWaiting } from "@/lib/data/portal-access";
 import { countStudents, countToComplete, getAcademySettings } from "@/lib/data/students";
 import { isAcademyReadOnly } from "@/lib/data/subscription";
+import { offDayLines } from "@/lib/days/domain";
 import { financePath } from "@/lib/finance/paths";
 import { graduationPath } from "@/lib/graduation/paths";
 import { type AcademyRole, can, canManageTeam } from "@/lib/permissions/roles";
@@ -125,6 +127,8 @@ async function todaySlots(
 ): Promise<{
   date: string;
   slots: DaySlot[];
+  /** Hoje, no todo ou em parte, é dia sem aula: uma frase por registro. */
+  off: string[];
   overnight: DaySlot[];
   shown: DaySlot[];
   openBefore: number;
@@ -137,7 +141,7 @@ async function todaySlots(
   const early =
     can.takeAttendance(role) &&
     minutesOfDay(formatTimeInZone(now.toISOString(), timezone)) < LONGEST_CLASS_MINUTES;
-  const [{ slots }, yesterday, openBefore, missedRolls] = await Promise.all([
+  const [{ slots, off, offPeriods }, yesterday, openBefore, missedRolls] = await Promise.all([
     listDaySlots(academyId, timezone, date, { role, now }),
     early
       ? loadSection(listDaySlots(academyId, timezone, addDaysIso(date, -1), { role, now }))
@@ -160,6 +164,7 @@ async function todaySlots(
   return {
     date,
     slots,
+    off: offDayLines(off, offPeriods),
     overnight,
     shown: pickHomeSlots(slots, now, HOME_SLOTS),
     openBefore: readOnly ? 0 : open,
@@ -246,6 +251,7 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
   const activeTeam = team.filter((m) => m.status === "active").length;
   const graduation = can.seeGraduation(role);
 
+  const offText = today.off.join(" ");
   const highlight = homeHighlight({
     role,
     fullName: user.fullName,
@@ -266,7 +272,10 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
     readOnly: today.readOnly,
     instructorId: ownProfile?.ok ? ownProfile.value : null,
     missedBefore: ownMissed?.ok ? ownMissed.value : [],
+    offToday: offText || null,
   });
+  // O dia inteiro sem aula já está escrito no destaque: a agenda não repete.
+  const offInAgenda = highlight.description === offText ? "" : offText;
   const ready = openAlerts?.ok ? openAlerts.value.ready : 0;
   /** O horário da aula que o destaque abre. */
   const opens = highlight.action?.kind === "open" ? highlight.action.slot.scheduleId : null;
@@ -386,7 +395,9 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
           </CardTitle>
           <CardDescription>
             {lessons === 0
-              ? "Nenhuma aula na grade para hoje."
+              ? today.off.length > 0
+                ? "Hoje não tem aula."
+                : "Nenhuma aula na grade para hoje."
               : lessons === 1
                 ? "1 aula hoje."
                 : `${lessons} aulas hoje.`}
@@ -420,6 +431,11 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
             ) : null}
           </RowResults>
         </CardContent>
+        {offInAgenda ? (
+          <CardContent>
+            <RollNotice tone="info">{offInAgenda}</RollNotice>
+          </CardContent>
+        ) : null}
         {today.missed === 0 ? null : (
           <CardContent>
             <RollNotice tone="warning">
@@ -465,6 +481,19 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
         : lessons > 0
           ? [notices, momentCards, firstSteps]
           : [notices, firstSteps, momentCards]}
+
+      {/* O professor sem a ficha ligada não tem aulas suas para mostrar. */}
+      {can.seeAbsentAll(role) && (role !== "instructor" || (ownProfile?.ok && ownProfile.value)) ? (
+        <Suspense fallback={<WeekHomeCardLoading slug={slug} today={today.date} />}>
+          <WeekHomeCard
+            academyId={academy.id}
+            slug={slug}
+            today={today.date}
+            instructorId={role === "instructor" && ownProfile?.ok ? ownProfile.value : null}
+            money={can.seeFinance(role)}
+          />
+        </Suspense>
+      ) : null}
 
       {dashboard ? <AcademyDashboard academyId={academy.id} slug={slug} role={role} /> : null}
 
