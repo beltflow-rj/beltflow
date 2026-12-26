@@ -460,6 +460,7 @@ describe("Gerar mensalidades", () => {
       canChangeStatus: true,
       preview: {
         toCreate: 0,
+        students: [],
         totalCents: 0,
         dueDates: [],
         moved: 0,

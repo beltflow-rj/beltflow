@@ -221,6 +221,9 @@ export function dueDatesText(dueDates: readonly GenerationDueDate[]): string {
   return new Intl.ListFormat("pt-BR").format(dueDates.map((d) => `${d.count} em ${day(d.dueOn)}`));
 }
 
+/** Quantos nomes aparecem de saída; os demais abrem no toque. */
+export const NAMES_LISTED = 10;
+
 /** O que um grupo de nomes diz: o porquê e, só na academia que grava, a saída. */
 export type ReviewGroupText = { reason: string; next: string };
 
@@ -360,6 +363,18 @@ export function regenerateConfirmLines(preview: GenerationPreview): string[] {
     `Total: ${formatBRL(total.cents)} em ${plural(total.count, "mensalidade", "mensalidades")}. ${total.dueDates.length === 1 ? "Vencimento" : "Vencimentos"}: ${dueDatesText(total.dueDates)}.`,
     movedDueLine(moved, preview.movedDueOn),
   ].filter((line) => line !== null);
+}
+
+/** Antes dos nomes de quem recebe. Com o mês já gerado, diz que são só os que faltavam. */
+export function generationStudentsLine({
+  students,
+  alreadyGenerated,
+}: Pick<GenerationPreview, "students" | "alreadyGenerated">): string {
+  if (alreadyGenerated > 0)
+    return students.length > NAMES_LISTED
+      ? "São só os alunos que ainda não têm a mensalidade deste mês."
+      : "Só quem ainda não tem a mensalidade deste mês:";
+  return "De quem:";
 }
 
 /** Linhas da prévia de "Gerar mensalidades" (só as que têm número). */

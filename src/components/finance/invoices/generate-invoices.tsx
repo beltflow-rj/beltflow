@@ -29,12 +29,14 @@ import { type ActionState, initialActionState, settledAction } from "@/lib/forms
 import { cn } from "@/lib/utils";
 
 import { useRefresh } from "../use-request-id";
-import { ReviewGroup } from "./review-group";
+import { MoreNames, Names, ReviewGroup } from "./review-group";
 import {
   cancelledStudentsLine,
   dueDatesText,
   generateConfirmText,
   generationPreviewLines,
+  generationStudentsLine,
+  NAMES_LISTED,
   regenerateConfirmLines,
   reviewTexts,
   studentSituation,
@@ -218,6 +220,23 @@ export function GenerateInvoices({
                 </dd>
               </div>
             </dl>
+            <div className="mb-2 text-sm">
+              {preview.students.length <= NAMES_LISTED ? (
+                <p className="text-muted-foreground">
+                  {generationStudentsLine(preview)}{" "}
+                  <StudentLinks slug={slug} students={preview.students} />
+                </p>
+              ) : (
+                <>
+                  {preview.alreadyGenerated > 0 ? (
+                    <p className="text-muted-foreground">{generationStudentsLine(preview)}</p>
+                  ) : null}
+                  <MoreNames label="Ver nomes">
+                    <Names slug={slug} students={preview.students} />
+                  </MoreNames>
+                </>
+              )}
+            </div>
           </>
         ) : null}
         {noteLines.length > 0 ? (

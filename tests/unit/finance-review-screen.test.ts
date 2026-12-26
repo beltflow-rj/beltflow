@@ -563,6 +563,54 @@ describe("a mensalidade na lista do mês", () => {
   });
 });
 
+describe("De quem são as mensalidades a gerar", () => {
+  const generate = (html: string) => html.slice(html.indexOf('aria-labelledby="generate-title"'));
+  const roster = (n: number) =>
+    Array.from({ length: n }, (_, i) => subscription(20 + i, `Aluno ${"ABCDEFGHIJKLMN"[i]}`));
+
+  it("até 10, os nomes à vista, com o link da ficha; sem o valor zero nem quem não entra", async () => {
+    db.subscriptions = [
+      ...roster(2),
+      subscription(40, "Bolsista", { discount_kind: "scholarship" }),
+      subscription(41, "Só Depois", { starts_on: "2027-04-01" }),
+    ];
+    const html = generate(await open());
+    expect(text(html)).toContain("De quem: Aluno A, Aluno B.");
+    expect(html).toContain('href="/app/academia-a/students/s20#mensalidades"');
+    expect(html).not.toMatch(/Bolsista|Só Depois|Ver nomes/);
+    db.subscriptions = roster(10);
+    expect(generate(await open())).not.toContain("Ver nomes");
+  });
+
+  it("mais de 10: a quantidade, e Ver nomes abre a lista", async () => {
+    db.subscriptions = roster(11);
+    const html = generate(await open());
+    expect(text(html)).toContain("11 mensalidades serão geradas.");
+    expect(html).not.toContain("De quem:");
+    const details = html.slice(html.indexOf("<details"), html.indexOf("</details>"));
+    expect(text(details)).toContain("Ver nomes");
+    expect(names(details)).toHaveLength(11);
+  });
+
+  it("com o mês já gerado, diz que são só os que faltavam", async () => {
+    db.invoices = [{ id: "i1", subscription_id: "sub20", student_id: "s20", status: "open" }];
+    db.subscriptions = roster(2);
+    expect(text(generate(await open()))).toContain(
+      "Só quem ainda não tem a mensalidade deste mês: Aluno B.",
+    );
+    db.subscriptions = roster(12);
+    expect(text(generate(await open()))).toContain(
+      "São só os alunos que ainda não têm a mensalidade deste mês. Ver nomes",
+    );
+    db.invoices = [];
+  });
+
+  it("o administrador, que não gera, não recebe os nomes", async () => {
+    db.subscriptions = roster(2);
+    expect(await open({ role: "admin" })).not.toContain("Aluno A");
+  });
+});
+
 describe("Quem parou e ainda deve", () => {
   const TITLE = "Quem parou e ainda deve";
   const owes = (id: string, full_name: string, over: Row = {}, invoice: Row = {}): Row => ({
@@ -581,7 +629,7 @@ describe("Quem parou e ainda deve", () => {
   });
 
   it("os nomes com a situação e o que falta, com o link da ficha, sem cancelar nada", async () => {
-    const box = group(await open(), TITLE)!;
+    const box = group(await open(), TITLE)!.split("<section")[0]!;
     expect(names(box)).toEqual(["Mônica Guardada", "Priscila Saiu", "Vinícius Parou"]);
     expect(box).toContain('href="/app/academia-a/students/s9#mensalidades"');
     const read = text(box).replaceAll("&nbsp;", " ").replaceAll("\u00a0", " ");

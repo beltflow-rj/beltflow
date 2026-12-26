@@ -27,6 +27,7 @@ import { parseBRLToCents } from "@/lib/finance/money";
 
 const preview = (over: Partial<GenerationPreview> = {}): GenerationPreview => ({
   toCreate: 0,
+  students: [],
   totalCents: 0,
   dueDates: [],
   moved: 0,
