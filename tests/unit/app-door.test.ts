@@ -83,7 +83,9 @@ describe("a porta do aplicativo", () => {
       .replace(/\s+/g, " ")
       .replace(/ ([.,])/g, "$1");
     expect(text).toContain("Esta conta não é da Academia Vizinha");
-    expect(text).toContain("Você está na conta tia@exemplo.test.");
+    expect(text).toContain(
+      "Você está na conta tia@exemplo.test Para entrar na Academia Vizinha, toque em Sair",
+    );
     expect(html).toMatch(/<form [^>]*action="\/auth\/sign-out"/);
     expect(html).toContain('name="next" value="/portal/time-a/abrir"');
     expect(html).toMatch(/<a [^>]*href="\/app"[^>]*>Continuar nesta conta<\/a>/);
