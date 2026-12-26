@@ -6,7 +6,12 @@ import { formatBRL } from "@/lib/finance/money";
 import { cn } from "@/lib/utils";
 
 import { ReceivedRing } from "./received-ring";
-import { DELINQUENCY_FORMULA, delinquencyPeriod, formatPercent, plural } from "./view";
+import { DELINQUENCY_FORMULA,
+  delinquencyPeriod,
+  formatPercent,
+  plural,
+  RECEIVED_BY_MONTH,
+} from "./view";
 
 // Resumo do mês da tela Financeiro (design v2, referência ref-v2-02): à esquerda, o cartão de
 // destaque com a receita recebida e o próximo passo; à direita, o anel do recebido sobre o
@@ -157,6 +162,7 @@ export function FinanceSummaryView({
               </p>
             ) : null}
             <p>{highlight.text}</p>
+            <p className="text-sm">{RECEIVED_BY_MONTH}</p>
           </>
         }
         action={

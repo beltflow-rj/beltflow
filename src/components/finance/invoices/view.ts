@@ -145,6 +145,10 @@ export function delinquencyPeriod(monthLabel: string, today: string): string {
   return `Mensalidades de ${monthLabel} com vencimento antes de ${formatDateBR(today)}.`;
 }
 
+/** Junto do Recebido: o que se paga adiantado em dezembro entra em janeiro. */
+export const RECEIVED_BY_MONTH =
+  "Conta pelo mês da mensalidade, e não pelo dia em que o dinheiro entrou.";
+
 export const DELINQUENCY_FORMULA = "Valor vencido em aberto ÷ valor vencido no período.";
 
 /** O que cada linha da lista oferece a quem grava (dono e financeiro). */
