@@ -9,8 +9,9 @@
 - **Abra os três anexos** desta pasta e veja se concorda com o que dizem.
 - **Tenha à mão**, porque a resposta muda com isto:
   - se já existe CNPJ ou se você assina como pessoa física;
-  - a data que você quer para o piloto e quantos alunos a academia tem, com uma estimativa de quantos são menores;
+  - quantos alunos a academia tem, com uma estimativa de quantos são menores;
   - se o BitLocker já está ligado no seu computador. O item 10 diz que você vai ligar antes do primeiro dado real; se já ligou, ajuste a frase.
+- **Mande até 28/12/2026.** Os prazos da mensagem são os de `docs/PILOT_CALENDAR.md`: se a data do piloto andar, mude-os aqui também.
 - **Peça sigilo** antes de mandar, se ainda não conhece o advogado: os anexos descrevem como o sistema funciona por dentro. Hoje o código está público no GitHub, então isso vale mais daqui para a frente.
 
 **Anexos, nesta ordem:**
@@ -20,7 +21,7 @@
 
 ## Primeiro contato (WhatsApp)
 
-> Olá, [nome]! Aqui é [seu nome], fundador da BeltFlow, um sistema de gestão para academias de Jiu-Jitsu. Vou começar um piloto gratuito com uma academia e preciso de revisão jurídica antes de entrar o primeiro aluno de verdade. Envolve LGPD, dados de crianças e adolescentes e um termo de piloto. Os rascunhos já estão prontos. Você trabalha com isso? Se sim, para qual e-mail posso mandar, e como funciona o seu orçamento?
+> Olá, [nome]! Aqui é [seu nome], fundador da BeltFlow, um sistema de gestão para academias de Jiu-Jitsu. Vou começar um piloto gratuito com uma academia em 18/01 e preciso de revisão jurídica antes de entrar o primeiro aluno de verdade. Envolve LGPD, dados de crianças e adolescentes e um termo de piloto. Os rascunhos já estão prontos. Você consegue olhar o principal até 07/01? Se sim, para qual e-mail posso mandar?
 
 ## E-mail completo
 
@@ -30,7 +31,7 @@ Olá, [nome],
 
 Sou [seu nome], fundador da BeltFlow, um sistema de gestão para academias de Jiu-Jitsu. Ele cuida de alunos, responsáveis, chamada, graduação, certificados e mensalidades, e tem um portal para o aluno e para o responsável legal.
 
-Vou começar um piloto gratuito com uma academia, em [mês ou data], com cerca de [número] alunos, parte deles menores de idade. **Ainda não há dado real de ninguém no sistema, e quero a sua revisão antes que haja.**
+Vou começar um piloto gratuito com uma academia, em 18/01/2027, com cerca de [número] alunos, parte deles menores de idade. **Ainda não há dado real de ninguém no sistema, e quero a sua revisão antes que haja.**
 
 **O que ajuda a entender o caso**
 - A academia decide o que fazer com os dados dos alunos. A BeltFlow guarda e mostra esses dados em nome dela. A conta de acesso (e-mail e senha) é da BeltFlow. Essa divisão é uma proposta minha.
@@ -69,8 +70,10 @@ Vou começar um piloto gratuito com uma academia, em [mês ou data], com cerca d
 - Contrato definitivo e termos para as próximas academias.
 
 **O que peço agora**
-- Você consegue assumir essa revisão? Qual o valor e o prazo?
-- Prefere cobrar separado o que é necessário antes do piloto e o que pode ficar para depois?
+- Você consegue assumir essa revisão nestes prazos? Se não, me diga qual consegue, e eu mudo a data do piloto.
+  - **Até 07/01, o que trava o primeiro aluno:** o termo do piloto, que quero assinar até 11/01, o aviso que a academia manda aos alunos e responsáveis, a ciência do cadastro, a autorização da foto e o texto da equipe (itens 1 a 4, 6 e 7).
+  - **Até 15/01, o que trava o portal:** os termos e a privacidade do portal, o aviso do site e as mensagens (item 5).
+  - **O resto** pode vir depois, se você concordar.
 - Falta alguma informação para começar?
 
 O anexo 3 é longo e é só para consulta. Se for ler uma parte, leia a seção 7, que junta as dúvidas em ordem de prioridade.

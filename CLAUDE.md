@@ -38,7 +38,7 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
   - `main` ainda só tem o kit de planejamento.
   - Vercel: o projeto da BeltFlow (https://beltflow-wheat.vercel.app/) publica o `main`, que ainda só tem o kit de planejamento. O check "Vercel" dos PRs é o da prévia e deve passar. Não impede o merge, mas vermelho quer dizer que a prévia não montou, e é nela que o fundador testa: ver o motivo antes de mesclar. O Claude não mexe na Vercel (ver `docs/DEPLOYMENT.md`).
   - `feature/brand-identity-v2` é histórico descartado (só local).
-- **Datas do piloto** (fundador, 24/12/2026; falta o mestre confirmar): subida em 05/02/2027 e primeiro dia em 15/02/2027. Prazos em `docs/PILOT_CALENDAR.md`.
+- **Datas do piloto** (meta do fundador, 26/12/2026; falta o mestre confirmar): subida em 08/01/2027 e primeiro dia em 18/01/2027; 15/02/2027 é a data limite. Depende do domínio até 29/12, da conversa com o mestre até 08/01 e do termo assinado até 11/01: se um atrasar, a data anda uma semana. Prazos e quando pagar cada coisa em `docs/PILOT_CALENDAR.md`.
 - **Sprint 11 (cadastro mais rápido), aprovada em 24/12/2026:** concluída, em `develop`: 11a, várias fotos de uma vez (`docs/sprints/SPRINT_11A.md`), e 11b, desfazer importação (`docs/sprints/SPRINT_11B.md`).
 - **Sprint 12 (os números de antes), aprovada em 24/12/2026:** concluída, em `develop` (`docs/sprints/SPRINT_12.md`).
 - **Sprint 13 (três versões visuais: Claro, Escuro e Azul), aprovada em 24/12/2026:** concluída, em `develop` (`docs/sprints/SPRINT_13.md`).

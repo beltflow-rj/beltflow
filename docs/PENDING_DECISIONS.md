@@ -82,6 +82,15 @@
 | 30 | **Quem pede para ver os próprios dados** recebe uma lista tirada por você, a pedido da academia. Não há botão no app (L1) | É raro. O botão pode vir depois |
 | 31 | **A lista traz tudo,** com o que é de outra pessoa marcado, e a academia tira antes de entregar. Prazo: 15 dias (L2 a L6) | Falta o advogado dizer se as observações da equipe entram |
 | 35 | **Quem pede para sair some também dos outros textos da academia.** Onde não há tela para corrigir, como a observação de outro aluno, sai o texto inteiro, e não só o nome (L7) | Trocar só o nome, à mão no banco, é fácil de errar. Antes, a academia anota de novo o que precisar guardar |
+| 73 | **No dia da subida, só dados fictícios.** A academia do mestre nasce depois, com o termo assinado e o repositório privado, em 11/01 (PC1 e PC2) | O termo pode chegar depois da subida, e o e-mail do mestre já é dado real |
+
+## O calendário do piloto
+
+| # | Como ficou | Por quê |
+|---|---|---|
+| 74 | **Se a data andar, a semana de 08/02 fica de fora:** de 01/02 vai para 15/02 (PC3) | É a semana do Carnaval |
+| 75 | **Entre a subida e a primeira aula,** só entram textos do advogado e correções (PC4) | Novidade nesses dias não teria tempo de teste |
+| 76 | **O advogado recebe o pedido em duas partes:** até 07/01, o que trava o primeiro aluno; até 15/01, os textos do portal (PC5) | O prazo ficou curto, e o portal pode abrir depois |
 
 ## Técnicas (confirme em bloco)
 

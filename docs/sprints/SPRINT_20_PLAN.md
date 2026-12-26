@@ -49,7 +49,7 @@ Pede migration (aparelhos, preferências e registro de envio) e uma tarefa agend
 | A6 | Quem escreve recado ao aluno? | Dono, administrador e professor. O aluno não responde por ali: evita virar outro chat |
 | A7 | Quanto custa a personalização? | **R$ 100, uma vez só,** no plano de R$ 79,90. Grátis nos de R$ 149,90 e R$ 299,90, para puxar a academia para cima, e grátis no piloto. **Confirmado pelo fundador** |
 | A8 | E quem não quer pagar por ela? | Usa o aplicativo com o ícone e o nome da BeltFlow, com os mesmos avisos. **Confirmado:** "ninguém deixa de fechar por causa dos R$100" |
-| A9 | Entra antes do piloto? | Sim, logo depois da 19. É o que mais ajuda a vender |
+| A9 | Entra antes do piloto? | Sim, logo depois da 19. É o que mais ajuda a vender. **Mas não atrasa o primeiro dia (18/01):** se não estiver pronta e testada até 06/01, entra na semana de 25/01 |
 
 ## Limites
 - **Não fica na App Store nem na Play Store.** Na loja, o ícone seria o mesmo para todas as academias; um por academia pediria uma publicação para cada.

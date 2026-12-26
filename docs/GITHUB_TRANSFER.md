@@ -43,7 +43,7 @@ O plano Pro já estava na lista do piloto (`docs/FOUNDER_CHECKLIST.md`, item 8).
 
 ### Fechar
 8. **Você, na conta nova, só depois do CI verde:** Settings → Collaborators → **remover a conta antiga**.
-9. **Você, em 01/02/2027, nesta ordem:**
+9. **Você, em 11/01/2027, com o termo do piloto assinado e antes do primeiro dado real, nesta ordem:**
    1. assinar o Pro;
    2. pôr o teto de gasto ("O que você decide", abaixo);
    3. tornar o repositório privado: na página dele, Settings → General → Danger Zone → **Change visibility** → private, e confirmar;
@@ -71,7 +71,7 @@ Hoje o repositório é público, e os testes do GitHub são de graça: tudo roda
 
 *Um envio e o merge dele. O número menor é a média medida em 25/12/2026. O maior é uma estimativa do pior caso: privado, o GitHub empresta uma máquina com metade dos processadores.*
 
-**Quanto dura:** no ritmo da semana de 18 a 24/12, com 91 envios e 60 merges, os 3.000 minutos acabariam em 2 a 4 dias sem o ajuste, e em 12 a 18 com ele. Em fevereiro o ritmo deve ser menor, mas um mês cheio ainda pode passar da cota.
+**Quanto dura:** no ritmo da semana de 18 a 24/12, com 91 envios e 60 merges, os 3.000 minutos acabariam em 2 a 4 dias sem o ajuste, e em 12 a 18 com ele. Privado em 11/01, com as últimas sprints ainda entrando, o ritmo pode continuar alto: a cota pode acabar ainda em janeiro. Por isso o teto vem antes.
 
 ### O que você decide: o teto de gasto
 Assinar o Pro deixa a sua forma de pagamento na conta. Dali em diante, cada minuto além dos 3.000 custa US$ 0,006, e quem segura a conta é o teto que você puser. **Ponha logo depois de assinar, antes de tornar o repositório privado:** ele só vale para o gasto feito depois de criado.

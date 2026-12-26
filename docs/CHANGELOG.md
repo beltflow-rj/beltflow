@@ -1,5 +1,12 @@
 # Changelog
 
+## Não lançado — Calendário do piloto com meta mais cedo
+> 26/12/2026. Só documentos. Decisões PC0 a PC5 em `docs/DECISIONS.md`.
+### Mudou
+- **Meta:** subida em 08/01/2027 e primeiro dia em 18/01/2027. 15/02 continua como data limite.
+- **`docs/PILOT_CALENDAR.md`** refeito: a lista do que é do fundador, o que foi apertado, o que acontece se atrasar e quando pagar cada coisa.
+- **Repositório privado e academia do mestre** passam para depois da subida, em 11/01, com o termo assinado.
+
 ## Não lançado — Revisão dos consertos do ensaio
 > 26/12/2026. Escolhas W16 a W19 em `docs/DECISIONS.md`. Sem migration.
 ### Mudou
