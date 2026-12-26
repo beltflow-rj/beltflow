@@ -400,8 +400,12 @@ export function RollCall({
     if (seenGroups.current === groups) return;
     seenGroups.current = groups;
     const snapshot = { groups, renderedAt, cancelled, closed, canSend, changedAt };
-    move({ type: "rebase", ...snapshot, hold: true });
-  }, [groups, renderedAt, cancelled, closed, canSend, changedAt, move]);
+    move({ type: "rebase", ...snapshot, hold: true, page: true });
+    // Leitura negada antes desta página: só outra leitura, com a conta de quem abriu a chamada, diz se ainda vale.
+    if (rollStore.getState(sessionId)?.denied) {
+      void rollStore.idle(sessionId).then(() => watching.current?.check());
+    }
+  }, [groups, renderedAt, cancelled, closed, canSend, changedAt, move, sessionId]);
 
   // O controle usado saiu da tela ("Tentar de novo", "Tentar todas", "Marcar todos presentes"):
   // o foco vai para o lugar certo na mesma renderização, e não para o começo da página (quem usa

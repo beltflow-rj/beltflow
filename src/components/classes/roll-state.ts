@@ -324,9 +324,11 @@ export type RollEvent =
    * a tela pode gravar (ausente: pode). `changedAt`: a última mudança da aula. `clock`: o maior seq
    * desta aba que o banco já tinha aplicado em cada aluno antes da leitura, quando ela trouxe
    * (systemView). `hold`: a chamada está na tela, e o retrato não é a resposta a um toque na lista. As
-   * marcações entram já, e a lista de alunos, se for outra, espera "releasePlaces".
+   * marcações entram já, e a lista de alunos, se for outra, espera "releasePlaces". `page`: o retrato é o da
+   * página que se atualizou, com a sessão que está no navegador agora, que pode ser a de outra conta: ele não
+   * desfaz a leitura negada (`denied`) a quem abriu a chamada.
    */
-  | ({ type: "rebase"; groups: RollGroupsInput; hold?: boolean } & SnapshotInfo)
+  | ({ type: "rebase"; groups: RollGroupsInput; hold?: boolean; page?: boolean } & SnapshotInfo)
   /**
    * A chamada desta aula volta para a tela (a pessoa saiu e voltou) sobre o estado que ficou na
    * aba. É o "rebase" com o retrato da página que montou, e mais: o "Salvo" passageiro da visita
@@ -1234,8 +1236,10 @@ function rebase(
     changedAt = state.changedAt,
     clock,
     hold = false,
-  }: SnapshotInfo & { hold?: boolean },
+    page = false,
+  }: SnapshotInfo & { hold?: boolean; page?: boolean },
 ): RollState {
+  const denied = page ? state.denied : null;
   const older = renderedAt !== undefined && renderedAt < state.snapshotAt;
   if (older && cancelled === state.cancelled && closed === state.closed) return state;
   const { groups, removedAt } = withoutRemoved(snapshot, state.removedAt, renderedAt);
@@ -1251,7 +1255,7 @@ function rebase(
       closed,
       canSend,
       changedAt,
-      denied: null,
+      denied,
       clock,
     });
     const now = rows[row.studentId];
@@ -1273,7 +1277,7 @@ function rebase(
     closed,
     canSend,
     changedAt,
-    denied: null,
+    denied,
     list: null,
     lost,
     unannounced:
