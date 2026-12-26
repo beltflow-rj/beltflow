@@ -4,6 +4,7 @@ import { isAuthSessionMissingError, isAuthWeakPasswordError } from "@supabase/su
 import { redirect } from "next/navigation";
 
 import { evenTime } from "@/lib/auth/even-time";
+import { endOtherSession, sessionBefore } from "@/lib/auth/previous-session";
 import { isServiceDown, isServiceFailure, logServiceFailure } from "@/lib/auth/service-failure";
 import { requireUser } from "@/lib/auth/session";
 import { updatePasswordPath } from "@/lib/auth/update-password-path";
@@ -35,6 +36,7 @@ export async function signInAction(_prev: ActionState, formData: FormData): Prom
   if (!parsed.success) return validationError(parsed.error, values, ["password"]);
 
   const supabase = await createClient();
+  const previous = await sessionBefore(supabase);
   const { error } = await supabase.auth.signInWithPassword(parsed.data);
 
   if (error) {
@@ -49,6 +51,7 @@ export async function signInAction(_prev: ActionState, formData: FormData): Prom
           : "E-mail ou senha inválidos.";
     return { status: "error", message, values: { email: values.email ?? "" } };
   }
+  await endOtherSession(supabase, previous);
 
   redirect(safeNextPath(formData.get("next")));
 }

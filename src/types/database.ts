@@ -2650,6 +2650,9 @@ isOneToOne: false
 "set_support_message_status":
 { Args: { "p_id": string,"p_status": string }; Returns: undefined
                            },
+"settle_push_device":
+{ Args: { "p_endpoint": string }; Returns: undefined
+                           },
 "snooze_alert":
 { Args: { "p_academy_id": string,"p_alert_id": string,"p_until": string }; Returns: undefined
                            },

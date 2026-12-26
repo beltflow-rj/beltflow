@@ -4,7 +4,7 @@
 --   K. limpeza, exclusão e Histórico.
 -- O relógio do envio é um parâmetro das funções private: as bordas do dia, do mês e do fuso são datas fixas.
 begin;
-select plan(173);
+select plan(175);
 
 create function pg_temp.u(p integer) returns uuid language sql immutable as $$ select ('00000000-0000-4000-8000-0000000000' || lpad(p::text, 2, '0'))::uuid $$;
 create function pg_temp.a() returns uuid language sql immutable as $$ select 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid $$;
@@ -96,6 +96,22 @@ select pg_temp.as_user(15);
 select public.register_push_device('aviso-b', pg_temp.ep('n2'), pg_temp.pk(), pg_temp.ak());
 reset role;
 select results_eq($$ select user_id, academy_id from public.push_devices where endpoint = pg_temp.ep('n2') $$, $$ values (pg_temp.u(15), pg_temp.b()) $$, 'B10b: nem que a outra pessoa seja de outra academia');
+-- Outra conta entrou no mesmo celular sem o "Sair" da anterior, e só abriu o aplicativo.
+select pg_temp.as_user(11);
+select public.settle_push_device(pg_temp.ep('n1'));
+reset role;
+select is((select count(*)::int from public.push_devices where endpoint = pg_temp.ep('n1')), 0, 'B10c: abrir o aplicativo com outra conta desliga o aparelho da anterior, sem ligar o da nova');
+insert into auth.sessions (id, user_id, created_at, updated_at) values (pg_temp.u(90), pg_temp.u(13), now(), now());
+select set_config('request.jwt.claims', json_build_object('sub', pg_temp.u(13), 'role', 'authenticated', 'session_id', pg_temp.u(90))::text, true);
+set local role authenticated;
+select public.settle_push_device(pg_temp.ep('n3'));
+reset role;
+delete from auth.sessions where id = pg_temp.u(13);
+select is((select count(*)::int from private.live_devices(pg_temp.a()) where user_id = pg_temp.u(13)), 1, 'B10d: a mesma pessoa entrou de novo: o aparelho dela passa para a sessão de agora');
+delete from auth.sessions where id = pg_temp.u(90);
+insert into auth.sessions (id, user_id, created_at, updated_at) values (pg_temp.u(13), pg_temp.u(13), now(), now());
+select pg_temp.as_user(13);
+select public.register_push_device('aviso-a', pg_temp.ep('n3'), pg_temp.pk(), pg_temp.ak());
 select pg_temp.as_user(10);
 select lives_ok($$ select public.remove_push_device(pg_temp.ep('n3')) $$, 'B11: pedir para desligar o que é de outro não dá erro');
 reset role;

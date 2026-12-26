@@ -28,6 +28,7 @@ import { InstalledApp } from "@/components/academy-app/installed-app";
 import { AcademyReadOnlyProvider } from "@/components/app/academy-read-only";
 import { AppShell, type NavSection } from "@/components/app/app-shell";
 import { OpenedByProvider } from "@/components/app/opened-by";
+import { DeviceOwner } from "@/components/notices/device-owner";
 import { BillingBannerStrip } from "@/components/billing/billing-banner";
 import { UnsavedRollsNotice } from "@/components/classes/unsaved-rolls-notice";
 import { SupportSheetProvider, SupportSheetTrigger } from "@/components/support/support-sheet";
@@ -331,6 +332,7 @@ export default async function AcademyLayout({
   return (
     <OpenedByProvider userId={user.id}>
       <InstalledApp />
+      <DeviceOwner />
       <InstallTitle slug={academy.slug} />
       {supportMessages ? (
         <SupportSheetProvider

@@ -106,6 +106,31 @@ describe("a sessão é de outra conta: nada é feito", () => {
   });
 });
 
+describe("o aparelho era de outra conta", () => {
+  it("antes de dizer se está ligado, tira o de quem usava o celular antes", async () => {
+    mocks.answers.push_device_status = false;
+    expect(await notices.deviceStatusAction("onda", "me", DEVICE.endpoint)).toBe(false);
+    expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual([
+      "settle_push_device",
+      "push_device_status",
+    ]);
+  });
+
+  it("não conseguiu tirar: não afirma que está desligado", async () => {
+    mocks.answers.settle_push_device = new Error("x");
+    expect(await notices.deviceStatusAction("onda", "me", DEVICE.endpoint)).toBeNull();
+  });
+
+  it("abrir o app já resolve, só para a conta da sessão e com endereço de verdade", async () => {
+    await notices.settleDeviceAction("me", DEVICE.endpoint);
+    expect(mocks.rpc).toHaveBeenCalledWith("settle_push_device", { p_endpoint: DEVICE.endpoint });
+    mocks.rpc.mockClear();
+    await notices.settleDeviceAction("outra", DEVICE.endpoint);
+    await notices.settleDeviceAction("me", "https://127.0.0.1/x");
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+});
+
 describe("academia que não é da pessoa", () => {
   it("404, antes do banco", async () => {
     for (const act of [

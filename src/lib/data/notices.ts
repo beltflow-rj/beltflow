@@ -117,6 +117,13 @@ export async function registerPushDevice(slug: string, device: PushDevice) {
   return error;
 }
 
+/** O aparelho é da conta conectada: os avisos de quem entrou nele antes, sem "Sair", param. Não liga nada. */
+export async function settlePushDevice(endpoint: string) {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("settle_push_device", { p_endpoint: endpoint });
+  return error;
+}
+
 /** Este aparelho está ligado para esta pessoa? null: não deu para saber. */
 export async function pushDeviceStatus(slug: string, endpoint: string): Promise<boolean | null> {
   const supabase = await createClient();

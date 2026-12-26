@@ -15,6 +15,17 @@ function storage<T>(work: (store: Storage) => T): T | null {
 export const rememberedEndpoint = () => storage((s) => s.getItem(ENDPOINT_KEY));
 export const remember = (endpoint: string) => storage((s) => s.setItem(ENDPOINT_KEY, endpoint));
 
+/** A primeira vez nesta abertura do app, para esta conta? A marca é da aba, e some com ela. */
+export function settledFor(userId: string): boolean {
+  try {
+    if (window.sessionStorage.getItem("beltflow.push-owner") === userId) return false;
+    window.sessionStorage.setItem("beltflow.push-owner", userId);
+  } catch {
+    // Sem armazenamento, pergunta de novo: repetir não faz mal.
+  }
+  return true;
+}
+
 /** Antes do Sair: devolve o endereço, para o servidor desligar, e desfaz o registro neste navegador. */
 export function forgetDevice(): string | null {
   const endpoint = rememberedEndpoint();

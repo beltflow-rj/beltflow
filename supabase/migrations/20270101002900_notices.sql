@@ -235,6 +235,26 @@ begin
 end;
 $$;
 
+-- O aparelho é da conta que está nele agora. Quem entra com outra conta sem tocar em "Sair" não recebe os avisos da
+-- anterior: as linhas dela com este endereço saem, em qualquer academia. A nova não é ligada: isso pede o toque dela. A
+-- mesma pessoa que entrou de novo leva o aparelho para a sessão de agora, e o "Sair" continua desligando.
+create function public.settle_push_device(p_endpoint text)
+returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_session uuid := nullif((select auth.jwt()) ->> 'session_id', '')::uuid;
+begin
+  if v_uid is null then raise exception 'not_authenticated'; end if;
+  delete from public.push_devices d where d.endpoint = p_endpoint and d.user_id <> v_uid;
+  if v_session is null then return; end if;
+  update public.push_devices d set session_id = v_session
+  where d.endpoint = p_endpoint and d.user_id = v_uid and d.session_id <> v_session
+    and d.id in (select l.id from private.live_devices(d.academy_id) l);
+end;
+$$;
+
 create function public.push_device_status(p_academy_slug text, p_endpoint text)
 returns boolean
 language plpgsql stable security definer set search_path = ''
@@ -741,7 +761,7 @@ revoke all on function private.notice_kinds(), private.notice_enabled(uuid, text
 from public, anon, authenticated, service_role;
 
 revoke all on function public.register_push_device(text, text, text, text), public.push_device_status(text, text),
-  public.remove_push_device(text, text), public.my_notice_preferences(text), public.set_notice_preference(text, text, boolean),
+  public.settle_push_device(text), public.remove_push_device(text, text), public.my_notice_preferences(text), public.set_notice_preference(text, text, boolean),
   public.notice_settings(uuid), public.set_notice_setting(uuid, text, boolean), public.notice_reach(uuid),
   public.student_message_readers(uuid), public.overdue_students(uuid),
   public.claim_notices(timestamptz, boolean, integer, integer), public.report_notice(uuid, text, uuid[], integer),
@@ -749,6 +769,7 @@ revoke all on function public.register_push_device(text, text, text, text), publ
 from public, anon, authenticated, service_role;
 grant execute on function public.register_push_device(text, text, text, text) to authenticated;
 grant execute on function public.push_device_status(text, text) to authenticated;
+grant execute on function public.settle_push_device(text) to authenticated;
 grant execute on function public.remove_push_device(text, text) to authenticated;
 grant execute on function public.my_notice_preferences(text) to authenticated;
 grant execute on function public.set_notice_preference(text, text, boolean) to authenticated;

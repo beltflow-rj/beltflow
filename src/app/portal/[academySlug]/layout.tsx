@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { InstallTitle } from "@/components/academy-app/install-title";
 import { OpenedByProvider } from "@/components/app/opened-by";
+import { DeviceOwner } from "@/components/notices/device-owner";
 import { InstalledApp } from "@/components/academy-app/installed-app";
 import { PortalShell } from "@/components/portal/portal-shell";
 import { portalRoleLabel } from "@/components/portal/view";
@@ -43,6 +44,7 @@ export default async function PortalAcademyLayout({
         }))}
       >
         <InstalledApp />
+        <DeviceOwner />
         <InstallTitle slug={academySlug} />
         {children}
       </PortalShell>

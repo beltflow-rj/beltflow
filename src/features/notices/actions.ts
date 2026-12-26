@@ -12,6 +12,7 @@ import {
   registerPushDevice,
   removePushDevice,
   renewPushDevice,
+  settlePushDevice,
 } from "@/lib/data/notices";
 import { translateDbError } from "@/lib/errors";
 import type { ActionState } from "@/lib/forms";
@@ -24,6 +25,7 @@ import {
   teamNoticesPath,
 } from "@/lib/notices/domain";
 import { can } from "@/lib/permissions/roles";
+import { pushEndpoint } from "@/lib/push/endpoint";
 import { createClient } from "@/lib/supabase/server";
 
 // Os avisos (Sprint 20b). As da pessoa servem à equipe e ao portal: a academia sai das que ela tem (myNoticeAcademies), e o
@@ -69,7 +71,17 @@ export async function deviceStatusAction(
 ): Promise<boolean | null> {
   if (await isOtherAccount(userId)) return null;
   const own = await ownAcademy(slug);
-  return typeof endpoint === "string" ? pushDeviceStatus(own, endpoint) : null;
+  if (typeof endpoint !== "string") return null;
+  // Antes de dizer "Desligado": se o aparelho ainda era de outra conta, os avisos dela continuariam chegando.
+  if (await settlePushDevice(endpoint)) return null;
+  return pushDeviceStatus(own, endpoint);
+}
+
+/** Este aparelho passa a ser só de quem abriu o app agora. */
+export async function settleDeviceAction(userId: string, endpoint: unknown): Promise<void> {
+  if (typeof endpoint !== "string" || pushEndpoint(endpoint) === null) return;
+  if (await isOtherAccount(userId)) return;
+  await settlePushDevice(endpoint);
 }
 
 /** Desliga este aparelho nesta academia. */

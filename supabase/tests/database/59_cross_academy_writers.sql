@@ -228,7 +228,7 @@ insert into tested_elsewhere values
   ('undo_student_import', '65_undo_student_import'),
   ('save_reported_baseline', '66_reported_baselines'), ('clear_reported_baseline', '66_reported_baselines'),
   ('send_student_message', '76_student_messages'), ('withdraw_student_message', '76_student_messages'),
-  ('register_push_device', '77_notices'), ('remove_push_device', '77_notices'),
+  ('register_push_device', '77_notices'), ('remove_push_device', '77_notices'), ('settle_push_device', '77_notices'),
   ('set_notice_preference', '77_notices'), ('set_notice_setting', '77_notices'),
   ('set_payment_recorder', '75_payment_recorders'), ('start_invoice_search', '75_payment_recorders'),
   ('add_no_class_days', '72_no_class_days'), ('remove_no_class_days', '72_no_class_days'),
