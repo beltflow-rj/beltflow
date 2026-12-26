@@ -107,6 +107,11 @@
 | 109 | **O mesmo erro avisa no máximo duas vezes por dia,** e o app inteiro, 20 (VP11, VP12 e VP15). O plano dizia um por hora | Se o banco cair, todas as telas falham juntas, e um por hora acabaria com os e-mails de senha do dia |
 | 110 | **Mensagem no Fale com a BeltFlow:** um e-mail por academia e por hora, sem o texto (VP13) | Dez mensagens seguidas não enchem a sua caixa |
 | 111 | **Contrato, Stripe e página de vendas só entram no `develop` depois da subida** (VP14) | O `develop` é o que vai ao ar em 08/01 |
+| 112 | **A primeira fatura sai 7 dias antes de vencer,** e por isso ainda durante o teste (F1 e F2) | Ela vence no dia seguinte ao fim do teste. O e-mail diz até quando dá para desistir sem pagar |
+| 113 | **A rotina não cobra o que vence em menos de 3 dias nem o mês que já passou** (F3, F4 e F11). A Plataforma mostra quem ficou sem fatura, e a equipe decide | Ninguém recebe uma cobrança para amanhã |
+| 114 | **Encerrar ou voltar ao piloto durante o teste cancela a fatura sem pagamento** (F10 e F12). Se o dono já pagou, a tela lembra de combinar a devolução | É o que a página promete: "a gente encerra sem cobrar" |
+| 115 | **Os R$ 100 não entram em fatura vencida;** pagamento em parte cobre primeiro a mensalidade; cancelar a fatura tira os R$ 100 (F5 a F8) | O dono não vê uma dívida vencida crescer |
+| 116 | **O contrato mostra as condições da academia, que ficam gravadas no aceite.** Mudar de plano depois não pede aceite novo. Sem aceitar, o dono só abre a Assinatura, a exportação e a ajuda | Ninguém aceita sem ver o próprio preço |
 
 ## Como os dados reais são cuidados
 

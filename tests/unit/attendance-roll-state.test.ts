@@ -2311,6 +2311,18 @@ describe("a trava do envio sozinho: o que a leitura diz do aluno de uma marcaç�
     }
   });
 
+  it("leitura negada, e a página se atualiza com a sessão da outra conta: a tela continua dizendo por quê", () => {
+    const other = run(parked(ana, "absent"), read({}), { type: "denied", reason: "other_account" });
+    const why =
+      "Outra conta entrou neste aparelho. Toque em Entrar de novo para voltar à sua conta.";
+    // Antes, a página atualizada apagava o aviso, e a tela mandava esperar um sinal que já tinha voltado.
+    const page = { ...read({}), page: true } as RollEvent;
+    expect(reason(run(other, page), ana)).toBe(why);
+    expect(names(run(other, page))).toEqual([]);
+    // A leitura de quem abriu a chamada é a que desfaz.
+    expect(reason(run(other, page, read({})), ana)).toBe(WAITING);
+  });
+
   it("leitura negada (a sessão acabou): vale até uma leitura ou gravação dar certo", () => {
     const denied = run(parked(ana, "absent"), read({}), { type: "denied", reason: "signed_out" });
     expect(run(denied, { type: "denied", reason: "signed_out" })).toBe(denied);
