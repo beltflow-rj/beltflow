@@ -52,6 +52,14 @@ describe("checkCloudEnv", () => {
     expect(failures(noKey)).toEqual(["NEXT_SERVER_ACTIONS_ENCRYPTION_KEY"]);
   });
 
+  it("o WhatsApp das vendas é opcional, mas errado falha", () => {
+    const withNumber = (value: string) => failures({ ...GOOD, NEXT_PUBLIC_SALES_WHATSAPP: value });
+    expect(withNumber("")).toEqual([]);
+    expect(withNumber("5500000000000")).toEqual(["NEXT_PUBLIC_SALES_WHATSAPP"]);
+    expect(withNumber("+55 21 99999-0000")).toEqual(["NEXT_PUBLIC_SALES_WHATSAPP"]);
+    expect(withNumber("5521999990000")).toEqual([]);
+  });
+
   it("o texto do modelo do roteiro no lugar do valor falha, dizendo isso", () => {
     for (const [name, model] of [
       ["NEXT_PUBLIC_SUPABASE_URL", "https://<ref-do-beltflow-prod>.supabase.co"],

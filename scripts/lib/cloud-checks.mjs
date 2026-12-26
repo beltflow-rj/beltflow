@@ -114,6 +114,14 @@ export function checkCloudEnv(env, expected = {}) {
       );
     }
   }
+  // Opcional (src/lib/sales/contact.ts): sem ela, a página inicial não mostra o botão das vendas.
+  if (present("NEXT_PUBLIC_SALES_WHATSAPP")) {
+    add(
+      "NEXT_PUBLIC_SALES_WHATSAPP",
+      /^55[1-9]{2}(?:9\d{8}|[2-5]\d{7})$/.test(env.NEXT_PUBLIC_SALES_WHATSAPP.trim()),
+      "precisa ser só dígitos, com 55 e DDD: errado, o botão das vendas não aparece",
+    );
+  }
   if (has("NEXT_PUBLIC_SUPABASE_URL")) {
     let ok = false;
     try {
