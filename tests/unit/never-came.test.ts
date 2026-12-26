@@ -23,8 +23,11 @@ const db = vi.hoisted(() => ({
   alerts: [] as unknown[],
   rows: [] as Record<string, unknown>[],
   failing: false,
-  /** O que a página pediu à tabela de alunos: uma lista de operações por página lida. */
-  calls: [] as unknown[][][],
+  /** As funções do banco que a página chamou. */
+  calls: [] as unknown[][],
+  /** O contato de cada aluno; null: a leitura deles falhou. */
+  contacts: {} as Record<string, object> | null,
+  asked: [] as unknown[][],
 }));
 
 vi.mock("server-only", () => ({}));
@@ -66,33 +69,23 @@ vi.mock("@/features/actions/actions", () => {
   const action = async () => ({ status: "idle" });
   return { actOnAlertAction: action, dismissAlertAction: action, snoozeAlertAction: action };
 });
-/** Que contagem a leitura pediu no select ("exact", "planned", "estimated"); undefined quando não pediu. */
-const countAsked = (ops: unknown[][]) => {
-  const [, , options] = ops.find(([op]) => op === "select")!;
-  return (options as { count?: string } | undefined)?.count;
-};
+vi.mock("@/features/days/actions", () => ({
+  setPlannedAbsenceAction: async () => ({ status: "idle" }),
+}));
+vi.mock("@/lib/data/student-contacts", () => ({
+  studentContacts: async (...args: unknown[]) => {
+    db.asked.push(args);
+    if (db.contacts === null) throw new Error("Falha ao carregar os contatos dos alunos.");
+    return new Map(Object.entries(db.contacts));
+  },
+}));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
-    from: (table: string) => {
-      if (table !== "students") throw new Error(`Leitura inesperada de ${table}.`);
-      const ops: unknown[][] = [];
-      db.calls.push(ops);
-      const answer = () => {
-        if (db.failing) return { data: null, error: { message: "tempo esgotado" }, count: null };
-        const [, from, to] = ops.find(([op]) => op === "range") as [string, number, number];
-        // Como o PostgREST: o total só vem a pedido.
-        return {
-          data: db.rows.slice(from, to + 1),
-          error: null,
-          count: countAsked(ops) ? db.rows.length : null,
-        };
-      };
-      const query: Record<string, unknown> = {
-        then: (done: (value: unknown) => void) => done(answer()),
-      };
-      for (const op of ["select", "eq", "neq", "is", "lte", "or", "order", "limit", "range"])
-        query[op] = (...args: unknown[]) => (ops.push([op, ...args]), query);
-      return query;
+    rpc: async (...args: unknown[]) => {
+      db.calls.push(args);
+      return db.failing
+        ? { data: null, error: { message: "tempo esgotado" } }
+        : { data: db.rows, error: null };
     },
   }),
 }));
@@ -102,13 +95,21 @@ const { listNeverCame } = await import("@/lib/data/never-came");
 const { default: ActionsPage } = await import("@/app/app/[academySlug]/actions/page");
 
 const id = (n: number) => `22222222-0000-4000-8000-${String(n).padStart(12, "0")}`;
-/** Um aluno como o banco devolve: as turmas de hoje e a primeira falta. */
+/** Um aluno como never_came_students devolve. */
 const student = (n: number, firstAbsenceOn = "2027-02-16", change: Row = {}): Row => ({
-  id: id(n),
+  student_id: id(n),
   full_name: `Aluno ${String(n).padStart(2, "0")} (fictício)`,
-  class_enrollments: [{ classes: { id: "c1", name: "Adulto Noite" } }],
-  presence: [],
-  absence: [{ class_sessions: { session_date: firstAbsenceOn } }],
+  class_names: ["Adulto Noite"],
+  first_absence_on: firstAbsenceOn,
+  counted_days: 9,
+  ...change,
+});
+const reachable = (change: object = {}) => ({
+  target: "student",
+  name: "Aluno 01 (fictício)",
+  phone: "21988887777",
+  whatsappAllowed: true,
+  blockedReason: null,
   ...change,
 });
 const certificate = {
@@ -150,7 +151,7 @@ const open = async (...args: Parameters<typeof html>) => seen(await html(...args
 const NEVER = { show: "never" };
 const LABEL = "Ainda não vieram";
 const EXPLANATION =
-  "Alunos ativos que já levaram falta e ainda não tiveram nenhuma presença. Quem parou de vez, mude o status na ficha; quem vai voltar fica aqui até o primeiro treino.";
+  "Alunos ativos que já levaram falta e ainda não tiveram nenhuma presença. Quem parou de vez, mude o status na ficha; quem vai voltar fica aqui até o primeiro treino. A mensagem abre pronta no WhatsApp: mude o que quiser antes de enviar.";
 const ALL_CLEAR = /tudo em dia|nada pedindo ação/i;
 /** O texto da pílula da lista na faixa de filtros; null sem a pílula. */
 const pill = (markup: string) => {
@@ -170,6 +171,8 @@ beforeEach(() => {
     rows: [],
     failing: false,
     calls: [],
+    contacts: {},
+    asked: [],
   });
 });
 afterEach(() => {
@@ -177,96 +180,33 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("listNeverCame: o que a leitura pede ao banco", () => {
-  it.each<[string, unknown[]]>([
-    ["só a academia da página", ["eq", "academy_id", ACADEMY.id]],
-    ["aluno ativo", ["eq", "status", "active"]],
-    ["não arquivado", ["is", "archived_at", null]],
-    ["matrícula que já começou", ["lte", "class_enrollments.starts_on", TODAY]],
-    [
-      "matrícula que não acabou",
-      ["or", `ends_on.is.null,ends_on.gte.${TODAY}`, { referencedTable: "class_enrollments" }],
-    ],
-    ["turma não arquivada", ["is", "class_enrollments.classes.archived_at", null]],
-    ["presença é o que se procura", ["eq", "presence.status", "present"]],
-    [
-      "presença em aula cancelada não conta",
-      ["neq", "presence.class_sessions.status", "cancelled"],
-    ],
-    ["nenhuma presença", ["is", "presence", null]],
-    ["basta achar uma presença", ["limit", 1, { referencedTable: "presence" }]],
-    ["falta justificada não é falta", ["eq", "absence.status", "absent"]],
-    ["falta de aula cancelada não conta", ["neq", "absence.class_sessions.status", "cancelled"]],
-    ["falta há 7 dias ou mais", ["lte", "absence.class_sessions.session_date", "2027-02-18"]],
-    [
-      "a falta mais antiga",
-      ["order", "class_sessions(session_date)", { referencedTable: "absence" }],
-    ],
-    ["e só ela", ["limit", 1, { referencedTable: "absence" }]],
-  ])("%s", async (_rule, op) => {
-    await listNeverCame(ACADEMY.id, TODAY);
-    expect(db.calls[0]).toContainEqual(op);
-  });
-
-  it("sem turma valendo hoje ou sem falta, o aluno não vem: os dois são obrigatórios na consulta", async () => {
-    await listNeverCame(ACADEMY.id, TODAY);
-    const [, columns] = db.calls[0]![0] as [string, string];
-    expect(columns).toContain("class_enrollments!inner(classes!inner(");
-    expect(columns).toContain("absence:attendance!inner(class_sessions!inner(");
-    // A presença, não: ela é o que tem de faltar.
-    expect(columns).toContain("presence:attendance(");
-  });
-
-  // As outras leituras em páginas pedem { count: "exact" }; esta não pode. A contagem é outra consulta, e na academia
-  // que a estatística do Postgres ainda não conhece ela passa dos 8 s do banco: com 150 alunos e 12 dias de aula, a
-  // lista não carregava. "planned" e "estimated" podem errar o total, e a leitura pararia antes do fim.
-  it("não pede contagem nenhuma: na academia nova, ela derrubava a lista", async () => {
-    await listNeverCame(ACADEMY.id, TODAY);
-    expect(countAsked(db.calls[0]!)).toBeUndefined();
-  });
-
-  it("nome, turmas de hoje por nome e a primeira falta, da mais antiga para a mais nova", async () => {
+// Quem entra na lista é conta do banco (never_came_students, supabase/tests). Aqui, o que se pede e o que se faz com a
+// resposta.
+describe("listNeverCame", () => {
+  it("pede a lista da academia da página, na ordem do banco, e o contato só de quem está nela", async () => {
     db.rows = [
-      student(1, "2027-02-16", { full_name: "Caio (fictício)" }),
-      student(2, "2027-02-03", {
-        full_name: "Zilá (fictícia)",
-        class_enrollments: [
-          { classes: { id: "c2", name: "Kids Tarde" } },
-          { classes: { id: "c1", name: "Adulto Noite" } },
-          // Rematriculada no mesmo dia: duas matrículas valendo na mesma turma.
-          { classes: { id: "c2", name: "Kids Tarde" } },
-        ],
-      }),
-      student(3, "2027-02-16", { full_name: "Ágata (fictícia)" }),
+      student(2, "2027-02-03", { class_names: ["Adulto Noite", "Kids Tarde"] }),
+      student(1),
     ];
+    db.contacts = { [id(1)]: reachable() };
     expect(await listNeverCame(ACADEMY.id, TODAY)).toEqual([
       {
         id: id(2),
-        fullName: "Zilá (fictícia)",
+        fullName: "Aluno 02 (fictício)",
         classes: ["Adulto Noite", "Kids Tarde"],
         firstAbsenceOn: "2027-02-03",
-      },
-      {
-        id: id(3),
-        fullName: "Ágata (fictícia)",
-        classes: ["Adulto Noite"],
-        firstAbsenceOn: "2027-02-16",
+        contact: null,
       },
       {
         id: id(1),
-        fullName: "Caio (fictício)",
+        fullName: "Aluno 01 (fictício)",
         classes: ["Adulto Noite"],
         firstAbsenceOn: "2027-02-16",
+        contact: reachable(),
       },
     ]);
-  });
-
-  it("lê todas as páginas, em ordem estável", async () => {
-    db.rows = Array.from({ length: 1001 }, (_, n) => student(n));
-    expect(await listNeverCame(ACADEMY.id, TODAY)).toHaveLength(1001);
-    expect(db.calls).toHaveLength(2);
-    expect(db.calls[0]).toContainEqual(["order", "id"]);
-    expect(db.calls[1]).toContainEqual(["range", 1000, 1999]);
+    expect(db.calls).toEqual([["never_came_students", { p_academy_id: ACADEMY.id }]]);
+    expect(db.asked).toEqual([[ACADEMY.id, [id(2), id(1)], TODAY]]);
   });
 
   it("falha do banco vira erro, e academia inválida nem chega a ele", async () => {
@@ -276,6 +216,55 @@ describe("listNeverCame: o que a leitura pede ao banco", () => {
     await expect(listNeverCame(ACADEMY.id, TODAY)).rejects.toThrow(
       "Falha ao carregar os alunos que ainda não vieram.",
     );
+  });
+
+  it("sem os contatos, a lista continua, sem o botão", async () => {
+    db.rows = [student(1)];
+    db.contacts = null;
+    const markup = await html();
+    expect(seen(markup)).toContain("Aluno 01 (fictício)");
+    expect(markup).not.toContain("wa.me");
+  });
+});
+
+describe("Abrir WhatsApp (Sprint 19b)", () => {
+  const message = (markup: string) =>
+    decodeURIComponent(/href="https:\/\/wa\.me\/(\d+\?text=[^"]*)"/.exec(markup)?.[1] ?? "");
+
+  it("adulto: a mensagem própria da lista, com o primeiro nome, para o telefone dele", async () => {
+    db.rows = [student(1, undefined, { full_name: "Otávio Nunes (fictício)" })];
+    db.contacts = { [id(1)]: reachable({ name: "Otávio Nunes (fictício)" }) };
+    const markup = await html();
+    expect(message(markup)).toBe(
+      "5521988887777?text=Oi, Otávio! Aqui é da Academia Sintética. A sua matrícula já está pronta, mas ainda não vimos você no tatame. Quer combinar o primeiro treino? É só responder com o melhor dia e horário.",
+    );
+    expect(markup).toMatch(
+      /<a href="https:\/\/wa\.me[^>]*target="_blank" rel="noopener noreferrer"/,
+    );
+  });
+
+  it("menor: vai ao responsável legal, fala do aluno, e a tela diz para quem vai", async () => {
+    db.rows = [student(1, undefined, { full_name: "Bia Lopes (fictícia)" })];
+    db.contacts = { [id(1)]: reachable({ target: "guardian", name: "Carla Lopes (fictícia)" }) };
+    const markup = await html();
+    expect(message(markup)).toContain(
+      "Oi, Carla! Aqui é da Academia Sintética. A matrícula de Bia",
+    );
+    expect(seen(markup)).toContain("Vai para Carla Lopes (fictícia)");
+  });
+
+  it.each([
+    ["opt_out", "Pediu para não receber mensagens."],
+    ["no_phone", "Sem telefone no cadastro."],
+    ["no_legal_guardian", "Aluno menor sem responsável legal com telefone."],
+  ])("%s: diz por que não há botão", async (blockedReason, why) => {
+    db.rows = [student(1)];
+    db.contacts = {
+      [id(1)]: reachable({ phone: null, whatsappAllowed: false, blockedReason }),
+    };
+    const markup = await html();
+    expect(seen(markup)).toContain(why);
+    expect(markup).not.toMatch(/wa\.me|tel:/);
   });
 });
 
@@ -396,11 +385,10 @@ describe("a tela, para dono e administrador", () => {
   it("o dia é o da academia, não o do servidor", async () => {
     db.rows = [student(1)];
     expect(await open()).toContain("há 9 dias");
-    expect(db.calls[0]).toContainEqual(["lte", "class_enrollments.starts_on", TODAY]);
+    expect(db.asked.at(-1)).toContain(TODAY);
     db.timezone = "Pacific/Kiritimati";
-    db.calls = [];
     expect(await open()).toContain("há 10 dias");
-    expect(db.calls[0]).toContainEqual(["lte", "class_enrollments.starts_on", "2027-02-26"]);
+    expect(db.asked.at(-1)).toContain("2027-02-26");
   });
 
   it.each(["suspended", "cancelled"] as const)(

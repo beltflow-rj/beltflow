@@ -188,6 +188,7 @@ export default async function ActionsPage({
       today,
       timeZone,
       missedRolls: missedRolls?.get(alert.id),
+      canPlanAbsence: can.managePlannedAbsence(role),
     });
 
   return (
@@ -344,6 +345,7 @@ export default async function ActionsPage({
       {neverCame && (unfiltered || filter.neverCame) ? (
         <NeverCameSection
           slug={academy.slug}
+          academyName={academy.name}
           result={neverCame}
           today={today}
           whole={filter.neverCame}
