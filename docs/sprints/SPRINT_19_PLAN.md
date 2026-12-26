@@ -37,5 +37,5 @@ A 19a deve sair sem mudar o banco (a conferir no começo). A 19b precisa de migr
 WhatsApp automático (em stand-by), pagamento online (09b), nota fiscal e juntar fichas repetidas.
 
 ## Riscos
-- **Prazo:** cabe antes da subida de 05/02. Se apertar, a 19a vem primeiro.
+- **Prazo** (mudou em 26/12/2026): no `develop` até 06/01, antes da subida de 08/01. Se apertar, a 19a vem primeiro; os dias sem aula precisam estar no ar até 05/02, antes do Carnaval.
 - **LGPD:** a mensagem de cobrança vai para o responsável, no caso de menor, e não cita outro aluno.

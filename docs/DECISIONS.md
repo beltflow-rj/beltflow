@@ -953,4 +953,22 @@ O teto de gasto é dele: `docs/FOUNDER_CHECKLIST.md`, item 8c.
 |---|---|---|
 | PG1 | **A BeltFlow não é meio de pagamento dos alunos.** O dinheiro vai direto para a academia, e a equipe dela dá baixa no app | Sai de cogitação o pagamento de aluno pelo portal. O app não guarda chave Pix para cobrar nem repassa dinheiro |
 | PG2 | **A assinatura das academias será cobrada pela Stripe** (Sprint 09b, depois do piloto). Fecha a D-S9-10 | Conta da Stripe só da BeltFlow, criada pelo fundador. A Stripe entra na lista de suboperadores do contrato. **Conferido em 26/12/2026 na documentação dela:** conta brasileira aceita Pix só avulso, e o Pix Automático não está disponível. Assinatura que se renova sozinha é no cartão; no Pix, a academia paga cada mês. Taxas a conferir na contratação |
+| PG0 | **Personalização do aplicativo: R$ 100, uma vez só,** no plano de R$ 79,90. Grátis nos de R$ 149,90 e R$ 299,90. Quem não quer pagar usa o ícone e o nome da BeltFlow, com os mesmos avisos | Primeira fatura de R$ 179,90 e as outras de R$ 79,90. Pede cobrança avulsa na assinatura (Sprint 20) |
 | PG3 | **Quem dá baixa:** o dono, o financeiro **e os professores que o dono liberar** | Muda a regra da Sprint 05 só para o professor liberado. Entra na Sprint 19c: ele registra e vê o que ele mesmo recebeu, sem totais, caixa nem estorno |
+
+## Data do piloto, meta mais cedo (26/12/2026)
+**Decisão do fundador:** "15 de fevereiro é muito tempo (...) quero botar lá para rodar o mais rápido possível". Troca as datas de 24/12/2026. As decisões antigas que citam 05/02, 15/02 ou 22/02 (D-S15-1, S7 e V2, por exemplo) continuam valendo, com 08/01, 18/01 e 25/01 no lugar.
+
+| # | Decisão | Por quê |
+|---|---|---|
+| PC0 | **Do fundador:** subida em 08/01/2027 e primeiro dia em 18/01/2027, com 15/02 como limite. Depende do domínio até 29/12, da conversa com o mestre até 08/01 e do termo assinado até 11/01; se um atrasar, a data anda uma semana. A Sprint 20 não atrasa o primeiro dia: se não estiver pronta, entra na semana seguinte. Ele paga o Supabase, a Vercel e o domínio | Começar o mais rápido possível |
+
+**Tomadas para caber na data; a confirmar:**
+
+| # | Decisão | Por quê |
+|---|---|---|
+| PC1 | O dia da subida usa só dados fictícios. A academia do mestre nasce depois, com o termo assinado e o repositório privado | O termo pode chegar três dias depois da subida, e o e-mail do mestre já é dado real |
+| PC2 | GitHub Pro e repositório privado em 11/01, e não antes da subida | Público, os testes são de graça, e a publicação roda a suíte inteira. **Custo:** sobra uma semana, já depois da subida, para ver se os testes funcionam no privado |
+| PC3 | Se a data andar, 08/02 fica de fora: de 01/02 vai para 15/02 | É a semana do Carnaval |
+| PC4 | Entre a subida e a primeira aula só entram textos do advogado e correções | Novidade nesses dias não teria tempo de teste |
+| PC5 | O pedido ao advogado vai em duas partes: até 07/01, o que trava o primeiro aluno; até 15/01, os textos do portal | São 8 dias úteis com o Ano-Novo no meio, e o portal pode abrir depois |
