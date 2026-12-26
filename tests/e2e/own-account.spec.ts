@@ -435,6 +435,8 @@ test("chamada já aberta: nada sai no nome de quem entrou depois, e as marcaçõ
   await expect(notice).toContainText("Presença de Bia Sinal (fictício)");
 
   // O professor entra noutra aba, e só então o dono abre a chamada: a página já vem com a sessão do professor.
+  // Ao sair da chamada, a lista se atualiza: se isso cruza com a troca de conta, esta aba vai para a tela de entrar.
+  await page.waitForLoadState("networkidle");
   await enterElsewhere(context, instructor);
   await openFromList(roll);
   await expect(notice).toContainText("Presença de Bia Sinal (fictício)");
