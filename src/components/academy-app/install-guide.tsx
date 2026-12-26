@@ -248,7 +248,9 @@ export function InstallGuide({
             onClick={() => setChosen(key)}
             className={cn(
               "focus-visible:ring-ring/50 min-h-11 flex-auto rounded-full px-1.5 text-sm font-semibold outline-none focus-visible:ring-3",
-              tab === key ? "bg-card shadow-card" : "text-muted-foreground",
+              tab === key
+                ? "bg-card shadow-card ring-foreground/[0.06] ring-1"
+                : "text-muted-foreground",
             )}
           >
             {label}

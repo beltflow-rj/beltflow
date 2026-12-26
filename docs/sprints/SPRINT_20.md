@@ -21,7 +21,21 @@ Capturas em `docs/sprints/sprint-20/`.
 - **Trocar o ícone** não muda em todo celular que já instalou.
 
 ## Provas
-PROVAS_AQUI
+Em 26/12/2026, num Supabase só desta frente (portas 573xx) e em cópias do banco:
+
+| Prova | Resultado |
+|---|---|
+| Banco (pgTAP) | 73 arquivos, 5.023 asserções, sem falha. O `78_academy_app.sql` tem 66, com o dono, o administrador, o professor e o financeiro recusados, e o dono de outra academia também |
+| Sabotagens | 28 novas (S1400 a S1427), todas pegas. As 1.264 do projeto ainda se aplicam |
+| Roteiros de produção | Conferidos. O de apagar aluno passou a tratar o nome do aplicativo como o da academia |
+| Unitários | 287 arquivos, 7.647 testes, sem falha (4 pulados, de antes) |
+| Tipos, lint, formato e build | Sem erro (um aviso antigo do lint) |
+| Navegador, a parte nova | 18 no Chromium (computador e celular) e 7 no motor do Safari. Lá, dois não valem: a rede cortada e o PDF da folha |
+| Navegador, o que podia piorar | 245 passaram e 1 falhou: `roll-offline`, "o celular se diz conectado, mas está sem internet", no computador, enquanto os testes do banco corriam na mesma máquina. **Repetido 10 vezes, passou 10.** A causa não foi provada; a tela "Sem internet" não é ligada nesse teste |
+| QR Code | Cada tamanho (versões 1 a 10) lido de volta por outro programa (OpenCV), letra por letra |
+| Telas | Olhadas em 390 e 320 px, no Claro e no Escuro. Consertado: "Computador" saía da faixa em 320 px |
+
+A página pública é sempre Clara, como o site. O Escuro foi visto nas telas do dono.
 
 ## Só o aparelho de verdade prova
 `docs/sprints/sprint-20/PHONE_TEST.md`: instalar de fato, o ícone na tela, duas academias lado a lado, a barra de endereço do Android, o link de e-mail no iPhone e a chamada em modo avião.

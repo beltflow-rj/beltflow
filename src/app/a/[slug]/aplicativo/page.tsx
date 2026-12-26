@@ -69,7 +69,7 @@ export default async function AcademyAppPage({ params, searchParams }: Props) {
             alt=""
             width={80}
             height={80}
-            className="shadow-card size-20 shrink-0 rounded-[22.5%]"
+            className="ring-foreground/[0.06] size-20 shrink-0 rounded-[22.5%] ring-1"
           />
           <div className="grid min-w-0 gap-1">
             <h1 className="text-[1.75rem] leading-[1.1] font-extrabold tracking-[-0.025em] text-balance wrap-anywhere sm:text-[2.25rem]">
