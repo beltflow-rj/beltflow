@@ -13,6 +13,7 @@ import { hasPortalAccess } from "@/lib/auth/portal";
 import { checkPlatformAdmin } from "@/lib/auth/session";
 import { getMyAcademies } from "@/lib/data/academies";
 import { ROLE_LABELS } from "@/lib/permissions/roles";
+import { salesPageHref } from "@/lib/sales/gate";
 
 export const metadata: Metadata = { title: "Minhas academias" };
 
@@ -32,6 +33,9 @@ export default async function AcademiesPage() {
   if (academies.length === 0 && !admin && portal) redirect("/portal");
   // Com um único vínculo (e sem portal), vai direto para a academia (menos toques).
   if (academies.length === 1 && !admin && !portal) redirect(`/app/${academies[0]!.slug}`);
+
+  // Quem criou a conta por conta própria pode ser dono de academia: com a venda no ar, tem com quem falar.
+  const salesHref = admin ? null : salesPageHref();
 
   return (
     <AuthedShell nextPath="/app">
@@ -78,6 +82,17 @@ export default async function AcademiesPage() {
                       </Button>
                     ) : null}
                   </div>
+                ) : null}
+                {salesHref ? (
+                  <a
+                    href={salesHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-action-ink focus-visible:ring-ring/50 inline-flex min-h-11 items-center justify-center rounded-md font-bold underline underline-offset-4 outline-none focus-visible:ring-3 sm:justify-start"
+                  >
+                    Quero conhecer o BeltFlow para a minha academia
+                    <span className="sr-only"> (abre o WhatsApp)</span>
+                  </a>
                 ) : null}
               </div>
             </div>

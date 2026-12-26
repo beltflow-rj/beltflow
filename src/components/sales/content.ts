@@ -42,7 +42,7 @@ export const MORE_FEATURES: readonly { title: string; text: string }[] = [
 
 const appLook = formatBRL(SALES_PLANS.find((plan) => plan.appLookCents > 0)?.appLookCents ?? 0);
 
-/** `canTalk`: a página tem o botão do WhatsApp; sem ele, nenhum texto manda tocar em botão. */
+/** `canTalk`: a página tem o botão do WhatsApp (quem já entrou não o vê); sem ele, nenhum texto manda tocar em botão. */
 export function salesQuestions(canTalk: boolean): readonly { question: string; answer: string }[] {
   return [
     {
@@ -54,9 +54,14 @@ export function salesQuestions(canTalk: boolean): readonly { question: string; a
       }A nossa equipe cria o acesso, e você tem ${SALES_TRIAL_DAYS} dias de teste.`,
     },
     {
+      question: `E depois dos ${SALES_TRIAL_DAYS} dias?`,
+      answer:
+        "O teste é grátis e não pede cartão. Se você quiser continuar, a primeira mensalidade vence depois do teste. Se não quiser, é só avisar, e a gente encerra sem cobrar.",
+    },
+    {
       question: "O que muda de um plano para o outro?",
       answer:
-        "O número de alunos ativos, o preço e a personalização do aplicativo. O Belt Elite tem também suporte prioritário. Os recursos são os mesmos nos três.",
+        "O número de alunos ativos, o preço e a personalização do aplicativo. No Belt Elite, o suporte é prioritário: respondemos primeiro. Os recursos são os mesmos nos três.",
     },
     {
       question: "E se a academia passar do limite de alunos?",
@@ -90,7 +95,7 @@ export function salesQuestions(canTalk: boolean): readonly { question: string; a
     {
       question: "De quem são os dados dos alunos?",
       answer:
-        "Da academia. O dono baixa uma cópia em planilhas quando quiser, e uma academia não vê os dados da outra.",
+        "Da academia. O dono baixa os principais dados em planilhas, e a tela mostra o que vem e o que não vem. Uma academia não vê os dados da outra.",
     },
   ];
 }

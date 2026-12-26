@@ -11,6 +11,10 @@ export const SALES_CONTAINER = "mx-auto w-full max-w-6xl px-4 sm:px-6";
 const navLink =
   "text-foreground hover:text-brand focus-visible:ring-ring/50 inline-flex min-h-11 items-center rounded-md px-3 text-sm font-semibold outline-none focus-visible:ring-3";
 
+/** O botão do alto: quem já entrou vai para o painel. */
+export const enterLink = (signedIn: boolean) =>
+  signedIn ? { href: "/app", label: "Abrir o painel" } : { href: "/login", label: "Entrar" };
+
 /** `enter`: para onde vai o botão, conforme a pessoa já tenha entrado ou não. */
 export function SalesHeader({ enter }: { enter: { href: string; label: string } }) {
   return (

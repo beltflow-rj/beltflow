@@ -50,14 +50,23 @@ await shoot(desk, `${A}/graduation`, "graduacoes", 1600);
 
 const phone = await session("demo.dono@beltflow.test", PHONE, 2);
 await shoot(phone, `${A}/finance/overdue`, "atrasados", 780);
-// A aula mais recente da turma do seed, já fechada: o dono ainda corrige, e os botões aparecem.
+// A turma infantil do seed, já fechada: o dono ainda corrige, e os botões aparecem. Fora da véspera e do Natal.
 await phone.goto(`${BASE}${A}/classes`);
 await phone
-  .getByRole("link", { name: /Adulto — Fundamentos/ })
+  .getByRole("link", { name: /Kids — 6 a 11 anos/ })
   .first()
   .click();
-const roll = await phone.locator('main a[href*="/attendance/"]').first().getAttribute("href");
+await phone.waitForURL(/\/classes\/[0-9a-f-]{36}$/);
+const roll = await phone
+  .locator('main li a[href*="/attendance/"]')
+  .filter({ hasNotText: /2[45]\/12|2[45] de dezembro/ })
+  .first()
+  .getAttribute("href");
 await shoot(phone, roll, "chamada", 780);
+
+// O alto da página no celular: a mesma tela Graduações, na altura em que o cartão de destaque cabe inteiro.
+await phone.setViewportSize({ width: 390, height: 590 });
+await shoot(phone, `${A}/graduation`, "graduacoes-celular", 780);
 
 const student = await session("demo.aluno@beltflow.test", PHONE, 2);
 await shoot(student, "/portal/academia-demo/graduacao", "portal", 780);
