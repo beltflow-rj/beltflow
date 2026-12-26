@@ -131,6 +131,15 @@ describe("rodapé da chamada: desfazer, cancelar e reabrir", () => {
     expect(textOf(html)).toContain(WHY_NO_CANCEL);
   });
 
+  it("a pergunta de quem deu a aula vem dentro da confirmação de fechar, e só nela", () => {
+    const over = { closeQuestion: createElement("p", null, "Quem deu esta aula?") };
+    expect(textOf(render("open", [student("Ana")], over))).not.toContain("Quem deu esta aula?");
+    opened.panels = true;
+    expect(textOf(render("open", [student("Ana")], over))).toMatch(
+      /Quem deu esta aula\? Confirmar e fechar/,
+    );
+  });
+
   it("uma marcação em qualquer grupo já conta: afastado, avulso e quem saiu da lista", () => {
     const ana = [student("Ana")];
     for (const over of [
