@@ -106,16 +106,35 @@ test.describe.serial("Sprint 02 — alunos, responsáveis e permissões", () => 
     // DDD 20 não existe no Brasil: o telefone sintético nunca é o de alguém de verdade.
     await newGuardian.getByLabel("Telefone").fill("20 98888-7777");
     await newGuardian.getByLabel("E-mail").fill(guardianEmail);
-    await newGuardian.getByLabel("Parentesco").selectOption("mother");
-    // A caixa começa desmarcada: dizer que alguém é responsável legal é uma escolha explícita.
+    // Com Mãe ou Pai, a caixa vem marcada, e com outro parentesco, não.
     const legalBox = newGuardian.getByLabel(LEGAL_GUARDIAN_LABEL);
+    const relationship = newGuardian.getByLabel("Parentesco");
     await expect(legalBox).not.toBeChecked();
-    await legalBox.check();
+    await relationship.selectOption("mother");
+    await expect(legalBox).toBeChecked();
+    await relationship.selectOption("other");
+    await expect(legalBox).not.toBeChecked();
+    // O que a pessoa escolheu não muda mais.
+    await relationship.selectOption("mother");
+    await legalBox.uncheck();
+    await relationship.selectOption("father");
+    await expect(legalBox).not.toBeChecked();
+    await relationship.selectOption("mother");
     await newGuardian.getByRole("button", { name: "Cadastrar e vincular" }).click();
     await expect(page.getByText("Responsável cadastrado e vinculado.")).toBeVisible();
     const guardianItem = page.getByRole("listitem").filter({ hasText: guardianName });
-    await expect(guardianItem).toContainText("Responsável legal");
     await expect(guardianItem).toContainText("(20) 98888-7777");
+
+    // Ligada sem a marca: o aviso diz quem é, e o caminho dele resolve.
+    const minorNotice = page.getByText(
+      `Menor de 18 anos: ${guardianName} já está na ficha, mas sem a marca de responsável legal.`,
+    );
+    await expect(minorNotice).toBeVisible();
+    await guardianItem.getByRole("button", { name: `Mudar parentesco de ${guardianName}` }).click();
+    await guardianItem.getByLabel(LEGAL_GUARDIAN_LABEL).check();
+    await guardianItem.getByRole("button", { name: "Salvar parentesco" }).click();
+    await expect(minorNotice).toHaveCount(0);
+    await expect(guardianItem).toContainText("Responsável legal");
 
     // Agora o menor pode ficar ativo.
     await page.getByLabel("Novo status").selectOption("active");

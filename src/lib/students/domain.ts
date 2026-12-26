@@ -24,6 +24,18 @@ export const RELATIONSHIP_LABELS: Record<GuardianRelationship, string> = {
   other: "Outro",
 };
 
+/** Só mãe, pai e responsável legal contam como responsável legal (decisão da rodada de correções). */
+export const LEGAL_RELATIONSHIPS: readonly string[] = ["mother", "father", "legal_guardian"];
+
+/**
+ * A caixa "É responsável legal" depois de escolher o parentesco, com a mesma conta da planilha. Quando a pessoa já
+ * marcou ou desmarcou por conta própria (`chosen`), fica como ela deixou.
+ */
+export const legalMark = (
+  relationship: string,
+  { marked, chosen }: { marked: boolean; chosen: boolean },
+): boolean => (chosen ? marked : LEGAL_RELATIONSHIPS.includes(relationship));
+
 /** Faixas na ordem de exibição, com o hex do sistema de graduação (brand/tokens). */
 export const BELTS: {
   value: BeltColor;

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import type { UseFormRegister } from "react-hook-form";
 
 import { Field } from "@/components/forms/form-parts";
@@ -9,6 +10,7 @@ import { ChoicePills } from "@/components/leads/choice-pills";
 import {
   type GuardianOption,
   type GuardianRelationship,
+  legalMark,
   RELATIONSHIP_LABELS,
 } from "@/lib/students/domain";
 import type { LeadKind } from "@/lib/students/enrollment";
@@ -18,13 +20,13 @@ import type { StudentFormValues } from "./student-form-values";
 const RELATIONSHIPS = Object.keys(RELATIONSHIP_LABELS) as GuardianRelationship[];
 
 /**
- * Responsável legal é quem decide pelo menor (inclusive sobre a foto e o uso dos dados). No vínculo
- * novo a caixa começa desmarcada: é uma afirmação que a equipe faz de propósito, não um padrão.
+ * Responsável legal é quem decide pelo menor (inclusive sobre a foto e o uso dos dados). A caixa vem marcada com Mãe,
+ * Pai ou Responsável legal (legalMark), sempre à vista e com a última palavra de quem preenche.
  */
 export const LEGAL_GUARDIAN_LABEL =
   "É responsável legal pelo aluno (pai, mãe ou quem tem a guarda)";
 
-export function RelationshipOptions() {
+function RelationshipOptions() {
   return (
     <>
       <option value="">Escolha o parentesco</option>
@@ -33,6 +35,73 @@ export function RelationshipOptions() {
           {RELATIONSHIP_LABELS[r]}
         </option>
       ))}
+    </>
+  );
+}
+
+/** O parentesco e a caixa de responsável legal, na ficha do aluno. Quem chama remonta (key) a cada erro. */
+export function RelationshipFields({
+  answer,
+  selectId,
+  checkboxId,
+  relationship,
+  isLegal,
+  recorded = false,
+  keepLegal = false,
+  errors,
+}: {
+  /** A última resposta da ação deste formulário. */
+  answer: object;
+  selectId: string;
+  checkboxId: string;
+  relationship: string;
+  isLegal: boolean;
+  /** É o que está gravado: a marca que já existe não sai sozinha. */
+  recorded?: boolean;
+  /** A marca não pode sair, e a caixa não aparece. */
+  keepLegal?: boolean;
+  errors?: string[];
+}) {
+  const boxRef = useRef<HTMLInputElement>(null);
+  /** A resposta em que a pessoa mexeu na caixa: a seguinte limpa o formulário, e a escolha não vale mais. */
+  const chosenIn = useRef<object | null>(null);
+  // O que veio diferente do padrão também foi escolha de alguém.
+  const choseBefore =
+    (recorded && isLegal) ||
+    isLegal !== legalMark(relationship, { marked: isLegal, chosen: false });
+  return (
+    <>
+      <SelectField
+        id={selectId}
+        name="relationship"
+        label="Parentesco"
+        defaultValue={relationship}
+        onChange={(event) => {
+          const box = boxRef.current;
+          if (box)
+            box.checked = legalMark(event.target.value, {
+              marked: box.checked,
+              chosen: choseBefore || chosenIn.current === answer,
+            });
+        }}
+        errors={errors}
+      >
+        <RelationshipOptions />
+      </SelectField>
+      {keepLegal ? (
+        <input type="hidden" name="isLegal" value="on" />
+      ) : (
+        <CheckboxField
+          ref={boxRef}
+          id={checkboxId}
+          name="isLegal"
+          label={LEGAL_GUARDIAN_LABEL}
+          defaultChecked={isLegal}
+          onChange={() => {
+            chosenIn.current = answer;
+          }}
+        />
+      )}
     </>
   );
 }
@@ -47,6 +116,8 @@ export function GuardianFields({
   existing,
   optional,
   register,
+  onRelationship,
+  onLegalChosen,
   err,
 }: {
   lead: LeadKind;
@@ -57,6 +128,10 @@ export function GuardianFields({
   /** Quem veio experimentar pode deixar para depois. */
   optional: boolean;
   register: UseFormRegister<StudentFormValues>;
+  /** Escolheu o parentesco: a caixa de responsável legal o acompanha. */
+  onRelationship: (relationship: string) => void;
+  /** Marcou ou desmarcou a caixa por conta própria. */
+  onLegalChosen: () => void;
   err: (name: keyof StudentFormValues) => string[] | undefined;
 }) {
   const fromLead = lead === "child";
@@ -130,7 +205,9 @@ export function GuardianFields({
       <SelectField
         label="Parentesco"
         errors={err("guardianRelationship")}
-        {...register("guardianRelationship")}
+        {...register("guardianRelationship", {
+          onChange: (event: { target: { value: string } }) => onRelationship(event.target.value),
+        })}
       >
         <RelationshipOptions />
       </SelectField>
@@ -141,7 +218,7 @@ export function GuardianFields({
             : LEGAL_GUARDIAN_LABEL
         }
         errors={err("guardianIsLegal")}
-        {...register("guardianIsLegal")}
+        {...register("guardianIsLegal", { onChange: onLegalChosen })}
       />
     </fieldset>
   );

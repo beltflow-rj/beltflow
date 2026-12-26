@@ -74,7 +74,7 @@ async function fillMother(page: Page, name: string, id: string) {
   await page.getByLabel("Telefone do responsável").fill("20988887777");
   await page.getByLabel("E-mail do responsável").fill(`mae.${id}@exemplo.test`);
   await page.getByLabel("Parentesco").selectOption("mother");
-  await page.getByLabel(/É responsável legal pelo aluno/).check();
+  await expect(page.getByLabel(/É responsável legal pelo aluno/)).toBeChecked();
 }
 
 /** Espera a ficha abrir depois do cadastro. Devolve o id do aluno. */
@@ -112,7 +112,8 @@ test("o dono cadastra a criança com mãe, turma e plano num envio só, com meno
   await taps.fill(page.getByLabel("Telefone do responsável"), "20988887777");
   await taps.fill(page.getByLabel("E-mail do responsável"), `ana.${id}@exemplo.test`);
   await taps.choose(page.getByLabel("Parentesco"), "mother");
-  await taps.check(page.getByLabel(/É responsável legal pelo aluno/));
+  // Com Mãe, a caixa já vem marcada: um toque a menos.
+  await expect(page.getByLabel(/É responsável legal pelo aluno/)).toBeChecked();
   await taps.check(page.getByRole("checkbox", { name: "Infantil" }));
   await taps.choose(page.getByLabel("Plano", { exact: true }), {
     label: `Mensal (${formatBRL(15000)})`,
@@ -124,7 +125,7 @@ test("o dono cadastra a criança com mãe, turma e plano num envio só, com meno
   await taps.press(submitButton(page));
 
   const studentId = await recordOpened(page);
-  expect(taps.count).toBe(18);
+  expect(taps.count).toBe(17);
   expect(taps.count).toBeLessThan(TAPS_BEFORE);
 
   // A ficha abre dizendo o que entrou, com o foco.

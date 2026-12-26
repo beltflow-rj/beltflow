@@ -5,12 +5,11 @@ import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { FormMessage, focusReply, SubmitButton, useFormError } from "@/components/forms/form-parts";
-import { CheckboxField, SelectField } from "@/components/forms/select-field";
-import { LEGAL_GUARDIAN_LABEL, RelationshipOptions } from "@/components/students/guardian-fields";
+import { RelationshipFields } from "@/components/students/guardian-fields";
 import { Button } from "@/components/ui/button";
 import { updateGuardianLinkAction } from "@/features/students/actions";
 import type { StudentDetail } from "@/lib/data/students";
-import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
+import { type ActionState, formKey, initialActionState, settledAction } from "@/lib/forms";
 
 import { CancelButton } from "./confirm-step";
 
@@ -83,26 +82,17 @@ export function RelationshipStep({ slug, studentId, guardian, keepLegal }: Props
       {message}
       <input type="hidden" name="guardianId" value={guardian.id} />
       {/* <select> nativo só lê o padrão ao montar: a key remonta com o valor enviado. */}
-      <SelectField
-        key={`relationship:${relationship}`}
-        id={selectId}
-        name="relationship"
-        label="Parentesco"
-        defaultValue={relationship}
+      <RelationshipFields
+        key={formKey(state)}
+        answer={state}
+        selectId={selectId}
+        checkboxId={`is-legal-${guardian.id}`}
+        relationship={relationship}
+        isLegal={isLegal}
+        recorded
+        keepLegal={keepLegal}
         errors={error?.fieldErrors?.relationship}
-      >
-        <RelationshipOptions />
-      </SelectField>
-      {keepLegal ? (
-        <input type="hidden" name="isLegal" value="on" />
-      ) : (
-        <CheckboxField
-          id={`is-legal-${guardian.id}`}
-          name="isLegal"
-          label={LEGAL_GUARDIAN_LABEL}
-          defaultChecked={isLegal}
-        />
-      )}
+      />
       <p id={descriptionId} className="text-sm">
         Se algo mudar, um convite do portal ainda pendente deixa de valer, e este vínculo precisa
         ser conferido de novo, em Editar, para o responsável ver o aluno no portal.

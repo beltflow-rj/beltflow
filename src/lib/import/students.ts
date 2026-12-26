@@ -7,6 +7,7 @@ import {
   type BeltColor,
   formatDateBR,
   formatPhoneBR,
+  LEGAL_RELATIONSHIPS,
   type GuardianRelationship,
   isMinor,
   onlyDigits,
@@ -1229,9 +1230,6 @@ export type ImportRowDetails = {
 /** Na tela, a data e o telefone como se escrevem aqui; o que não é um nem outro, como veio. */
 const dayText = (value: string) => (ISO_DAY.test(value) ? formatDateBR(value) : value) || null;
 const phoneText = (value: string) => (PHONE.test(value) ? formatPhoneBR(value) : value) || null;
-
-/** Só mãe, pai e responsável legal contam como responsável legal (decisão da rodada de correções). */
-export const LEGAL_RELATIONSHIPS: readonly string[] = ["mother", "father", "legal_guardian"];
 
 /**
  * O que a linha grava na ficha, para a prévia (UX-A3): uma coluna ligada ao campo errado tem de

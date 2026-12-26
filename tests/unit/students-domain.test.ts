@@ -16,6 +16,7 @@ import {
   formatDateTimeBR,
   formatPhoneBR,
   keepBrazilCode,
+  legalMark,
   formatRegistration,
   guardianOptionLabel,
   maskEmail,
@@ -302,6 +303,19 @@ describe("onlyDigits e formatPhoneBR", () => {
     ["5521999990000123", "5521999990000123"],
   ])("comprimento ou DDI fora do padrão: %j mostra só os dígitos", (input, expected) => {
     expect(formatPhoneBR(input)).toBe(expected);
+  });
+});
+
+describe("legalMark (a caixa de responsável legal acompanha o parentesco)", () => {
+  it.each(["mother", "father", "legal_guardian"])("%s: vem marcada", (relationship) => {
+    expect(legalMark(relationship, { marked: false, chosen: false })).toBe(true);
+  });
+  it.each(["grandparent", "other", ""])("%j: vem desmarcada", (relationship) => {
+    expect(legalMark(relationship, { marked: true, chosen: false })).toBe(false);
+  });
+  it("a escolha da pessoa não muda com o parentesco", () => {
+    expect(legalMark("mother", { marked: false, chosen: true })).toBe(false);
+    expect(legalMark("other", { marked: true, chosen: true })).toBe(true);
   });
 });
 

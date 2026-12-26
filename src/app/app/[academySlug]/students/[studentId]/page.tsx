@@ -624,7 +624,12 @@ export default async function StudentPage({
             contentClassName="grid gap-4"
           >
             {activeBlocked ? (
-              <Callout tone="warning">{noLegalGuardianMessage(canLink)}</Callout>
+              <Callout tone="warning">
+                {noLegalGuardianMessage(
+                  canLink,
+                  student.guardians.map((g) => g.fullName),
+                )}
+              </Callout>
             ) : null}
             {suggestActive ? (
               <Callout tone="info">

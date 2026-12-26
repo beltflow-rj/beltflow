@@ -6,9 +6,9 @@ import { useActionState, useState } from "react";
 
 import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { PhoneField } from "@/components/forms/phone-field";
-import { CheckboxField, SelectField } from "@/components/forms/select-field";
+import { SelectField } from "@/components/forms/select-field";
 import { InitialsAvatar } from "@/components/app/app-shell";
-import { LEGAL_GUARDIAN_LABEL, RelationshipOptions } from "@/components/students/guardian-fields";
+import { RelationshipFields } from "@/components/students/guardian-fields";
 import { Button } from "@/components/ui/button";
 import {
   createAndLinkGuardianAction,
@@ -16,7 +16,7 @@ import {
   unlinkGuardianAction,
 } from "@/features/students/actions";
 import type { StudentDetail } from "@/lib/data/students";
-import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
+import { type ActionState, formKey, initialActionState, settledAction } from "@/lib/forms";
 import { type GuardianOption, RELATIONSHIP_LABELS } from "@/lib/students/domain";
 
 import { ConfirmStep } from "./confirm-step";
@@ -92,9 +92,7 @@ export function GuardiansSection({
   const linkGuardianId = options.some((o) => o.id === linkTried?.guardianId)
     ? (linkTried?.guardianId ?? "")
     : "";
-  const linkRelationship = linkTried?.relationship ?? "";
   const createTried = createState.status === "error" ? createState.values : undefined;
-  const createRelationship = createTried?.relationship ?? "";
   const legalCount = guardians.filter((g) => g.isLegal).length;
 
   return (
@@ -225,21 +223,14 @@ export function GuardiansSection({
                       </option>
                     ))}
                   </SelectField>
-                  <SelectField
-                    key={`relationship:${linkRelationship}`}
-                    id="link-relationship"
-                    name="relationship"
-                    label="Parentesco"
-                    defaultValue={linkRelationship}
+                  <RelationshipFields
+                    key={`link:${formKey(linkState)}`}
+                    answer={linkState}
+                    selectId="link-relationship"
+                    checkboxId="link-is-legal"
+                    relationship={linkTried?.relationship ?? ""}
+                    isLegal={linkTried?.isLegal === "on"}
                     errors={linkState.fieldErrors?.relationship}
-                  >
-                    <RelationshipOptions />
-                  </SelectField>
-                  <CheckboxField
-                    id="link-is-legal"
-                    name="isLegal"
-                    label={LEGAL_GUARDIAN_LABEL}
-                    defaultChecked={linkTried?.isLegal === "on"}
                   />
                   <SubmitButton pendingLabel="Vinculando…" className="justify-self-start">
                     Vincular responsável
@@ -299,21 +290,14 @@ export function GuardiansSection({
               <p className="text-muted-foreground text-sm">
                 Informe pelo menos telefone ou e-mail.
               </p>
-              <SelectField
-                key={`relationship:${createRelationship}`}
-                id="new-guardian-relationship"
-                name="relationship"
-                label="Parentesco"
-                defaultValue={createRelationship}
+              <RelationshipFields
+                key={`create:${formKey(createState)}`}
+                answer={createState}
+                selectId="new-guardian-relationship"
+                checkboxId="new-guardian-is-legal"
+                relationship={createTried?.relationship ?? ""}
+                isLegal={createTried?.isLegal === "on"}
                 errors={createState.fieldErrors?.relationship}
-              >
-                <RelationshipOptions />
-              </SelectField>
-              <CheckboxField
-                id="new-guardian-is-legal"
-                name="isLegal"
-                label={LEGAL_GUARDIAN_LABEL}
-                defaultChecked={createTried?.isLegal === "on"}
               />
               <SubmitButton pendingLabel="Cadastrando…" className="justify-self-start">
                 Cadastrar e vincular

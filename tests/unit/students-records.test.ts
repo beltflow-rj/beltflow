@@ -636,3 +636,15 @@ it("menor sem responsável legal: o passo a passo é só para quem vincula", () 
     "Menor de 18 anos sem responsável legal. Ele só fica ativo depois que o dono ou um administrador vincular o responsável legal.",
   );
 });
+
+it("menor com alguém na ficha, mas sem a marca: o aviso diz quem é e onde marcar", () => {
+  expect(noLegalGuardianMessage(true, ["Luciana Prado"])).toBe(
+    "Menor de 18 anos: Luciana Prado já está na ficha, mas sem a marca de responsável legal. Se é quem decide pelo aluno, toque em Mudar parentesco, marque “É responsável legal pelo aluno” e salve. Depois, mude o status para Ativo.",
+  );
+  expect(noLegalGuardianMessage(true, ["Luciana Prado", "Rui Lima"])).toBe(
+    "Menor de 18 anos: Luciana Prado e Rui Lima já estão na ficha, mas sem a marca de responsável legal. Em quem decide pelo aluno, toque em Mudar parentesco, marque “É responsável legal pelo aluno” e salve. Depois, mude o status para Ativo.",
+  );
+  expect(noLegalGuardianMessage(false, ["Luciana Prado"])).toBe(
+    "Menor de 18 anos: Luciana Prado já está na ficha, mas sem a marca de responsável legal. O aluno só fica ativo depois que o dono ou um administrador puser a marca.",
+  );
+});
