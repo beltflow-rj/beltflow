@@ -176,8 +176,13 @@ describe("linkToRedo", () => {
     // Its own date, even in the past, is still the one that was agreed.
     const own = redo([voided({ startsOn: "2026-12-01" }), ended("2026-06-01", "2026-11-30")]);
     expect(own?.startsOn).toBe("2026-12-01");
-    // A gap after the other plan: the day it began is free.
-    expect(redo([voided(), ended("2026-06-01", "2026-12-20")])?.startsOn).toBe("2027-01-01");
+    // The other plan still runs, and its last day was moved back on purpose: the day after it.
+    expect(redo([voided(), ended("2026-06-01", "2026-12-20")])).toMatchObject({
+      startsOn: "2026-12-21",
+      note: expect.stringContaining(
+        "mudou, de 01/01/2027 para 21/12/2026, porque o plano Kids vale até 20/12/2026.",
+      ),
+    });
   });
 
   it("a switch left halfway: the old plan does not come chosen, and the note says which one it was", () => {

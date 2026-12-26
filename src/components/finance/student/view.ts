@@ -968,7 +968,7 @@ type RedoLink = PlanLink & {
 /**
  * Quem anula para dar o desconto liga de novo com o mesmo plano, a mesma data e o mesmo vencimento, e em branco eles
  * mudavam sem aviso (ensaio do piloto). Vale para a última anulada, há até uma semana e sem outra ligação feita depois.
- * O desconto não vem: é ele que se quer mudar. A data não vem se outro plano já ocupa aquele dia: aí vale a de sempre
+ * O desconto não vem: é ele que se quer mudar. A data não vem se outro plano ainda vale ou já ocupa aquele dia: aí vale a de sempre
  * (firstStartDate), que nunca fica no passado. O dia seguinte ao fim dele podia ser de meses atrás, e a academia
  * cobraria os meses que o aluno passou sem plano. Anulada para trocar de plano, e a troca parou no meio: o plano também
  * não vem, porque salvar sem olhar a desfazia.
@@ -991,7 +991,7 @@ export function linkToRedo(
   if (todayIn(timeZone, new Date(link.voidedAt)) < addDaysIso(today, -REDO_DAYS)) return null;
 
   const last = lastEndedPlan(history);
-  const taken = last !== null && last.endsOn >= link.startsOn ? last : null;
+  const taken = last && (last.endsOn >= today || last.endsOn >= link.startsOn) ? last : null;
   const startsOn = taken ? firstStartDate(today, taken.endsOn) : link.startsOn;
   const moved =
     taken && startsOn !== link.startsOn
@@ -1086,7 +1086,7 @@ function linkAgainText(
   today: string,
 ): string {
   const next = last ? neighborDay(last.endsOn, 1) : null;
-  if (!last || !next || next < link.startsOn)
+  if (!last || !next || (next < link.startsOn && last.endsOn < today))
     return "Depois de anular, ligue o aluno de novo. A data de início e o vencimento já vêm preenchidos.";
   // A data sugerida é a de hoje, e daí para trás só os dias do outro plano pedem correção.
   const past = next > link.startsOn && next < today;
