@@ -818,10 +818,12 @@ Contrato: `docs/sprints/sprint-10d/CONTRACT_10D.md`. Não destrutiva.
   - pgTAP `72_no_class_days.sql`, `73_days_reads.sql` e `74_invitation_account.sql`; sabotagens S1213 a S1299.
 - **Professor que dá baixa (Sprint 19c, `20270101002600`; contrato `docs/sprints/sprint-19/CONTRACT_19C.md`):**
   - Marca `payments.record` em `academy_memberships.permissions`, por `set_payment_recorder` (só o dono). `set_graduation_approver` foi recriada: antes, gravava a lista inteira e apagaria a marca nova.
-  - `private.require_payment_mark(academia, papel)` é o portão do professor, chamado logo depois da porta de papel em `find_open_invoices`, `record_payment`, `my_received_payments` e `my_payment_receipt`.
-  - `find_open_invoices` é `volatile`, porque conta as buscas do professor (`action_rate_limits`, `open_invoice_search`, 120 por hora, por conta). Mais de 10 alunos com o nome: `invoice_search_broad`, sem linha nenhuma.
+  - `private.require_payment_mark(academia, papel)` é o portão do professor, chamado logo depois da porta de papel em `start_invoice_search`, `find_open_invoices`, `my_payment_balance`, `record_payment` (ali, de novo depois da trava da mensalidade), `my_received_payments` e `my_payment_receipt`.
+  - `start_invoice_search` conta as buscas do professor (`action_rate_limits`, `open_invoice_search`, 120 por hora, por conta) e devolve só a senha, gravada em `private.invoice_search_tickets` (conta, resumo sha256 da busca e hora; sem grant). `find_open_invoices` é `stable`, só responde com senha de uma transação anterior e devolve jsonb. Mais de 10 alunos com o nome: `invoice_search_broad`, sem linha nenhuma.
+  - `payment_people`: nome, papel e saída da equipe, para quem vê o Financeiro. O RLS de `profiles` esconde quem saiu.
+  - Gatilhos: `students_own_email` e `guardians_own_email` (o professor não troca o e-mail da própria ficha), `on_auth_user_email_changed` em `auth.users`, e `profiles_name_audit` e `profiles_name_erased`, que levam a troca de nome ao Histórico e a tiram na exclusão.
   - Nenhuma policy mudou. Índice novo `payments_recorder_idx`.
-  - pgTAP `75_payment_recorders.sql`; sabotagens S1300 a S1334.
+  - pgTAP `75_payment_recorders.sql`; sabotagens S1300 a S1365. O que a API põe em volta da função, o pgTAP não vê: `tests/e2e/receive-rules.spec.ts`.
 - **Recado para o aluno (Sprint 20c, `20270101002800`; contrato `docs/sprints/sprint-20/CONTRACT_20B.md`):**
   - **`student_messages`**: SELECT de dono, admin e professor; escrita só por `send_student_message` e `withdraw_student_message`. O portal lê por `portal_student_messages`. Sem relação com `student_notes`.
   - **`private.portal_readers(academia, aluno?)`**: todas as contas que veem cada aluno no portal. É a regra de `private.portal_can_see_student`, sem depender de quem chama. **Mudou uma, muda a outra:** o J1 do pgTAP 76 compara.

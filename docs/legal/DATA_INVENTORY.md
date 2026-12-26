@@ -141,7 +141,7 @@ A fila de marcações da chamada, que fica no navegador, está em 4.13.
 
 ### 4.8 Financeiro (Sprint 05)
 
-**Desde a Sprint 19c,** o professor que o dono liberar busca um aluno por vez, vê o que falta pagar de cada mês e registra o pagamento. Desde a Sprint 20b, vê também a lista de quem está atrasado, com o contato. Não vê plano, desconto, bolsa, observação, total nem o que outra pessoa recebeu, e a liberação fica no Histórico.
+**Desde a Sprint 19c,** o professor que o dono liberar busca um aluno por vez, vê o que falta pagar de cada mês e registra o pagamento. Desde a Sprint 20b, vê também a lista de quem está atrasado, com o contato. Não vê plano, desconto, bolsa, observação, total nem o que outra pessoa recebeu, e a liberação fica no Histórico. Quem vê o Financeiro vê o nome e o papel de quem registrou, também de quem já saiu da equipe e, quando duas pessoas têm o mesmo nome, o e-mail da conta delas.
 
 Só pagamento **manual**: não há intermediador de pagamento, cartão, boleto nem Pix integrado. Nenhum campo pede dado bancário.
 
@@ -261,6 +261,8 @@ Só pagamento **manual**: não há intermediador de pagamento, cartão, boleto n
 | Recados do Mural (Sprint 14): título e texto livres, turmas, último dia, quem publicou e quem alterou | `announcements`, `announcement_classes` | Pessoa da equipe que escreveu; quem for citado no texto livre | Avisar alunos e responsáveis | Todos os membros leem; Dono e Admin escrevem. No portal, o aluno adulto e o responsável conferido leem só os que valem e são da academia toda ou da turma do aluno, sem o autor | Legítimo interesse / execução de contrato | Sai do portal no fim do último dia ou quando é tirado. O último dia pode ser marcado até 90 dias à frente e adiado de novo a cada edição: não há um teto. **O registro fica guardado** até a academia ser apagada | Texto livre da academia: a tela pede para não escrever nome, dinheiro nem saúde de ninguém. O BeltFlow não envia o recado a ninguém. No histórico, que só o Dono lê, o título identifica o recado, o texto aparece só como alterado, e a cópia da linha fica no registro (4.9) |
 | Primeiros passos dispensados | `onboarding_dismissals` | Pessoa da equipe | Preferência de tela | A própria pessoa | Legítimo interesse | Enquanto a conta existir | — |
 | Contadores do limite de tentativas | `private.action_rate_limits` | Academia ou pessoa (só o código) | Segurança | Ninguém pela API | Legítimo interesse | A última contagem de cada academia ou pessoa fica até o próximo uso | Sem IP |
+| Senhas da busca em Receber | `private.invoice_search_tickets` | Professor que busca (só o código) | Fazer o limite de buscas valer | Ninguém pela API | Legítimo interesse | 2 minutos; as vencidas saem na busca seguinte da mesma pessoa | O nome procurado não é guardado, só um resumo que não volta ao texto |
+| Troca do próprio nome (de, para) | `audit_logs` | Quem é ou foi da equipe | Ninguém se passar por outro | Só o Dono, no Histórico | Legítimo interesse | A do Histórico; sai na exclusão dos dados ou da conta | — |
 
 ### 4.11 Planejado, ainda não construído (futuro)
 
@@ -416,6 +418,7 @@ As 73 tabelas do banco da BeltFlow, para o advogado ver que cada uma foi olhada.
 | `students` | O cadastro do aluno, inclusive nascimento, contatos, caminho da foto, conta ligada e ciência | Membros | Sim | 4.4 |
 | `support_messages` | Texto livre, página de origem, autor | Só por função | Não | 4.10g |
 | `private.action_rate_limits` | Código da academia ou da conta | Ninguém | Não | 4.10g |
+| `private.invoice_search_tickets` | Código da conta e um resumo da busca | Ninguém | Não | 4.10g |
 | `private.audit_entities` | Sem dado pessoal (lista das tabelas auditadas) | Ninguém | Não | — |
 | `private.audit_field_map` | Sem dado pessoal (o que o Histórico pode mostrar) | Ninguém | Não | — |
 | `private.audit_value_labels` | Sem dado pessoal (nomes dos valores na tela) | Ninguém | Não | — |

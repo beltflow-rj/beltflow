@@ -24,6 +24,20 @@
 - **Quem atrasou:** a lista com o contato certo, também para o professor com "Registra pagamentos".
 - `scripts/generate-vapid-keys.mjs`, `supabase/production/07_notices.sql` e a seção 6b de `docs/CLOUD_RUNBOOK.md`.
 
+## Não lançado — Sprint 19c: correções da revisão de segurança
+> 26/12/2026. Escolhas PG20 a PG27 em `docs/DECISIONS.md`. Na própria migration `20270101002600`, que ainda não saiu daqui.
+### Corrigido
+- **Limite de buscas:** valia só pela tela. Pela API, dava para ver quanto alguém deve sem contar.
+- **A própria mensalidade:** o professor trocava o e-mail da ficha e dava baixa. Valia também para a faixa e o certificado.
+- **Nome trocado:** o professor aparecia como o dono no Caixa. Agora vem o papel, e a troca fica no Histórico.
+- **Quem saiu da equipe** continua com nome no Caixa, na planilha, na ficha e no recibo.
+- **Quanto falta,** depois de registrar, vem do banco.
+- **Tela aberta de um dia para o outro:** "Hoje" não grava mais com a data de ontem.
+- **Marca desligada** com o envio na fila: não entra.
+### Adicionado
+- **Caixa de hoje:** o que foi registrado hoje com data de outro dia, com o link.
+- **Histórico:** quem chegou ao limite de buscas e quem mudou o próprio nome.
+
 ## Não lançado — Sprint 19c: professor que dá baixa em pagamentos (telas)
 > 26/12/2026. Relatório: `docs/sprints/SPRINT_19.md`. Escolhas PG11 a PG19 em `docs/DECISIONS.md`. Sem migration nova.
 ### Adicionado

@@ -157,8 +157,33 @@ Da Visão geral ao pagamento registrado: **6** (Receber, campo, Buscar, Receber 
 - **Capturas olhadas** em 390 e 320 px, no Claro e no Escuro. Delas saiu um ajuste: em 320 px o botão encostava na borda do formulário.
 - **O teste "professor não vê dinheiro"** continua, para o professor sem a marca, e ganhou o par do liberado.
 
+### Depois da revisão de segurança (26/12/2026)
+Corrigido na própria migration `2600`, que ainda não saiu daqui. Escolhas PG20 a PG27, **a confirmar**.
+
+| # | O que estava errado | Como ficou |
+|---|---|---|
+| 1 | O limite de buscas não valia pela API: a requisição que falha depois da resposta não contava, e o erro mostrava o dado. Trocar as colunas por um jsonb só não bastou, porque a API aceita filtro e conversão nele também | A busca são dois pedidos: o primeiro conta e dá uma senha, sem dado nenhum. O segundo só responde com ela. Quem chega a 120 aparece no Histórico |
+| 2 | O professor trocava o e-mail da própria ficha e dava baixa na própria mensalidade, aprovava a própria faixa ou emitia o próprio certificado | Ele não troca o e-mail de ficha dele nem de filho dele. **Achado a mais:** dava para fazer o mesmo trocando o e-mail da conta pela API. Também fechado |
+| 3 | Com o nome trocado, o professor parecia o dono no Caixa | A troca fica no Histórico. O Financeiro mostra o papel e, com nomes iguais, o e-mail |
+| 4 | Quem saiu da equipe virava "conta removida" | O nome fica, com "saiu da equipe" |
+| 5 | O saldo depois de registrar era a conta da tela | Vem do banco |
+| 6 | "Hoje" gravava com a data de ontem na tela aberta de um dia para o outro | A tela se atualiza na volta, e o servidor recusa o envio com o dia que já passou |
+| 7 | O Caixa de hoje não dizia o que foi registrado com outra data | Uma linha com o valor e o link de cada dia |
+| 8 | A marca desligada com o envio na fila ainda gravava | É conferida de novo depois da fila |
+
+- **Total por pessoa, no Caixa:** soma o período inteiro no servidor, e não as 200 linhas mostradas.
+- **Os outros limites do projeto** (convites, exportação, importação, Fale com a BeltFlow) têm a mesma fraqueza, provada pela API. Não foram mudados: o que a função faria também se desfaz, e ninguém vê por aí o que já não podia ver. Está em `docs/SECURITY.md`.
+
+**Provas, com a 19b junta:**
+- **Banco:** 76 arquivos pgTAP, 5.387 asserções, sem falha, também com o relógio em 31/12 às 23:30, 01/01 às 00:30 e 28/02 às 23:30. As 1.404 sabotagens se aplicam. Rodadas inteiras, todas pegas: `19c-receber` (66), 05, revisao-dinheiro, 06b e 04.
+- **Pela API,** `tests/e2e/receive-rules.spec.ts`: 16 jeitos de fazer a busca falhar ou se desfazer, a fila com a marca tirada no meio e a troca do e-mail da ficha e da conta. A fila e a troca do e-mail da conta foram vistas falhar sem a correção.
+- **App:** 7.780 unitários passaram e 4 são pulados; 311 mutações do espelho do banco pegas; tipos, eslint, build, SQL de produção, compatibilidade e segredos limpos.
+- **Navegador, no computador e no celular:** receber, Caixa, financeiro, própria conta, dias da academia, graduação, convites do portal e as outras telas tocadas. Um teste dos convites do portal caiu com a máquina cheia e passou nas duas repetições.
+- **SQL de exclusão de aluno:** parava com o nome da conta no Histórico. Corrigido, e a conferência passou.
+
 ### Limites
 - **O recibo do professor não diz quanto falta** da mensalidade. A tela diz a ele.
+- **Quem chega a 120 buscas** aparece no Histórico; quem para em 119, não.
 - **"ana" não acha "Mariana":** a busca vale pelo começo do nome ou do sobrenome.
 - **Recarregar a página com um envio sem resposta** perde a trava. "Recebi hoje" mostra se entrou.
 - **Dinheiro recebido e não registrado** o app não vê. A família confere no portal.
