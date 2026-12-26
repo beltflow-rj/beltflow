@@ -227,7 +227,7 @@ export default async function StudentsPage({
               id="busca"
               name="q"
               defaultValue={q}
-              placeholder="Aluno, responsável ou telefone"
+              placeholder="Aluno ou responsável"
               className="bg-card h-12 rounded-full pr-4 pl-11 text-base shadow-[0_1px_2px_rgb(14_23_38/0.04)] md:text-sm"
               autoComplete="off"
             />

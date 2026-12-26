@@ -459,10 +459,10 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
         }
       />
 
-      {/* Na hora da aula, a chamada vem antes dos avisos: no celular pequeno, o botão cabe na primeira tela. Com aula
+      {/* Na hora da aula, e quando uma ficou sem chamada, ela vem antes dos avisos: no celular pequeno, o botão cabe na primeira tela. Com aula
           hoje, o dia vem antes dos "Primeiros passos"; sem aula, a lista é o mais útil. A ordem é a do documento, a
           mesma do teclado e do leitor de tela, e a chave guarda o que está na tela quando ela muda. */}
-      {highlight.classTime
+      {highlight.classTime || highlight.missedRoll
         ? [momentCards, notices, firstSteps]
         : lessons > 0
           ? [notices, momentCards, firstSteps]

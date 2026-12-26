@@ -303,6 +303,10 @@ describe("na hora da aula (Sprint 18)", () => {
     expect(await cardFirst()).toBe(true);
     at("2027-02-15T18:00:00Z");
     expect(await cardFirst()).toBe(false);
+    // Acabou sem chamada: também na frente.
+    mocks.open = [];
+    at("2027-02-15T23:30:00Z");
+    expect(await cardFirst()).toBe(true);
   });
 
   it("com aula hoje, o dia vem antes de Primeiros passos; sem aula, depois", async () => {

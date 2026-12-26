@@ -32,6 +32,8 @@ export type HomeHighlight = {
   note?: string;
   /** É hora de uma aula sem chamada fechada: a página põe o cartão antes dos outros avisos. */
   classTime?: boolean;
+  /** Uma aula acabou sem chamada, e é ela que o cartão pede: também vem antes dos outros avisos. */
+  missedRoll?: boolean;
   pose: BeltinhoPose;
 };
 
@@ -373,6 +375,7 @@ export function homeHighlight({
       ...note([before, openBefore > 0 ? openSessionsText(openBefore) : null]),
       action: { kind: "link", href: paths.attendance, label: "Ver a frequência" },
       ...(seeUrgent ? { secondary: seeUrgent } : {}),
+      missedRoll: true,
       pose: "guarda",
     };
   }
@@ -384,6 +387,7 @@ export function homeHighlight({
       description: before,
       action: { kind: "link", href: paths.missedRolls, label: one ? "Ver a aula" : "Ver as aulas" },
       ...(seeUrgent ? { secondary: seeUrgent } : {}),
+      missedRoll: true,
       pose: "guarda",
     };
   }
