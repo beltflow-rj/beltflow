@@ -22,6 +22,7 @@ import {
   statusNotice,
   type StudentPlans,
   subscriptionDefaults,
+  SWITCH_REASON,
   switchPlanForm,
   voidBlockedText,
   voidNotice,
@@ -124,6 +125,7 @@ describe("linkToRedo", () => {
     discountValue: null,
     createdAt: "2026-12-01T10:00:00Z",
     voidedAt: "2026-12-10T10:00:00Z",
+    voidReason: "Faltou o desconto" as string | null,
     ...over,
   });
   const ended = (startsOn: string, endsOn: string) =>
@@ -176,6 +178,25 @@ describe("linkToRedo", () => {
     expect(own?.startsOn).toBe("2026-12-01");
     // A gap after the other plan: the day it began is free.
     expect(redo([voided(), ended("2026-06-01", "2026-12-20")])?.startsOn).toBe("2027-01-01");
+  });
+
+  it("a switch left halfway: the old plan does not come chosen, and the note says which one it was", () => {
+    for (const voidReason of [
+      SWITCH_REASON,
+      `${SWITCH_REASON} Vai para o Família`,
+      "troca de plano",
+    ])
+      expect(
+        redo([voided({ voidReason, discountKind: "percent", discountValue: 20 })]),
+      ).toMatchObject({
+        planId: "",
+        startsOn: "2027-01-01",
+        dueDay: 15,
+        note: "A troca de plano parou no meio: a ligação com o plano Mensal adulto foi anulada, e o aluno está sem plano. Escolha o plano novo. O início, 01/01/2027, e o vencimento (dia 15) são os de antes. Ela tinha 20% de desconto: escolha o desconto de novo.",
+      });
+    // Any other reason: it was to link the same plan again.
+    for (const voidReason of ["Ligado errado na troca de plano", null])
+      expect(redo([voided({ voidReason })])?.planId).toBe("p1");
   });
 
   it("only the last one voided, and only while nothing came after it", () => {

@@ -761,6 +761,9 @@ export function switchPlanForm(
 /** O motivo que já vem escrito quando se anula só para trocar de plano. Dá para mudar. */
 export const SWITCH_REASON = "Troca de plano antes do primeiro mês.";
 
+/** Anulou para trocar de plano? O banco só guarda o motivo: vale o que já vem escrito, também com algo a mais no fim. */
+const voidedToSwitch = (reason: string | null) => /^\s*troca de plano\b/i.test(reason ?? "");
+
 /** Os dias que "Corrigir último dia" aceita, iguais aos do banco (end_subscription). */
 export type LastDayLimits = {
   earliest: string;
@@ -903,6 +906,7 @@ type RedoLink = PlanLink & {
   discountKind: DiscountKind;
   discountValue: number | null;
   createdAt: string;
+  voidReason: string | null;
 };
 
 /**
@@ -910,7 +914,8 @@ type RedoLink = PlanLink & {
  * mudavam sem aviso (ensaio do piloto). Vale para a última anulada, há até uma semana e sem outra ligação feita depois.
  * O desconto não vem: é ele que se quer mudar. A data não vem se outro plano já ocupa aquele dia: aí vale a de sempre
  * (firstStartDate), que nunca fica no passado. O dia seguinte ao fim dele podia ser de meses atrás, e a academia
- * cobraria os meses que o aluno passou sem plano.
+ * cobraria os meses que o aluno passou sem plano. Anulada para trocar de plano, e a troca parou no meio: o plano também
+ * não vem, porque salvar sem olhar a desfazia.
  */
 export function linkToRedo(
   student: {
@@ -938,7 +943,8 @@ export function linkToRedo(
           `A data de início mudou, de ${formatDateBR(link.startsOn)} para ${startsOn === today ? "hoje" : formatDateBR(startsOn)}, porque o plano ${taken.planName} ${taken.endsOn < today ? "foi" : "vale"} até ${formatDateBR(taken.endsOn)}.`,
         ]
       : [];
-  const hasPlan = plans.some((p) => p.id === link.planId);
+  const switching = voidedToSwitch(link.voidReason);
+  const hasPlan = !switching && plans.some((p) => p.id === link.planId);
   const due =
     link.dueDay === null
       ? `o vencimento (o padrão da academia, dia ${student.defaultDueDay})`
@@ -953,7 +959,13 @@ export function linkToRedo(
     link.discountKind === "none"
       ? []
       : [`Ela tinha ${redoDiscountText(link)}: escolha o desconto de novo.`];
-  const note = [
+  const dates = [
+    ...(moved.length === 0
+      ? [`O início, ${formatDateBR(startsOn)}, e ${due} são os de antes.`]
+      : [sentence(`${due} é o de antes`), ...moved]),
+    ...discount,
+  ];
+  const cameNote = [
     `${list.charAt(0).toUpperCase()}${list.slice(1)} ${came.length > 1 ? "vieram" : "veio"} da ligação anulada.`,
     ...moved,
     ...(hasPlan ? [] : ["O plano dela foi arquivado: escolha outro."]),
@@ -962,11 +974,14 @@ export function linkToRedo(
   ].join(" ");
   const switchNote = [
     `Passo 2 de 2: escolha o plano novo. A ligação com o plano ${link.planName} foi anulada, e o aluno fica sem plano até você salvar.`,
-    ...(moved.length === 0
-      ? [`O início, ${formatDateBR(startsOn)}, e ${due} são os de antes.`]
-      : [sentence(`${due} é o de antes`), ...moved]),
-    ...discount,
+    ...dates,
   ].join(" ");
+  const note = switching
+    ? [
+        `A troca de plano parou no meio: a ligação com o plano ${link.planName} foi anulada, e o aluno está sem plano. Escolha o plano novo.`,
+        ...dates,
+      ].join(" ")
+    : cameNote;
   return { planId: hasPlan ? link.planId : "", startsOn, dueDay: link.dueDay, note, switchNote };
 }
 
