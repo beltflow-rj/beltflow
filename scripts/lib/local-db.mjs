@@ -5,7 +5,11 @@ import { join } from "node:path";
 
 import { COUNT_ROWS_SQL, parseCounts } from "./dump-counts.mjs";
 
-export const CONTAINER = "supabase_db_beltflow";
+/** Uma pilha à parte, também neste computador, escolhe o contêiner dela: BF_CONTAINER=supabase_db_beltflow-<nome>. */
+export const CONTAINER = process.env.BF_CONTAINER ?? "supabase_db_beltflow";
+if (!/^supabase_db_beltflow(-[a-z0-9]+)*$/.test(CONTAINER)) {
+  throw new Error("BF_CONTAINER é o contêiner de um banco local da BeltFlow.");
+}
 
 /**
  * O molde das cópias (scripts/db-clones.mjs e scripts/db-clock.mjs) e quantas rodam ao mesmo tempo. Quem trabalha num

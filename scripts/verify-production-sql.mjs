@@ -13,7 +13,8 @@
 //     contrato encerrado, e as contas de login que só ela usava;
 //   - 05_orphan_photos.sql: lista a foto sem dono com mais de um dia, nunca a que está na ficha nem a recém-enviada;
 //   - 06_subject_access.sql: só lê; mostra tudo o que a exclusão apagaria e nada de outro aluno nem de outra academia,
-//     marca o que é de outra pessoa e cabe no SQL Editor (lib/subject-access-check.mjs).
+//     marca o que é de outra pessoa e cabe no SQL Editor (lib/subject-access-check.mjs);
+//   - 07_notices.sql: recusa as marcas por trocar; agenda o envio e a limpeza dos avisos, sem o segredo no comando.
 // Como usar, da raiz do repositório, com o Supabase local no ar: node scripts/verify-production-sql.mjs
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -126,6 +127,36 @@ try {
   refused = true;
 }
 check(refused, "sem uma das funções (antes das migrations), o arquivo para com erro");
+
+// 2c. Os avisos: como os agendamentos, no banco local e numa transação desfeita. O endereço é de mentira.
+const notices = readFileSync(path.join(DIR, "07_notices.sql"), "utf8");
+const FAKE_SECRET = "segredo-ficticio-0123456789abcdef";
+const filledNotices = notices
+  .replaceAll("TROQUE-PELO-ENDERECO-DO-APP", "https://app.beltflow.test")
+  .replaceAll("TROQUE-PELO-SEGREDO-DO-DISPARO", FAKE_SECRET);
+let untouched = false;
+try {
+  inRollback(notices, "select 1;", { database: "postgres" });
+} catch {
+  untouched = true;
+}
+check(untouched, "avisos: com as marcas por trocar, o arquivo para com erro");
+const noticeJobs = inRollback(
+  `${filledNotices}\n${filledNotices}`,
+  `select jobname || '|' || schedule || '|' || username || '|' || active::int || '|' || (position('${FAKE_SECRET}' in command) = 0)::int
+   from cron.job where jobname in ('beltflow-send-notices', 'beltflow-purge-notices') order by jobname;
+   select string_agg(name || '=' || decrypted_secret, ' ' order by name) from vault.decrypted_secrets where name like 'beltflow_notices_%';`,
+  { database: "postgres" },
+);
+check(
+  noticeJobs ===
+    `beltflow-purge-notices|0 7 * * *|postgres|1|1\nbeltflow-send-notices|*/5 * * * *|postgres|1|1\nbeltflow_notices_secret=${FAKE_SECRET} beltflow_notices_url=https://app.beltflow.test/notices/dispatch`,
+  "avisos: dois agendamentos ativos, sem duplicar, e o segredo só no Vault",
+);
+check(
+  inRollback("select private.purge_notices();", "select 1;") === "1",
+  "avisos: a limpeza roda como postgres sem erro",
+);
 
 // 3. Primeiro Super Admin: e-mail confirmado vira admin; e-mail inexistente não grava nada.
 const withEmail = (email) => superAdmin.replaceAll("TROQUE-PELO-SEU-EMAIL", email);

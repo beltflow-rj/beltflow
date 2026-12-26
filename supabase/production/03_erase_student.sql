@@ -224,6 +224,7 @@ begin
   update public.class_sessions set cancel_reason = v_gone where id::text = v_id;
   update public.championships set notes = null where id::text = v_id;
   update public.student_notes set body = v_gone where id::text = v_id;
+  update public.student_messages set body = v_gone where id::text = v_id;
   update public.student_status_events set reason = null where id::text = v_id;
   update public.alert_events set note = v_gone where id::text = v_id;
   update public.competition_entries set weight_division = v_gone where id::text = v_id;
