@@ -25,6 +25,44 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"academy_app_looks": {
+                  Row: {
+                    "academy_id": string,"app_name": string,"approved_at": string | null,"approved_by": string | null,"color": string,"created_at": string,"icon_set": string | null,"id": string,"short_name": string,"status": string,"submitted_at": string | null,"submitted_by": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"app_name": string,"approved_at"?: string | null,"approved_by"?: string | null,"color": string,"created_at"?: string,"icon_set"?: string | null,"id"?: string,"short_name": string,"status"?: string,"submitted_at"?: string | null,"submitted_by"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "academy_id"?: string,"app_name"?: string,"approved_at"?: string | null,"approved_by"?: string | null,"color"?: string,"created_at"?: string,"icon_set"?: string | null,"id"?: string,"short_name"?: string,"status"?: string,"submitted_at"?: string | null,"submitted_by"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "academy_app_looks_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: false
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "academy_app_looks_approved_by_fkey"
+      columns: ["approved_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "academy_app_looks_submitted_by_fkey"
+      columns: ["submitted_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "academy_app_looks_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"academy_counters": {
                   Row: {
                     "academy_id": string,"next_registration": number
@@ -1762,6 +1800,9 @@ isOneToOne: false
 "anonymize_stale_leads":
 { Args: { "p_now"?: string }; Returns: number
                            },
+"approve_academy_app_look":
+{ Args: { "p_academy_id": string,"p_look_id": string,"p_seen_at": string }; Returns: undefined
+                           },
 "approve_graduation":
 { Args: { "p_degree": number,"p_graduated_on": string,"p_justification": string,"p_level_id": string,"p_notes": string,"p_official_exceptions": (string)[],"p_student_id": string }; Returns: string
                            },
@@ -2025,16 +2066,25 @@ isOneToOne: false
               "academy_id": string,"email": string,"expires_at": string,"state": string
             }[]
                            },
+"platform_save_academy_app_look":
+{ Args: { "p_app_name": string,"p_color": string,"p_icon_set": string,"p_short_name": string,"p_slug": string }; Returns: string
+                           },
 "platform_save_academy_site":
 { Args: { "p_about": string,"p_address_line": string,"p_contact_email": string,"p_headline": string,"p_instagram": string,"p_logo_path": string,"p_privacy_text_version": string,"p_slug": string,"p_whatsapp": string }; Returns: string
                            },
 "platform_save_championship":
 { Args: { "p_championship_id": string,"p_payload": Json }; Returns: string
                            },
+"platform_submit_academy_app_look":
+{ Args: { "p_slug": string }; Returns: undefined
+                           },
 "platform_support_messages":
 { Args: { "p_status"?: string }; Returns: {
               "academy_id": string,"academy_name": string,"academy_slug": string,"author_email": string,"author_name": string,"body": string,"created_at": string,"id": string,"kind": string,"page_path": string,"status": string,"status_changed_at": string
             }[]
+                           },
+"platform_withdraw_academy_app_look":
+{ Args: { "p_slug": string }; Returns: undefined
                            },
 "portal_announcements":
 { Args: { "p_academy_slug": string,"p_student_id": string }; Returns: {
@@ -2090,6 +2140,9 @@ isOneToOne: false
 { Args: { "p_academy_id"?: string,"p_period": string }; Returns: {
               "academy_id": string,"amount_cents": number,"due_on": string,"name": string,"slug": string
             }[]
+                           },
+"public_app":
+{ Args: { "p_slug": string }; Returns: Json
                            },
 "public_site":
 { Args: { "p_slug": string }; Returns: Json
