@@ -42,6 +42,7 @@ import {
 } from "@/lib/classes/format";
 import { attendancePath, classesPath, editClassPath, rollPath } from "@/lib/classes/paths";
 import { requireAcademy } from "@/lib/data/academies";
+import { openRollsOn } from "@/lib/data/attendance";
 import {
   CLASS_RECENT_SESSIONS,
   type ClassSessionSummary,
@@ -49,6 +50,7 @@ import {
   getClass,
 } from "@/lib/data/classes";
 import { can } from "@/lib/permissions/roles";
+import { loadSection } from "@/lib/sections";
 import type { StudentStatus } from "@/lib/students/domain";
 import { portalInvitesPath } from "@/lib/students/portal-people";
 import { cn } from "@/lib/utils";
@@ -123,6 +125,10 @@ export default async function ClassPage({
   const canManage = can.manageClasses(role);
   // Turma arquivada é só consulta: sem matrícula nova nem remoção (só dono e admin desarquivam).
   const canEnroll = can.manageEnrollments(role) && !cls.archived;
+  // Quem já está marcado na chamada aberta de hoje: a confirmação de remover não manda marcar de novo. Falha sozinha.
+  const openRolls = canEnroll
+    ? await loadSection(openRollsOn(academy.id, cls.today, [cls.id]))
+    : null;
   // Sprint 10c (D-10c-1): dono e admin escolhem "A partir de", até 30 dias para trás.
   const startRange = can.backdateEnrollments(role) ? enrollmentStartRange(cls.today) : null;
   const seeDetails = can.seeAttendanceDetails(role);
@@ -227,7 +233,11 @@ export default async function ClassPage({
               <EnrollList
                 slug={slug}
                 classId={cls.id}
-                enrollments={toEnrollListItems(cls.enrollments)}
+                enrollments={toEnrollListItems(
+                  cls.id,
+                  cls.enrollments,
+                  openRolls?.ok ? openRolls.value : new Map(),
+                )}
                 canRemove={canEnroll}
                 ageWarning={ageWarning}
               />

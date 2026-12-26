@@ -1113,7 +1113,7 @@ test("a turma errada e o plano errado, tirados no mesmo dia: faltam, e não “n
   const classes = card(page, "Turmas");
   await classes.getByRole("button", { name: "Remover da turma Adultos" }).click();
   await expect(classes).toContainText(
-    `${name} sai da turma depois de hoje e ainda aparece na chamada de hoje. Se a chamada fechar assim, conta falta: antes de fechar, marque Justificada.`,
+    `${name} sai da turma depois de hoje e ainda aparece na chamada de hoje.`,
   );
   await classes.getByRole("button", { name: "Confirmar remoção" }).click();
   await expect(

@@ -29,7 +29,7 @@ import { SectionCard } from "@/components/app/section-card";
 import { PortalAccessSection } from "@/components/portal-access/portal-access-section";
 import { portalInviteBlock } from "@/components/portal-access/view";
 import { toStudentCertificates } from "@/components/certificates/view";
-import { takesAbsence } from "@/components/classes/class-view";
+import { rollMarkOf } from "@/components/classes/class-view";
 import { planBrief, statusNotice } from "@/components/finance/student/view";
 import { BeltChip } from "@/components/students/belt-chip";
 import {
@@ -54,7 +54,7 @@ import {
   listCertificatesForGraduations,
   listStudentCertificateSteps,
 } from "@/lib/data/certificates";
-import { getStudentAttendance } from "@/lib/data/attendance";
+import { getStudentAttendance, openRollsOn } from "@/lib/data/attendance";
 import {
   countJoinedClasses,
   listEnrollableClasses,
@@ -314,6 +314,18 @@ export default async function StudentPage({
   // Aviso de sumiço com aula da turma sem chamada: o cartão diz. Sem aviso de sumiço, nada é lido.
   const missedRolls = await loadSection(
     missedRollsOfAlerts(academy.id, (alerts.ok && alerts.value?.[0]) || [], today, { role }),
+  );
+  // O que já está marcado na chamada aberta de hoje, para a confirmação de "Remover da turma". Falha sozinha.
+  const classIds =
+    can.manageEnrollments(role) && !student.archived && enrollments.ok
+      ? enrollments.value.map((e) => e.classId)
+      : [];
+  const openRolls = await loadSection(openRollsOn(academy.id, today, classIds));
+  const rollMarks = Object.fromEntries(
+    classIds.map((classId) => [
+      classId,
+      openRolls.ok ? rollMarkOf(openRolls.value, classId, student.id, student.status) : null,
+    ]),
   );
   const age = ageOn(student.birthDate, today);
   const ageLabel = `${age} ${age === 1 ? "ano" : "anos"}`;
@@ -709,7 +721,7 @@ export default async function StudentPage({
                 slug={academy.slug}
                 studentId={student.id}
                 studentName={student.fullName}
-                takesAbsence={!student.archived && takesAbsence(student.status)}
+                rollMarks={rollMarks}
                 enrollments={enrollments.value}
                 // Para o navegador vão só as opções que a pessoa pode usar.
                 options={canEnrollNow && enrollOptions.ok ? enrollOptions.value : []}

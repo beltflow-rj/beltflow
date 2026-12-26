@@ -98,7 +98,8 @@ vi.mock("@/lib/data/students", () => ({
   getAcademySettings: async () => ({ timezone: db.timezone }),
 }));
 
-const { getScheduledSlot, listDaySlots, listMissedRolls } = await import("@/lib/data/attendance");
+const { getScheduledSlot, listDaySlots, listMissedRolls, openRollsOn } =
+  await import("@/lib/data/attendance");
 const { missedRollsOfAlerts } = await import("@/lib/data/alert-missed-rolls");
 
 const names: Record<string, string> = { [KIDS]: "Infantil", [ADULTS]: "Adulto" };
@@ -662,4 +663,21 @@ describe("aviso de sumiço e aula sem chamada (missedRollsOfAlerts)", () => {
     expect(await found([absence()], "financial")).toEqual({});
     expect(db.reads).toEqual([]);
   });
+});
+
+it("chamadas abertas do dia (openRollsOn): só as abertas, desta academia, com quem já está marcado", async () => {
+  const marked = { attendance: [{ student_id: "ana", status: "present" }] };
+  db.tables = {
+    class_sessions: [
+      session("aberta", TODAY, { status: "open", ...marked }),
+      session("fechada", TODAY, { ...marked, class_id: ADULTS }),
+      session("ontem", "2026-12-23", { status: "open", ...marked }),
+      session("vizinha", TODAY, { status: "open", ...marked, academy_id: OTHER }),
+    ],
+  };
+  const rolls = await openRollsOn(ACADEMY, TODAY, [KIDS, ADULTS]);
+  expect([...rolls]).toEqual([[KIDS, [new Map([["ana", "present"]])]]]);
+  db.reads = [];
+  expect((await openRollsOn(ACADEMY, TODAY, [])).size).toBe(0);
+  expect(db.reads).toEqual([]);
 });
