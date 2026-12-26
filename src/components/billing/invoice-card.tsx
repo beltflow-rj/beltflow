@@ -74,7 +74,9 @@ export function InvoiceCard({
             ].map((line) => (
               <li key={line.id} className="flex items-baseline justify-between gap-4">
                 <span className="min-w-0 break-words">{line.description}</span>
-                <span className="font-bold tabular-nums">{formatBRL(line.amountCents)}</span>
+                <span className="shrink-0 font-bold whitespace-nowrap tabular-nums">
+                  {formatBRL(line.amountCents)}
+                </span>
               </li>
             ))}
           </ul>

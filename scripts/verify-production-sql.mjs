@@ -173,8 +173,8 @@ check(
 );
 check(
   inRollback(
-    "select private.run_platform_invoices();",
-    "select count(*) || '|' || count(error_code) from public.platform_invoice_runs;",
+    "create temporary table old_runs as select id from public.platform_invoice_runs;\nselect private.run_platform_invoices();",
+    "select count(*) || '|' || count(error_code) from public.platform_invoice_runs where id not in (select id from old_runs);",
   ) === "1|0",
   "faturas: o comando roda como postgres, e a rodada fica gravada sem erro",
 );

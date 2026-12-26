@@ -24,23 +24,20 @@ export function renderInvoiceEmail(email: InvoiceEmail, siteUrl: (path: string) 
   const due = formatBillingDate(email.due_on);
   // O dono escreve o nome da academia: com cara de endereço, viraria um link assinado pela BeltFlow.
   const academy = looksLikeAddress(email.academy_name) ? "" : headerText(email.academy_name);
-  const of = academy ? ` da academia ${academy}` : "";
+  const invoice = academy ? `${academy}: a fatura de ${month}` : `A fatura de ${month}`;
   const days = daysBetween(email.today, email.due_on);
   const when = days <= 0 ? "vence hoje" : days === 1 ? "vence amanhã" : `vence em ${days} dias`;
   const [title, body] = {
-    new_invoice: [
-      `Fatura de ${month}: ${amount}`,
-      `A fatura de ${month}${of} já está no BeltFlow.`,
-    ],
-    due_soon: [`A fatura de ${month} ${when}`, `A fatura de ${month}${of} ${when}.`],
-    overdue: [`A fatura de ${month} está atrasada`, `A fatura de ${month}${of} está atrasada.`],
+    new_invoice: [`Fatura de ${month}: ${amount}`, `${invoice} já está no BeltFlow.`],
+    due_soon: [`A fatura de ${month} ${when}`, `${invoice} ${when}.`],
+    overdue: [`A fatura de ${month} está atrasada`, `${invoice} está atrasada.`],
   }[email.kind] as [string, string];
   const facts = [`Falta pagar: ${amount}`, `Vencimento: ${due}`];
   const paid =
     email.kind === "new_invoice"
       ? null
       : "Já pagou? Pode desconsiderar: a equipe BeltFlow registra o pagamento quando ele chega.";
-  const why = `Você recebe este e-mail porque é o dono da conta${of} no BeltFlow. É um aviso de cobrança da assinatura.`;
+  const why = `Você recebe este e-mail porque é o dono ${academy ? `da conta de ${academy}` : "da conta da academia"} no BeltFlow. É um aviso de cobrança da assinatura.`;
   const url = siteUrl(academySubscriptionPath(email.academy_slug));
   return {
     key: email.dedupe_key,

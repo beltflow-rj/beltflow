@@ -49,6 +49,8 @@ const PEOPLE = 60;
 psqlSync(`
 create or replace function private.notice_hour(p_now timestamptz, p_tz text) returns boolean language sql immutable as $$ select true $$;
 update public.academies set status = 'suspended';
+-- Os de cobrança da BeltFlow (Sprint 21c) dividem o limite do dia: os que a cópia trouxe sairiam da conta daqui.
+delete from public.platform_invoice_emails;
 insert into public.academies (id, name, slug) values ('${academy}', 'Avisos ao mesmo tempo', '${slug}');
 select tests.create_user(gen_random_uuid(), 'junto' || n || '@${slug}.test') from generate_series(1, ${PEOPLE}) n \\g /dev/null
 insert into auth.sessions (id, user_id, created_at, updated_at) select id, id, now(), now() from auth.users where email like '%@${slug}.test';

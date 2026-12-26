@@ -276,7 +276,12 @@ export const sabotages = [
     "case when c.channel = 'email' then n.delivery_id end",
     "null::uuid",
   ),
-  inOverdue("S1564", "a lista corta sem avisar", "sai daqui.\n           v_more\n", "sai daqui.\n           false\n"),
+  inOverdue(
+    "S1564",
+    "a lista corta sem avisar",
+    "sai daqui.\n           v_more\n",
+    "sai daqui.\n           false\n",
+  ),
   inSend(
     "S1565",
     "o erro conta que o aluno existe em outra academia",
