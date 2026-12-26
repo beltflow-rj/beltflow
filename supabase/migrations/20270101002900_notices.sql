@@ -512,7 +512,8 @@ $$;
 
 -- Pega até p_max envios de uma academia. Os avisos iguais da mesma pessoa viram um envio só. Quem chama já tem a trava dela.
 create function private.claim_academy_notices(p_academy_id uuid, p_now timestamptz, p_push boolean, p_email_left integer, p_max integer)
-returns table (delivery_id uuid, user_id uuid, kind text, channel text, total integer, student_id uuid, on_date date, until_date date)
+returns table (delivery_id uuid, user_id uuid, kind text, channel text, total integer, student_id uuid, on_date date, until_date date,
+  dedupe_key text)
 language plpgsql volatile security definer set search_path = ''
 as $$
 #variable_conflict use_column
@@ -527,16 +528,19 @@ begin
 
   return query
   with ready as materialized (
-    select c.* from private.notice_candidates(p_academy_id, p_now, p_push, p_email_left > 0) c
+    -- No e-mail, a nova tentativa não se junta com aviso novo: o envio é o mesmo de antes, com a mesma chave.
+    select c.*, case when c.channel = 'email' then n.delivery_id end as earlier
+    from private.notice_candidates(p_academy_id, p_now, p_push, p_email_left > 0) c
     left join public.notices n on n.academy_id = p_academy_id and n.user_id = c.user_id and n.kind = c.kind and n.ref = c.ref
     where n.id is null or (n.status = 'retry' and n.next_try_at <= p_now)
   ), grouped as materialized (
     select r.user_id, r.kind, r.channel, count(*)::integer as total,
            case when count(distinct r.student_id) = 1 and count(*) = count(r.student_id) then min(r.student_id::text)::uuid end as student_id,
-           min(r.on_date) as on_date, max(coalesce(r.until_date, r.on_date)) as until_date, k.place,
-           row_number() over (partition by r.channel order by k.place, r.user_id) as in_channel
+           min(r.on_date) as on_date, max(coalesce(r.until_date, r.on_date)) as until_date, k.place, r.earlier,
+           md5(concat_ws(' ', p_academy_id, r.user_id, r.kind, string_agg(r.ref, ' ' order by r.ref))) as dedupe_key,
+           row_number() over (partition by r.channel order by k.place, r.user_id, r.earlier) as in_channel
     from ready r join private.notice_kinds() k on k.kind = r.kind
-    group by r.user_id, r.kind, r.channel, k.place
+    group by r.user_id, r.kind, r.channel, k.place, r.earlier
   ), picked as materialized (
     select g.*, gen_random_uuid() as delivery_id from grouped g
     where g.channel = 'push' or g.in_channel <= p_email_left
@@ -545,13 +549,14 @@ begin
     insert into public.notices as n (academy_id, user_id, kind, ref, student_id, channel, status, delivery_id, claimed_at)
     select p_academy_id, r.user_id, r.kind, r.ref, r.student_id, r.channel, 'sending', p.delivery_id, p_now
     from ready r join picked p on p.user_id = r.user_id and p.kind = r.kind and p.channel = r.channel
+      and p.earlier is not distinct from r.earlier
     on conflict (academy_id, user_id, kind, ref) do update
       set status = 'sending', channel = excluded.channel, delivery_id = excluded.delivery_id, claimed_at = excluded.claimed_at,
           attempts = n.attempts + 1, next_try_at = null
       where n.status = 'retry'
     returning n.delivery_id
   )
-  select p.delivery_id, p.user_id, p.kind, p.channel, p.total, p.student_id, p.on_date, p.until_date
+  select p.delivery_id, p.user_id, p.kind, p.channel, p.total, p.student_id, p.on_date, p.until_date, p.dedupe_key
   from picked p where p.delivery_id in (select s.delivery_id from saved s)
   order by p.place, p.user_id;
 end;
@@ -602,6 +607,7 @@ begin
              'id', c.delivery_id, 'channel', c.channel, 'kind', c.kind, 'total', c.total, 'student_id', c.student_id,
              'on_date', c.on_date, 'until_date', c.until_date, 'today', (v_now at time zone v_academy.tz)::date,
              'academy_id', v_academy.id, 'academy_name', v_academy.name, 'academy_slug', v_academy.slug, 'user_id', c.user_id,
+             'dedupe_key', c.dedupe_key,
              'ttl', extract(epoch from ((v_now at time zone v_academy.tz)::date + time '20:00') at time zone v_academy.tz - v_now)::integer,
              'email', case when c.channel = 'email' then (select u.email from auth.users u where u.id = c.user_id) end,
              'devices', case when c.channel = 'push' then (

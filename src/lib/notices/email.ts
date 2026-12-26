@@ -3,7 +3,7 @@ import { connectionFailure, retryAfterSeconds, type SendResult } from "@/lib/pus
 // O e-mail de reserva. O provedor fica atrás desta interface: em uso, o Resend; nos testes, um de mentira.
 
 export type NoticeEmail = {
-  /** Não repete: o Resend recusa por 24 horas um segundo envio com a mesma chave. */
+  /** A mesma em toda tentativa: por 24 horas, o Resend não manda de novo o que tem a mesma chave. */
   id: string;
   to: string;
   academyName: string;
@@ -89,6 +89,8 @@ export function resendProvider(
       if (response.ok) return { outcome: "sent", status, retryAfter: null };
       if (status === 429 || status >= 500)
         return { outcome: "retry", status, retryAfter: retryAfterSeconds(response.headers) };
+      // A chave já foi usada, com outro texto: a primeira tentativa pode ter saído.
+      if (status === 409) return { outcome: "unknown", status, retryAfter: null };
       return { outcome: "failed", status, retryAfter: null };
     },
   };

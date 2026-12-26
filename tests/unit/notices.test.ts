@@ -137,6 +137,15 @@ describe("o e-mail de reserva", () => {
     await fake.close();
   });
 
+  it("a mesma chave com outro texto (409): o primeiro pode ter saído, e não se repete", async () => {
+    const fake = await fakePushService(() => ({ status: 409 }));
+    const env = { RESEND_API_KEY: "chave-ficticia", NOTICE_EMAIL_FROM: "avisos@beltflow.test" };
+    expect((await resendProvider(env, { fetch: fake.fetch })?.send(email))?.outcome).toBe(
+      "unknown",
+    );
+    await fake.close();
+  });
+
   it("sem chave ou sem remetente, fica desligado; o limite do dia tem padrão", () => {
     expect(resendProvider({})).toBeNull();
     expect(resendProvider({ RESEND_API_KEY: "x" })).toBeNull();
@@ -178,6 +187,7 @@ describe("a rodada", () => {
       academy_name: "Academia Aviso",
       academy_slug: "aviso-a",
       user_id: randomUUID(),
+      dedupe_key: randomUUID(),
       ttl: 3600,
       email: null,
       devices: [],
@@ -323,6 +333,7 @@ describe("a rodada", () => {
       email: { provider, dailyLimit: 40, unsubscribeUrl: (d) => `https://x.test/${d.user_id}` },
     });
     expect(summary).toMatchObject({ sent: 1, retry: 1 });
+    expect(sent[0]?.id).toBe(mails[0]?.dedupe_key);
     expect(sent[0]).toMatchObject({
       to: "p1@beltflow.test",
       body: "Sem aula em 20/01.",

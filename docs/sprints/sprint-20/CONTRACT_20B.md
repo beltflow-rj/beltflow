@@ -95,7 +95,7 @@ As duas funções, e `stop_notice_emails(p_academy_id, p_user_id)`, são só da 
 **Registro:** `notices` guarda a pessoa, o tipo, o código do que gerou o aviso, o canal, a situação e a hora. Nunca o texto nem o endereço. Sai em 60 dias.
 
 ## 5. E-mail de reserva
-Só `invoice_due_soon`, `invoice_overdue` e `no_class`, para quem não tem aparelho ligado, no e-mail **confirmado da conta**. Não vai para quem está como "Não quer mensagens". Limite de 40 por dia (`NOTICE_EMAIL_DAILY_LIMIT`), porque os 100 do Resend gratuito são também os do cadastro e da senha. "Parar de receber" abre `/notices/unsubscribe?t=<token>`: um botão, sem login. O botão do próprio programa de e-mail desliga direto (RFC 8058).
+Só `invoice_due_soon`, `invoice_overdue` e `no_class`, para quem não tem aparelho ligado, no e-mail **confirmado da conta**. Não vai para quem está como "Não quer mensagens". Limite de 40 por dia (`NOTICE_EMAIL_DAILY_LIMIT`), porque os 100 do Resend gratuito são também os do cadastro e da senha. "Parar de receber" abre `/notices/unsubscribe?t=<token>`: um botão, sem login. O botão do próprio programa de e-mail desliga direto (RFC 8058). Toda tentativa do mesmo aviso leva a mesma chave (pessoa, tipo e fato): se o Resend falhou depois de mandar, não manda outro.
 
 ## 6. Conferido na documentação (26/12/2026)
 | O quê | Fonte |

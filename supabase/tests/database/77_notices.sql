@@ -4,7 +4,7 @@
 --   K. limpeza, exclusão e Histórico.
 -- O relógio do envio é um parâmetro das funções private: as bordas do dia, do mês e do fuso são datas fixas.
 begin;
-select plan(170);
+select plan(171);
 
 create function pg_temp.u(p integer) returns uuid language sql immutable as $$ select ('00000000-0000-4000-8000-0000000000' || lpad(p::text, 2, '0'))::uuid $$;
 create function pg_temp.a() returns uuid language sql immutable as $$ select 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid $$;
@@ -307,6 +307,17 @@ select is(pg_temp.who(pg_temp.sp('2031-03-04 09:20'), 'invoice_overdue', true), 
 rollback to mail;
 select results_eq($$ select count(*)::int from pg_temp.claim(pg_temp.sp('2031-03-04 09:20'), 1) where channel = 'email' $$, $$ values (1) $$, 'G9: o que resta do limite do dia é respeitado');
 rollback to mail;
+
+-- A chave que impede o provedor de repetir: a mesma na nova tentativa, mesmo com outro aviso igual na fila.
+delete from public.notices;
+select pg_temp.bill(6, 1, '2031-04-01'); select pg_temp.bill(7, 4, '2031-04-01');
+create temporary table keys on commit drop as select 1 as n, c.dedupe_key, c.delivery_id from private.claim_academy_notices(pg_temp.a(), pg_temp.sp('2031-03-30 09:00'), true, 9, 50) c where c.user_id = pg_temp.u(13);
+select public.report_notice(delivery_id, 'retry') from keys;
+update public.notices set next_try_at = pg_temp.sp('2031-03-30 09:05') where status = 'retry';
+update public.invoices set due_on = '2031-03-31' where id = pg_temp.i(3);
+insert into keys select 2, c.dedupe_key, c.delivery_id from private.claim_academy_notices(pg_temp.a(), pg_temp.sp('2031-03-30 09:10'), true, 9, 50) c where c.user_id = pg_temp.u(13);
+select results_eq($$ select (select count(*)::int from keys where n = 2), (select count(*)::int from keys b join keys a on a.n = 1 and a.dedupe_key = b.dedupe_key where b.n = 2), count(distinct dedupe_key)::int from keys $$,
+  $$ values (2, 1, 2) $$, 'G10: a nova tentativa leva a mesma chave, e o aviso novo sai à parte, com a dele');
 
 -- H. As portas do servidor ---------------------------------------------------------------------------------------------
 select results_eq($$ select t::text, private.notice_hour(('2031-03-04 ' || t)::timestamp at time zone 'America/Sao_Paulo', 'America/Sao_Paulo') from unnest(array['08:59:59', '09:00', '19:29:59', '19:30', '23:00']) t $$,

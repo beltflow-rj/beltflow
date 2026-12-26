@@ -24,6 +24,8 @@ const delivery = z.object({
   academy_name: z.string(),
   academy_slug: z.string(),
   user_id: z.uuid(),
+  /** A mesma em toda tentativa do mesmo aviso: pessoa, tipo e fatos. */
+  dedupe_key: z.string().min(1),
   ttl: z.number(),
   email: z.string().nullable(),
   devices: z

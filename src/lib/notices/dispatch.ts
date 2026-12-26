@@ -68,7 +68,7 @@ async function deliver(d: NoticeDelivery, options: DispatchOptions): Promise<Not
     if (!options.email || !d.email)
       return { id: d.id, outcome: "failed", gone: [], retryAfter: null };
     const result = await options.email.provider.send({
-      id: d.id,
+      id: d.dedupe_key,
       to: d.email,
       academyName: d.academy_name,
       body,
