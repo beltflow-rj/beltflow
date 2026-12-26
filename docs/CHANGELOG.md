@@ -10,6 +10,8 @@
 ### Mudou
 - **A cobrança do aluno novo** começa no mês que vem, se ninguém mudar. Antes começava no dia do cadastro.
 - **No papel,** o menu do app não sai mais.
+- **A data de início do plano** é obrigatória: em branco, a tela recusa. Antes valia hoje, e cobrava este mês sem ninguém escolher.
+- **O Caixa de um período longo** abre em cerca de 1 segundo. O total conta tudo, a tela mostra os 200 pagamentos mais recentes, e a planilha traz todos.
 ### Documentos
 - Guia do financeiro: fechar o caixa, avisar antes de vencer e o recibo. Guia do mestre: quando começa a cobrança.
 
