@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   toComplete: vi.fn(),
   onboarding: false,
   profile: vi.fn(),
+  counts: {} as Record<string, number>,
+  listed: [] as unknown[],
 }));
 
 vi.mock("server-only", () => ({}));
@@ -31,8 +33,14 @@ vi.mock("@/lib/data/academies", () => ({
 }));
 vi.mock("@/lib/data/actions", () => ({
   refreshAlerts: async () => {},
-  alertCounts: async () => ({ total: 0, byKind: {} }),
-  listAlerts: async () => [],
+  alertCounts: async () => ({
+    total: Object.values(mocks.counts).reduce((sum, n) => sum + n, 0),
+    byKind: mocks.counts,
+  }),
+  listAlerts: async (_academy: string, { kind }: { kind: string }) => {
+    mocks.listed.push(kind);
+    return [{ id: "x", kind, subjectName: "Bruno Lima", details: { days: 8 } }];
+  },
   linkedInstructorId: async (...args: unknown[]) => mocks.profile(...args),
 }));
 vi.mock("@/lib/data/attendance", () => ({
@@ -111,6 +119,34 @@ beforeEach(() => {
   mocks.toComplete.mockResolvedValue(0);
   mocks.profile.mockReset();
   mocks.profile.mockResolvedValue(null);
+  mocks.counts = {};
+  mocks.listed = [];
+});
+
+describe("prontos para avaliação na Visão geral", () => {
+  const LINE = /53 alunos cumprem os critérios de graduação\./;
+
+  it("não é o aviso do destaque, nem entra em 'mais N avisos': tem uma frase própria, com o link", async () => {
+    mocks.open = [];
+    mocks.counts = { graduation_ready: 53 };
+    const alone = await render();
+    expect(alone).toMatch(LINE);
+    expect(alone).toMatch(/<a[^>]*href="\/app\/academia-a\/graduation"[^>]*>Ver a lista<\/a>/);
+    expect(alone).not.toMatch(/Ver o aviso|nas Ações/);
+    expect(mocks.listed).toEqual([]);
+
+    mocks.counts = { graduation_ready: 53, class_low_attendance: 1, absence_short: 2 };
+    const both = await render();
+    expect(mocks.listed).toEqual(["absence_short"]);
+    expect(both).toContain("Bruno está sem treinar.");
+    expect(both).toContain("E mais 2 avisos nas Ações.");
+    expect(both).toMatch(LINE);
+
+    mocks.counts = { graduation_ready: 1 };
+    expect(await render()).toContain("1 aluno cumpre os critérios de graduação.");
+    mocks.counts = {};
+    expect(await render()).not.toMatch(/critérios de graduação/);
+  });
 });
 
 describe("chamadas abertas de outros dias no Início do dono", () => {
@@ -261,12 +297,16 @@ describe("na hora da aula (Sprint 18)", () => {
     mocks.slots = [seven];
     const cardFirst = async () => {
       const html = await render();
-      return html.indexOf('data-slot="highlight-card"') < html.indexOf("2 alunos Ativos");
+      return html.indexOf('data-slot="highlight-card"') < html.indexOf("2 alunos para completar");
     };
     at("2027-02-15T21:45:00Z");
     expect(await cardFirst()).toBe(true);
     at("2027-02-15T18:00:00Z");
     expect(await cardFirst()).toBe(false);
+    // Acabou sem chamada: também na frente.
+    mocks.open = [];
+    at("2027-02-15T23:30:00Z");
+    expect(await cardFirst()).toBe(true);
   });
 
   it("com aula hoje, o dia vem antes de Primeiros passos; sem aula, depois", async () => {
@@ -274,13 +314,18 @@ describe("na hora da aula (Sprint 18)", () => {
     mocks.toComplete.mockResolvedValue(2);
     const order = async () => {
       const html = await render();
-      return ["2 alunos Ativos", 'data-slot="highlight-card"', "Agenda de hoje", "first-steps"]
+      return [
+        "2 alunos para completar",
+        'data-slot="highlight-card"',
+        "Agenda de hoje",
+        "first-steps",
+      ]
         .map((text) => [html.indexOf(text), text] as const)
         .sort(([a], [b]) => a - b)
         .map(([, text]) => text);
     };
     const [notice, card, agenda, steps] = [
-      ...["2 alunos Ativos", 'data-slot="highlight-card"', "Agenda de hoje", "first-steps"],
+      ...["2 alunos para completar", 'data-slot="highlight-card"', "Agenda de hoje", "first-steps"],
     ];
     at("2027-02-15T18:00:00Z");
     expect(await order()).toEqual([notice, steps, card, agenda]);
@@ -302,10 +347,44 @@ describe("na hora da aula (Sprint 18)", () => {
     mocks.profile.mockResolvedValue("eu");
     expect(await own()).toBe(false);
     expect(mocks.profile).toHaveBeenLastCalledWith("a", "m");
-    mocks.profile.mockClear();
+    // O dono que também dá aula: a ficha dele é lida, e a de outro aparece com o nome.
     mocks.role = "owner";
+    expect(await render()).toContain("Adulto, com Paulo, começa às 19:00.");
     expect(await own()).toBe(true);
+    // O financeiro não faz chamada: nem é perguntado.
+    mocks.profile.mockClear();
+    mocks.role = "financial";
+    await render();
     expect(mocks.profile).not.toHaveBeenCalled();
+  });
+
+  it("o professor vê a aula dele de outro dia que ainda está no prazo, e até quando", async () => {
+    mocks.open = [];
+    mocks.role = "instructor";
+    mocks.profile.mockResolvedValue("eu");
+    const saturday = {
+      ...{ className: "Feminino", sessionDate: "2027-02-13", startTime: "10:30" },
+      ...{ durationMinutes: 60, action: "open", instructor: { id: "eu" } },
+    };
+    mocks.missed.mockResolvedValue([
+      saturday,
+      { ...saturday, className: "De outro", instructor: { id: "outro" } },
+      { ...saturday, className: "Vencida", action: "expired" },
+    ]);
+    // Domingo, sem aula.
+    at("2027-02-14T18:00:00Z");
+    const html = await render();
+    expect(html).toContain(
+      "A aula de Feminino das 10:30 de sábado, 13/02, ficou sem chamada. Você pode fazer até terça-feira, 16 de fevereiro às 11:30.",
+    );
+    expect(html).not.toMatch(/De outro|Vencida/);
+    // A que pode já ter chamada em outra hora fica só na Frequência, com o aviso.
+    mocks.missed.mockResolvedValue([{ ...saturday, maybeDoneAt: "09:00" }]);
+    expect(await render()).not.toContain("ficou sem chamada");
+    // Na academia suspensa o banco recusa abrir: a tela não pede.
+    mocks.missed.mockResolvedValue([saturday]);
+    mocks.readOnly = true;
+    expect(await render()).not.toContain("ficou sem chamada");
   });
 
   it("de madrugada, a aula de ontem que ainda acontece; de dia, ontem nem é lido", async () => {
@@ -326,19 +405,23 @@ describe("na hora da aula (Sprint 18)", () => {
 });
 
 describe("alunos para completar (Sprint 18)", () => {
-  it("o dono pede turma e plano; o administrador, só turma; professor e financeiro, nada", async () => {
+  it("o dono pede turma, plano e responsável; o administrador, tudo menos o plano; professor e financeiro, nada", async () => {
     mocks.toComplete.mockResolvedValue(3);
-    expect(await render()).toMatch(/3 alunos Ativos estão<\/strong> sem turma ou sem plano\./);
+    expect(await render()).toMatch(
+      /3 alunos para completar:<\/strong> Ativo sem turma ou sem plano, ou menor sem responsável legal\./,
+    );
     expect(mocks.toComplete).toHaveBeenLastCalledWith("a", { plan: true });
     mocks.role = "admin";
     const admin = await render();
-    expect(admin).toMatch(/3 alunos Ativos estão<\/strong> sem turma\./);
+    expect(admin).toMatch(
+      /3 alunos para completar:<\/strong> Ativo sem turma, ou menor sem responsável legal\./,
+    );
     expect(admin).not.toMatch(/plano/i);
     expect(mocks.toComplete).toHaveBeenLastCalledWith("a", { plan: false });
     mocks.toComplete.mockClear();
     for (const role of ["instructor", "financial"]) {
       mocks.role = role;
-      expect(await render(), role).not.toMatch(/Ativos? est/);
+      expect(await render(), role).not.toMatch(/para completar/);
     }
     expect(mocks.toComplete).not.toHaveBeenCalled();
   });
@@ -347,9 +430,7 @@ describe("alunos para completar (Sprint 18)", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.toComplete.mockRejectedValue(new Error("Falha ao contar os alunos para completar."));
     const html = await render();
-    expect(html).toContain(
-      "Não foi possível ver agora se há alunos Ativos sem turma ou sem plano.",
-    );
+    expect(html).toContain("Não foi possível ver agora se há alunos para completar.");
     expect(html).toContain(ASK);
     error.mockRestore();
   });

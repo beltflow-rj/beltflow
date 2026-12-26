@@ -15,6 +15,7 @@ import {
   paymentStudentId,
   planInAcademy,
   previewInvoiceGeneration,
+  stoppedWithOpenPlan,
   subscriptionInAcademy,
 } from "@/lib/data/finance";
 import { getAcademySettings } from "@/lib/data/students";
@@ -22,6 +23,7 @@ import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import { canGenerateCompetence, generationTotal } from "@/lib/finance/domain";
 import {
   CANCEL_ERROR_FIELDS,
+  type CancelResult,
   CANCELLED_INVOICE_FIELD,
   END_SUBSCRIPTION_ERROR_FIELDS,
   END_SUBSCRIPTION_FIELDS,
@@ -287,6 +289,7 @@ export async function subscribeStudentAction(
     return (
       financeFieldError(error, subscriptionErrorFields(values.discountKind), values, {
         subscription_overlap: FINANCE_MESSAGES.subscriptionOverlap,
+        subscription_has_invoices: FINANCE_MESSAGES.switchHasInvoices,
       }) ?? { status: "error", message: translateDbError(error), values }
     );
   }
@@ -513,9 +516,9 @@ export async function cancelInvoiceAction(
   slug: string,
   invoiceId: string,
   userId: string,
-  _prev: ActionState,
+  _prev: ActionState<CancelResult>,
   formData: FormData,
-): Promise<ActionState> {
+): Promise<ActionState<CancelResult>> {
   const refused = await refuseOtherAccount(userId, "a mensalidade não foi cancelada");
   if (refused) return { ...refused, values: formValues(formData, [...REASON_FIELDS]) };
   const { academy, membership } = await requireAcademy(slug);
@@ -544,7 +547,15 @@ export async function cancelInvoiceAction(
     );
   }
   revalidateFinanceViews(academy.slug, owner.value);
-  return { status: "success", message: "Mensalidade cancelada." };
+  // Cancelar uma não para as próximas. A mensalidade já foi cancelada: se esta leitura falhar, só o atalho não aparece.
+  const open = await scoped(stoppedWithOpenPlan(academy.id, owner.value));
+  if (!open.ok || !open.value) return { status: "success", message: "Mensalidade cancelada." };
+  return {
+    status: "success",
+    message:
+      "Mensalidade cancelada. O aluno parou, mas o plano dele continua aberto, e as próximas ainda saem.",
+    data: { stopStudentId: owner.value },
+  };
 }
 
 /**

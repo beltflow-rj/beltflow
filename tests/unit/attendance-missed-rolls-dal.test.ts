@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { AlertItem } from "@/lib/actions/domain";
 import type { AcademyRole } from "@/lib/permissions/roles";
 
 // Aulas sem chamada (Sprint 15), na leitura (src/lib/data/attendance.ts): a lista e a tela de cada dia, que saem da
@@ -97,7 +98,9 @@ vi.mock("@/lib/data/students", () => ({
   getAcademySettings: async () => ({ timezone: db.timezone }),
 }));
 
-const { getScheduledSlot, listDaySlots, listMissedRolls } = await import("@/lib/data/attendance");
+const { getScheduledSlot, listDaySlots, listMissedRolls, openRollsOn } =
+  await import("@/lib/data/attendance");
+const { missedRollsOfAlerts } = await import("@/lib/data/alert-missed-rolls");
 
 const names: Record<string, string> = { [KIDS]: "Infantil", [ADULTS]: "Adulto" };
 const TEACHER = { id: "i1", full_name: "Rita Professora (fictícia)", active: true };
@@ -602,4 +605,81 @@ describe("getScheduledSlot: o horário e a aula que já existe nele", () => {
       await expect(getScheduledSlot(ACADEMY, slot), table).rejects.toThrow();
     }
   });
+});
+
+describe("aviso de sumiço e aula sem chamada (missedRollsOfAlerts)", () => {
+  const ANA = "22222222-0000-4000-8000-000000000001";
+  const absence = (over: object = {}) =>
+    ({
+      ...{ id: "aviso-ana", kind: "absence_short", studentId: ANA },
+      details: { lastPresentOn: "2026-12-15", since: null },
+      ...over,
+    }) as unknown as AlertItem;
+  const enrolled = (over: Row = {}): Row => ({
+    ...{ id: "m1", academy_id: ACADEMY, class_id: KIDS, student_id: ANA },
+    ...{ starts_on: "2026-06-01", ends_on: null },
+    ...over,
+  });
+  const found = async (alerts: AlertItem[], role: AcademyRole = "owner") =>
+    Object.fromEntries(
+      [...(await missedRollsOfAlerts(ACADEMY, alerts, TODAY, { role }))].map(([id, rolls]) => [
+        id,
+        rolls.map((roll) => roll.sessionDate),
+      ]),
+    );
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    // Infantil às quartas: 16/12 com chamada, 23/12 sem.
+    db.tables = {
+      class_schedules: [schedule("s-qua", 3)],
+      class_sessions: [session("feita", "2026-12-16", { schedule_id: "s-qua" })],
+      class_enrollments: [enrolled()],
+    };
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("a aula da turma dele sem chamada no período aparece; a de antes da última presença, não", async () => {
+    expect(await found([absence()])).toEqual({ "aviso-ana": ["2026-12-23"] });
+    const later = absence({ details: { lastPresentOn: "2026-12-23", since: null } });
+    expect(await found([later])).toEqual({});
+  });
+
+  it("só a turma em que ele estava naquele dia, e só desta academia", async () => {
+    for (const row of [
+      enrolled({ class_id: ADULTS }),
+      enrolled({ starts_on: "2026-12-24" }),
+      enrolled({ ends_on: "2026-12-22" }),
+      enrolled({ academy_id: OTHER }),
+      enrolled({ student_id: "outro" }),
+    ]) {
+      db.tables.class_enrollments = [row];
+      expect(await found([absence()])).toEqual({});
+    }
+  });
+
+  it("outro tipo de aviso e quem não faz chamada: nada é lido", async () => {
+    db.reads = [];
+    expect(await found([absence({ kind: "invoice_overdue" })])).toEqual({});
+    expect(await found([absence()], "financial")).toEqual({});
+    expect(db.reads).toEqual([]);
+  });
+});
+
+it("chamadas abertas do dia (openRollsOn): só as abertas, desta academia, com quem já está marcado", async () => {
+  const marked = { attendance: [{ student_id: "ana", status: "present" }] };
+  db.tables = {
+    class_sessions: [
+      session("aberta", TODAY, { status: "open", ...marked }),
+      session("fechada", TODAY, { ...marked, class_id: ADULTS }),
+      session("ontem", "2026-12-23", { status: "open", ...marked }),
+      session("vizinha", TODAY, { status: "open", ...marked, academy_id: OTHER }),
+    ],
+  };
+  const rolls = await openRollsOn(ACADEMY, TODAY, [KIDS, ADULTS]);
+  expect([...rolls]).toEqual([[KIDS, [new Map([["ana", "present"]])]]]);
+  db.reads = [];
+  expect((await openRollsOn(ACADEMY, TODAY, [])).size).toBe(0);
+  expect(db.reads).toEqual([]);
 });

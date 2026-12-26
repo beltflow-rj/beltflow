@@ -16,6 +16,33 @@
 - **Novas matrículas** não conta ficha repetida arquivada nem quem saiu e voltou no mesmo dia; a retenção também não conta a repetida como saída.
 - **Scripts do banco:** cada branch pode ter o seu molde (`BF_TEMPLATE`, `node scripts/db-clones.mjs branch-template`).
 
+## Não lançado — Consertos do ensaio da primeira semana
+> 25/12/2026. Relatório: `docs/sprints/PILOT_WEEK_REHEARSAL.md`. Escolhas W1 a W15 em `docs/DECISIONS.md`. Sem migration.
+### Adicionado
+- **A busca de Alunos** acha pelo nome e pelo telefone do responsável, e diz por quem achou.
+- **Ao fechar a chamada de outro professor,** a tela pergunta quem deu a aula, com um toque para trocar.
+- **Busca de avulso sem resultado:** "Primeira vez? Cadastrar como experimental".
+- **Quem parou e ainda deve,** no Financeiro do mês.
+- **Os nomes** em Gerar mensalidades.
+- **O total em aberto dos filhos,** no portal.
+- **Parar as próximas mensalidades,** logo depois de cancelar a de quem saiu.
+### Mudou
+- **A aula de hoje sem chamada** vem antes dos avisos na Visão geral. O professor vê também as de outro dia, com o prazo.
+- **O dono que dá aula** vê a aula dele primeiro, e a dos outros com o nome do professor.
+- **Prontos para avaliação** numa linha só, fora do destaque.
+- **Para completar** inclui o menor sem responsável legal.
+- **Novo aluno** avisa também quando o nascimento e o telefone ou e-mail são os de outro aluno.
+### Corrigido
+- **Aviso desligado** em Prazos e mensagens some na hora, e volta ao religar.
+- **Aviso de sumiço** diz quando a turma tem aula sem chamada.
+- **Remover da turma** não manda mais marcar Justificada em quem já está presente.
+- **Trocar de plano** antes do primeiro mês não sugere mais uma data que a tela recusa.
+- **Portal:** a mensalidade cancelada some se há outra valendo no mês.
+- **Criar conta** diz para abrir o e-mail, e o link reaberto não manda entrar de novo.
+- **Certificados** diz que grau não gera certificado, e com quem pedir.
+### Documentos
+- Guias do mestre e do professor: a chamada, Justificada, troca de turma, substituto e aluno que ninguém conhece. Guia do financeiro: pagamento adiantado e o de antes do primeiro mês.
+
 ## Não lançado — Consertos do ensaio do cadastro
 > 25/12/2026. Escolhas Y1 a Y7 em `docs/DECISIONS.md`. Sem migration.
 ### Mudou

@@ -643,7 +643,7 @@ test.describe("Sprint 03 — chamada e frequência", () => {
     expect(rows.data![0]!.drop_in).toBe(false);
   });
 
-  test("professor só consulta a chamada de aula cancelada ou fora do prazo de 48 horas; o dono corrige", async ({
+  test("professor só consulta a chamada de aula cancelada ou fora do prazo de 72 horas; o dono corrige", async ({
     page,
   }) => {
     const today = todayInAcademy();
@@ -654,7 +654,7 @@ test.describe("Sprint 03 — chamada e frequência", () => {
       .eq("status", "cancelled")
       .order("session_date", { ascending: false })
       .limit(1);
-    // Fechada há pelo menos 3 dias (o prazo do professor acaba 48 h depois do fim da aula) e
+    // Fechada há pelo menos 4 dias (o prazo do professor acaba 72 h depois do fim da aula) e
     // ainda dentro dos 30 dias que a tela Chamada navega.
     // De preferência uma aula da grade do seed (as aulas extras dos E2E também ficam fechadas).
     const old = await instructor
@@ -662,7 +662,7 @@ test.describe("Sprint 03 — chamada e frequência", () => {
       .select("id, session_date")
       .eq("status", "closed")
       .not("schedule_id", "is", null)
-      .lte("session_date", addDaysIso(today, -3))
+      .lte("session_date", addDaysIso(today, -4))
       .gte("session_date", addDaysIso(today, -30))
       .order("session_date", { ascending: false })
       .limit(1);
@@ -687,7 +687,7 @@ test.describe("Sprint 03 — chamada e frequência", () => {
     await page.goto(`${DEMO_BASE}/attendance/${oldSession!.id}`);
     await expect(
       page.getByText(
-        "O prazo de 48 horas para o professor terminou. O dono ou um administrador ainda podem corrigir.",
+        "O prazo de 72 horas para o professor terminou. O dono ou um administrador ainda podem corrigir.",
       ),
     ).toBeVisible();
     await expectReadOnlyRoll(page);

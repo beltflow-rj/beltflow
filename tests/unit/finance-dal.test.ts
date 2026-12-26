@@ -1093,6 +1093,29 @@ describe("escopo para as Server Actions", () => {
       "Falha ao conferir o registro.",
     );
   });
+  it("quem parou com plano aberto: só dentro da academia, e só a ligação aberta e não anulada conta", async () => {
+    const answer = (status: string, archived_at: string | null, links: number) => {
+      mocks.results.students = {
+        data: { status, archived_at, student_subscriptions: Array(links).fill({ id: "s1" }) },
+        error: null,
+      };
+      return dal.stoppedWithOpenPlan(ACADEMY, STUDENT);
+    };
+    for (const status of ["on_leave", "inactive", "cancelled"])
+      expect(await answer(status, null, 1), status).toBe(true);
+    expect(await answer("active", "2026-12-01T12:00:00Z", 1)).toBe(true);
+    expect(await answer("active", null, 1)).toBe(false);
+    expect(await answer("on_leave", null, 0)).toBe(false);
+    for (const call of [
+      ["eq", "academy_id", ACADEMY],
+      ["eq", "id", STUDENT],
+      ["is", "student_subscriptions.ends_on", null],
+      ["is", "student_subscriptions.voided_at", null],
+    ])
+      expect(calls("students")[0]?.calls).toContainEqual(call);
+    mocks.results.students = { data: null, error: null };
+    expect(await dal.stoppedWithOpenPlan(ACADEMY, STUDENT)).toBe(false);
+  });
   it("pagamento: aluno pela mensalidade", async () => {
     mocks.results.payments = { data: [{ invoices: { student_id: STUDENT } }], error: null };
     expect(await dal.paymentStudentId(ACADEMY, "88888888-0000-4000-8000-000000000001")).toBe(

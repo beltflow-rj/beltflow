@@ -7,6 +7,7 @@ import {
   formatSessionCounts,
   instructorName,
   notTrainingNote,
+  rollMarkOf,
   toEnrollListItems,
   takesAbsence,
   unenrollDescription,
@@ -98,7 +99,7 @@ describe("toEnrollListItems", () => {
       age: 30,
       outOfAgeRange: false,
     };
-    const [item] = toEnrollListItems([enrollment]);
+    const [item] = toEnrollListItems("kids", [enrollment], new Map([["kids", [new Map()]]]));
     expect(item).toStrictEqual({
       studentId: "aaaaaaaa-0000-4000-8000-000000000001",
       fullName: "Ana Almeida (fictício)",
@@ -108,6 +109,7 @@ describe("toEnrollListItems", () => {
       startsOn: "2026-12-03",
       age: 30,
       outOfAgeRange: false,
+      rollMark: "unmarked",
     });
     expect(item).not.toHaveProperty("enrollmentId");
   });
@@ -115,17 +117,35 @@ describe("toEnrollListItems", () => {
 
 describe("unenrollDescription", () => {
   it("só fala da falta de quem a leva: o afastado e quem parou, não", () => {
-    expect(unenrollDescription("Ana", false)).toBe(
+    expect(unenrollDescription("Ana", null)).toBe(
       "Ana sai da turma depois de hoje e ainda aparece na chamada de hoje.",
     );
     const all = ["experimental", "active", "on_leave", "inactive", "cancelled"] as const;
     expect(all.filter(takesAbsence)).toEqual(["experimental", "active"]);
   });
   it("fala do aluno pelo nome, sem pronome de gênero", () => {
-    const text = unenrollDescription("Ana Almeida (fictício)", true);
+    const text = unenrollDescription("Ana Almeida (fictício)", "unmarked");
     expect(text).toBe(
       "Ana Almeida (fictício) sai da turma depois de hoje e ainda aparece na chamada de hoje. Se a chamada fechar assim, conta falta: antes de fechar, marque Justificada.",
     );
     expect(text).not.toMatch(/\b(ele|ela|o inclui|a inclui)\b/i);
+  });
+  it("já marcado na chamada de hoje, não manda marcar Justificada: a presença fica", () => {
+    expect(unenrollDescription("William", "present")).toBe(
+      "William sai da turma depois de hoje e ainda aparece na chamada de hoje. A presença de hoje fica.",
+    );
+    expect(unenrollDescription("William", "excused")).toBe(
+      "William sai da turma depois de hoje e ainda aparece na chamada de hoje. A marcação de hoje fica.",
+    );
+  });
+  it("a marcação de hoje: sem chamada aberta, nenhuma; em duas, vale a que ainda pode dar falta", () => {
+    const rolls = new Map([["kids", [new Map([["ana", "present" as const]])]]]);
+    expect(rollMarkOf(rolls, "kids", "ana", "active")).toBe("present");
+    expect(rollMarkOf(rolls, "kids", "bia", "active")).toBe("unmarked");
+    // O afastado não leva falta ao fechar.
+    expect(rollMarkOf(rolls, "kids", "bia", "on_leave")).toBeNull();
+    expect(rollMarkOf(rolls, "adulto", "ana", "active")).toBeNull();
+    rolls.get("kids")!.push(new Map());
+    expect(rollMarkOf(rolls, "kids", "ana", "active")).toBe("unmarked");
   });
 });

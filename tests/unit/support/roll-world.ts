@@ -47,7 +47,7 @@
 // - relógio falso (vi.useFakeTimers) para o corte de 20 s de cada requisição. O corte não alcança o
 //   servidor: a que já tinha saído inteira do navegador chega (antes de qualquer pedido mais novo) e
 //   é processada, sem resposta para ninguém, como a de uma página que recarregou; a outra se perdeu;
-// - outro aparelho (marca, arquiva, fecha a chamada, cancela e reabre a aula) e o fim do prazo de 48 h
+// - outro aparelho (marca, arquiva, fecha a chamada, cancela e reabre a aula) e o fim do prazo de 72 h
 //   do professor;
 // - o envio sozinho (a marcação guardada que sai de novo sem ninguém tocar): o mundo sabe qual envio
 //   foi assim e com qual leitura, e confere no banco que ele não trocou o que a leitura já mostrava.
@@ -117,7 +117,7 @@ export type SenderTap = {
 
 export type ModelConfig = {
   name: string;
-  /** Outro aparelho marca, arquiva e fecha a chamada; a pessoa é professor (prazo de 48 h). */
+  /** Outro aparelho marca, arquiva e fecha a chamada; a pessoa é professor (prazo de 72 h). */
   external: boolean;
   /** Passos por sequência. */
   steps: number;
@@ -2065,7 +2065,7 @@ export class World {
         if (!this.cfg.external || this.windowExpired) break;
         this.windowExpired = true;
         for (const s of this.students) this.externalAt.set(s.id, this.clock);
-        this.note("o prazo de 48 h do professor termina");
+        this.note("o prazo de 72 h do professor termina");
         break;
       case "reload":
         // s: as órfãs chegam (par) ou se perdem (ímpar); 7: outra conta entra na aba ("Sair").

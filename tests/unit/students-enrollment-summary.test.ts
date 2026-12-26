@@ -627,3 +627,20 @@ describe("na academia suspensa, só os fatos", () => {
     expect(active.replace(/<[^>]+>/g, "")).toBe("Está como Ativo.Está sem turma.Está sem plano.");
   });
 });
+
+describe("o professor cadastra uma criança sem responsável", () => {
+  const TRIAL = { situation: "trial", guardian: false, classes: 0, plan: false } as const;
+  const REMIND =
+    "Responsável. Passe ao mestre o nome e o telefone dele, para a academia ter a quem ligar.";
+  const missing = (student: SummaryStudent) => lines(enrollmentSummary(student, TRIAL).missing);
+
+  it("a tela lembra de passar ao mestre o nome e o telefone", () => {
+    expect(missing(child("instructor"))).toEqual([REMIND]);
+  });
+
+  it("adulto, criança que já tem responsável, e quem mesmo cadastra o responsável: nada", () => {
+    expect(missing(adult("instructor"))).toEqual([]);
+    expect(missing(child("instructor", { guardians: [ana] }))).toEqual([]);
+    for (const role of ["owner", "admin"] as const) expect(missing(child(role))).toEqual([]);
+  });
+});

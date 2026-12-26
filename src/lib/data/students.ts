@@ -2,10 +2,17 @@ import "server-only";
 
 import { cache } from "react";
 
+import { payerMatcher } from "@/lib/finance/batch-payments";
 import { competenceOf, type DiscountKind, planCountsIn } from "@/lib/finance/domain";
 import { fetchAllRows } from "@/lib/paging";
 import type { BeltColor, GuardianRelationship, StudentStatus } from "@/lib/students/domain";
-import { nameKey, normalizeSearch, todayIn, withBrazilCode } from "@/lib/students/domain";
+import {
+  adultBornUntil,
+  nameKey,
+  phoneDigits,
+  todayIn,
+  withBrazilCode,
+} from "@/lib/students/domain";
 import { photoNeedsGuardian, type PhotoTarget } from "@/lib/students/photo-batch";
 import { createClient } from "@/lib/supabase/server";
 
@@ -50,10 +57,13 @@ export type StudentListItem = {
   declaredDegree: number | null;
   archived: boolean;
   /** O que falta em quem está em "Para completar". Só com o filtro toComplete. */
-  missing?: { class: boolean; plan: boolean };
+  missing?: { class: boolean; plan: boolean; guardian: boolean };
+  /** Só quando a busca achou pelo responsável, e não pelo aluno: o nome de cada um que ela achou. */
+  foundByGuardians?: string[];
 };
 
 export type StudentListQuery = {
+  /** Nome do aluno ou do responsável (sem acento), telefone do responsável ou matrícula (studentMatcher). */
   q?: string;
   status?: StudentStatus;
   page?: number;
@@ -67,10 +77,12 @@ export type StudentListQuery = {
   portal?: { state: "none" | "pending" | "active"; now: string; adultBornUntil: string };
   /**
    * "Para completar" (Sprint 18): os Ativos não arquivados sem matrícula aberta em turma não arquivada ou, com
-   * `planMonth` (AAAA-MM-01), sem plano nesse mês, pela regra de "Ativos sem plano" (listWithoutPlan). Vale no lugar de
-   * `status` e `archived`. `planMonth` null: quem vê não fica sabendo de dinheiro, e os planos nem são pedidos.
+   * `planMonth` (AAAA-MM-01), sem plano nesse mês, pela regra de "Ativos sem plano" (listWithoutPlan); e os menores
+   * (nascidos depois de `minorsBornAfter`) sem responsável legal, em qualquer status menos cancelado. Vale no lugar de
+   * `status` e `archived`. `planMonth` null: quem vê não fica sabendo de dinheiro, e os planos nem são pedidos. Montado
+   * por toCompleteOn.
    */
-  toComplete?: { planMonth: string | null };
+  toComplete?: { planMonth: string | null; minorsBornAfter: string };
 };
 
 export type StudentListPage = {
@@ -90,18 +102,64 @@ const INVITE_COLUMN = "invite:portal_invitations(id)";
 const CLASS_COLUMN = "open_class:class_enrollments(id, classes!inner(id))";
 const PLAN_COLUMN = "open_plan:student_subscriptions(id)";
 
-/** Alunos da academia com os filtros da lista (arquivados, status e busca), com contagem exata. */
+const LEGAL_COLUMN = "legal:student_guardians(guardian_id)";
+
+/** O filtro "Para completar" em `today` (o dia da academia). `plan`: quem vê fica sabendo de plano. */
+export const toCompleteOn = (
+  today: string,
+  { plan }: { plan: boolean },
+): NonNullable<StudentListQuery["toComplete"]> => ({
+  planMonth: plan ? competenceOf(today) : null,
+  minorsBornAfter: adultBornUntil(today),
+});
+
+/** Os responsáveis, só para a busca: sem ela, a lista não os lê. */
+const GUARDIANS_COLUMN = "student_guardians(guardians(full_name, phone))";
+type SearchedRow = {
+  student_guardians: { guardians: { full_name: string; phone: string | null } }[];
+};
+
+/** Quantos dígitos fazem um telefone (um fixo sem o DDD). Menos que isso pode ser a matrícula. */
+const PHONE_DIGITS = 8;
+
+/**
+ * Quem a busca de Alunos acha: a regra da busca do Financeiro (payerMatcher), mais o telefone do responsável, com ou sem
+ * DDD e +55. Devolve os responsáveis que ela achou, vazio quando foi pelo aluno, ou null. Quem vê a lista já vê os
+ * responsáveis na ficha: a RLS deixa os quatro papéis.
+ */
+function studentMatcher(q: string) {
+  const match = payerMatcher(q);
+  const digits = /[^\d\s()+.-]/.test(q) ? "" : phoneDigits(q);
+  const isPhone = (phone: string | null) =>
+    digits.length >= PHONE_DIGITS && withBrazilCode(phone).endsWith(digits);
+  return (s: { full_name: string; registration_number: number } & SearchedRow): string[] | null => {
+    const student = { registrationNumber: s.registration_number, student: nameKey(s.full_name) };
+    if (!match || match({ ...student, guardians: [] })) return [];
+    const guardians = s.student_guardians
+      .map((link) => link.guardians)
+      .filter(
+        ({ full_name, phone }) =>
+          isPhone(phone) ||
+          match({ registrationNumber: -1, student: "", guardians: [nameKey(full_name)] }),
+      );
+    return guardians.length > 0 ? guardians.map((g) => g.full_name) : null;
+  };
+}
+
+/** Alunos da academia com os filtros da lista (arquivados e status, sem a busca), com contagem exata. */
 function filteredStudents(
   supabase: Awaited<ReturnType<typeof createClient>>,
   academyId: string,
   { q, status, archived = false, portal, toComplete }: StudentListQuery,
   head: boolean,
 ) {
+  const search = Boolean(q?.trim());
   const byInvite = portal !== undefined && portal.state !== "active";
   const columns = [
     LIST_COLUMNS,
+    ...(search ? [GUARDIANS_COLUMN] : []),
     ...(byInvite ? [INVITE_COLUMN] : []),
-    ...(toComplete ? [CLASS_COLUMN] : []),
+    ...(toComplete ? [CLASS_COLUMN, LEGAL_COLUMN] : []),
     ...(toComplete?.planMonth ? [PLAN_COLUMN] : []),
   ].join(", ") as typeof LIST_COLUMNS;
   let query = supabase
@@ -112,15 +170,20 @@ function filteredStudents(
     archived && !toComplete ? query.not("archived_at", "is", null) : query.is("archived_at", null);
   if (toComplete) {
     query = query
-      .eq("status", "active")
       .is("open_class.ends_on", null)
-      .is("open_class.classes.archived_at", null);
+      .is("open_class.classes.archived_at", null)
+      .eq("legal.is_legal_guardian", true);
     if (toComplete.planMonth)
       query = query
         .is("open_plan.voided_at", null)
-        .or(planCountsIn(toComplete.planMonth), { referencedTable: "open_plan" })
-        .or("open_class.is.null,open_plan.is.null");
-    else query = query.is("open_class", null);
+        .or(planCountsIn(toComplete.planMonth), { referencedTable: "open_plan" });
+    query = query.or(
+      [
+        "and(status.eq.active,open_class.is.null)",
+        ...(toComplete.planMonth ? ["and(status.eq.active,open_plan.is.null)"] : []),
+        `and(status.neq.cancelled,birth_date.gt.${toComplete.minorsBornAfter},legal.is.null)`,
+      ].join(","),
+    );
   } else if (status) query = query.eq("status", status);
   if (portal && !byInvite) query = query.not("profile_id", "is", null);
   if (portal && byInvite) {
@@ -136,24 +199,38 @@ function filteredStudents(
         ? query.not("invite", "is", null)
         : query.is("invite", null).lte("birth_date", portal.adultBornUntil);
   }
-  const term = q
-    ? normalizeSearch(q)
-        .replace(/[%_,()]/g, " ")
-        .trim()
-    : "";
-  if (term) {
-    const asNumber = /^\d{1,6}$/.test(term) ? Number(term) : null;
-    query = asNumber
-      ? query.or(`search_name.ilike.%${term}%,registration_number.eq.${asNumber}`)
-      : query.ilike("search_name", `%${term}%`);
-  }
-  return query;
+  // Matrícula desempata nomes iguais: a mesma pessoa não aparece em duas páginas.
+  return query.order("full_name").order("registration_number");
 }
 
 function lastPage(total: number): number {
   return Math.max(1, Math.ceil(total / PAGE_SIZE));
 }
 
+/** Uma linha da lista → o item da tela. */
+function toListItem(
+  s: StudentListRow,
+  toComplete: StudentListQuery["toComplete"],
+): StudentListItem {
+  return {
+    id: s.id,
+    fullName: s.full_name,
+    registrationNumber: s.registration_number,
+    status: s.status,
+    birthDate: s.birth_date,
+    declaredBelt: s.declared_belt,
+    declaredDegree: s.declared_degree,
+    archived: s.archived_at !== null,
+    ...(toComplete ? { missing: missingOf(s, toComplete) } : {}),
+  };
+}
+
+type StudentListRow = NonNullable<Awaited<ReturnType<typeof filteredStudents>>["data"]>[number];
+
+/**
+ * Os alunos da tela, em páginas. Com busca, lê todos os do filtro e procura aqui, como o Financeiro (listInvoices): cruzar
+ * aluno e responsável no banco pediria uma função nova, e o que foi digitado não vai no endereço da consulta.
+ */
 export async function listStudents(
   academyId: string,
   filters: StudentListQuery,
@@ -161,11 +238,25 @@ export async function listStudents(
   const supabase = await createClient();
   const page = filters.page ?? 1;
   const from = (page - 1) * PAGE_SIZE;
-  const { data, count, error } = await filteredStudents(supabase, academyId, filters, false)
-    // Matrícula desempata nomes iguais: a mesma pessoa não aparece em duas páginas.
-    .order("full_name")
-    .order("registration_number")
-    .range(from, from + PAGE_SIZE - 1);
+  if (filters.q?.trim()) {
+    const match = studentMatcher(filters.q);
+    const rows = await fetchAllRows(
+      (first, last) => filteredStudents(supabase, academyId, filters, false).range(first, last),
+      "Falha ao carregar alunos.",
+    );
+    const items = rows.flatMap((row): StudentListItem[] => {
+      const guardians = match(row as typeof row & SearchedRow);
+      if (!guardians) return [];
+      const item = toListItem(row, filters.toComplete);
+      return [guardians.length > 0 ? { ...item, foundByGuardians: guardians } : item];
+    });
+    const total = items.length;
+    return { items: items.slice(from, from + PAGE_SIZE), total, page, pages: lastPage(total) };
+  }
+  const { data, count, error } = await filteredStudents(supabase, academyId, filters, false).range(
+    from,
+    from + PAGE_SIZE - 1,
+  );
 
   if (error?.code === "PGRST103") {
     // Página além da última: o PostgREST responde 416 e não manda a contagem. Conta de novo
@@ -178,26 +269,28 @@ export async function listStudents(
   if (error) throw new Error("Falha ao carregar alunos.");
   const total = count ?? 0;
   return {
-    items: (data ?? []).map((s) => ({
-      id: s.id,
-      fullName: s.full_name,
-      registrationNumber: s.registration_number,
-      status: s.status,
-      birthDate: s.birth_date,
-      declaredBelt: s.declared_belt,
-      declaredDegree: s.declared_degree,
-      archived: s.archived_at !== null,
-      ...(filters.toComplete ? { missing: missingOf(s, filters.toComplete.planMonth) } : {}),
-    })),
+    items: (data ?? []).map((row) => toListItem(row, filters.toComplete)),
     total,
     page,
     pages: lastPage(total),
   };
 }
 
-function missingOf(row: object, planMonth: string | null) {
-  const { open_class, open_plan } = row as { open_class?: unknown[]; open_plan?: unknown[] };
-  return { class: !open_class?.length, plan: planMonth !== null && !open_plan?.length };
+function missingOf(
+  row: StudentListRow,
+  { planMonth, minorsBornAfter }: NonNullable<StudentListQuery["toComplete"]>,
+): NonNullable<StudentListItem["missing"]> {
+  const { open_class, open_plan, legal } = row as {
+    open_class?: unknown[];
+    open_plan?: unknown[];
+    legal?: unknown[];
+  };
+  const active = row.status === "active";
+  return {
+    class: active && !open_class?.length,
+    plan: active && planMonth !== null && !open_plan?.length,
+    guardian: row.birth_date > minorsBornAfter && !legal?.length,
+  };
 }
 
 /** Quantos estão em "Para completar" (o filtro toComplete), no mês de hoje da academia. Falha é erro, nunca zero. */
@@ -206,12 +299,11 @@ export async function countToComplete(
   { plan }: { plan: boolean },
 ): Promise<number> {
   const { timezone } = await getAcademySettings(academyId);
-  const planMonth = plan ? competenceOf(todayIn(timezone)) : null;
   const supabase = await createClient();
   const { count, error } = await filteredStudents(
     supabase,
     academyId,
-    { toComplete: { planMonth } },
+    { toComplete: toCompleteOn(todayIn(timezone), { plan }) },
     true,
   );
   if (error || count === null) throw new Error("Falha ao contar os alunos para completar.");
@@ -469,6 +561,8 @@ export type SameStudent = {
   archived: boolean;
   /** Outro nome, com o mesmo nascimento e o mesmo responsável: o nome corrigido, ou um irmão gêmeo. */
   sameGuardian: boolean;
+  /** Outro nome e outro responsável, com o mesmo nascimento e o mesmo telefone ou e-mail do próprio aluno. */
+  sameContact: boolean;
 };
 
 /** O responsável do cadastro: um que já tem ficha, ou o contato do novo. */
@@ -476,45 +570,55 @@ export type GuardianContact = { id: string } | { id?: null; email: string; phone
 
 /**
  * Fichas da academia com o mesmo nascimento, inclusive arquivadas, e o mesmo nome (nameKey) ou o mesmo responsável: a
- * ficha escolhida, ou o mesmo e-mail ou telefone.
+ * ficha escolhida, ou o mesmo e-mail ou telefone. Com `contact`, também as que têm o e-mail ou o telefone digitados para o
+ * próprio aluno: o adulto não tem responsável, e "Carlos E." entrava de novo.
  */
 export async function findSameStudents(
   academyId: string,
   fullName: string,
   birthDate: string,
   guardian: GuardianContact | null = null,
+  contact: { email: string; phone: string } | null = null,
 ): Promise<SameStudent[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("students")
     .select(
-      "id, full_name, registration_number, status, archived_at, student_guardians(guardians!inner(id, email, phone))",
+      "id, full_name, registration_number, status, archived_at, email, phone, student_guardians(guardians!inner(id, email, phone))",
     )
     .eq("academy_id", academyId)
     .eq("birth_date", birthDate)
     .order("registration_number");
   if (error) throw new Error("Falha ao procurar aluno repetido.");
   const key = nameKey(fullName);
-  const isGuardian = (g: { id: string; email: string | null; phone: string | null }) => {
-    if (guardian === null) return false;
-    if (guardian.id != null) return g.id === guardian.id;
-    const same = (typed: string, record: string | null) => typed !== "" && typed === record;
+  type Contact = { email: string | null; phone: string | null };
+  const sameContact = (typed: { email: string; phone: string }, record: Contact) => {
+    const same = (a: string, b: string | null) => a !== "" && a === b;
     // O 55 vem em uns telefones, e em outros não.
     return (
-      same(guardian.email, g.email) || same(withBrazilCode(guardian.phone), withBrazilCode(g.phone))
+      same(typed.email, record.email) ||
+      same(withBrazilCode(typed.phone), withBrazilCode(record.phone))
     );
   };
-  return (data ?? [])
-    .map((s) => ({ ...s, sameName: nameKey(s.full_name) === key }))
-    .filter((s) => s.sameName || s.student_guardians.some((l) => isGuardian(l.guardians)))
-    .map((s) => ({
-      id: s.id,
-      fullName: s.full_name,
-      registrationNumber: s.registration_number,
-      status: s.status,
-      archived: s.archived_at !== null,
-      sameGuardian: !s.sameName,
-    }));
+  const isGuardian = (g: { id: string } & Contact) =>
+    guardian !== null && (guardian.id != null ? g.id === guardian.id : sameContact(guardian, g));
+  return (data ?? []).flatMap((s): SameStudent[] => {
+    const sameName = nameKey(s.full_name) === key;
+    const sameGuardian = !sameName && s.student_guardians.some((l) => isGuardian(l.guardians));
+    const byContact = !sameName && !sameGuardian && contact !== null && sameContact(contact, s);
+    if (!sameName && !sameGuardian && !byContact) return [];
+    return [
+      {
+        id: s.id,
+        fullName: s.full_name,
+        registrationNumber: s.registration_number,
+        status: s.status,
+        archived: s.archived_at !== null,
+        sameGuardian,
+        sameContact: byContact,
+      },
+    ];
+  });
 }
 
 /** Por quanto tempo um cadastro igual, da mesma pessoa, é o mesmo envio de novo (Sprint 17). */

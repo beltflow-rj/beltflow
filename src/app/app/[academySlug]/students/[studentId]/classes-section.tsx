@@ -7,7 +7,7 @@ import { type FormEvent, useActionState, useState } from "react";
 import { EnrollStartField } from "@/components/classes/enroll-start-field";
 import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
-import { unenrollDescription } from "@/components/classes/class-view";
+import { type RollMark, unenrollDescription } from "@/components/classes/class-view";
 import { enrollStudentAction, unenrollStudentAction } from "@/features/classes/actions";
 import { classPath } from "@/lib/classes/paths";
 import {
@@ -32,8 +32,8 @@ type Props = {
   studentId: string;
   /** Nome do aluno: a confirmação de "Remover" fala dele pelo nome (sem "ele" ou "ela"). */
   studentName: string;
-  /** Sem marcação, ele leva falta quando a chamada fecha. */
-  takesAbsence: boolean;
+  /** Por turma, o aluno na chamada aberta de hoje (rollMarkOf). */
+  rollMarks: Record<string, RollMark | null>;
   /** Matrículas abertas do aluno, por nome da turma. */
   enrollments: EnrolledClass[];
   /** Turmas ativas sem matrícula aberta do aluno (vazio para quem não pode matricular). */
@@ -111,7 +111,7 @@ export function ClassesSection({
   slug,
   studentId,
   studentName,
-  takesAbsence,
+  rollMarks,
   enrollments,
   options,
   canEnroll,
@@ -206,7 +206,7 @@ export function ClassesSection({
                     triggerAriaLabel={`Remover da turma ${e.className}`}
                     confirmLabel="Confirmar remoção"
                     pendingLabel="Removendo…"
-                    description={unenrollDescription(studentName, takesAbsence)}
+                    description={unenrollDescription(studentName, rollMarks[e.classId] ?? null)}
                     action={unenrollAction}
                     fields={{ classId: e.classId }}
                     onSubmit={() => {

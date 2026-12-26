@@ -202,6 +202,7 @@ const roster = (names: string[]) =>
       archived: false,
       startsOn: "2026-10-01",
       outOfAgeRange: false,
+      rollMark: null,
     })),
     canRemove: true,
     ageWarning: null,

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { RollPill } from "@/components/classes/roll-badges";
+import { RollCloseTeacher } from "@/components/classes/roll-close-teacher";
 import { RollInstructorForm } from "@/components/classes/roll-instructor-form";
 import { RollNotice } from "@/components/classes/roll-notice";
 import { RollWorkspace } from "@/components/classes/roll-workspace";
@@ -11,12 +12,14 @@ import { SessionStartHint } from "@/components/classes/session-start-hint";
 import { SessionStatusBadge } from "@/components/classes/session-status-badge";
 import { TimeRange } from "@/components/classes/time-range";
 import { formatDayHeading, formatRollName } from "@/lib/classes/format";
-import { attendancePath, classPath } from "@/lib/classes/paths";
+import { attendancePath, classPath, newTrialStudentPath } from "@/lib/classes/paths";
 import { enrollFromRollAllowed } from "@/lib/classes/roll";
 import { isAttendanceDateAllowed } from "@/lib/classes/slots";
 import { requireAcademy } from "@/lib/data/academies";
+import { linkedInstructorId } from "@/lib/data/actions";
 import { getSessionRoll, type SessionRoll } from "@/lib/data/attendance";
 import { type AcademyRole, can } from "@/lib/permissions/roles";
+import { loadSection } from "@/lib/sections";
 
 import { attendanceDayHref, formatWindowDeadline } from "../day-view";
 
@@ -103,6 +106,14 @@ export default async function RollPage({
   if (!can.seeAttendanceDetails(role)) notFound();
   const roll = await getSessionRoll(academy.id, sessionId, { role });
   if (!roll) notFound();
+
+  // A ficha de professor de quem abriu, também a do dono que dá aula: na hora de fechar a aula de outro, a tela pergunta
+  // quem a deu. Falha sozinha: sem ela, fecha como sempre.
+  const own =
+    roll.canClose && roll.canChangeInstructor
+      ? await loadSection(linkedInstructorId(academy.id, membership.id))
+      : null;
+  const self = own?.ok ? roll.instructorOptions.find((option) => option.id === own.value) : null;
 
   const slug = academy.slug;
   const { session } = roll;
@@ -205,6 +216,17 @@ export default async function RollPage({
             : null
         }
         notice={<EditNotice roll={roll} role={role} />}
+        registerHref={can.editStudents(role) ? newTrialStudentPath(slug) : null}
+        closeQuestion={
+          self ? (
+            <RollCloseTeacher
+              slug={slug}
+              sessionId={session.id}
+              instructor={session.instructor}
+              self={{ id: self.id, fullName: self.fullName }}
+            />
+          ) : null
+        }
         aside={aside}
       />
     </div>

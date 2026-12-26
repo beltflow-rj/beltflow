@@ -1,7 +1,12 @@
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { HighlightAmount, summaryHighlight } from "@/components/finance/invoices/finance-summary";
+import {
+  FinanceSummaryView,
+  HighlightAmount,
+  summaryHighlight,
+} from "@/components/finance/invoices/finance-summary";
 import { ringArcs } from "@/components/finance/invoices/received-ring";
 import type { FinanceSummary } from "@/lib/data/finance";
 
@@ -64,6 +69,22 @@ describe("destaque do resumo do mês", () => {
       text: "As mensalidades deste mês foram canceladas.",
       overdue: false,
     });
+  });
+});
+
+describe("junto do Recebido", () => {
+  const view = (over: Partial<FinanceSummary> = {}) =>
+    renderToStaticMarkup(
+      createElement(FinanceSummaryView, {
+        summary: { ...base, ...over },
+        monthLabel: "janeiro de 2027",
+        overdueHref: "/x",
+      }),
+    );
+  const LINE = "Conta pelo mês da mensalidade, e não pelo dia em que o dinheiro entrou.";
+  it("diz uma vez que conta o mês da mensalidade; sem mensalidade no mês, não há o que explicar", () => {
+    expect(view().split(LINE)).toHaveLength(2);
+    expect(view({ invoicesCount: 0, cancelledCount: 0 })).not.toContain(LINE);
   });
 });
 

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Fragment, Suspense } from "react";
 
 import { WritableOnly } from "@/components/app/academy-read-only";
-import { GROUP_ORDER } from "@/components/actions/view";
+import { GROUP_ORDER, readyText } from "@/components/actions/view";
 import { HighlightCard, HighlightLink } from "@/components/app/highlight-card";
 import { ActionLink, PageHeader } from "@/components/app/page-header";
 import { RowResults } from "@/components/app/row-results";
@@ -30,10 +30,17 @@ import {
 } from "@/components/ui/card";
 import { alertPath } from "@/lib/actions/domain";
 import { dismissOnboardingAction } from "@/features/onboarding/actions";
-import { addDaysIso, formatTimeInZone, minutesOfDay, todayIn } from "@/lib/classes/domain";
-import { formatDateLong, formatTimeRange } from "@/lib/classes/format";
+import {
+  addDaysIso,
+  formatTimeInZone,
+  minutesOfDay,
+  sessionEndsAt,
+  sessionWindowEndsAt,
+  todayIn,
+} from "@/lib/classes/domain";
+import { formatDateLong, formatTimeRange, formatWeekdayDate } from "@/lib/classes/format";
 import { attendancePath, classesPath, missedRollsPath, rollPath } from "@/lib/classes/paths";
-import { pickHomeSlots } from "@/lib/classes/slots";
+import { pickHomeSlots, zonedInstant } from "@/lib/classes/slots";
 import { getTeam, requireAcademy } from "@/lib/data/academies";
 import { alertCounts, linkedInstructorId, listAlerts, refreshAlerts } from "@/lib/data/actions";
 import {
@@ -48,12 +55,14 @@ import { countGuardiansWaiting } from "@/lib/data/portal-access";
 import { countStudents, countToComplete, getAcademySettings } from "@/lib/data/students";
 import { isAcademyReadOnly } from "@/lib/data/subscription";
 import { financePath } from "@/lib/finance/paths";
+import { graduationPath } from "@/lib/graduation/paths";
 import { type AcademyRole, can, canManageTeam } from "@/lib/permissions/roles";
 import { loadSection } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 
+import { formatWindowDeadline } from "./attendance/day-view";
 import { GraduationHomeCard, GraduationHomeCardLoading } from "./graduation/home-card";
-import { homeHighlight } from "./home-highlight";
+import { homeHighlight, type MissedBefore } from "./home-highlight";
 
 export const metadata: Metadata = { title: "Visão geral" };
 
@@ -62,6 +71,45 @@ const HOME_SLOTS = 4;
 
 /** A aula mais comprida que a grade aceita (class_schedules_duration_range): depois disso, nenhuma de ontem continua. */
 const LONGEST_CLASS_MINUTES = 300;
+
+/** Quantos dias para trás cabem no prazo do professor: 72 h depois do fim de uma aula que pode virar a noite. */
+const MISSED_WINDOW_DAYS = 4;
+
+/**
+ * As aulas do professor, de outros dias, sem chamada e ainda no prazo dele (72 h), a de prazo mais curto antes. As de
+ * dono e administrador, que não têm prazo, ficam na "Agenda de hoje". Falha sozinha: sem elas, o destaque segue.
+ */
+async function missedInWindow(
+  academyId: string,
+  instructorId: string,
+  now: Date,
+): Promise<MissedBefore[]> {
+  const { timezone } = await getAcademySettings(academyId);
+  const missed = await listMissedRolls(academyId, todayIn(timezone, now), {
+    role: "instructor",
+    now,
+    days: MISSED_WINDOW_DAYS,
+  });
+  const inWindow = missed
+    // A que pode já ter chamada em outra hora fica só em "Aulas sem chamada", que diz a dúvida.
+    .filter(
+      (item) => item.action === "open" && item.instructor?.id === instructorId && !item.maybeDoneAt,
+    )
+    .map((item) => {
+      const startsAt = zonedInstant(item.sessionDate, item.startTime, timezone);
+      return { item, startsAt, until: sessionWindowEndsAt(startsAt, item.durationMinutes) };
+    })
+    // A de ontem à noite que ainda não acabou não foi esquecida.
+    .filter(({ item, startsAt }) => sessionEndsAt(startsAt, item.durationMinutes) <= now)
+    .sort((a, b) => a.until.getTime() - b.until.getTime());
+  if (inWindow.length === 0 || (await isAcademyReadOnly(academyId))) return [];
+  return inWindow.map(({ item, until }) => ({
+    className: item.className,
+    startTime: item.startTime,
+    day: formatWeekdayDate(item.sessionDate),
+    until: formatWindowDeadline(until.toISOString(), timezone),
+  }));
+}
 
 /**
  * Aulas de hoje no fuso da academia, com a ação de cada uma para o papel, e, só para quem abre e fecha a
@@ -143,15 +191,17 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
   // banco decide; D-S8-1) e o destaque mostra o mais urgente. Falha sozinha: sem avisos, o
   // destaque segue com as aulas de hoje.
   // Só o mais urgente: o primeiro tipo da ordem das Ações (GROUP_ORDER) com aviso aberto e, nele,
-  // o fato mais antigo (a ordem do banco dentro do tipo). Duas leituras pequenas, não a lista.
+  // o fato mais antigo (a ordem do banco dentro do tipo). Duas leituras pequenas, não a lista. Os prontos para
+  // avaliação ficam fora dele e da conta: são dezenas, não têm pressa, e têm a frase deles.
   const alerts = can.seeActions(role)
     ? loadSection(
         refreshAlerts(academy.id)
           .then(() => alertCounts(academy.id))
           .then(async (counts) => {
-            const kind = GROUP_ORDER.find((k) => counts.byKind[k] > 0);
+            const kind = GROUP_ORDER.find((k) => k !== "graduation_ready" && counts.byKind[k] > 0);
             const [urgent] = kind ? await listAlerts(academy.id, { kind, limit: 1 }) : [];
-            return { urgent: urgent ?? null, total: counts.total };
+            const ready = counts.byKind.graduation_ready ?? 0;
+            return { urgent: urgent ?? null, total: counts.total - ready, ready };
           }),
       )
     : null;
@@ -163,9 +213,19 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
   const toComplete = can.seeToComplete(role)
     ? loadSection(countToComplete(academy.id, { plan: can.manageFinance(role) }))
     : null;
-  // A ficha do professor: só as aulas dele passam à frente do aviso. Sem ligação, ou se não carregou, todas.
-  const profile =
-    role === "instructor" ? loadSection(linkedInstructorId(academy.id, membership.id)) : null;
+  // A ficha de professor de quem faz chamada, também a do dono que dá aula: as dele vêm primeiro no destaque. Sem
+  // ligação, ou se não carregou, todas valem igual.
+  const profile = can.takeAttendance(role)
+    ? loadSection(linkedInstructorId(academy.id, membership.id))
+    : null;
+  const missedBefore =
+    role === "instructor" && profile
+      ? loadSection(
+          profile.then((own) =>
+            own.ok && own.value ? missedInWindow(academy.id, own.value, now) : [],
+          ),
+        )
+      : null;
   // Primeiros passos (Sprint 10a): dono e admin. academyOnboarding nunca lança (null: some).
   const [team, activeStudents, experimentalStudents, today, leads, openAlerts, onboarding] =
     await Promise.all([
@@ -178,6 +238,7 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
       can.seeOnboarding(role) ? academyOnboarding(academy.id) : null,
     ]);
   const ownProfile = await profile;
+  const ownMissed = await missedBefore;
   const studentsHref = `/app/${slug}/students`;
   // A turma que mudou de hora hoje, com a chamada já feita, aparece nas duas horas, e a aula é uma só.
   const lessons = today.slots.filter((slot) => !slot.sameAs).length;
@@ -194,6 +255,7 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
     paths: {
       roll: (sessionId) => rollPath(slug, sessionId),
       attendance: attendancePath(slug),
+      missedRolls: missedRollsPath(slug),
       classes: classesPath(slug),
       students: studentsHref,
       finance: financePath(slug),
@@ -203,7 +265,9 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
     openSessions: today.openBefore,
     readOnly: today.readOnly,
     instructorId: ownProfile?.ok ? ownProfile.value : null,
+    missedBefore: ownMissed?.ok ? ownMissed.value : [],
   });
+  const ready = openAlerts?.ok ? openAlerts.value.ready : 0;
   /** O horário da aula que o destaque abre. */
   const opens = highlight.action?.kind === "open" ? highlight.action.slot.scheduleId : null;
   const mainAction =
@@ -240,6 +304,17 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
       )}
       {highlight.note ? (
         <p className="text-muted-foreground mt-3 text-sm text-pretty">{highlight.note}</p>
+      ) : null}
+      {ready > 0 ? (
+        <p className="text-muted-foreground mt-3 text-sm text-pretty">
+          {readyText(ready)}{" "}
+          <Link
+            href={graduationPath(slug)}
+            className="focus-visible:ring-ring/50 -my-3 inline-flex min-h-11 items-center rounded-full font-semibold underline underline-offset-4 outline-none focus-visible:ring-3"
+          >
+            Ver a lista
+          </Link>
+        </p>
       ) : null}
     </>
   );
@@ -382,10 +457,10 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
         }
       />
 
-      {/* Na hora da aula, a chamada vem antes dos avisos: no celular pequeno, o botão cabe na primeira tela. Com aula
-          hoje, o dia vem antes dos "Primeiros passos"; sem aula, a lista é o mais útil. A ordem é a do documento, a
+      {/* Na hora da aula, e quando uma ficou sem chamada, ela vem antes dos avisos: no celular pequeno, o botão cabe na
+          primeira tela. Com aula hoje, o dia vem antes dos "Primeiros passos"; sem aula, a lista é o mais útil. A ordem é a do documento, a
           mesma do teclado e do leitor de tela, e a chave guarda o que está na tela quando ela muda. */}
-      {highlight.classTime
+      {highlight.classTime || highlight.missedRoll
         ? [momentCards, notices, firstSteps]
         : lessons > 0
           ? [notices, momentCards, firstSteps]

@@ -35,6 +35,8 @@ const mocks = vi.hoisted(() => ({
     /** O último dia da assinatura conferida; null: aberta. */
     endsOn: null as string | null,
     throws: false,
+    /** Quem parou continua com plano aberto. "down": a leitura falha. */
+    openPlan: false as boolean | "down",
   },
   /** O plano gravado, como a edição o relê, e os pagamentos que a mensalidade já tem. */
   savedPlan: { name: "Adulto", amountCents: 15000, description: null, updatedAt: "v1" },
@@ -76,6 +78,10 @@ vi.mock("@/lib/data/finance", () => {
     return mocks.scope.owner;
   };
   return {
+    stoppedWithOpenPlan: async () => {
+      if (mocks.scope.openPlan === "down") throw new Error("db");
+      return mocks.scope.openPlan;
+    },
     planInAcademy: async () => {
       if (mocks.scope.throws) throw new Error("db");
       return mocks.scope.plan;
@@ -778,7 +784,7 @@ describe("erros do banco: chave traduzida, no campo certo", () => {
     rpcError("subscription_overlap");
     expect((await ALL.subscribe()).fieldErrors).toEqual({
       startsOn: [
-        "O aluno já tem um plano nessa data. Escolha uma data mais à frente. Se o plano foi ligado errado, anule a ligação errada; se só o último dia dele está errado, corrija-o em Planos anteriores.",
+        "O aluno já tem um plano nessa data. Se o plano novo vale desde o começo desse, não mude a data: anule a ligação errada e ligue de novo. Com uma data mais à frente, os meses até ela ficam no plano de antes. Se só o último dia dele está errado, corrija-o em Planos anteriores.",
       ],
     });
     rpcError("subscription_has_invoices");
@@ -904,6 +910,21 @@ describe("erros do banco: chave traduzida, no campo certo", () => {
     const raw = await ALL.cancel();
     expect(raw.message).toBe("Não foi possível concluir a ação. Tente de novo.");
     expect(JSON.stringify(raw)).not.toContain("invoices_pkey");
+  });
+
+  it("cancelar a de quem parou com plano aberto: diz que as próximas ainda saem e leva o aluno para o atalho", async () => {
+    expect(await ALL.cancel()).toEqual({ status: "success", message: "Mensalidade cancelada." });
+    mocks.scope.openPlan = true;
+    expect(await ALL.cancel()).toEqual({
+      status: "success",
+      message:
+        "Mensalidade cancelada. O aluno parou, mas o plano dele continua aberto, e as próximas ainda saem.",
+      data: { stopStudentId: mocks.scope.owner },
+    });
+    // O cancelamento já foi gravado: sem esta leitura, só o atalho falta.
+    mocks.scope.openPlan = "down";
+    expect(await ALL.cancel()).toEqual({ status: "success", message: "Mensalidade cancelada." });
+    mocks.scope.openPlan = false;
   });
 
   it("vencimento padrão fora de 1 a 31: recusado no campo antes da RPC", async () => {

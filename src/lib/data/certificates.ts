@@ -570,3 +570,15 @@ export async function certificateScope(
     studentId: await graduationStudentId(academyId, data.graduation_id),
   };
 }
+
+/** A academia emite certificado também nos graus? Quem liga é a equipe BeltFlow (set_degree_certificates). */
+export async function certifiesDegrees(academyId: string): Promise<boolean> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("academies")
+    .select("degree_certificates")
+    .eq("id", academyId)
+    .single();
+  if (error) throw new Error(SETTINGS_ERROR);
+  return data.degree_certificates;
+}

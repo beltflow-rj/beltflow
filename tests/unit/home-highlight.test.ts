@@ -8,6 +8,7 @@ import type { AcademyRole } from "@/lib/permissions/roles";
 const paths = {
   roll: (id: string) => `/app/a/attendance/${id}`,
   attendance: "/app/a/attendance",
+  missedRolls: "/app/a/attendance#aulas-sem-chamada",
   classes: "/app/a/classes",
   students: "/app/a/students",
   finance: "/app/a/finance",
@@ -112,8 +113,11 @@ describe("homeHighlight", () => {
     expect(view.description).toBe("A chamada de Kids das 10:00 está aberta.");
   });
 
-  it("sem chamada aberta, a próxima aula de hoje para abrir (as que já acabaram ficam de fora)", () => {
-    const past = slot("Manhã", "2026-12-19T10:00:00Z", "07:00");
+  it("sem chamada aberta nem esquecida, a próxima aula de hoje para abrir", () => {
+    const past = slot("Manhã", "2026-12-19T10:00:00Z", "07:00", {
+      action: "review",
+      session: { id: "s1", status: "closed", cancelReason: null },
+    });
     const next = slot("Adulto avançado", "2026-12-19T22:00:00Z", "19:00");
     const view = run("instructor", [past, next]);
     expect(view.action).toEqual({ kind: "open", slot: next });
@@ -183,6 +187,108 @@ describe("homeHighlight", () => {
     expect(run("owner", [other, missed]).description).toBe(
       "2 aulas de hoje ficaram sem chamada. Abra as chamadas para registrar quem treinou.",
     );
+  });
+
+  describe("a chamada esquecida vem antes de qualquer aviso (ensaio do piloto)", () => {
+    const by = (of: DaySlot, id: string, fullName = id) => ({
+      ...of,
+      instructor: { id, fullName, active: true },
+    });
+    const seven = by(slot("Manhã", "2026-12-19T10:00:00Z", "07:00"), "eu", "Lia Moura");
+    const nine = by(slot("Kids", "2026-12-19T12:00:00Z", "09:00"), "caio", "Caio Ferraz");
+    const night = by(slot("Noite", "2026-12-19T22:00:00Z", "19:00"), "eu", "Lia Moura");
+    const view = (input: Partial<Parameters<typeof homeHighlight>[0]> = {}) =>
+      homeHighlight({
+        role: "instructor",
+        fullName: "Lia Moura",
+        slots: [seven, nine, night],
+        now: NOW,
+        paths,
+        alerts: { urgent: alert(), total: 3 },
+        instructorId: "eu",
+        ...input,
+      });
+    const SEE_ALERT = { href: "/app/a/actions/alert-1", label: "Ver o aviso mais urgente" };
+    const MINE = "A aula de Manhã das 07:00 ficou sem chamada.";
+
+    it("o professor vê só as dele, com o aviso no link ao lado", () => {
+      expect(view()).toMatchObject({
+        description: `${MINE} Abra a chamada para registrar quem treinou.`,
+        action: { kind: "link", href: paths.attendance },
+        secondary: SEE_ALERT,
+      });
+      expect(view({ slots: [nine, night] }).action).toMatchObject({ label: "Ver o aviso" });
+      const going = { id: "s1", status: "open" as const, cancelReason: null };
+      const his = { ...nine, action: "continue" as const, session: going };
+      expect(view({ slots: [his, seven], alerts: null }).description).toContain(MINE);
+      // Nem sem aviso nenhum a de outro professor vira cobrança dele.
+      expect(view({ slots: [nine], alerts: null }).description).toBe(
+        "Nenhuma chamada sua por fazer hoje.",
+      );
+    });
+
+    it("o dono vê as dele primeiro, e as dos outros com o nome", () => {
+      const owner = (slots: DaySlot[]) => view({ role: "owner", slots }).description;
+      expect(owner([nine, seven])).toBe(
+        `${MINE} Mais 1 aula de hoje também ficou sem chamada. Abra as chamadas para registrar quem treinou.`,
+      );
+      expect(owner([nine])).toBe(
+        "A aula de Kids das 09:00, com Caio Ferraz, ficou sem chamada. Abra a chamada para registrar quem treinou.",
+      );
+      expect(owner([nine, { ...nine, className: "Livre" }])).toMatch(
+        /^2 aulas de hoje ficaram sem chamada\./,
+      );
+    });
+
+    it("a aula de agora continua na frente, e a esquecida fica à vista embaixo do botão", () => {
+      const at = new Date("2026-12-19T21:50:00Z");
+      expect(view({ now: at })).toMatchObject({
+        description: "Noite começa às 19:00.",
+        action: { kind: "open", slot: night },
+        note: MINE,
+      });
+      const going = {
+        ...nine,
+        action: "continue" as const,
+        session: { id: "s1", status: "open" as const, cancelReason: null },
+      };
+      const open = view({ role: "owner", slots: [going, seven] });
+      expect(open.action).toMatchObject({ label: "Continuar chamada" });
+      expect(open.note).toBe(MINE);
+    });
+
+    it("na academia somente leitura, o aviso continua na frente", () => {
+      expect(view({ readOnly: true }).action).toMatchObject({ label: "Ver o aviso" });
+    });
+
+    it("a de outro dia, ainda no prazo do professor: antes do aviso, com até quando pode fazer", () => {
+      const saturday = {
+        className: "Feminino",
+        day: "sábado, 26/12",
+        startTime: "10:30",
+        until: "segunda-feira, 28 de dezembro às 11:30",
+      };
+      const WHEN =
+        "A aula de Feminino das 10:30 de sábado, 26/12, ficou sem chamada. Você pode fazer até segunda-feira, 28 de dezembro às 11:30.";
+      expect(view({ slots: [night], missedBefore: [saturday] })).toMatchObject({
+        description: WHEN,
+        action: { kind: "link", href: paths.missedRolls, label: "Ver a aula" },
+        secondary: SEE_ALERT,
+      });
+      expect(
+        view({ slots: [], missedBefore: [saturday, { ...saturday, until: "x" }] }),
+      ).toMatchObject({
+        description:
+          "2 aulas suas de outros dias ficaram sem chamada. O prazo da primeira acaba segunda-feira, 28 de dezembro às 11:30.",
+        action: { label: "Ver as aulas" },
+      });
+      // Com a de hoje na frente, ela continua à vista.
+      expect(view({ missedBefore: [saturday] }).note).toBe(WHEN);
+      expect(
+        view({ missedBefore: [saturday], slots: [night], now: new Date("2026-12-19T21:50:00Z") })
+          .note,
+      ).toBe(WHEN);
+    });
   });
 
   describe("a turma mudou de hora hoje", () => {
@@ -472,13 +578,20 @@ describe("homeHighlight", () => {
       );
     });
 
-    it("começa 30 minutos antes e acaba com a aula: fora disso, o aviso", () => {
+    it("começa 30 minutos antes e acaba com a aula: antes, o aviso; depois, a chamada que faltou", () => {
       expect(at("2026-12-19T21:29:59Z").action).toEqual(seeAlert);
       expect(at("2026-12-19T21:29:59Z").classTime).toBeUndefined();
       expect(at("2026-12-19T21:30:00Z").action).toMatchObject({ kind: "open" });
       expect(at("2026-12-19T22:59:59Z").action).toMatchObject({ kind: "open" });
-      expect(at("2026-12-19T23:00:00Z").action).toEqual(seeAlert);
-      expect(at("2026-12-20T01:00:00Z").action).toEqual(seeAlert);
+      for (const iso of ["2026-12-19T23:00:00Z", "2026-12-20T01:00:00Z"])
+        expect(at(iso)).toMatchObject({
+          description:
+            "A aula de Adulto das 19:00 ficou sem chamada. Abra a chamada para registrar quem treinou.",
+          secondary: ALERT_LINK,
+        });
+      const done = { id: "s1", status: "closed" as const, cancelReason: null };
+      const closed = { ...seven, action: "review" as const, session: done };
+      expect(at("2026-12-19T23:00:00Z", { slots: [closed] }).action).toEqual(seeAlert);
     });
 
     it("chamada aberta: continuar; fechada, cancelada ou fora do alcance de quem vê: o aviso", () => {
@@ -583,6 +696,46 @@ describe("homeHighlight", () => {
         expect(view([going(by(seven, "outro"))], { alerts: null }).action).toMatchObject({
           label: "Continuar chamada",
         });
+      });
+
+      it("a aula de outro que ele pode abrir diz de quem é", () => {
+        const raul = { id: "raul", fullName: "Raul Andrade", active: true };
+        const his = { ...seven, instructor: raul };
+        const text = (input: Partial<Parameters<typeof homeHighlight>[0]> = {}) =>
+          view([his], { alerts: null, ...input }).description;
+        // Sem aviso, a próxima aula do dia é oferecida, mesmo a de outro.
+        expect(text()).toBe("Adulto, com Raul Andrade, começa às 19:00.");
+        expect(text({ now: new Date("2026-12-19T22:30:00Z") })).toBe(
+          "Adulto, com Raul Andrade, está acontecendo agora, até as 20:00.",
+        );
+        expect(view([going(his)], { alerts: null }).description).toBe(
+          "A chamada de Adulto das 19:00, com Raul Andrade, está aberta.",
+        );
+        expect(text({ instructorId: "raul" })).toBe("Adulto começa às 19:00.");
+        // A próxima dele antes da de outro.
+        const nine = by(slot("Kids", "2026-12-20T00:00:00Z", "21:00"), "eu");
+        expect(view([his, nine], { alerts: null }).action).toEqual({ kind: "open", slot: nine });
+      });
+
+      it("o dono que também dá aula: a dele antes da de outro, que continua a um toque", () => {
+        for (const role of ["owner", "admin"] as const) {
+          const six = by(
+            slot("Kids", "2026-12-19T21:00:00Z", "18:00", { endTime: "19:00" }),
+            "lia",
+          );
+          const mine = by(seven, "eu");
+          // Às 18:45, a de Kids está acontecendo, com a chamada aberta ou não.
+          for (const other of [six, going(six)])
+            expect(view([other, mine], { role })).toMatchObject({
+              description: "Adulto começa às 19:00.",
+              action: { kind: "open", slot: mine },
+              note: "A de Kids das 18:00 está na Agenda de hoje.",
+            });
+          expect(view([six], { role })).toMatchObject({
+            description: "Kids, com lia, está acontecendo agora, até as 19:00.",
+            action: { kind: "open", slot: six },
+          });
+        }
       });
 
       it("sem ficha ligada, dono e administrador: qualquer uma", () => {

@@ -8,8 +8,8 @@ import type { SectionResult } from "@/lib/sections";
 import { toCompletePath, toCompleteText } from "./to-complete";
 
 /**
- * O aviso da Visão geral (dono e administrador): quantos alunos Ativos estão sem turma ou, só para o dono, sem plano.
- * Quem o professor matricula fica sem plano até alguém ligar um. Sem ninguém, não aparece; na academia suspensa também
+ * O aviso da Visão geral (dono e administrador): quantos alunos Ativos estão sem turma ou, só para o dono, sem plano,
+ * e quantos menores estão sem responsável legal. Quem o professor matricula fica sem plano até alguém ligar um. Sem ninguém, não aparece; na academia suspensa também
  * não, porque o banco recusa a matrícula. A contagem que falhou diz isso, em vez de virar "falta" ou "ninguém".
  */
 export function ToCompleteNotice({
@@ -30,8 +30,8 @@ export function ToCompleteNotice({
         <p role="status" className="text-muted-foreground flex items-start gap-2 text-sm">
           <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
-            Não foi possível ver agora se há alunos Ativos {toCompleteText(plan)}. Recarregue a
-            página para tentar de novo.
+            Não foi possível ver agora se há alunos para completar. Recarregue a página para tentar
+            de novo.
           </span>
         </p>
       </WritableOnly>
@@ -47,7 +47,7 @@ export function ToCompleteNotice({
           <ClipboardList className="text-warning mt-0.5 size-5 shrink-0" aria-hidden />
           <span className="text-pretty">
             <strong className="font-bold">
-              {one ? "1 aluno Ativo está" : `${result.value} alunos Ativos estão`}
+              {one ? "1 aluno" : `${result.value} alunos`} para completar:
             </strong>{" "}
             {toCompleteText(plan)}.
           </span>

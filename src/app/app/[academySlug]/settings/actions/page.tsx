@@ -67,7 +67,7 @@ export default async function ActionSettingsPage({
           icon={<BellRing />}
           description={
             edit
-              ? "Desligue o que não ajuda a sua academia. O app olha os dados ao abrir as Ações."
+              ? "Desligue o que não ajuda a sua academia: some das Ações na hora, e volta se você religar. O app olha os dados ao abrir as Ações."
               : "Os sinais ligados e o prazo de cada um, como o dono deixou."
           }
           roomy

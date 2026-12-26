@@ -33,9 +33,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { requireAcademy } from "@/lib/data/academies";
 import { getStudentBelts } from "@/lib/data/graduation";
-import { getAcademySettings, listStudents } from "@/lib/data/students";
+import { getAcademySettings, listStudents, toCompleteOn } from "@/lib/data/students";
 import { displayBelt } from "@/lib/graduation/display-belt";
-import { competenceOf } from "@/lib/finance/domain";
+import { guardiansText } from "@/lib/finance/batch-payments";
 import { can } from "@/lib/permissions/roles";
 import { loadSection } from "@/lib/sections";
 import {
@@ -142,7 +142,7 @@ export default async function StudentsPage({
       status,
       page,
       archived,
-      toComplete: toComplete ? { planMonth: seePlan ? competenceOf(today) : null } : undefined,
+      toComplete: toComplete ? toCompleteOn(today, { plan: seePlan }) : undefined,
       portal: portal
         ? { state: portal, now: new Date().toISOString(), adultBornUntil: adultBornUntil(today) }
         : undefined,
@@ -216,7 +216,7 @@ export default async function StudentsPage({
           {portal ? <input type="hidden" name="portal" value={portal} /> : null}
           {archived ? <input type="hidden" name="archived" value="1" /> : null}
           <label htmlFor="busca" className="sr-only">
-            Buscar por nome ou matrícula
+            Buscar pelo aluno, pelo responsável, pelo telefone dele ou pela matrícula
           </label>
           <div className="relative min-w-0 flex-1">
             <Search
@@ -227,7 +227,7 @@ export default async function StudentsPage({
               id="busca"
               name="q"
               defaultValue={q}
-              placeholder="Nome ou matrícula"
+              placeholder="Aluno ou responsável"
               className="bg-card h-12 rounded-full pr-4 pl-11 text-base shadow-[0_1px_2px_rgb(14_23_38/0.04)] md:text-sm"
               autoComplete="off"
             />
@@ -326,9 +326,9 @@ export default async function StudentsPage({
           description={
             toComplete && !q && !portal ? (
               seePlan ? (
-                "Todos os alunos Ativos têm turma e plano."
+                "Todos os alunos Ativos têm turma e plano, e todo menor tem responsável legal."
               ) : (
-                "Todos os alunos Ativos têm turma."
+                "Todos os alunos Ativos têm turma, e todo menor tem responsável legal."
               )
             ) : q || status || portal ? (
               "Confira a busca ou mostre todos os alunos."
@@ -399,6 +399,12 @@ export default async function StudentsPage({
                         Matrícula {formatRegistration(s.registrationNumber)}
                         <span className="md:hidden">, {ageLabel}</span>
                       </span>
+                      {/* Sem isto, a busca pela mãe mostraria a criança sem dizer por quê. */}
+                      {s.foundByGuardians ? (
+                        <span className="text-muted-foreground block text-sm wrap-anywhere">
+                          {guardiansText(s.foundByGuardians)}
+                        </span>
+                      ) : null}
                       {s.missing ? (
                         <span className="text-action-ink block text-sm font-semibold">
                           {missingText(s.missing)}

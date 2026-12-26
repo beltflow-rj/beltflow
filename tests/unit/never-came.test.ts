@@ -52,6 +52,9 @@ vi.mock("@/lib/data/academies", () => ({
 vi.mock("@/lib/data/students", () => ({
   getAcademySettings: async () => ({ timezone: db.timezone }),
 }));
+vi.mock("@/lib/data/alert-missed-rolls", () => ({
+  missedRollsOfAlerts: async () => new Map(),
+}));
 vi.mock("@/lib/data/actions", () => ({
   refreshAlerts: async () => null,
   refreshGraduationAlerts: async () => null,

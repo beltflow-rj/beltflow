@@ -47,6 +47,13 @@ describe("e-mails do Auth em português (10b, P1)", () => {
     }
   });
 
+  it("o de confirmar o cadastro diz o prazo do link, o mesmo do config.jsonc", () => {
+    expect(CONFIG).toMatch(/"otp_expiry": 3600,/);
+    const html = template("confirmation");
+    expect(html).toContain("O link vale 1 hora.");
+    expect(html).toContain('use "Esqueci minha senha"');
+  });
+
   it("o aviso de senha trocada não tem link (só orienta), e cita o nome certo do login", () => {
     const html = template("password_changed");
     expect(html).not.toContain("href=");

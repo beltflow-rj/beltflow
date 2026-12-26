@@ -1,6 +1,7 @@
 "use client";
 
 import { RotateCcw, UserPlus, X } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
@@ -53,6 +54,7 @@ export function RollDropInSearch({
   sessionId,
   exclude,
   disabled,
+  registerHref,
   onAdd,
 }: {
   slug: string;
@@ -60,6 +62,8 @@ export function RollDropInSearch({
   /** Quem já está na chamada (some dos resultados). */
   exclude: ReadonlySet<string>;
   disabled: boolean;
+  /** Novo aluno, já como experimental, para quem pode cadastrar; null para os outros. */
+  registerHref: string | null;
   onAdd: (student: DropInCandidate) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -155,6 +159,8 @@ export function RollDropInSearch({
 
   const visible = search.status === "done" ? search.students.filter((s) => !exclude.has(s.id)) : [];
   const status = searchStatusText(search, visible.length);
+  // Só com a busca vazia: quem já está na chamada, ou apareceu nos resultados, não é aluno novo.
+  const unknown = search.status === "done" && search.students.length === 0;
 
   return (
     <div className="grid gap-3">
@@ -202,6 +208,17 @@ export function RollDropInSearch({
             <p role="status" className={cn("text-muted-foreground text-sm", !status && "sr-only")}>
               {status}
             </p>
+            {unknown && registerHref ? (
+              <p className="text-sm">
+                Primeira vez?{" "}
+                <Link
+                  href={registerHref}
+                  className="text-action-ink focus-visible:ring-ring/50 -my-2 inline-flex min-h-11 items-center rounded-full font-bold underline underline-offset-4 outline-none focus-visible:ring-3"
+                >
+                  Cadastrar como experimental
+                </Link>
+              </p>
+            ) : null}
             {failed ? (
               <Button type="button" variant="outline" className="h-11 px-4" onClick={retry}>
                 <RotateCcw aria-hidden />

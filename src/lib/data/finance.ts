@@ -30,6 +30,7 @@ import {
   type PaymentMethod,
   previewGeneration,
   planCountsIn,
+  type StoppedOwing,
   type StudentsWithoutPlan,
 } from "@/lib/finance/domain";
 import { discountCents } from "@/lib/finance/money";
@@ -210,6 +211,8 @@ export type InvoiceList = {
   competence: string;
   today: string;
   items: InvoiceListItem[];
+  /** Quem parou e ainda deve no mês (stoppedOwing), sem depender da busca; null se o filtro deixou alguém de fora. */
+  stopped: StoppedOwing[] | null;
 };
 
 const INVOICE_COLUMNS =
@@ -296,12 +299,12 @@ export async function listInvoices(
 ): Promise<InvoiceList> {
   const { today, currentCompetence } = await getFinanceSettings(academyId);
   const competence = query.competence ?? currentCompetence;
-  if (!isCompetence(competence)) return { competence, today, items: [] };
+  if (!isCompetence(competence)) return { competence, today, items: [], stopped: null };
   const filter = query.filter ?? "all";
   const search = query.q ? payerMatcher(query.q) : null;
   // Busca de uma letra só (ou só símbolos) não filtra nada: devolve vazio em vez de tudo.
   if (query.q && query.q.trim() !== "" && !studentSearchTerm(query.q))
-    return { competence, today, items: [] };
+    return { competence, today, items: [], stopped: null };
 
   const supabase = await createClient();
   const rows = await fetchAllRows<InvoiceDbRow>((from, to) => {
@@ -334,9 +337,9 @@ export async function listInvoices(
     }>;
   }, INVOICES_ERROR);
 
-  const items = rows
-    .flatMap((r): InvoiceListItem[] => {
-      const item = mapInvoiceRow(r, today);
+  const all = rows.map((r) => ({ r, item: mapInvoiceRow(r, today) }));
+  const items = all
+    .flatMap(({ r, item }): InvoiceListItem[] => {
       if (!search) return [item];
       const guardians = legalFirst(r.students.student_guardians ?? []);
       const found = search({
@@ -353,7 +356,26 @@ export async function listInvoices(
         byPtName(a.studentName, b.studentName) ||
         a.registrationNumber - b.registrationNumber,
     );
-  return { competence, today, items };
+  const complete = filter === "all" || filter === "pending";
+  const stopped = complete ? stoppedOwing(all.map(({ item }) => item)) : null;
+  return { competence, today, items, stopped };
+}
+
+/**
+ * Quem parou (afastado, inativo, cancelado ou arquivado) e ainda deve a mensalidade do mês, por nome, das linhas que a
+ * lista já leu, antes da busca. Outra leitura ao mesmo tempo levava segundos numa academia recém-importada.
+ */
+export function stoppedOwing(items: readonly InvoiceListItem[]): StoppedOwing[] {
+  return items
+    .filter((i) => i.balanceCents > 0 && (i.studentArchived || isAway(i.studentStatus)))
+    .map((i) => ({
+      id: i.studentId,
+      name: i.studentName,
+      status: i.studentStatus,
+      archived: i.studentArchived,
+      balanceCents: i.balanceCents,
+    }))
+    .sort((a, b) => byPtName(a.name, b.name) || a.id.localeCompare(b.id));
 }
 
 // ---------------------------------------------------------------- vários pagamentos de uma vez
@@ -1238,6 +1260,22 @@ export async function invoiceStudentId(
     .maybeSingle();
   if (error) throw new Error("Falha ao conferir o registro.");
   return data?.student_id ?? null;
+}
+
+/** Quem parou (afastado, inativo, cancelado ou arquivado) continua com um plano aberto? */
+export async function stoppedWithOpenPlan(academyId: string, studentId: string): Promise<boolean> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("students")
+    .select("status, archived_at, student_subscriptions(id)")
+    .eq("academy_id", academyId)
+    .eq("id", studentId)
+    .is("student_subscriptions.ends_on", null)
+    .is("student_subscriptions.voided_at", null)
+    .maybeSingle();
+  if (error) throw new Error("Falha ao conferir o registro.");
+  if (!data || !(isAway(data.status) || data.archived_at !== null)) return false;
+  return data.student_subscriptions.length > 0;
 }
 
 /**

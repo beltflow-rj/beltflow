@@ -12,8 +12,10 @@ import { SectionCard } from "@/components/app/section-card";
 import { ALERT_KIND_LABELS, ALERT_STATUS_LABELS, actionsPath } from "@/lib/actions/domain";
 import { requireAcademy } from "@/lib/data/academies";
 import { alertHistory, getAlert, getMessageTemplates } from "@/lib/data/actions";
+import { missedRollsOfAlerts } from "@/lib/data/alert-missed-rolls";
 import { getAcademySettings } from "@/lib/data/students";
 import { can } from "@/lib/permissions/roles";
+import { loadSection } from "@/lib/sections";
 import { todayIn } from "@/lib/students/domain";
 import { uuidSchema } from "@/lib/validations/schemas";
 
@@ -44,6 +46,9 @@ export default async function AlertPage({
 
   const timeZone = settings.timezone;
   const today = todayIn(timeZone);
+  const missed = alert
+    ? await loadSection(missedRollsOfAlerts(academy.id, [alert], today, { role: membership.role }))
+    : null;
   const item = alert
     ? alertCardItem({
         slug: academy.slug,
@@ -53,6 +58,7 @@ export default async function AlertPage({
         today,
         timeZone,
         withHistory: false,
+        missedRolls: missed?.ok ? missed.value.get(alert.id) : undefined,
       })
     : null;
   const back = actionsPath(academy.slug);

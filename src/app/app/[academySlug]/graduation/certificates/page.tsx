@@ -39,11 +39,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { requireAcademy } from "@/lib/data/academies";
-import { type CertificateCandidate, listCertificateCandidates } from "@/lib/data/certificates";
+import {
+  type CertificateCandidate,
+  certifiesDegrees,
+  listCertificateCandidates,
+} from "@/lib/data/certificates";
 import { getAcademySettings } from "@/lib/data/students";
 import { beltAndDegreeLabel } from "@/lib/graduation/domain";
 import { graduationPath } from "@/lib/graduation/paths";
+import { DEGREE_CERTIFICATE_TEXT } from "@/lib/graduation/student-view";
 import { can, canIssueCertificate } from "@/lib/permissions/roles";
+import { loadSection } from "@/lib/sections";
 import { formatDateBR, todayIn } from "@/lib/students/domain";
 
 export const metadata: Metadata = { title: "Certificados" };
@@ -187,7 +193,10 @@ export default async function CertificatesPage({ params, searchParams }: Props) 
   const today = todayIn(settings.timezone);
   const period = certificatePeriod({ from: sp.from, to: sp.to }, today);
   // A lista é o conteúdo da página: se falhar, a página mostra o erro (error.tsx).
-  const candidates = await listCertificateCandidates(ctx, period);
+  const [candidates, degrees] = await Promise.all([
+    listCertificateCandidates(ctx, period),
+    loadSection(certifiesDegrees(academy.id)),
+  ]);
   const { pending, issued } = splitCandidates(candidates);
   const pendingTotal = pending.reduce((n, g) => n + g.items.length, 0);
   const issuedTotal = issued.reduce((n, g) => n + g.items.length, 0);
@@ -230,6 +239,9 @@ export default async function CertificatesPage({ params, searchParams }: Props) 
           description={
             <>
               Cada troca de faixa aprovada pode virar um certificado em PDF, pronto para imprimir.
+              {degrees.ok && !degrees.value ? (
+                <span className="mt-2 block">{DEGREE_CERTIFICATE_TEXT}</span>
+              ) : null}
               {!canIssue ? (
                 <span className="text-foreground mt-2 block">
                   Só o dono e os professores com a marca Aprova graduações emitem. Você pode baixar

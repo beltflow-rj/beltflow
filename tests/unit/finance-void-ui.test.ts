@@ -117,7 +117,11 @@ type ProviderProps = Parameters<typeof AcademyReadOnlyProvider>[0];
 
 function render(
   finance: Partial<StudentFinance>,
-  { canManage = true, kind = null }: Partial<SectionProps> & Partial<ProviderProps> = {},
+  {
+    canManage = true,
+    kind = null,
+    stopping = false,
+  }: Partial<SectionProps> & Partial<ProviderProps> = {},
 ): string {
   const section = createElement(FinanceSection, {
     slug: "academia-demo",
@@ -137,6 +141,7 @@ function render(
     plans: canManage ? [{ id: "p1", name: "Adulto livre", amountCents: 18000 }] : [],
     timeZone: "America/Sao_Paulo",
     canManage,
+    stopping,
   });
   return renderToStaticMarkup(
     createElement(AcademyReadOnlyProvider, { kind } as ProviderProps, section),
@@ -770,5 +775,65 @@ describe("erro no formulário: o foco vai para o campo", () => {
     opened.inline = true;
     expect(render(finance)).toContain('aria-label="Registrar pagamento de dezembro de 2026"');
     expect(calls(finance)).toBe(closed);
+  });
+});
+
+describe("vindo de cancelar a mensalidade de quem parou", () => {
+  const JANUARY = "2027-01-01";
+  const cancelled = (over: Partial<StudentInvoice> = {}): StudentInvoice => ({
+    ...partialInvoice,
+    ...{ competence: JANUARY, status: "cancelled", displayStatus: "cancelled", payments: [] },
+    ...{ paidCents: 0, balanceCents: 0, cancelReason: "Mudou de cidade" },
+    cancelledAt: "2026-12-10T12:00:00Z",
+    ...over,
+  });
+  const stopped = (over: Partial<StudentFinance> = {}): Partial<StudentFinance> => ({
+    studentStatus: "on_leave",
+    current: plan({ startsOn: JANUARY, cancelledCompetences: [JANUARY] }),
+    invoices: [
+      cancelled({ id: "old", cancelReason: "Valor errado", cancelledAt: "2026-12-09T12:00:00Z" }),
+      cancelled(),
+    ],
+    ...over,
+  });
+  const reason = (html: string) => /<textarea[^>]*name="reason"[^>]*>([^<]*)</.exec(html)?.[1];
+
+  it("a anulação já vem aberta, com o motivo do cancelamento escrito e editável", () => {
+    const html = render(stopped(), { stopping: true });
+    const form = formOf(html, "Anular ligação");
+    expect(reason(form)?.trim()).toBe("Mudou de cidade");
+    expect(form).not.toMatch(/ (readOnly|disabled)=""/);
+    expect(text(form)).toContain("É o motivo do cancelamento da mensalidade: mude se precisar.");
+  });
+
+  it("sem o parâmetro, nada abre sozinho; quem abre a anulação encontra o mesmo motivo", () => {
+    expect(render(stopped())).not.toContain("<textarea");
+    opened.current = "void";
+    expect(reason(render(stopped()))?.trim()).toBe("Mudou de cidade");
+    // Quem ainda treina: o motivo de um cancelamento não é o de anular.
+    expect(reason(render(stopped({ studentStatus: "active" })))?.trim()).toBe("");
+  });
+
+  it("com mensalidade que fica, abre Encerrar plano, com o último dia que para a cobrança", () => {
+    const current = plan({
+      startsOn: "2026-10-01",
+      billedCompetences: ["2026-10-01", "2026-11-01"],
+      cancelledCompetences: ["2026-12-01"],
+    });
+    const html = render(stopped({ current }), { stopping: true });
+    expect(formOf(html, "Encerrar plano")).toMatch(
+      /<input(?=[^>]*name="endsOn")(?=[^>]*value="2026-11-30")/,
+    );
+  });
+
+  it("mais de um jeito de parar, quem voltou a treinar e quem só consulta: nenhum formulário aberto", () => {
+    // Dezembro ainda sai: a pessoa escolhe se ele paga ou não, pelo aviso.
+    const current = plan({ cancelledCompetences: [JANUARY] });
+    for (const [finance, props] of [
+      [stopped({ current }), {}],
+      [stopped({ studentStatus: "active" }), {}],
+      [stopped(), { canManage: false }],
+    ] as const)
+      expect(render(finance, { stopping: true, ...props })).not.toMatch(/<form/);
   });
 });

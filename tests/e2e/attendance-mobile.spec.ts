@@ -314,7 +314,7 @@ test.describe("Sprint 03 — chamada no celular", () => {
     ).toBe(true);
 
     // 6. O banco guardou a chamada: recarregar mostra as mesmas marcações (o professor ainda
-    // corrige por 48 horas).
+    // corrige por 72 horas).
     await page.reload();
     await expect(rollCount(page, "Presentes")).toHaveText(String(total));
     await expect(rollCount(page, "Faltas")).toHaveText("1");
@@ -334,7 +334,7 @@ test.describe("Sprint 03 — chamada no celular", () => {
     await page.goto(`${DEMO_BASE}/attendance`);
     const slot = slotCards(page, CLASS_NAME, `${time}–`);
     await expect(slot).toContainText(`Fechada: ${total} presentes`);
-    // Fechada, mas o professor ainda corrige por 48 horas: o link diz isso.
+    // Fechada, mas o professor ainda corrige por 72 horas: o link diz isso.
     await expect(slot.getByRole("link", { name: /^Ver ou corrigir/ })).toBeVisible();
     await expect(slot).toContainText(`${total} alunos na chamada`);
     await expectNoHorizontalScroll(page);

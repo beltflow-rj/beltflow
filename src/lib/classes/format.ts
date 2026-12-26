@@ -41,6 +41,18 @@ export function formatDateLong(isoDate: string): string {
   return LONG_DATE.format(calendarDate(isoDate));
 }
 
+const WEEKDAY_DATE = new Intl.DateTimeFormat("pt-BR", {
+  weekday: "long",
+  day: "2-digit",
+  month: "2-digit",
+  timeZone: "UTC",
+});
+
+/** "2026-12-26" → "sábado, 26/12" (data sem fuso, como formatDateLong). */
+export function formatWeekdayDate(isoDate: string): string {
+  return WEEKDAY_DATE.format(calendarDate(isoDate));
+}
+
 /**
  * Título do dia na tela "Chamada": "Hoje, sexta-feira, 18 de dezembro",
  * "Ontem, quinta-feira, 17 de dezembro" ou "Quarta-feira, 16 de dezembro". Com o ano quando

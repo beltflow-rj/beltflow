@@ -265,6 +265,59 @@ describe("filtro Acesso ao portal da lista", () => {
   });
 });
 
+describe("a busca de Alunos", () => {
+  const student = (n: number, full_name: string, guardians: object[] = []) => ({
+    ...studentRow,
+    id: `s${n}`,
+    registration_number: n,
+    full_name,
+    student_guardians: guardians.map((guardian) => ({ guardians: guardian })),
+  });
+  const neide = { full_name: "Neide Conceição", phone: "5521988887777" };
+  const beto = { full_name: "Beto Lima", phone: null };
+  const search = async (q: string, page = 1) => {
+    db.calls = [];
+    return dal.listStudents(ACADEMY, { q, page });
+  };
+  const found = async (q: string) =>
+    (await search(q)).items.map((s) => [s.fullName, s.foundByGuardians ?? null]);
+  const set = (rows: object[]) =>
+    db.results.set("students", { data: rows, count: rows.length, error: null } as Result);
+
+  beforeEach(() => set([student(7, "Ana Martins", [neide, beto]), student(8, "Neide Prates")]));
+
+  it("acha também pelo nome e pelo telefone do responsável, sem acento, e diz por quem", async () => {
+    expect(await found("neide conceicao")).toEqual([["Ana Martins", ["Neide Conceição"]]]);
+    // Pelo próprio nome, a linha é a de sempre.
+    expect(await found("neide")).toEqual([
+      ["Ana Martins", ["Neide Conceição"]],
+      ["Neide Prates", null],
+    ]);
+    for (const phone of ["(21) 98888-7777", "98888-7777", "+55 21 98888 7777", "021988887777"])
+      expect(await found(phone), phone).toEqual([["Ana Martins", ["Neide Conceição"]]]);
+    // Um pedaço curto seria de meio mundo; a matrícula continua valendo.
+    expect(await found("7777")).toEqual([]);
+    expect(await found("0008")).toEqual([["Neide Prates", null]]);
+    expect(await found("%")).toEqual([]);
+  });
+
+  it("o que foi digitado não vai na consulta ao banco", async () => {
+    await search("neide");
+    expect(JSON.stringify(db.calls)).not.toMatch(/neide/i);
+    expect(filters("students")).toEqual([["academy_id", ACADEMY]]);
+  });
+
+  it("com mil alunos, a página certa e o total; além da última, nenhuma linha e o número dela", async () => {
+    set(Array.from({ length: 1000 }, (_, n) => student(n + 1, `Aluno ${n + 1}`, [neide])));
+    const third = await search("neide", 3);
+    expect(third).toMatchObject({ total: 1000, page: 3, pages: 50 });
+    expect(third.items.map((s) => s.registrationNumber)).toEqual(
+      Array.from({ length: 20 }, (_, n) => n + 41),
+    );
+    expect(await search("neide", 51)).toMatchObject({ items: [], total: 1000, pages: 50 });
+  });
+});
+
 describe("cadastro repetido", () => {
   it("mesmo nome, escrito de outro jeito, e mesmo nascimento; o arquivado também conta", async () => {
     const row = (id: string, full_name: string, archived_at: string | null = null) => ({
@@ -347,6 +400,34 @@ describe("cadastro repetido", () => {
     // Campo em branco não é igual a campo em branco.
     expect(await found({ email: "", phone: "" })).toEqual([["teo", false]]);
     expect(await found(null)).toEqual([["teo", false]]);
+  });
+
+  it("outro nome, com o mesmo telefone ou e-mail do próprio aluno: o adulto cadastrado de novo", async () => {
+    const row = (id: string, over: object) => ({
+      ...{ ...studentRow, id, full_name: "Carlos Eduardo Pacheco", student_guardians: [] },
+      ...over,
+    });
+    db.results.set("students", {
+      data: [
+        row("carlos", { phone: "5521988887777", email: "carlos@beltflow.test" }),
+        row("outro", { full_name: "Rui Lima" }),
+      ],
+      error: null,
+    });
+    const found = async (contact: { email: string; phone: string }, name = "Carlos E. Pacheco") =>
+      (await dal.findSameStudents(ACADEMY, name, "1990-05-10", null, contact)).map((s) => [
+        s.id,
+        s.sameContact,
+      ]);
+    expect(await found({ email: "", phone: "21988887777" })).toEqual([["carlos", true]]);
+    expect(await found({ email: "carlos@beltflow.test", phone: "" })).toEqual([["carlos", true]]);
+    // Campo em branco não é igual a campo em branco.
+    expect(await found({ email: "", phone: "" })).toEqual([]);
+    expect(await found({ email: "x@beltflow.test", phone: "21911112222" })).toEqual([]);
+    // Com o mesmo nome, o aviso é o de sempre.
+    expect(await found({ email: "", phone: "21988887777" }, "carlos eduardo pacheco")).toEqual([
+      ["carlos", false],
+    ]);
   });
 
   it("e-mail de mais de uma ficha: primeiro a que tem conta, como o banco escolhe", async () => {

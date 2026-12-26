@@ -24,8 +24,8 @@ function RecordLink({ student }: { student: RepeatedRecords["students"][number] 
  * assim.
  */
 export function RepeatedNotice({ records }: { records: RepeatedRecords }) {
-  const sameName = records.students.filter((student) => !student.sameGuardian);
-  const sameGuardian = records.students.filter((student) => student.sameGuardian);
+  const sameName = records.students.filter((s) => !s.sameGuardian && !s.sameContact);
+  const otherName = records.students.filter((s) => s.sameGuardian || s.sameContact);
   return (
     <div className="bg-warning-soft grid gap-2 rounded-2xl px-4 py-3 text-sm">
       {sameName.length > 0 ? (
@@ -46,13 +46,16 @@ export function RepeatedNotice({ records }: { records: RepeatedRecords }) {
           </div>
         </div>
       ) : null}
-      {sameGuardian.map((student) => (
+      {otherName.map((student) => (
         <div key={student.href} className="flex items-start gap-2.5">
           <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
           <div className="min-w-0">
             <p>
-              Já existe {student.name}, com o mesmo nascimento e a mesma pessoa como responsável. Se
-              forem gêmeos, confirme.
+              Já existe {student.name}, com o mesmo nascimento e{" "}
+              {student.sameGuardian
+                ? "a mesma pessoa como responsável"
+                : "o mesmo telefone ou e-mail"}
+              . Se forem gêmeos, confirme.
             </p>
             <RecordLink student={student} />
           </div>

@@ -17,7 +17,7 @@ import { InvoiceStatusBadge } from "@/components/finance/invoices/invoice-status
 import { BeltGraphic, beltLabel } from "@/components/students/belt-chip";
 import { Card } from "@/components/ui/card";
 import type { PortalAnnouncement } from "@/lib/announcements/domain";
-import type { PortalOverview } from "@/lib/data/portal";
+import type { FamilyOpen, PortalOverview } from "@/lib/data/portal";
 import { formatCompetence } from "@/lib/finance/domain";
 import { formatBRL } from "@/lib/finance/money";
 import type { SectionResult } from "@/lib/sections";
@@ -25,6 +25,7 @@ import { formatDateBR } from "@/lib/students/domain";
 import { cn } from "@/lib/utils";
 
 import { AnnouncementItem } from "./announcement-list";
+import { FamilyOpenLine } from "./family-open";
 import {
   endTimeOf,
   firstName,
@@ -61,6 +62,7 @@ export function PortalHome({
   accountName,
   overview,
   announcements,
+  family,
   today,
 }: {
   slug: string;
@@ -74,6 +76,8 @@ export function PortalHome({
   overview: PortalOverview;
   /** Os recados que valem hoje, ou a falha da leitura deles: ela não derruba o resto. */
   announcements: SectionResult<PortalAnnouncement[]>;
+  /** O total em aberto de todos os filhos; null para quem tem um só. */
+  family: SectionResult<FamilyOpen | null>;
   /** Hoje (AAAA-MM-DD), para o tempo na faixa (em meses: um dia de diferença de fuso não muda). */
   today: string;
 }) {
@@ -127,6 +131,7 @@ export function PortalHome({
             vista no celular sem toque (P8). */}
         <NextInvoiceCard
           invoice={overview.nextInvoice}
+          family={family}
           href={link("mensalidades")}
           className="md:col-span-2 lg:col-span-1"
         />
@@ -254,10 +259,12 @@ function HomeAnnouncements({
  */
 function NextInvoiceCard({
   invoice,
+  family,
   href,
   className,
 }: {
   invoice: PortalOverview["nextInvoice"];
+  family: SectionResult<FamilyOpen | null>;
   href: string;
   className?: string;
 }) {
@@ -304,6 +311,7 @@ function NextInvoiceCard({
           Nenhuma mensalidade em aberto.
         </p>
       )}
+      <FamilyOpenLine family={family} className="border-border/80 border-t pt-3" />
       <div className="mt-auto pt-1">
         <Link href={href} className={portalCardLinkClass}>
           Ver mensalidades

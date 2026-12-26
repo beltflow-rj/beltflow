@@ -1,5 +1,8 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { RepeatedNotice } from "@/components/students/repeated-notice";
 import type { GuardianLinks, GuardianRecord, SameStudent } from "@/lib/data/students";
 import type { AcademyRole } from "@/lib/permissions/roles";
 
@@ -136,6 +139,7 @@ const same = (id: string, changes: Partial<SameStudent> = {}): SameStudent => ({
   status: "active",
   archived: false,
   sameGuardian: false,
+  sameContact: false,
   ...changes,
 });
 
@@ -178,6 +182,21 @@ describe("cadastrar aluno: a ficha repetida avisa e não bloqueia", () => {
       ],
     });
     expect(rpcs()).toEqual([]);
+  });
+
+  it("mesmo nascimento e mesmo telefone, com outro nome: avisa, e deixa seguir", async () => {
+    mocks.same = [same("a", { fullName: "Carlos Eduardo Pacheco", sameContact: true })];
+    const state = await create({ phone: "21988887777" });
+    expect(state.data?.students).toMatchObject([
+      { name: "Carlos Eduardo Pacheco", sameContact: true },
+    ]);
+    const html = renderToStaticMarkup(createElement(RepeatedNotice, { records: state.data! }));
+    expect(html.replace(/<[^>]*>/g, "")).toContain(
+      "Já existe Carlos Eduardo Pacheco, com o mesmo nascimento e o mesmo telefone ou e-mail. Se forem gêmeos, confirme.",
+    );
+    await expect(create({ phone: "21988887777", confirmedSame: "a" })).rejects.toThrow(
+      "NEXT_REDIRECT",
+    );
   });
 
   it("confirmada a ficha mostrada, cadastra; confirmação de outra ficha não vale", async () => {

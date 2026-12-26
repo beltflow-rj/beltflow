@@ -289,6 +289,18 @@ export async function refreshGraduationAlerts(academyId: string): Promise<number
   return graduationRefreshOnce(academyId);
 }
 
+/**
+ * Os tipos ligados em Prazos e mensagens. O banco só deixa de abrir avisos novos do tipo desligado: os que já estavam
+ * abertos saem das listas e das contagens aqui, e voltam se o dono religar. Sem conseguir ler, nenhum aviso some.
+ */
+const enabledKinds = cache(async (academyId: string): Promise<readonly AlertKind[]> => {
+  try {
+    return (await getAlertSettings(academyId)).enabledKinds;
+  } catch {
+    return ALERT_KINDS;
+  }
+});
+
 export type ListAlertsOptions = {
   kind?: AlertKind;
   subjectId?: string;
@@ -322,17 +334,26 @@ export async function listAlerts(
   if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > ALERTS_PAGE_MAX))
     return [];
   if (offset !== undefined && (!Number.isInteger(offset) || offset < 0)) return [];
+  const enabled = await enabledKinds(academyId);
+  if (options.kind !== undefined && !enabled.includes(options.kind)) return [];
+  // Com um tipo desligado no meio, a página do banco viria incompleta: o corte é feito aqui.
+  const cutHere = options.kind === undefined && enabled.length < ALERT_KINDS.length;
   const supabase = untyped(await createClient());
   const { data, error } = await supabase.rpc("list_alerts", {
     p_academy_id: academyId,
     p_kind: options.kind ?? null,
     p_subject_id: options.subjectId ?? null,
     p_include_snoozed: options.includeSnoozed === true,
-    p_limit: limit ?? null,
-    p_offset: offset ?? 0,
+    p_limit: cutHere ? null : (limit ?? null),
+    p_offset: cutHere ? 0 : (offset ?? 0),
   });
   if (error) throw new Error(ACTIONS_ERROR);
-  return sortAlerts(parseRows(alertRowSchema, data, ACTIONS_ERROR));
+  const items = sortAlerts(parseRows(alertRowSchema, data, ACTIONS_ERROR));
+  if (!cutHere) return items;
+  const start = offset ?? 0;
+  return items
+    .filter((alert) => enabled.includes(alert.kind))
+    .slice(start, limit === undefined ? undefined : start + limit);
 }
 
 /**
@@ -350,18 +371,23 @@ export function sortAlerts(items: AlertItem[]): AlertItem[] {
   );
 }
 
-export type AlertCounts = { byKind: Record<AlertKind, number>; total: number };
+/** `pressing`: o que pede ação agora, para o contador do menu. Pronto para avaliação não tem pressa. */
+export type AlertCounts = { byKind: Record<AlertKind, number>; total: number; pressing: number };
 
 /** O contador do menu e das pílulas (alert_counts): só os avisos abertos que o papel vê. */
 export async function alertCounts(academyId: string): Promise<AlertCounts> {
   const byKind = Object.fromEntries(ALERT_KINDS.map((k) => [k, 0])) as Record<AlertKind, number>;
-  if (!isUuid(academyId)) return { byKind, total: 0 };
+  if (!isUuid(academyId)) return { byKind, total: 0, pressing: 0 };
   const supabase = untyped(await createClient());
-  const { data, error } = await supabase.rpc("alert_counts", { p_academy_id: academyId });
+  const [{ data, error }, enabled] = await Promise.all([
+    supabase.rpc("alert_counts", { p_academy_id: academyId }),
+    enabledKinds(academyId),
+  ]);
   if (error) throw new Error(ACTIONS_ERROR);
   for (const row of parseRows(countRowSchema, data, ACTIONS_ERROR))
-    byKind[row.kind] += Math.max(0, Math.trunc(row.open_count));
-  return { byKind, total: ALERT_KINDS.reduce((sum, k) => sum + byKind[k], 0) };
+    if (enabled.includes(row.kind)) byKind[row.kind] += Math.max(0, Math.trunc(row.open_count));
+  const total = ALERT_KINDS.reduce((sum, k) => sum + byKind[k], 0);
+  return { byKind, total, pressing: total - byKind.graduation_ready };
 }
 
 /**

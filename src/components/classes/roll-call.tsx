@@ -186,11 +186,15 @@ export type RollCallProps = {
   others: RollStudent[];
   /** Página da turma, para matricular alunos (quem pode); null esconde o link. */
   enrollHref: string | null;
+  /** Novo aluno, já como experimental (RollDropInSearch); null para quem não cadastra. */
+  registerHref: string | null;
   close: SessionFormAction<{ absences: number }>;
   cancel: SessionFormAction<undefined>;
   reopen: SessionFormAction<undefined>;
   /** Aviso de quem pode mexer (prazo do professor, chamada fechada): vai depois da lista. */
   notice?: ReactNode;
+  /** Pergunta dentro da confirmação de fechar: quem deu a aula (RollCloseTeacher). */
+  closeQuestion?: ReactNode;
   /**
    * Dados da aula (turma, dia, status, professor), vindos da página. No celular ficam acima da
    * lista; no computador largo, numa coluna à esquerda, com o cartão de destaque embaixo.
@@ -251,10 +255,12 @@ export function RollCall({
   dropIns,
   others,
   enrollHref,
+  registerHref,
   close,
   cancel,
   reopen,
   notice,
+  closeQuestion,
   aside,
 }: RollCallProps) {
   const router = useRouter();
@@ -1068,6 +1074,7 @@ export function RollCall({
                 sessionId={sessionId}
                 exclude={new Set(Object.keys(state.rows))}
                 disabled={locked}
+                registerHref={registerHref}
                 onAdd={addDropIn}
               />
             ) : null}
@@ -1113,6 +1120,7 @@ export function RollCall({
             {cancelResult || cancelRefused ? <ResultMessage state={cancelState} /> : null}
             {canClose && !closeResult ? (
               <CloseRollControl
+                question={closeQuestion}
                 action={close.action}
                 state={close.state}
                 disabled={locked}
@@ -1287,6 +1295,7 @@ function UnsavedText({ ref, children }: { ref?: Ref<HTMLParagraphElement>; child
 }
 
 function CloseRollControl({
+  question,
   action,
   state,
   disabled,
@@ -1301,6 +1310,8 @@ function CloseRollControl({
   onOpen,
   onConfirm,
 }: {
+  /** Quem deu a aula, quando quem fecha é outro professor. */
+  question: ReactNode;
   action: (formData: FormData) => void;
   /** Resultado do último envio: o erro aparece no formulário (o sucesso, no rodapé). */
   state: ActionState<{ absences: number }>;
@@ -1447,6 +1458,7 @@ function CloseRollControl({
         </div>
       </div>
       {!saving && asksToSignIn(why) ? <SignInAgain /> : null}
+      {question}
       <div className="flex flex-wrap gap-2">
         <SubmitButton
           ref={confirmRef}

@@ -2,6 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { StudentListQuery } from "@/lib/data/students";
+
 // Sprint 18 — alunos para completar: o que se pede ao banco (o plano, só para o dono) e o que a Visão geral diz. Quem
 // entra na lista, no banco de verdade: tests/e2e/home-day.spec.ts.
 
@@ -28,6 +30,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
+const { missingText } = await import("@/components/students/to-complete");
 const { countToComplete, listStudents } = await import("@/lib/data/students");
 const { ToCompleteNotice } = await import("@/components/students/to-complete-notice");
 
@@ -48,20 +51,28 @@ describe("a leitura", () => {
     expect(db.ops[0]![2]).toEqual({ count: "exact", head: true });
     for (const op of [
       ["eq", "academy_id", "academia"],
-      ["eq", "status", "active"],
       ["is", "archived_at", null],
       ["is", "open_class.ends_on", null],
       ["is", "open_class.classes.archived_at", null],
       ["is", "open_plan.voided_at", null],
       ["or", "ends_on.is.null,ends_on.gte.2026-12-01", { referencedTable: "open_plan" }],
-      ["or", "open_class.is.null,open_plan.is.null"],
+      ["eq", "legal.is_legal_guardian", true],
+      // Sem turma ou sem plano, só o Ativo; sem responsável legal, o menor que não saiu (aqui, nascido depois de 31/12/2008).
+      [
+        "or",
+        "and(status.eq.active,open_class.is.null),and(status.eq.active,open_plan.is.null),and(status.neq.cancelled,birth_date.gt.2008-12-31,legal.is.null)",
+      ],
     ])
       expect(db.ops).toContainEqual(op);
+    expect(db.ops).not.toContainEqual(["eq", "status", "active"]);
   });
 
   it("administrador: só a turma, e nenhum pedido fala de plano", async () => {
     await countToComplete("academia", { plan: false });
-    expect(db.ops).toContainEqual(["is", "open_class", null]);
+    expect(db.ops).toContainEqual([
+      "or",
+      "and(status.eq.active,open_class.is.null),and(status.neq.cancelled,birth_date.gt.2008-12-31,legal.is.null)",
+    ]);
     expect(JSON.stringify(db.ops)).not.toMatch(/plan|subscription/);
   });
 
@@ -73,23 +84,54 @@ describe("a leitura", () => {
   });
 
   it("a lista diz o que falta em cada um; sem o filtro, nada", async () => {
-    const row = (open_class: object[], open_plan?: object[]) => ({
-      id: "s",
+    const row = (open_class: object[], open_plan?: object[], over: object = {}) => ({
+      ...{ id: "s", status: "active", birth_date: "1990-05-10", legal: [] },
       open_class,
       open_plan,
+      ...over,
     });
-    db.result = { data: [row([], []), row([{}], []), row([], [{}])], count: 3, error: null };
-    const missing = async (toComplete?: { planMonth: string | null }) =>
+    const kid = { status: "experimental", birth_date: "2018-05-10" };
+    db.result = {
+      data: [
+        row([], []),
+        row([{}], []),
+        row([], [{}]),
+        // Fora do Ativo, turma e plano não faltam; ao menor, falta o responsável legal.
+        row([], [], kid),
+        row([], [{}], { ...kid, status: "active", legal: [{}] }),
+      ],
+      count: 5,
+      error: null,
+    };
+    const missing = async (toComplete?: StudentListQuery["toComplete"]) =>
       (await listStudents("academia", { toComplete })).items.map((s) => s.missing);
-    expect(await missing({ planMonth: "2026-12-01" })).toEqual([
-      { class: true, plan: true },
-      { class: false, plan: true },
-      { class: true, plan: false },
+    const minorsBornAfter = "2008-12-31";
+    expect(await missing({ planMonth: "2026-12-01", minorsBornAfter })).toEqual([
+      { class: true, plan: true, guardian: false },
+      { class: false, plan: true, guardian: false },
+      { class: true, plan: false, guardian: false },
+      { class: false, plan: false, guardian: true },
+      { class: true, plan: false, guardian: false },
     ]);
     // Sem o plano no pedido, ele não é dado como faltando.
     db.result.data = [row([])];
-    expect(await missing({ planMonth: null })).toEqual([{ class: true, plan: false }]);
+    expect(await missing({ planMonth: null, minorsBornAfter })).toEqual([
+      { class: true, plan: false, guardian: false },
+    ]);
     expect(await missing()).toEqual([undefined]);
+  });
+
+  it("o que falta, por extenso", () => {
+    const text = (...what: ("class" | "plan" | "guardian")[]) =>
+      missingText({
+        class: what.includes("class"),
+        plan: what.includes("plan"),
+        guardian: what.includes("guardian"),
+      });
+    expect(text("class")).toBe("Sem turma");
+    expect(text("class", "plan")).toBe("Sem turma e sem plano");
+    expect(text("guardian")).toBe("Sem responsável legal");
+    expect(text("class", "plan", "guardian")).toBe("Sem turma, sem plano e sem responsável legal");
   });
 });
 
@@ -100,10 +142,12 @@ describe("o aviso da Visão geral", () => {
 
   it("diz quantos são e leva à lista; do administrador, nada de plano", () => {
     const many = html({ ok: true, value: 5 });
-    expect(text(many)).toBe("5 alunos Ativos estão sem turma ou sem plano.Ver quem são");
+    expect(text(many)).toBe(
+      "5 alunos para completar: Ativo sem turma ou sem plano, ou menor sem responsável legal.Ver quem são",
+    );
     expect(many).toContain('href="/app/academia-a/students?missing=1"');
     expect(text(html({ ok: true, value: 1 }, false))).toBe(
-      "1 aluno Ativo está sem turma.Ver quem é",
+      "1 aluno para completar: Ativo sem turma, ou menor sem responsável legal.Ver quem é",
     );
   });
 
@@ -111,7 +155,7 @@ describe("o aviso da Visão geral", () => {
     expect(html({ ok: true, value: 0 })).toBe("");
     expect(html(null)).toBe("");
     expect(text(html({ ok: false }))).toBe(
-      "Não foi possível ver agora se há alunos Ativos sem turma ou sem plano. Recarregue a página para tentar de novo.",
+      "Não foi possível ver agora se há alunos para completar. Recarregue a página para tentar de novo.",
     );
     expect(html({ ok: false }, false)).not.toMatch(/plano/);
   });

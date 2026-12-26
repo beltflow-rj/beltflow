@@ -529,6 +529,34 @@ export async function listOpenSessionsBefore(
 }
 
 /**
+ * As chamadas ABERTAS das turmas na data, com quem já está marcado em cada uma (OpenRolls em class-view.ts). Só para quem
+ * vê o detalhe das presenças: ao financeiro, o RLS devolveria todos sem marcação.
+ */
+export async function openRollsOn(
+  academyId: string,
+  isoDate: string,
+  classIds: readonly string[],
+): Promise<Map<string, Map<string, AttendanceStatus>[]>> {
+  const rolls = new Map<string, Map<string, AttendanceStatus>[]>();
+  if (classIds.length === 0) return rolls;
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("class_sessions")
+    .select("class_id, attendance(student_id, status)")
+    .eq("academy_id", academyId)
+    .eq("session_date", isoDate)
+    .eq("status", "open")
+    .in("class_id", [...classIds]);
+  if (error) throw new Error(OPEN_SESSIONS_ERROR);
+  for (const s of data) {
+    const list = rolls.get(s.class_id) ?? [];
+    list.push(new Map(s.attendance.map((a) => [a.student_id, a.status])));
+    rolls.set(s.class_id, list);
+  }
+  return rolls;
+}
+
+/**
  * A partir de que dia uma aula sem chamada conta: o dia (no fuso da academia) em que ela abriu a primeira
  * chamada, fora as canceladas, e nunca antes de `from`; null quando ainda não abriu nenhuma. Vale o dia em que
  * foi aberta, e não a data da aula: registrar hoje uma aula da semana passada não traz a semana inteira.
