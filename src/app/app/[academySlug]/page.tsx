@@ -166,9 +166,11 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
   const toComplete = can.seeToComplete(role)
     ? loadSection(countToComplete(academy.id, { plan: can.manageFinance(role) }))
     : null;
-  // A ficha do professor: só as aulas dele passam à frente do aviso. Sem ligação, ou se não carregou, todas.
-  const profile =
-    role === "instructor" ? loadSection(linkedInstructorId(academy.id, membership.id)) : null;
+  // A ficha de professor de quem faz chamada, também a do dono que dá aula: as dele vêm primeiro no destaque. Sem
+  // ligação, ou se não carregou, todas valem igual.
+  const profile = can.takeAttendance(role)
+    ? loadSection(linkedInstructorId(academy.id, membership.id))
+    : null;
   // Primeiros passos (Sprint 10a): dono e admin. academyOnboarding nunca lança (null: some).
   const [team, activeStudents, experimentalStudents, today, leads, openAlerts, onboarding] =
     await Promise.all([

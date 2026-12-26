@@ -338,9 +338,14 @@ describe("na hora da aula (Sprint 18)", () => {
     mocks.profile.mockResolvedValue("eu");
     expect(await own()).toBe(false);
     expect(mocks.profile).toHaveBeenLastCalledWith("a", "m");
-    mocks.profile.mockClear();
+    // O dono que também dá aula: a ficha dele é lida, e a de outro aparece com o nome.
     mocks.role = "owner";
+    expect(await render()).toContain("Adulto, com Paulo, começa às 19:00.");
     expect(await own()).toBe(true);
+    // O financeiro não faz chamada: nem é perguntado.
+    mocks.profile.mockClear();
+    mocks.role = "financial";
+    await render();
     expect(mocks.profile).not.toHaveBeenCalled();
   });
 

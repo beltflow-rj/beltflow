@@ -45,13 +45,17 @@ export function homeGreeting(role: AcademyRole, fullName: string): string {
 const endOf = (slot: Pick<DaySlot, "startsAt" | "durationMinutes">) =>
   new Date(slot.startsAt).getTime() + slot.durationMinutes * 60_000;
 
+/** A aula é de quem vê, pela ficha de professor dele. Na aula aberta, o professor é quem a deu, também o substituto. */
+const isMine = (slot: DaySlot, instructorId: string | null) =>
+  instructorId !== null && slot.instructor?.id === instructorId;
+
 /** Quanto antes do começo da aula a chamada já vem na frente (Sprint 18, S2). */
 const BEFORE_CLASS_MS = 30 * 60_000;
 
 /**
  * As aulas de agora sem chamada fechada que quem vê pode abrir ou continuar: de 30 minutos antes do começo até o fim. A
- * que já começou vem antes da próxima; entre as duas ao mesmo tempo, a que já tem a chamada aberta. Para o professor,
- * as dele antes das que não têm professor.
+ * que já começou vem antes da próxima; entre as duas ao mesmo tempo, a que já tem a chamada aberta. Para quem tem ficha
+ * de professor, o dono também, as dele antes das outras.
  */
 function classTimeSlots(
   slots: readonly DaySlot[],
@@ -60,9 +64,7 @@ function classTimeSlots(
 ): DaySlot[] {
   const starts = (slot: DaySlot) => new Date(slot.startsAt).getTime();
   const rank = (slot: DaySlot) =>
-    (instructorId && !slot.instructor ? 4 : 0) +
-    (starts(slot) <= nowMs ? 0 : 2) +
-    (slot.session ? 0 : 1);
+    (isMine(slot, instructorId) ? 0 : 4) + (starts(slot) <= nowMs ? 0 : 2) + (slot.session ? 0 : 1);
   return slots
     .filter(
       (slot) =>
@@ -73,11 +75,24 @@ function classTimeSlots(
     .sort((a, b) => rank(a) - rank(b));
 }
 
-/** "Adulto está acontecendo agora, até as 20:30", ou "Adulto começa às 19:00". Sem o ponto. */
-const whenText = (slot: DaySlot, nowMs: number): string =>
-  new Date(slot.startsAt).getTime() <= nowMs
-    ? `${slot.className} está acontecendo agora, até as ${slot.endTime}`
-    : `${slot.className} começa às ${slot.startTime}`;
+/** ", com Raul Andrade": de quem é a aula, quando é de outro professor (ou quando quem vê não tem ficha). */
+const withWhom = (slot: DaySlot, instructorId: string | null): string =>
+  slot.instructor && !isMine(slot, instructorId) ? `, com ${slot.instructor.fullName}` : "";
+
+/** "Adulto está acontecendo agora, até as 20:30", ou "Adulto, com Raul Andrade, começa às 19:00". Sem o ponto. */
+function whenText(slot: DaySlot, nowMs: number, instructorId: string | null): string {
+  const whose = withWhom(slot, instructorId);
+  const lesson = `${slot.className}${whose}${whose && ","}`;
+  return new Date(slot.startsAt).getTime() <= nowMs
+    ? `${lesson} está acontecendo agora, até as ${slot.endTime}`
+    : `${lesson} começa às ${slot.startTime}`;
+}
+
+/** "A chamada de Kids das 19:00 está aberta." */
+function openText(slot: DaySlot, instructorId: string | null): string {
+  const whose = withWhom(slot, instructorId);
+  return `A chamada de ${slot.className} das ${slot.startTime}${whose}${whose && ","} está aberta.`;
+}
 
 type Paths = {
   roll: (sessionId: string) => string;
@@ -151,21 +166,29 @@ export function homeHighlight({
   openSessions?: number;
   /** Academia somente leitura: ninguém abre chamada, e o texto não pede. */
   readOnly?: boolean;
-  /** A ficha de quem vê, se é professor: a aula de outro professor nunca passa à frente do aviso. */
+  /**
+   * A ficha de professor de quem vê, também a do dono que dá aula: as dele vêm primeiro. Para o professor, a aula de
+   * outro nunca passa à frente do aviso.
+   */
   instructorId?: string | null;
 }): HomeHighlight {
   const title = homeGreeting(role, fullName);
   // A hora nova de uma aula já respondida não é outra aula.
-  const slots = shown.filter((slot) => !slot.sameAs);
+  const listed = shown.filter((slot) => !slot.sameAs);
+  // As de quem vê primeiro, na ordem do dia; depois, as outras.
+  const slots = [
+    ...listed.filter((slot) => isMine(slot, instructorId)),
+    ...listed.filter((slot) => !isMine(slot, instructorId)),
+  ];
   const takesAttendance = can.takeAttendance(role);
   // Só o dono e o administrador fecham a chamada de qualquer dia: o aviso é para eles.
   const openBefore = can.manageClasses(role) ? openSessions : 0;
 
   const nowMs = now.getTime();
   const urgent = alerts?.urgent;
-  // Na aula aberta, o professor é quem a deu, também o substituto.
+  // Só o professor deixa de lado as dos colegas: o dono e o administrador cuidam de todas.
   const notOthers = (slot: DaySlot) =>
-    !instructorId || !slot.instructor || slot.instructor.id === instructorId;
+    role !== "instructor" || !instructorId || !slot.instructor || isMine(slot, instructorId);
   const [current, ...alsoNow] =
     takesAttendance && !readOnly
       ? classTimeSlots(
@@ -176,12 +199,12 @@ export function homeHighlight({
       : [];
   if (current) {
     const going = current.action === "continue" ? current.session : null;
-    const doubt = going ? null : doubtAhead(whenText(current, nowMs), [current]);
+    const doubt = going ? null : doubtAhead(whenText(current, nowMs, instructorId), [current]);
     const main = going
-      ? `A chamada de ${current.className} das ${current.startTime} está aberta.`
+      ? openText(current, instructorId)
       : doubt
         ? `${doubt.text} Confira${doubt.check} antes de abrir.`
-        : `${whenText(current, nowMs)}.`;
+        : `${whenText(current, nowMs, instructorId)}.`;
     // O resto vai embaixo do botão: no celular pequeno, ele tem de caber na primeira tela.
     const text: string[] = [];
     const others = alsoNow.filter((slot) => slots.includes(slot));
@@ -242,7 +265,7 @@ export function homeHighlight({
   if (open?.session) {
     return {
       title,
-      description: `A chamada de ${open.className} das ${open.startTime} está aberta.${
+      description: `${openText(open, instructorId)}${
         openBefore > 0 ? ` ${openSessionsText(openBefore)}` : ""
       }`,
       action: { kind: "link", href: paths.roll(open.session.id), label: "Continuar chamada" },
@@ -297,7 +320,7 @@ export function homeHighlight({
 
   const next = slots.find((slot) => slot.action === "open" && endOf(slot) > nowMs);
   if (next) {
-    const what = whenText(next, nowMs);
+    const what = whenText(next, nowMs, instructorId);
     const doubt = doubtAhead(what, [next]);
     if (doubt) {
       return {

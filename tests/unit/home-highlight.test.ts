@@ -585,6 +585,46 @@ describe("homeHighlight", () => {
         });
       });
 
+      it("a aula de outro que ele pode abrir diz de quem é", () => {
+        const raul = { id: "raul", fullName: "Raul Andrade", active: true };
+        const his = { ...seven, instructor: raul };
+        const text = (input: Partial<Parameters<typeof homeHighlight>[0]> = {}) =>
+          view([his], { alerts: null, ...input }).description;
+        // Sem aviso, a próxima aula do dia é oferecida, mesmo a de outro.
+        expect(text()).toBe("Adulto, com Raul Andrade, começa às 19:00.");
+        expect(text({ now: new Date("2026-12-19T22:30:00Z") })).toBe(
+          "Adulto, com Raul Andrade, está acontecendo agora, até as 20:00.",
+        );
+        expect(view([going(his)], { alerts: null }).description).toBe(
+          "A chamada de Adulto das 19:00, com Raul Andrade, está aberta.",
+        );
+        expect(text({ instructorId: "raul" })).toBe("Adulto começa às 19:00.");
+        // A próxima dele antes da de outro.
+        const nine = by(slot("Kids", "2026-12-20T00:00:00Z", "21:00"), "eu");
+        expect(view([his, nine], { alerts: null }).action).toEqual({ kind: "open", slot: nine });
+      });
+
+      it("o dono que também dá aula: a dele antes da de outro, que continua a um toque", () => {
+        for (const role of ["owner", "admin"] as const) {
+          const six = by(
+            slot("Kids", "2026-12-19T21:00:00Z", "18:00", { endTime: "19:00" }),
+            "lia",
+          );
+          const mine = by(seven, "eu");
+          // Às 18:45, a de Kids está acontecendo, com a chamada aberta ou não.
+          for (const other of [six, going(six)])
+            expect(view([other, mine], { role })).toMatchObject({
+              description: "Adulto começa às 19:00.",
+              action: { kind: "open", slot: mine },
+              note: "A de Kids das 18:00 está na Agenda de hoje.",
+            });
+          expect(view([six], { role })).toMatchObject({
+            description: "Kids, com lia, está acontecendo agora, até as 19:00.",
+            action: { kind: "open", slot: six },
+          });
+        }
+      });
+
       it("sem ficha ligada, dono e administrador: qualquer uma", () => {
         for (const role of ["instructor", "owner", "admin"] as const)
           expect(view([by(seven, "outro")], { role, instructorId: null }).action).toMatchObject({
