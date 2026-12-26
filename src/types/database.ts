@@ -2083,6 +2083,9 @@ isOneToOne: false
               "bronze": number,"championship_id": string,"gold": number,"name": string,"participated": number,"silver": number,"starts_on": string
             }[]
                            },
+"my_payment_balance":
+{ Args: { "p_payment_id": string }; Returns: number
+                           },
 "my_payment_receipt":
 { Args: { "p_payment_id": string }; Returns: {
               "academy_name": string,"amount_cents": number,"competence": string,"method": Database["public"]['Enums']["payment_method"],"paid_on": string,"student_name": string

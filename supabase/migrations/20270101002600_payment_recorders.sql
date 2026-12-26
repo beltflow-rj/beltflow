@@ -429,6 +429,28 @@ revoke all on function private.require_payment_mark(uuid, public.academy_role) f
 revoke all on function private.name_has_words(text, text[]) from public, anon, authenticated, service_role;
 revoke all on function public.set_payment_recorder(uuid, boolean) from public, anon, authenticated, service_role;
 grant execute on function public.set_payment_recorder(uuid, boolean) to authenticated;
+-- Quanto falta da mensalidade logo depois de ele registrar: outra pessoa pode ter recebido uma parte com a tela dele aberta.
+-- Só do pagamento dele, e só por uma hora: depois, é na busca, que conta no limite.
+create function public.my_payment_balance(p_payment_id uuid)
+returns integer
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  v_pay public.payments;
+begin
+  select * into v_pay from public.payments p where p.id = p_payment_id;
+  if not found then raise exception 'not_found'; end if;
+  perform private.require_payment_mark(v_pay.academy_id,
+    private.require_read_role(v_pay.academy_id, array['owner', 'financial', 'instructor']::public.academy_role[]));
+  if v_pay.recorded_by <> (select auth.uid()) or v_pay.recorded_at < now() - interval '1 hour' then
+    raise exception 'not_found';
+  end if;
+  return (select i.amount_cents - i.paid_cents from public.invoices i where i.id = v_pay.invoice_id);
+end;
+$$;
+
+revoke all on function public.my_payment_balance(uuid) from public, anon, authenticated, service_role;
+grant execute on function public.my_payment_balance(uuid) to authenticated;
 revoke all on function private.invoice_search_hash(uuid, text, uuid) from public, anon, authenticated, service_role;
 revoke all on function public.start_invoice_search(uuid, text, uuid) from public, anon, authenticated, service_role;
 grant execute on function public.start_invoice_search(uuid, text, uuid) to authenticated;

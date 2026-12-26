@@ -18,7 +18,8 @@ import { formatDateBR } from "@/lib/students/domain";
 export type Done = {
   paymentId: string;
   amountCents: number;
-  leftCents: number;
+  /** O que falta agora, no banco. null: não deu para ler, e a tela não inventa. */
+  leftCents: number | null;
   state: ActionState;
 };
 
@@ -44,6 +45,7 @@ export function ReceiveRow({
 }) {
   const { competence, balanceCents, dueOn, overdue, partial, studentName } = invoice;
   const paid = balanceCents === 0;
+  const unknown = done?.leftCents === null;
   const Icon = overdue ? TriangleAlert : CalendarClock;
   return (
     <li className="grid min-w-0 gap-3 px-4 py-4 sm:px-6">
@@ -51,9 +53,9 @@ export function ReceiveRow({
         <div className="min-w-0">
           <h3 className="leading-snug font-bold">{competenceTitle(competence)}</h3>
           <p className="text-2xl leading-8 font-extrabold tracking-[-0.02em] tabular-nums">
-            {paid ? "Paga" : formatBRL(balanceCents)}
+            {unknown ? "Registrado" : paid ? "Paga" : formatBRL(balanceCents)}
           </p>
-          {paid ? null : (
+          {paid || unknown ? null : (
             <p className="flex items-center gap-1.5 text-sm">
               <Icon
                 className={
@@ -70,7 +72,7 @@ export function ReceiveRow({
             </p>
           )}
         </div>
-        {onReceive && !paid ? (
+        {onReceive && !paid && !unknown ? (
           <Button
             id={receiveButtonId(invoice.id)}
             type="button"
@@ -100,7 +102,11 @@ function DoneNote({ slug, invoice, done }: { slug: string; invoice: OpenInvoice;
   return (
     <div ref={ref} tabIndex={-1} className="grid min-w-0 gap-3 outline-none">
       <FormMessage state={done.state} focus={false} />
-      {done.leftCents > 0 ? (
+      {done.leftCents === null ? (
+        <p className="text-sm font-semibold">
+          Não deu para ler quanto falta deste mês. Recarregue a página para ver.
+        </p>
+      ) : done.leftCents > 0 ? (
         <p className="text-sm font-semibold">
           Ainda faltam {formatBRL(done.leftCents)} deste mês. O recibo não diz isso: avise quem
           pagou.

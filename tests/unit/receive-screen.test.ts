@@ -9,13 +9,15 @@ import type { OpenInvoice } from "@/lib/finance/receive";
 // Sprint 19c: a tela "Receber" de verdade, com um servidor que guarda por número do envio, como record_payment, e que pode
 // gravar e perder a resposta.
 
-type Step = "lose" | "removed" | "own" | "session" | "generic";
+type Step = "blind" | "lose" | "removed" | "own" | "session" | "generic";
 const server = vi.hoisted(() => ({
   found: [] as object[],
   searches: [] as string[],
   searchAnswer: null as object | null,
   payments: [] as Record<string, string>[],
   script: [] as string[],
+  /** O que outras pessoas receberam do mesmo mês, em centavos. */
+  others: 0,
 }));
 
 vi.mock("@/components/forms/sign-in-again", () => ({ SignInAgain: () => null }));
@@ -42,7 +44,14 @@ vi.mock("@/features/finance/receive", () => ({
     if (!server.payments.some((p) => p.requestId === sent.requestId)) server.payments.push(sent);
     if (step === "lose") throw new TypeError("Failed to fetch");
     if (step === "generic") return { status: "error", message: "Não foi possível concluir." };
-    return { status: "success", message: "Pagamento registrado.", data: { paymentId: "p1" } };
+    const cents = (amount = "") => Number(amount.replace(/\D/g, ""));
+    const paid = server.payments.reduce((sum, p) => sum + cents(p.amount), server.others);
+    const balanceCents = step === "blind" ? null : 12000 - paid;
+    return {
+      status: "success",
+      message: "Pagamento registrado.",
+      data: { paymentId: "p1", balanceCents },
+    };
   },
   myPaymentReceiptAction: async () => ({ status: "idle" }),
 }));
@@ -123,6 +132,7 @@ beforeEach(async () => {
   server.searchAnswer = null;
   server.payments = [];
   server.script = [];
+  server.others = 0;
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -181,6 +191,29 @@ describe("Receber", () => {
       ["70,00", "2026-12-26", "cash"],
     ]);
     expect(new Set(server.payments.map((p) => p.requestId)).size).toBe(2);
+  });
+
+  it("outra pessoa recebeu uma parte com a tela aberta: o que falta vem do banco", async () => {
+    await openForm();
+    server.others = 6000;
+    await type("amount", "50,00");
+    await choose("method", "cash");
+    await press("Registrar R$ 50,00");
+    expect(box.textContent).toContain("Ainda faltam R$ 10,00 deste mês.");
+    await press("Receber");
+    expect(props(input("amount")).value).toBe("10,00");
+  });
+
+  it("não deu para ler o que falta: diz que registrou, e não inventa um valor", async () => {
+    server.script = ["blind"];
+    await openForm();
+    await type("amount", "50,00");
+    await choose("method", "cash");
+    await press("Registrar R$ 50,00");
+    expect(box.textContent).toContain("Pagamento registrado.");
+    expect(box.textContent).toContain("Não deu para ler quanto falta deste mês.");
+    expect(box.textContent).not.toMatch(/R\$ (70|120),00/);
+    expect(button("Receber")).toBeUndefined();
   });
 
   it("mais do que falta não sai da tela", async () => {

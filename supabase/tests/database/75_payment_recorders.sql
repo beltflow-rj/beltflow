@@ -4,7 +4,7 @@
 --   H. o que continua fechado; I. a marca desligada no meio; J. outra academia; K. Histórico; L. academia suspensa;
 --   M. a própria ficha não troca de e-mail; N. quem registrou, para o Financeiro.
 begin;
-select plan(176);
+select plan(182);
 
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'receber.dono@beltflow.test');
 select tests.create_user('22222222-2222-4222-8222-222222222222', 'receber.dono.b@beltflow.test');
@@ -84,7 +84,7 @@ from (values (1, 2), (1, 3), (2, 3), (3, 3), (4, 1), (5, 3), (6, 3), (20, 3)) v 
 select ok(has_function_privilege('authenticated', f, 'execute') and not has_function_privilege('anon', f, 'execute')
           and not has_function_privilege('service_role', f, 'execute'), 'A1: só quem entrou executa ' || split_part(f, '(', 1))
 from unnest(array['public.set_payment_recorder(uuid, boolean)', 'public.start_invoice_search(uuid, text, uuid)', 'public.find_open_invoices(uuid, uuid, text, uuid)',
-  'public.my_received_payments(uuid, date)', 'public.my_payment_receipt(uuid)', 'public.payment_people(uuid)',
+  'public.my_received_payments(uuid, date)', 'public.my_payment_receipt(uuid)', 'public.my_payment_balance(uuid)', 'public.payment_people(uuid)',
   'public.record_payment(uuid, integer, date, public.payment_method, text, uuid)']) f;
 select ok(not has_function_privilege('authenticated', f, 'execute'), 'A2: ninguém da API executa ' || split_part(f, '(', 1))
 from unnest(array['private.require_payment_mark(uuid, public.academy_role)', 'private.name_has_words(text, text[])',
@@ -290,6 +290,17 @@ select throws_ok($$ select * from public.my_payment_receipt(pg_temp.id('p3')) $$
 select throws_ok($$ select * from public.my_payment_receipt(pg_temp.id('p4')) $$, 'P0001', 'not_found', 'G3: nem o do financeiro');
 select throws_ok($$ select * from public.my_payment_receipt(pg_temp.id('p5')) $$, 'P0001', 'payment_reversed', 'G4: o estornado não tem recibo');
 
+-- G5. O que falta, logo depois de registrar. A do mês passado (inv 1 3) tem R$ 70 do outro professor e R$ 10 do financeiro.
+select is(public.my_payment_balance(pg_temp.id('p5')), 15000, 'G5: quanto falta de verdade, com o estorno já descontado');
+select throws_ok($$ select public.my_payment_balance(pg_temp.id('p3')) $$, 'P0001', 'not_found', 'G6: só do pagamento dele');
+select pg_temp.as_user('5');
+select is(public.my_payment_balance(pg_temp.id('p3')), 7000, 'G7: com o que os outros registraram depois');
+reset role;
+insert into public.payments (id, academy_id, invoice_id, amount_cents, paid_on, method, recorded_by, recorded_at) values
+  ('9a000000-0000-4000-8000-000000000001', pg_temp.a(), pg_temp.inv(20, 3), 100, pg_temp.today() - 1, 'cash', '33333333-3333-4333-8333-333333333333', now() - interval '61 minutes');
+select pg_temp.as_user('3');
+select throws_ok($$ select public.my_payment_balance('9a000000-0000-4000-8000-000000000001') $$, 'P0001', 'not_found', 'G8: e só por uma hora');
+
 -- M. A própria ficha não troca de e-mail (revisão da 19c) ------------------------------------------------------------------
 -- O professor 5 é o aluno 7 e o pai do 8, só pelo e-mail; o 3 é o pai do aluno 3, pela conta ligada. A mãe do 8 é outra.
 reset role;
@@ -380,6 +391,7 @@ select public.set_payment_recorder(pg_temp.id('m_prof'), false);
 select pg_temp.as_user('3');
 select throws_ok(command, 'P0001', 'forbidden', 'I1: desligada, na chamada seguinte já não pode ' || label) from closed order by n;
 select throws_ok($$ select * from public.my_payment_receipt(pg_temp.id('p1')) $$, 'P0001', 'forbidden', 'I2: nem o recibo do que ele registrou');
+select throws_ok($$ select public.my_payment_balance(pg_temp.id('p5')) $$, 'P0001', 'forbidden', 'I2: nem quanto falta');
 select pg_temp.as_user('1');
 select public.set_payment_recorder(pg_temp.id('m_prof'), true);
 select public.change_member_role(pg_temp.id('m_prof'), 'admin');

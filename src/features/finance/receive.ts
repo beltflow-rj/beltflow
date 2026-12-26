@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { refuseOtherAccount } from "@/features/auth/other-account";
 import { todayIn } from "@/lib/classes/domain";
 import { requireAcademy } from "@/lib/data/academies";
-import { findOpenInvoices, getMyReceipt, receiptContact } from "@/lib/data/receive";
+import { findOpenInvoices, getMyBalance, getMyReceipt, receiptContact } from "@/lib/data/receive";
 import { getAcademySettings } from "@/lib/data/students";
 import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import {
@@ -113,7 +113,13 @@ export async function receivePaymentAction(
       : state;
   }
   revalidatePath(receivedPath(academy.slug));
-  return { status: "success", message: "Pagamento registrado.", data: { paymentId } };
+  // O pagamento já entrou: a leitura que falhar não vira erro.
+  const balanceCents = await getMyBalance(paymentId).catch(() => null);
+  return {
+    status: "success",
+    message: "Pagamento registrado.",
+    data: { paymentId, balanceCents },
+  };
 }
 
 const SAME_NAME = "Há mais de um aluno com este nome. Copie o recibo e envie na conversa certa.";

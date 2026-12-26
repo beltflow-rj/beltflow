@@ -47,7 +47,8 @@ export const RECEIVE_MESSAGES = {
 /** O que a ação diz além da frase. `removed`: a marca foi desligada. `refused`: o banco recusou este envio. */
 export type ReceiveRefusal = { removed: true } | { refused: true };
 export type ReceiveSearch = { invoices: OpenInvoice[] } | { removed: true };
-export type ReceiveResult = { paymentId: string } | ReceiveRefusal;
+/** `balanceCents`: o que falta da mensalidade, lido do banco depois de gravar. null: não deu para ler. */
+export type ReceiveResult = { paymentId: string; balanceCents: number | null } | ReceiveRefusal;
 
 export const has = <K extends string>(data: unknown, key: K): boolean =>
   typeof data === "object" && data !== null && key in data;

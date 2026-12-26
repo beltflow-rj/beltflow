@@ -119,12 +119,15 @@ export function ReceivePanel({
     setSeenAnswer(answer);
     const { sent, data } = answer;
     if (answer.status === "success" && sent && data && "paymentId" in data) {
-      const left = sent.invoice.balanceCents - sent.amountCents;
+      // Do banco: com a tela aberta, outra pessoa pode ter recebido uma parte.
+      const left = data.balanceCents;
       setForm(null);
       setInvoices(
         (all) =>
           all?.map((i) =>
-            i.id === sent.invoice.id ? { ...i, balanceCents: left, partial: true } : i,
+            i.id === sent.invoice.id
+              ? { ...i, balanceCents: left ?? i.balanceCents, partial: true }
+              : i,
           ) ?? null,
       );
       setDone((all) => ({

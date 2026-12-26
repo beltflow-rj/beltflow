@@ -192,16 +192,42 @@ describe("buscar", () => {
 
 describe("registrar", () => {
   it("em centavos, com o número do envio, e só por record_payment", async () => {
-    expect(await receive()).toMatchObject({ status: "success", data: { paymentId: PAYMENT } });
-    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("record_payment", {
-      p_request_id: REQUEST,
-      p_invoice_id: INVOICE,
-      p_amount_cents: 7050,
-      p_paid_on: today,
-      p_method: "cash",
-      p_reference: null,
+    mocks.rpc
+      .mockResolvedValueOnce({ data: PAYMENT, error: null })
+      .mockResolvedValueOnce({ data: 1950, error: null });
+    expect(await receive()).toMatchObject({
+      status: "success",
+      data: { paymentId: PAYMENT, balanceCents: 1950 },
     });
+    expect(mocks.rpc.mock.calls).toEqual([
+      [
+        "record_payment",
+        {
+          p_request_id: REQUEST,
+          p_invoice_id: INVOICE,
+          p_amount_cents: 7050,
+          p_paid_on: today,
+          p_method: "cash",
+          p_reference: null,
+        },
+      ],
+      ["my_payment_balance", { p_payment_id: PAYMENT }],
+    ]);
     expect(mocks.tables).toEqual([]);
+  });
+
+  it("gravou, e a leitura do que falta caiu: continua registrado", async () => {
+    for (const fail of [
+      () => mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: "not_found" } }),
+      () => mocks.rpc.mockRejectedValueOnce(new Error("caiu")),
+    ]) {
+      mocks.rpc.mockResolvedValueOnce({ data: PAYMENT, error: null });
+      fail();
+      expect(await receive()).toMatchObject({
+        status: "success",
+        data: { paymentId: PAYMENT, balanceCents: null },
+      });
+    }
   });
 
   it("sem o número do envio, com valor, forma ou data errados: nada vai ao banco", async () => {

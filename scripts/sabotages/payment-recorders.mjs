@@ -1,4 +1,4 @@
-// Sprint 19c: o professor que dá baixa em pagamentos (20270101002600, S1300 a S1362).
+// Sprint 19c: o professor que dá baixa em pagamentos (20270101002600, S1300 a S1365).
 import { replaceInFunction } from "../lib/sabotage.mjs";
 
 export const sprint = "19c-receber";
@@ -23,6 +23,7 @@ const inOwnEmail = inside("private.forbid_own_record_email_change()");
 const inAccountEmail = inside("private.forbid_account_email_change()");
 const inPeople = inside("public.payment_people(uuid)");
 const inName = inside("private.audit_profile_name()");
+const inBalance = inside("public.my_payment_balance(uuid)");
 const inPhrase = inside("private.audit_action_text(text, text, jsonb, jsonb)");
 const TEAM = "array['owner', 'financial', 'instructor']";
 const WITH_ADMIN = "array['owner', 'admin', 'financial', 'instructor']";
@@ -266,6 +267,19 @@ export const sabotages = [
     "drop trigger profiles_name_erased on public.profiles;",
   ],
   // O que recebeu e o recibo.
+  inBalance(
+    "S1363",
+    "vê quanto falta do que outro registrou",
+    "v_pay.recorded_by <> (select auth.uid()) or",
+    "",
+  ),
+  inBalance("S1364", "vê quanto falta para sempre", "interval '1 hour'", "interval '10 years'"),
+  inBalance(
+    "S1365",
+    "sem a marca, ainda vê quanto falta",
+    "perform private.require_payment_mark(v_pay.academy_id,",
+    "perform (",
+  ),
   inDay("S1328", "vê o que os outros receberam", OTHER, "true"),
   inDay(
     "S1329",

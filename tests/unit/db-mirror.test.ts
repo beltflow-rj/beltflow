@@ -1470,6 +1470,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     find_open_invoices: "paymentRecorderRole",
     my_received_payments: "paymentRecorderRole",
     my_payment_receipt: "paymentRecorderRole",
+    my_payment_balance: "paymentRecorderRole",
     set_payment_recorder: "grantPaymentRecording",
     reverse_payment: "manageFinance",
     finance_summary: "seeFinance",
