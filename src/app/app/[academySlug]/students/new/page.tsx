@@ -17,8 +17,11 @@ export const metadata: Metadata = { title: "Novo aluno" };
 
 export default async function NewStudentPage({
   params,
+  searchParams,
 }: PageProps<"/app/[academySlug]/students/new">) {
   const { academySlug } = await params;
+  // Da chamada (newTrialStudentPath): a pessoa que ninguém conhece vem experimentar.
+  const trial = (await searchParams).situation === "trial";
   const { academy, membership } = await requireAcademy(academySlug);
   // Sem permissão de cadastro, a página não existe para o papel (404, sem revelar nada).
   if (!can.editStudents(membership.role)) notFound();
@@ -56,6 +59,7 @@ export default async function NewStudentPage({
           mode="create"
           action={createStudentAction.bind(null, academy.slug)}
           today={today}
+          defaults={trial ? { situation: "trial" } : undefined}
           enrollment={enrollment}
           cancelHref={listHref}
         />

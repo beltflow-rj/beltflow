@@ -37,6 +37,7 @@ type Props = {
   dropIns: RollStudent[];
   others: RollStudent[];
   enrollHref: string | null;
+  registerHref: string | null;
   /** Aviso de prazo ou de chamada fechada, mostrado depois da lista. */
   notice?: ReactNode;
   /** Pergunta dentro da confirmação de fechar (RollCloseTeacher). */

@@ -12,7 +12,7 @@ import { SessionStartHint } from "@/components/classes/session-start-hint";
 import { SessionStatusBadge } from "@/components/classes/session-status-badge";
 import { TimeRange } from "@/components/classes/time-range";
 import { formatDayHeading, formatRollName } from "@/lib/classes/format";
-import { attendancePath, classPath } from "@/lib/classes/paths";
+import { attendancePath, classPath, newTrialStudentPath } from "@/lib/classes/paths";
 import { enrollFromRollAllowed } from "@/lib/classes/roll";
 import { isAttendanceDateAllowed } from "@/lib/classes/slots";
 import { requireAcademy } from "@/lib/data/academies";
@@ -216,6 +216,7 @@ export default async function RollPage({
             : null
         }
         notice={<EditNotice roll={roll} role={role} />}
+        registerHref={can.editStudents(role) ? newTrialStudentPath(slug) : null}
         closeQuestion={
           self ? (
             <RollCloseTeacher

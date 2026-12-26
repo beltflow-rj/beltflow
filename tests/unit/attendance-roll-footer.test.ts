@@ -93,6 +93,7 @@ function render(
     dropIns: [],
     others: [],
     enrollHref: null,
+    registerHref: null,
     ...over,
   };
   return renderToStaticMarkup(
@@ -273,6 +274,7 @@ function answeredRoll(
       dropIns: [],
       others: [],
       enrollHref: null,
+      registerHref: null,
       close: idleForm,
       cancel: idleForm,
       reopen: idleForm,

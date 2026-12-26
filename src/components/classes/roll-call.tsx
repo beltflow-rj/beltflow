@@ -186,6 +186,8 @@ export type RollCallProps = {
   others: RollStudent[];
   /** Página da turma, para matricular alunos (quem pode); null esconde o link. */
   enrollHref: string | null;
+  /** Novo aluno, já como experimental (RollDropInSearch); null para quem não cadastra. */
+  registerHref: string | null;
   close: SessionFormAction<{ absences: number }>;
   cancel: SessionFormAction<undefined>;
   reopen: SessionFormAction<undefined>;
@@ -253,6 +255,7 @@ export function RollCall({
   dropIns,
   others,
   enrollHref,
+  registerHref,
   close,
   cancel,
   reopen,
@@ -1071,6 +1074,7 @@ export function RollCall({
                 sessionId={sessionId}
                 exclude={new Set(Object.keys(state.rows))}
                 disabled={locked}
+                registerHref={registerHref}
                 onAdd={addDropIn}
               />
             ) : null}
