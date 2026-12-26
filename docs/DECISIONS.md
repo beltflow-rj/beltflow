@@ -52,7 +52,7 @@ Plano: `docs/sprints/SPRINT_03_PLAN.md`, seção 11.
 | D-S3-1 | O professor continua vendo todos os alunos na lista geral; a chamada mostra só a turma | Só os alunos das turmas dele | O professor cobre colegas e recebe alunos novos no tatame | Mantém D-S2-1; reavaliar no piloto |
 | D-S3-2 | O professor matricula e desmatricula alunos na turma, assim como o dono e o admin | Só dono e admin | É o professor quem conhece a turma | Matriz em SQL e em `can.*`, com testes |
 | D-S3-3 | A falta justificada sai do denominador da frequência | Contar como falta | Não pesar contra o aluno | Frequência = presenças ÷ (aulas realizadas em que estava matriculado − justificadas) |
-| D-S3-4 | O professor corrige a chamada até 48 h depois da aula; depois disso, só dono ou admin, com auditoria | Sem limite, ou só no dia | Corrige esquecimentos sem deixar o registro aberto para sempre | Regra no banco, testada no pgTAP |
+| D-S3-4 | O professor corrige a chamada até 48 h depois da aula (72 h desde a T6, em 26/12/2026); depois disso, só dono ou admin, com auditoria | Sem limite, ou só no dia | Corrige esquecimentos sem deixar o registro aberto para sempre | Regra no banco, testada no pgTAP |
 | D-S3-5 | A aula é criada na hora, ao tocar em "Abrir chamada", e há "aula extra" manual | Rotina agendada que cria as aulas da grade | Sem rotina de servidor e sem aulas vazias | Abertura idempotente: tocar de novo devolve a mesma aula |
 | D-S3-6 | A faixa etária da turma só gera aviso na matrícula | Bloquear a matrícula | Academias pequenas misturam idades | Aviso na tela; o banco não bloqueia |
 | D-S3-7 | Sem check-in do próprio aluno (QR) nesta fase | Fazer agora | Fora do MVP (PRD) | Portal do aluno na Sprint 07 |
@@ -574,7 +574,7 @@ O fundador autorizou seguir sem perguntar ("siga todo o trabalho! sem me pedir p
 **Detalhes de R1 a R8 que o mestre pode notar:**
 - **R1:** a aula com a chamada aberta sai dos percentuais até alguém fechar, inclusive nos meses passados. No Início do dono e do administrador, chamadas abertas de outros dias (últimos 7) vêm antes do aviso mais urgente das Ações; a de hoje vem primeiro.
 - **R2:** quem ficou sem turma no meio do período passa a valer por qualquer aula da academia a partir do dia seguinte, porque pela turma antiga nunca mais teria aviso. A aula só existe para o aviso quando alguém abre a chamada dela. Desarquivar recomeça a contagem. O aviso dispensado só volta aos 15 dias se o aluno perdeu aula.
-- **R3:** o professor reabre até 48 horas depois do fim da aula; dono e administrador, sempre. Aula com a chamada fechada continua sem poder ser cancelada.
+- **R3:** o professor reabre até 48 horas depois do fim da aula (72 desde a T6, em 26/12/2026); dono e administrador, sempre. Aula com a chamada fechada continua sem poder ser cancelada.
 - **R4:** "Desfazer marcações" vale também na chamada fechada que ainda pode ser corrigida; ela continua fechada, e quem fica sem marcação não leva falta.
 - **R6:** "Gerar de novo" vale para todos os que tiveram a mensalidade do mês cancelada, com os nomes na tela; não dá para escolher um só. Vale só para as que a tela mostrou: se outra foi cancelada nesse meio-tempo, nada é gerado e a lista se atualiza.
 - **Pagamento enviado de novo** depois de uma resposta perdida diz que já estava registrado e não grava outro. Se o valor mudou ou o primeiro foi estornado, é recusado; fechar e abrir o formulário permite registrar outro.
