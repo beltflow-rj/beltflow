@@ -65,3 +65,36 @@ describe("o aplicativo instalado, sem internet", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 });
+
+describe("o arquivo que desliga (scripts/sw-off.js)", () => {
+  const off = readFileSync("scripts/sw-off.js", "utf8");
+
+  it("assume logo, tira o próprio registro e não toca em página nenhuma", async () => {
+    const handlers: Record<string, (event: unknown) => void> = {};
+    const [skipWaiting, unregister] = [vi.fn(), vi.fn(async () => true)];
+    runInNewContext(off, {
+      self: {
+        addEventListener: (name: string, handler: (event: unknown) => void) =>
+          (handlers[name] = handler),
+        skipWaiting,
+        registration: { unregister },
+      },
+    });
+    // Sem "fetch", tudo vai direto à internet; sem "message" nem "push", nada mais acontece.
+    expect(Object.keys(handlers).sort()).toEqual(["activate", "install"]);
+    handlers.install!({});
+    expect(skipWaiting).toHaveBeenCalledOnce();
+    expect(unregister).not.toHaveBeenCalled();
+    let work: Promise<unknown> | undefined;
+    handlers.activate!({ waitUntil: (value: Promise<unknown>) => (work = value) });
+    await expect(work).resolves.toBe(true);
+    expect(unregister).toHaveBeenCalledOnce();
+  });
+
+  it("não recarrega página, que pode ter marcação por salvar, e o roteiro aponta para ele", () => {
+    expect(off.replace(/^\s*\/\/.*$/gm, "")).not.toMatch(/navigate|reload|clients/);
+    expect(readFileSync("docs/OPERATIONS.md", "utf8")).toContain(
+      "cp scripts/sw-off.js public/sw.js",
+    );
+  });
+});

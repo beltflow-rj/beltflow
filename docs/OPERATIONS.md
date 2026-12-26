@@ -233,3 +233,14 @@ Uma foto pode ficar guardada sem estar em nenhuma ficha: o servidor caiu no meio
 1. No SQL Editor, rodar `supabase/production/05_orphan_photos.sql`. Ele só lê, e não mostra envios de menos de um dia. Lista vazia: acabou.
 2. Para cada linha, em Storage → `student-photos`, seguir o caminho (pasta da academia, pasta do aluno, arquivo) e apagar o arquivo. **Nunca por SQL:** a linha some e o arquivo fica.
 3. Rodar de novo: a lista tem de voltar vazia.
+
+## 12. Desligar o service worker do aplicativo
+O `public/sw.js` só mostra a tela "Sem internet" (e, na Sprint 20b, vai receber as notificações). Se um defeito nele travar as páginas de quem instalou, este é o caminho. **Sinal:** o app abre numa aba anônima e não abre no aplicativo instalado.
+
+1. Claude troca o arquivo, numa branch: `cp scripts/sw-off.js public/sw.js`. O nome e o lugar são os mesmos, porque é nesse endereço que cada aparelho procura a versão nova. **Não apague o `public/sw.js`:** com o arquivo fora do ar, quem já instalou continua com o velho.
+2. Publica pelo caso 1 de `docs/CLOUD_RUNBOOK.md`, seção 11 (só a tela mudou).
+3. **Confira:** `https://<endereço do app>/sw.js` tem de mostrar `unregister`. No Chrome, abra o app, feche e abra de novo; em F12, Application, Service workers, a lista fica vazia.
+4. Cada aparelho se desliga na próxima vez que abrir uma página com internet. O login continua valendo, nada é apagado, e a página aberta não recarrega: uma chamada no meio não se perde. Um aparelho que ficar sem abrir o app continua com o velho até lá.
+5. **Para religar,** volte o `public/sw.js` consertado e publique. Quem abrir pelo ícone o recebe sozinho.
+
+**Enquanto o arquivo de desligar estiver no ar,** o aplicativo o registra e ele se desliga a cada página aberta. Não atrapalha. **Não tire o arquivo do ar** antes de uns 30 dias, para dar tempo aos aparelhos parados.
