@@ -22,14 +22,19 @@ import {
 export type PlanValues = Omit<SubscriptionDefaults, "notes">;
 
 /** De quando se cobra uma ligação nova: hoje, no fuso da academia, e o fim do plano de antes, se houve um. */
-type FirstMonth = { today: string; lastEndedOn: string | null };
+type FirstMonth = {
+  today: string;
+  lastEndedOn: string | null;
+  /** Refazendo uma ligação anulada: fica a data de lá, e a tela só diz o que ela quer dizer. */
+  dateOnly?: boolean;
+};
 
 /**
  * "Primeira mensalidade": este mês, mês que vem ou outra data, cada uma com o que ela quer dizer. Só muda `startsOn`, e é
  * ele que vai no envio.
  */
 function FirstMonthField({
-  firstMonth: { today, lastEndedOn },
+  firstMonth: { today, lastEndedOn, dateOnly = false },
   values,
   onChange,
   errors,
@@ -63,8 +68,16 @@ function FirstMonthField({
       amountCents,
       lastEndedOn,
     });
-  // O plano de antes ainda vale no mês que vem: só resta a data.
-  if (!dates.next) return dateField;
+  const dated = (
+    <>
+      {dateField}
+      <p className="-mt-2 text-sm" aria-live="polite">
+        {meaning(values.startsOn)}
+      </p>
+    </>
+  );
+  // Sem escolha também quando o plano de antes ainda vale no mês que vem.
+  if (dateOnly || !dates.next) return dated;
   return (
     <>
       <ChoicePills<FirstMonthChoice>
@@ -85,16 +98,7 @@ function FirstMonthField({
         }}
         errors={choice === "other" ? undefined : errors}
       />
-      {choice === "other" ? (
-        <>
-          {dateField}
-          <p className="-mt-2 text-sm" aria-live="polite">
-            {meaning(values.startsOn)}
-          </p>
-        </>
-      ) : (
-        <input type="hidden" name="startsOn" value={values.startsOn} />
-      )}
+      {choice === "other" ? dated : <input type="hidden" name="startsOn" value={values.startsOn} />}
     </>
   );
 }
@@ -103,8 +107,7 @@ function FirstMonthField({
  * Os campos do plano do aluno: "Ligar a um plano" e "Trocar de plano", na ficha, e o bloco Plano do aluno novo.
  * Quem chama guarda os valores: fechado e aberto de novo, o bloco volta com o que foi digitado.
  *
- * `firstMonth`: a ligação é nova, e a tela pergunta de quando se cobra. Sem ele (trocar de plano, refazer uma ligação
- * anulada), só o dia de início, com a data de lá.
+ * `firstMonth`: a ligação é nova, e a tela pergunta de quando se cobra. Sem ele (trocar de plano), só o dia de início.
  *
  * `optionalLabel`: o plano pode ficar para depois. A lista começa nesta opção, e o resto só abre com um plano.
  */

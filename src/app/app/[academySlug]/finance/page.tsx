@@ -54,6 +54,8 @@ import {
   getFinanceSummary,
   listInvoices,
   listPlans,
+  listReadsStopped,
+  listStoppedOwing,
   listWithoutPlan,
   previewInvoiceGeneration,
 } from "@/lib/data/finance";
@@ -109,15 +111,14 @@ export default async function FinancePage({ params, searchParams }: Props) {
 
   // A lista é o conteúdo da página: se falhar, a página mostra o erro (error.tsx). O resumo, a
   // prévia da geração e quem está sem plano falham sozinhos (a seção avisa, a lista fica).
-  // Quem parou e ainda deve sai da própria lista, com busca ou sem ela. Num filtro mais estreito ela não tem todos, e
-  // as que faltam receber do mês vêm à parte.
-  const listHasAll = status === "all" || status === "pending";
-  const [list, summary, pending, preview, withoutPlan, soon] = await Promise.all([
+  // Quem parou e ainda deve sai da própria lista. Num filtro mais estreito, ou na busca curta, ela não tem todos, e só
+  // eles vêm à parte.
+  const [list, summary, stoppedOnly, preview, withoutPlan, soon] = await Promise.all([
     listInvoices(academy.id, { competence: view.competence, filter: status, q }),
     loadSection(getFinanceSummary(academy.id, view.competence)),
-    listHasAll
+    listReadsStopped({ filter: status, q })
       ? Promise.resolve(null)
-      : loadSection(listInvoices(academy.id, { competence: view.competence, filter: "pending" })),
+      : loadSection(listStoppedOwing(academy.id, view.competence)),
     canGenerate
       ? loadSection(previewInvoiceGeneration(academy.id, view.competence))
       : Promise.resolve(null),
@@ -128,7 +129,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
   ]);
   const previewValue = preview?.ok ? preview.value : null;
   const today = list.today;
-  const stopped = list.stopped ?? (pending?.ok ? pending.value.stopped : null);
+  const stopped = list.stopped ?? (stoppedOnly?.ok ? stoppedOnly.value : null);
   const found = plural(list.items.length, "mensalidade", "mensalidades");
 
   // Lista vazia sem filtro: confere se há plano ativo para o texto dizer o próximo passo certo.
@@ -319,7 +320,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
           students={stopped}
           note={stoppedOwingNote}
         />
-      ) : pending && !pending.ok ? (
+      ) : stoppedOnly && !stoppedOnly.ok ? (
         <p className="text-muted-foreground text-sm">
           Não foi possível conferir agora quem parou e ainda deve. Recarregue a página em instantes.
         </p>

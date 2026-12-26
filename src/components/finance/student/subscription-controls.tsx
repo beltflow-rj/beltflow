@@ -266,12 +266,7 @@ export function SubscriptionControls({
           sent={voidSent}
           reasonId={FIRST_FIELD.void}
           label={`Anular ligação: ${current.planName}`}
-          reason={cancelReason ?? ""}
-          reasonNote={
-            cancelReason
-              ? "É o motivo do cancelamento da mensalidade: mude se precisar."
-              : undefined
-          }
+          cancelReason={cancelReason}
           notice={current.voidNotice}
           error={formErrors.void.error}
           message={formErrors.void.message}
@@ -419,7 +414,9 @@ function SubscribeForm({
           errors={errors}
           defaultDueDay={defaultDueDay}
           firstMonth={
-            current || redo ? undefined : { today, lastEndedOn: lastEnded?.endsOn ?? null }
+            current
+              ? undefined
+              : { today, lastEndedOn: lastEnded?.endsOn ?? null, dateOnly: redo !== null }
           }
           startsHint={
             current ? (

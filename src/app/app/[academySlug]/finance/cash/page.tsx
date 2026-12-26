@@ -68,7 +68,8 @@ export default async function CashPage({
         title="Caixa"
         description={
           <span className="print:hidden">
-            Quanto entrou, pelo dia do pagamento, e não pelo mês da mensalidade.
+            Os pagamentos em que a equipe deu baixa, pelo dia em que o aluno pagou a academia, e não
+            pelo mês da mensalidade.
           </span>
         }
         className="print:hidden"
@@ -227,7 +228,7 @@ export default async function CashPage({
               Nenhum pagamento {period.from === period.to ? "neste dia" : "neste período"}.
             </p>
             <p className="text-muted-foreground max-w-[50ch] text-sm text-pretty print:hidden">
-              O pagamento aparece aqui no dia em que o dinheiro entrou, assim que alguém o registra.
+              O pagamento aparece aqui, no dia em que o aluno pagou, assim que a equipe dá baixa.
             </p>
           </div>
         )}

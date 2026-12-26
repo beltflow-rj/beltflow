@@ -873,6 +873,10 @@ Escolhas de detalhe do contrato, tomadas sem ele; **a confirmar**:
 | W13 | A prévia de gerar mensalidades mostra os nomes: até 10 à vista, e mais que isso em "Ver nomes" | "1 mensalidade será gerada", sem dizer de quem |
 | W14 | No portal, a mensalidade cancelada some quando há outra valendo no mês, e quem tem mais de um filho vê o total em aberto deles | A mãe lia o mesmo mês duas vezes, e somava de cabeça |
 | W15 | Depois de criar a conta: "Agora, abra o seu e-mail", igual para quem já tinha conta | A tela não dizia o próximo passo, e não pode revelar quem tem conta |
+| W16 | Criar conta e Esqueci minha senha levam **2 segundos ou pouco mais** para todos | O tempo dizia quem tem conta. **Custo:** a espera. Se o e-mail demorar mais que isso, a resposta sai aos 4 segundos |
+| W17 | Link de confirmar o e-mail já usado, com uma conta aberta no aparelho: uma tela diz qual é ela, com Continuar e Sair | Seguir calado deixava a pessoa na conta de outra da casa |
+| W18 | Ligação anulada com o motivo "Troca de plano…" não traz o plano de volta. Muda a Y1 | Quem parava a troca no meio a desfazia sem ver. Quem escreve outro motivo continua com o plano escolhido: o banco só guarda o motivo |
+| W19 | A chamada esquecida de hoje, quando é uma só e sem dúvida, abre direto do destaque | Eram dois passos, e a lista abria em outra aula |
 
 ## Sprint 19 — O dinheiro do dia e os dias sem aula (25/12/2026, T1 a T6 aprovadas pelo fundador: "Aprovo com todas")
 | # | Decisão |
@@ -896,6 +900,9 @@ Escolhas de detalhe do contrato, tomadas sem ele; **a confirmar**:
 | T13 | Vence em breve mostra também quem parou de treinar e ainda deve, com a situação ao lado do nome | A dívida continua. Quem cobra decide se avisa |
 | T14 | "Este mês" começa hoje e cobra o mês inteiro. Ele não aparece se o plano de antes acabou neste mês | O mês é do plano de antes, e o banco só gera uma mensalidade por mês |
 | T15 | O menu do app não sai mais no papel, em tela nenhuma | No ensaio, a folha impressa vinha com o menu e o mascote |
+| T16 | Ao refazer uma ligação anulada, a tela não pergunta "Este mês" ou "Mês que vem": fica a data de lá (Y1). Embaixo da data, ela diz o primeiro mês cobrado, o valor e o vencimento | Quando o plano de antes já acabou, a data sugerida é hoje, e isso cobra este mês. Assim ninguém cobra sem ver |
+
+**Decisão do fundador, 26/12/2026:** a BeltFlow não recebe dinheiro de aluno. Ele paga a academia, e a equipe dá baixa. Os textos do Caixa e do guia do financeiro dizem isso.
 
 ## Quem pede para ver os próprios dados (25/12/2026, tomadas sem o fundador; **a confirmar**)
 | # | Decisão | Por quê |

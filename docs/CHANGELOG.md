@@ -13,6 +13,22 @@
 ### Documentos
 - Guia do financeiro: fechar o caixa, avisar antes de vencer e o recibo. Guia do mestre: quando começa a cobrança.
 
+## Não lançado — Revisão dos consertos do ensaio
+> 26/12/2026. Escolhas W16 a W19 em `docs/DECISIONS.md`. Sem migration.
+### Mudou
+- **Link do e-mail já usado, com uma conta aberta no aparelho:** a tela diz qual é a conta, com Continuar e Sair.
+- **O destaque da Visão geral** abre a chamada esquecida, ou a única do dia, em vez da lista.
+- **Ações:** o título conta só o que pede ação, o mesmo número do menu, e diz os prontos para avaliação à parte.
+- **Ficha de quem parou** diz a mensalidade em aberto antes de mandar encerrar o plano.
+### Corrigido
+- **Ligar de novo depois de anular um plano antigo** não sugere mais uma data que já passou.
+- **Troca de plano parada no meio:** o plano antigo não vem mais escolhido.
+- **Fechar a chamada** espera a troca de professor, e a falha dela fica à vista.
+- **Criar conta e Esqueci minha senha** respondem no mesmo tempo para quem tem conta e para quem não tem.
+- **Agenda de hoje** não esconde mais a aula esquecida nem a que está acontecendo.
+- **WhatsApp de fora do Brasil,** no site, não aparece mais como número daqui.
+- **Quem parou e ainda deve** aparece também com a busca de uma letra.
+
 ## Não lançado — Consertos do ensaio da primeira semana
 > 25/12/2026. Relatório: `docs/sprints/PILOT_WEEK_REHEARSAL.md`. Escolhas W1 a W15 em `docs/DECISIONS.md`. Sem migration.
 ### Adicionado

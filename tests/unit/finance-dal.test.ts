@@ -347,6 +347,32 @@ describe("listInvoices", () => {
   });
 });
 
+describe("listStoppedOwing", () => {
+  it("lê todas as páginas, e o mês inválido nem consulta", async () => {
+    const row = (n: number) => ({
+      ...{ id: `i${n}`, status: "open", amount_cents: 18000, paid_cents: 0 },
+      students: {
+        ...{ id: `s${n}`, full_name: `Aluno ${String(n).padStart(4, "0")}` },
+        ...{ status: "inactive", archived_at: null },
+      },
+    });
+    const all = Array.from({ length: 1003 }, (_, n) => row(n));
+    mocks.results.invoices = (sent) => {
+      const [, from, to] = sent.find(([op]) => op === "range") as [string, number, number];
+      return { data: all.slice(from, to + 1), error: null, count: all.length };
+    };
+    const stopped = await dal.listStoppedOwing(ACADEMY, thisMonth);
+    expect(stopped).toHaveLength(1003);
+    expect(stopped.at(-1)).toEqual({
+      ...{ id: "s1002", name: "Aluno 1002", status: "inactive", archived: false },
+      balanceCents: 18000,
+    });
+    expect(calls("invoices")).toHaveLength(2);
+    expect(await dal.listStoppedOwing(ACADEMY, "2026-12-15")).toEqual([]);
+    expect(calls("invoices")).toHaveLength(2);
+  });
+});
+
 describe("listPlans", () => {
   it("separa ativos e arquivados e conta os alunos ligados", async () => {
     mocks.results.membership_plans = {
