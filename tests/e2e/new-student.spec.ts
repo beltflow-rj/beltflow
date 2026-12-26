@@ -4,6 +4,7 @@ import { formatCompetence } from "@/lib/finance/domain";
 import { formatBRL } from "@/lib/finance/money";
 
 import {
+  competenceIn,
   currentCompetence,
   definition,
   formatDateBR,
@@ -138,7 +139,8 @@ test("o dono cadastra a criança com mãe, turma e plano num envio só, com meno
     `Turma: Infantil, desde ${formatDateBR(today)}`,
     `Plano: Mensal, ${formatBRL(13500)}, vence no dia 10`,
     "Não falta nada.",
-    `A mensalidade de ${formatCompetence(currentCompetence())} sai em Gerar mensalidades.`,
+    // Sem mexer em "Primeira mensalidade", a cobrança começa no mês que vem (Sprint 19a, T3).
+    `A mensalidade de ${formatCompetence(competenceIn(1))} sai em Gerar mensalidades.`,
   ])
     await expect(summary.getByText(line, { exact: true })).toBeVisible();
   await expect(experimental(page)).toHaveCount(0);
@@ -148,7 +150,7 @@ test("o dono cadastra a criança com mãe, turma e plano num envio só, com meno
     status: "active",
     guardians: [{ relationship: "mother", is_legal_guardian: true }],
     classes: [{ class_id: classId, starts_on: today }],
-    plans: [{ discount_kind: "percent", discount_value: 10, starts_on: today }],
+    plans: [{ discount_kind: "percent", discount_value: 10, starts_on: competenceIn(1) }],
   });
   const session = ok(
     await academy.owner.rpc("open_session", {
@@ -161,7 +163,7 @@ test("o dono cadastra a criança com mãe, turma e plano num envio só, com meno
   );
   await page.goto(`/app/${academy.slug}/attendance/${session}`);
   await expect(page.getByText(name).first()).toBeVisible();
-  await page.goto(`/app/${academy.slug}/finance?month=${monthParam(currentCompetence())}`);
+  await page.goto(`/app/${academy.slug}/finance?month=${monthParam(competenceIn(1))}`);
   const generate = page.getByRole("region", { name: /^Gerar mensalidades de / });
   await expect(definition(generate, "Total")).toContainText(formatBRL(13500));
 });

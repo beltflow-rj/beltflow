@@ -4,11 +4,12 @@
 --
 --   1. O professor mexe na chamada até 72 horas depois do fim da aula (eram 48): a de sábado vence na terça.
 --   2. class_day_trials: quem vem para a experimental naquele dia e turma. Só o nome e a idade.
---   3. Novas matrículas e Retenção: a ficha repetida que foi arquivada sem uso não conta, nem quem saiu e voltou no
+--   3. Novas matrículas e Retenção: a ficha repetida, arquivada sem uso em até 7 dias, não conta, nem quem saiu e voltou no
 --      mesmo dia. No ensaio da primeira semana, a tela dizia 7, e o certo eram 5.
---   4. absent_all_sessions: quem faltou a todas as aulas do período. Sem dinheiro: o professor também vê.
+--   4. planned_absences_on: quem está fora num dia, e quem já voltou antes do combinado.
+--   5. absent_all_sessions: quem faltou a todas as aulas do período. Sem dinheiro: o professor também vê.
 --
--- Não destrutiva: duas funções novas e duas recriadas a partir dos corpos em vigor.
+-- Não destrutiva: três funções novas e duas recriadas a partir dos corpos em vigor.
 -- =============================================================================
 
 create or replace function private.session_window_open(p_starts_at timestamptz, p_duration_minutes smallint)
@@ -52,20 +53,23 @@ grant execute on function public.class_day_trials(uuid, date) to authenticated;
 -- -----------------------------------------------------------------------------
 -- Resultados
 -- -----------------------------------------------------------------------------
--- A ficha arquivada sem nenhuma presença nem pagamento: quase sempre a repetida. A de quem pediu para sair do sistema
+-- A ficha arquivada em até 7 dias depois do cadastro, sem nenhuma presença nem pagamento: a repetida ou o engano. Quem
+-- ficou mais que isso foi matrícula de verdade, e continua contando no mês em que contou, também se nunca veio. A de quem pediu para sair do sistema
 -- (private.erase_student) não entra aqui: a exclusão não muda os números dos meses passados.
 create function private.archived_without_use(p_student public.students)
 returns boolean
 language sql stable security definer set search_path = ''
 as $$
   select p_student.archived_at is not null
+    and (p_student.archived_at at time zone z.tz)::date - (p_student.created_at at time zone z.tz)::date <= 7
     and not private.is_erased_student(p_student.id)
     and not exists (select 1 from public.attendance a
                     join public.class_sessions cs on cs.id = a.session_id
                     where a.student_id = p_student.id and a.status = 'present' and cs.status <> 'cancelled')
     and not exists (select 1 from public.invoices i
                     join public.payments p on p.invoice_id = i.id
-                    where i.student_id = p_student.id and p.reversed_at is null);
+                    where i.student_id = p_student.id and p.reversed_at is null)
+  from (select private.academy_timezone(p_student.academy_id) as tz) z;
 $$;
 revoke all on function private.archived_without_use(public.students) from public, anon, authenticated, service_role;
 
@@ -122,7 +126,7 @@ begin
     and (l.created_at at time zone v_tz)::date between p_month and v_end;
 
   -- Retenção: ativos (e não arquivados) no início do mês; numerador = os que ainda estão ativos e
-  -- não arquivados no fim (ou agora). O arquivado sai na data do arquivamento. A ficha arquivada sem uso (a repetida)
+  -- não arquivados no fim (ou agora). O arquivado sai na data do arquivamento. A ficha arquivada em seguida, sem uso (a repetida),
   -- não é saída de ninguém, e quem saiu e voltou no meio do mês continua dentro.
   return query
   select 'retention'::text, 'student'::text, s.id, s.full_name, p_month,
@@ -134,11 +138,7 @@ begin
            coalesce(private.student_status_at(s, v_end_at) = 'active', false)
              and (s.archived_at is null or s.archived_at >= v_end_at) as active_end
   ) y
-  where s.academy_id = p_academy_id and y.active_start
-    -- A que veio da planilha e nunca treinou aqui pode ser de gente de verdade: sair continua contando.
-    and (not private.archived_without_use(s) or exists (
-      select 1 from public.student_status_events i
-      where i.student_id = s.id and i.from_status is null and i.reason = 'Importação de planilha'));
+  where s.academy_id = p_academy_id and y.active_start and not private.archived_without_use(s);
 
   -- Reengajamento: avisos de ausência com a primeira ação no mês; numerador = o aluno treinou de
   -- novo em até 14 dias depois da ação. Com menos de 14 dias, em observação. Observação, não causa.
@@ -204,8 +204,8 @@ begin
   --   - experimental que virou ativo, e volta de inativo ou cancelado (rematrícula): o dia da mudança.
   -- Quem veio da planilha sem data de matrícula não conta por ela: o banco pôs o dia da importação na
   -- ficha, e quase sempre é aluno antigo (decisão R8). Só aqui o motivo do evento é lido.
-  -- Não contam (ensaio da primeira semana, M30 e M36): a ficha arquivada sem nenhuma presença nem pagamento, quase sempre
-  -- a repetida; a volta no mesmo dia da saída; e quem termina o dia fora de novo.
+  -- Não contam (ensaio da primeira semana, M30 e M36): a ficha arquivada em até 7 dias, sem presença nem pagamento, que é a
+  -- repetida; a volta no mesmo dia da saída; e quem termina o dia fora de novo.
   -- A volta de afastamento não conta. Cada aluno conta uma vez por mês, na primeira data que valeu
   -- nele, e a matrícula com data futura espera o dia (v_end nunca passa de hoje).
   return query
@@ -249,10 +249,32 @@ end;
 $$;
 
 -- -----------------------------------------------------------------------------
+-- Ausência combinada, para a ficha, a turma e a chamada
+-- -----------------------------------------------------------------------------
+-- As que alcançam o dia. returned_on: o treino que acabou com ela, se já aconteceu até esse dia; nulo, ele está fora. A
+-- tela mostra "fora até" só sem returned_on. p_student_id: só o deste aluno.
+create function public.planned_absences_on(p_academy_id uuid, p_on date, p_student_id uuid default null)
+returns table (student_id uuid, away_until date, returned_on date)
+language plpgsql stable security definer set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  perform private.require_read_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);
+  return query
+  select pa.student_id, pa.away_until, private.planned_absence_back(pa, p_on)
+  from public.student_planned_absences pa
+  where pa.academy_id = p_academy_id and pa.away_until >= p_on and (p_student_id is null or pa.student_id = p_student_id)
+  order by pa.student_id;
+end;
+$$;
+revoke all on function public.planned_absences_on(uuid, date, uuid) from public, anon, authenticated, service_role;
+grant execute on function public.planned_absences_on(uuid, date, uuid) to authenticated;
+
+-- -----------------------------------------------------------------------------
 -- "Sua semana": quem faltou a todas
 -- -----------------------------------------------------------------------------
 -- Pelo menos uma falta em aula com a chamada fechada, e nenhuma presença no período, nem em chamada aberta. away_until
--- vem quando a ausência combinada alcança o período. Nenhum valor em dinheiro: o professor também chama.
+-- vem quando a ausência combinada alcança o período, e ele não tinha voltado antes. Nenhum valor em dinheiro: o professor também chama.
 create function public.absent_all_sessions(p_academy_id uuid, p_from date, p_to date)
 returns table (student_id uuid, full_name text, class_names text[], absences integer, away_until date)
 language plpgsql stable security definer set search_path = ''
@@ -280,6 +302,7 @@ begin
   join public.students s on s.id = m.student_id
   left join public.student_planned_absences pa
     on pa.academy_id = p_academy_id and pa.student_id = s.id and pa.away_until >= p_from
+    and private.planned_absence_back(pa, p_to) is null
   where m.absences > 0 and s.academy_id = p_academy_id and s.archived_at is null
     and s.status in ('experimental', 'active')
   order by m.absences desc, s.full_name, s.id;

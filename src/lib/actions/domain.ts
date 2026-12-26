@@ -267,6 +267,8 @@ export type AlertContact = {
 export type AlertDetails = {
   /** Dias sem treino, dias de atraso da fatura ou dias do certificado pendente (calculado hoje). */
   days: number | null;
+  /** Ausência: quantos de `days` não tiveram aula (dias sem aula, Sprint 19b); só vem quando há algum. */
+  noClassDays?: number;
   /** Horas do interessado sem atendimento (calculado agora). */
   hours: number | null;
   /** Valor em aberto da fatura, em centavos. */

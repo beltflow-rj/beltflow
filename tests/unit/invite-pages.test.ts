@@ -230,6 +230,29 @@ describe("convite aberto com a conta conectada", () => {
     expect(text(html)).toContain("Sair e entrar com outra conta");
   });
 
+  // A máscara é igual nas duas contas: só o banco sabe que não é a mesma (wrong_account, Sprint 19b).
+  it.each(PAGES)(
+    "$name: com a conta errada dita pelo banco, a saída vem no lugar do aceite",
+    async ({ name, page, path }) => {
+      show(name, "pending", { wrong_account: true });
+      const html = await open(page);
+      expect(text(html)).toContain(
+        "Este convite é para outro e-mail. Para aceitar, saia e entre (ou crie a conta) com o e-mail pr***@beltflow.test.",
+      );
+      expect(text(html).match(/Sair e entrar com o e-mail do convite/g)).toHaveLength(1);
+      expect(html).toContain(`name="next" value="${path}/${TOKEN}"`);
+      expect(text(html)).not.toMatch(/Aceitar|Sair e entrar com outra conta/);
+      expect(html).not.toContain('name="fullName"');
+      // A certa (false) e a que ainda não confirmou o e-mail (null) seguem o caminho de antes.
+      for (const wrong_account of [false, null]) {
+        show(name, "pending", { wrong_account });
+        const same = text(await open(page));
+        expect(same).toContain("Aceitar convite");
+        expect(same).not.toContain("Este convite é para outro e-mail");
+      }
+    },
+  );
+
   it("já aceito: o botão leva para dentro, no app ou no portal", async () => {
     show("equipe", "accepted");
     const team = await open(InvitePage);

@@ -1,4 +1,4 @@
-import { addDaysIso } from "@/lib/classes/domain";
+import { addDaysIso, isCalendarDate } from "@/lib/classes/domain";
 import {
   addMonths,
   type BillingLink,
@@ -6,6 +6,7 @@ import {
   DISCOUNT_KIND_LABELS,
   type DiscountKind,
   formatCompetence,
+  generatedDueOn,
   hasLeft,
   type InvoiceStatus,
   isAway,
@@ -767,6 +768,64 @@ export function lastEndedPlan<T extends PlanLink>(history: readonly T[]): Ended<
 export function firstStartDate(today: string, lastEndedOn: string | null): string {
   if (lastEndedOn === null || lastEndedOn < today) return today;
   return neighborDay(lastEndedOn, 1) ?? today;
+}
+
+/** O primeiro mês da cobrança (Sprint 19a): "Este mês" começa hoje; "Mês que vem", no dia 1º. */
+export type FirstMonthChoice = "this" | "next" | "other";
+
+/** As escolhas que valem para o aluno e o dia de cada uma. `lastEndedOn`: o fim do plano de antes, se houve um. */
+export function firstMonthDates(
+  today: string,
+  lastEndedOn: string | null,
+): { this: string | null; next: string | null } {
+  const month = competenceOf(today);
+  const next = addMonths(month, 1);
+  return {
+    // Com o plano de antes valendo em algum dia deste mês, quem cobra o mês é ele.
+    this: lastEndedOn === null || lastEndedOn < month ? today : null,
+    next: lastEndedOn === null || lastEndedOn < next ? next : null,
+  };
+}
+
+/** O início que já vem marcado: o mês que vem (T3) ou, com o plano de antes ainda valendo lá, o dia seguinte ao fim dele. */
+export const suggestedStart = (today: string, lastEndedOn: string | null): string =>
+  firstMonthDates(today, lastEndedOn).next ?? firstStartDate(today, lastEndedOn);
+
+/**
+ * O que começar em `startsOn` quer dizer, numa linha: o primeiro mês cobrado, o valor e o vencimento e, quando o plano de
+ * antes já acabou, que o mês de hoje fica sem cobrança. `amountCents` null: o plano ainda não foi escolhido.
+ */
+export function firstChargeText({
+  startsOn,
+  today,
+  dueDay,
+  defaultDueDay,
+  amountCents,
+  lastEndedOn,
+}: {
+  startsOn: string;
+  today: string;
+  /** Como foi digitado: em branco, ou se não vale, conta o da academia. */
+  dueDay: string;
+  defaultDueDay: number;
+  amountCents: number | null;
+  lastEndedOn: string | null;
+}): string {
+  if (!isCalendarDate(startsOn)) return "";
+  if (amountCents === 0) return "Sem mensalidade: bolsa ou desconto total.";
+  const typed = /^\d{1,2}$/.test(dueDay.trim()) ? Number(dueDay) : 0;
+  const day = typed >= 1 && typed <= 31 ? typed : defaultDueDay;
+  const month = competenceOf(startsOn);
+  const competence = lastEndedOn !== null && lastEndedOn >= month ? addMonths(month, 1) : month;
+  const { dueOn, moved } = generatedDueOn({ competence, dueDay: day, startsOn }, today);
+  const amount = amountCents === null ? "" : `, ${formatBRL(amountCents)}`;
+  const thisMonth = competenceOf(today);
+  // Acabou antes deste mês, e o novo só entra no que vem: ninguém cobra este.
+  const skipped =
+    lastEndedOn !== null && lastEndedOn < thisMonth && competence === addMonths(thisMonth, 1)
+      ? ` ${competenceTitle(thisMonth).split(" ")[0]} não é cobrado.`
+      : "";
+  return `${competenceTitle(competence)}${amount}, vence em ${formatDateBR(dueOn)}${moved ? " se for gerada hoje" : ""}.${skipped}`;
 }
 
 /**

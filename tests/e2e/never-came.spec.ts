@@ -117,13 +117,14 @@ test.describe("Ainda não vieram: a equipe", () => {
 
     await loginAs(page, academy.ownerEmail, PASSWORD);
     await page.goto(actionsUrl(academy.slug));
-    // O começo do texto são as iniciais do avatar.
+    // O começo do texto são as iniciais do avatar. Sem telefone, a linha diz por que não há "Abrir WhatsApp".
+    const noPhone = "Sem telefone no cadastro\\. Fale pessoalmente ou complete o cadastro\\.";
     await expect(rows(page)).toHaveText([
       new RegExp(
-        `Zoe ${id}Adulto Noite, Kids TardePrimeira falta em ${br(daysAgo(20))}, há 20 dias$`,
+        `Zoe ${id}Adulto Noite, Kids TardePrimeira falta em ${br(daysAgo(20))}, há 20 dias${noPhone}$`,
       ),
-      new RegExp(`Caio ${id}Adulto NoitePrimeira falta em ${br(daysAgo(7))}, há 7 dias$`),
-      new RegExp(`Nina ${id}Adulto NoitePrimeira falta em ${br(daysAgo(7))}, há 7 dias$`),
+      new RegExp(`Caio ${id}Adulto NoitePrimeira falta em ${br(daysAgo(7))}, há 7 dias${noPhone}$`),
+      new RegExp(`Nina ${id}Adulto NoitePrimeira falta em ${br(daysAgo(7))}, há 7 dias${noPhone}$`),
     ]);
     await expect(section(page)).toContainText(
       "Alunos ativos que já levaram falta e ainda não tiveram nenhuma presença. Quem parou de vez, mude o status na ficha; quem vai voltar fica aqui até o primeiro treino.",

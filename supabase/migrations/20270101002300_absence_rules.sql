@@ -138,7 +138,7 @@ begin
     -- from_status nulo e fica de fora. A chave leva essa data (to_char, sem depender do DateStyle). O aviso só abre para quem perdeu aula (m.missed), mas a condição continua na
     -- lista sem isso: o que já está aberto não fecha e continua subindo de nível.
     -- Sprint 19b: a ausência combinada também é referência (o prazo começa do último dia fora; enquanto ela vale, a
-    -- conta é zero ou menos, e o aviso não nasce), e o dia em que todas as turmas dele estavam sem aula não conta. Quantos
+    -- conta é zero ou menos, e o aviso não nasce; o treino depois do dia em que ela foi combinada acaba com ela), e o dia em que todas as turmas dele estavam sem aula não conta. Quantos
     -- foram vai em details.no_class_days: a tela mostra os dias corridos (days) e pode descontar estes.
     v_cond := v_cond || array(
       with ref as materialized (
@@ -159,7 +159,8 @@ begin
               and (e.changed_at at time zone v_tz)::date <= p_today),
             case when (s.unarchived_at at time zone v_tz)::date <= p_today
                  then (s.unarchived_at at time zone v_tz)::date end,
-            (select pa.away_until from public.student_planned_absences pa where pa.student_id = s.id)) as ref_on
+            (select pa.away_until from public.student_planned_absences pa
+             where pa.student_id = s.id and (pa.updated_at at time zone v_tz)::date >= lp.last_on)) as ref_on
         ) r
         where s.academy_id = p_academy_id and s.status = 'active' and s.archived_at is null
           and p_today - r.ref_on >= v_s.absence_short_days
@@ -428,6 +429,7 @@ begin
             v_evidence := jsonb_build_object('type', 'unarchived', 'id', v_student.id, 'unarchived_at', v_student.unarchived_at);
           elsif exists (select 1 from public.student_planned_absences pa
                         where pa.student_id = v_student.id
+                          and (pa.updated_at at time zone v_tz)::date >= (v_alert.details ->> 'last_present_on')::date
                           and pa.away_until > coalesce(v_alert.details ->> 'since', v_alert.details ->> 'last_present_on')::date) then
             -- Combinou a ausência depois do começo do episódio: enquanto ela vale não há aviso, e o próximo conta da volta.
             v_reason := 'planned_absence';
@@ -699,27 +701,43 @@ begin
     end loop;
   end if;
 
-  -- Próximo horário: as próximas duas semanas da grade das turmas com matrícula vigente na data,
-  -- sem as aulas canceladas nem os dias sem aula, a partir de agora (hora local da academia). Numa parada, as duas
-  -- semanas contam do fim dela.
-  select c.name, d.on_date, sch.starts_at, sch.duration_minutes into v_class
-  from public.class_enrollments e
-  join public.classes c on c.id = e.class_id and c.academy_id = e.academy_id and c.archived_at is null
-  join public.class_schedules sch on sch.class_id = c.id and sch.academy_id = c.academy_id and sch.active
-  cross join lateral (select (v_today + k)::date as on_date from generate_series(0, 13 + coalesce(v_off_until - v_today, 0)) k) d
-  where e.student_id = v_s.id and e.academy_id = v_academy
-    and extract(dow from d.on_date)::integer = sch.weekday
-    and e.starts_on <= d.on_date and (e.ends_on is null or e.ends_on >= d.on_date)
-    and d.on_date + sch.starts_at > v_now
-    and not exists (select 1 from public.class_sessions cs
-                    where cs.class_id = c.id and cs.session_date = d.on_date and cs.schedule_id = sch.id
-                      and cs.status = 'cancelled')
-    and not private.class_off_on(v_academy, c.id, d.on_date)
-  order by d.on_date + sch.starts_at, c.name
-  limit 1;
+  -- Próximo horário: a grade das turmas com matrícula vigente na data, sem as aulas canceladas nem os dias sem aula, a
+  -- partir de agora (hora local da academia). Duas semanas de cada vez: passa para as seguintes só se um dia sem aula
+  -- tirou algum horário destas, e até 18 semanas, para dois recessos inteiros caberem.
+  for v_block in 0..8 loop
+    select c.name, d.on_date, sch.starts_at, sch.duration_minutes into v_class
+    from public.class_enrollments e
+    join public.classes c on c.id = e.class_id and c.academy_id = e.academy_id and c.archived_at is null
+    join public.class_schedules sch on sch.class_id = c.id and sch.academy_id = c.academy_id and sch.active
+    cross join lateral (select (v_today + v_block * 14 + k)::date as on_date from generate_series(0, 13) k) d
+    where e.student_id = v_s.id and e.academy_id = v_academy
+      and extract(dow from d.on_date)::integer = sch.weekday
+      and e.starts_on <= d.on_date and (e.ends_on is null or e.ends_on >= d.on_date)
+      and d.on_date + sch.starts_at > v_now
+      and not exists (select 1 from public.class_sessions cs
+                      where cs.class_id = c.id and cs.session_date = d.on_date and cs.schedule_id = sch.id
+                        and cs.status = 'cancelled')
+      and not private.class_off_on(v_academy, c.id, d.on_date)
+    order by d.on_date + sch.starts_at, c.name
+    limit 1;
+    exit when found or not exists (
+      select 1 from public.class_enrollments e
+      join public.classes c on c.id = e.class_id and c.academy_id = e.academy_id and c.archived_at is null
+      join public.class_schedules sch on sch.class_id = c.id and sch.academy_id = c.academy_id and sch.active
+      cross join lateral (select (v_today + v_block * 14 + k)::date as on_date from generate_series(0, 13) k) d
+      where e.student_id = v_s.id and e.academy_id = v_academy and extract(dow from d.on_date)::integer = sch.weekday
+        and e.starts_on <= d.on_date and (e.ends_on is null or e.ends_on >= d.on_date)
+        and private.class_off_on(v_academy, c.id, d.on_date));
+  end loop;
 
-  -- A parada que só começa depois da próxima aula ainda não é notícia.
-  if v_class.on_date < v_off_from then v_off_from := null; v_off_until := null; end if;
+  -- A parada que só começa depois da próxima aula ainda não é notícia. Com recessos seguidos e folga entre eles (o fim de
+  -- semana), a parada vai até o último dia sem aula antes dela.
+  if v_class.on_date < v_off_from then
+    v_off_from := null;
+    v_off_until := null;
+  elsif v_off_from is not null and v_class.on_date is not null then
+    v_off_until := (select max(o.day) from unnest(v_off) o (day) where o.day < v_class.on_date);
+  end if;
 
   -- Mensalidade em aberto (ou parcial) de vencimento mais próximo; as vencidas vêm primeiro.
   select * into v_inv from public.invoices i

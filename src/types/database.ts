@@ -2309,6 +2309,11 @@ isOneToOne: false
               "balance_cents": number,"competence": string,"contact_blocked": string,"contact_name": string,"contact_phone": string,"contact_target": string,"due_on": string,"invoice_id": string,"student_id": string,"student_name": string
             }[]
                            },
+"planned_absences_on":
+{ Args: { "p_academy_id": string,"p_on": string,"p_student_id"?: string }; Returns: {
+              "away_until": string,"returned_on": string,"student_id": string
+            }[]
+                           },
 "platform_academies_overview":
 { Args: { "p_plan_code"?: string,"p_status"?: string }; Returns: {
               "academy_id": string,"active_students": number,"effective_status": string,"name": string,"next_due_on": string,"open_cents": number,"pilot_until": string,"plan_code": string,"plan_name": string,"slug": string,"student_limit": number,"trial_ends_on": string

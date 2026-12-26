@@ -16,6 +16,20 @@ export const stopChargingPath = (slug: string, studentId: string) =>
 /** Vários pagamentos de uma vez. */
 export const batchPaymentsPath = (slug: string) => `/app/${slug}/finance/payments`;
 
+/** O Caixa: quanto entrou, pelo dia do pagamento. */
+export const cashPath = (slug: string) => `/app/${slug}/finance/cash`;
+
+/** O Caixa num período. Só o período vai no endereço. */
+export function cashHref(
+  slug: string,
+  { key, from, to }: { key: string; from: string; to: string },
+): string {
+  if (key === "today") return cashPath(slug);
+  return key === "custom"
+    ? `${cashPath(slug)}?${new URLSearchParams({ period: "custom", from, to })}`
+    : `${cashPath(slug)}?period=${key}`;
+}
+
 /** Planos de mensalidade. */
 export const financePlansPath = (slug: string) => `/app/${slug}/finance/plans`;
 

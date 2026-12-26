@@ -647,7 +647,11 @@ it("ligar a um plano com desconto em reais: para no envio, e a recusa traz o que
     dueDay: "",
     notes: "",
   };
-  const stops = () => all("fieldset").map((group) => group.hasAttribute("disabled"));
+  // O de "Primeira mensalidade" vem dentro do que trava, e para com ele.
+  const stops = () =>
+    all("fieldset")
+      .filter((group) => !group.textContent.startsWith("Primeira mensalidade"))
+      .map((group) => group.hasAttribute("disabled"));
   await click("Ligar a um plano");
   expect(stops()).toEqual([false]);
   await send(all("form")[0]!, sent);

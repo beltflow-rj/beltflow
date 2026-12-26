@@ -155,6 +155,9 @@ describe("P6: chaves exatas de cada página do portal", () => {
           next_invoice_status: "open",
           next_invoice_overdue: true,
           today: "2026-12-19",
+          no_class_from: "2026-12-19",
+          no_class_until: "2026-12-20",
+          academy_phone: "21988887777",
         },
       ],
       error: null,
@@ -168,6 +171,10 @@ describe("P6: chaves exatas de cada página do portal", () => {
       uniq([
         "fullName",
         "today",
+        "noClass",
+        "noClass.from",
+        "noClass.until",
+        "academyPhone",
         "belt",
         "belt.track",
         "belt.color",
@@ -232,6 +239,9 @@ describe("P6: chaves exatas de cada página do portal", () => {
           next_invoice_status: null,
           next_invoice_overdue: null,
           today: "2026-12-19",
+          no_class_from: null,
+          no_class_until: null,
+          academy_phone: null,
         },
       ],
       error: null,
@@ -242,6 +252,8 @@ describe("P6: chaves exatas de cada página do portal", () => {
       nextClass: null,
       nextInvoice: null,
       weeksStreak: 0,
+      noClass: null,
+      academyPhone: null,
     });
   });
 

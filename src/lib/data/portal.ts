@@ -93,6 +93,13 @@ export type PortalOverview = {
     status: InvoiceStatus;
     overdue: boolean;
   } | null;
+  /**
+   * A parada que começa antes do próximo treino, só quando vale para todas as turmas do aluno (Sprint 19b). Nunca o
+   * motivo, que é só da equipe.
+   */
+  noClass: { from: string; until: string } | null;
+  /** O telefone da academia (Configurações), só dígitos; null: não há, e a tela não oferece nada. */
+  academyPhone: string | null;
 };
 
 type OverviewRow = {
@@ -120,6 +127,9 @@ type OverviewRow = {
   next_invoice_status: InvoiceStatus | null;
   next_invoice_overdue: boolean | null;
   today: string;
+  no_class_from: string | null;
+  no_class_until: string | null;
+  academy_phone: string | null;
 };
 
 export function mapOverview(r: OverviewRow): PortalOverview {
@@ -162,6 +172,11 @@ export function mapOverview(r: OverviewRow): PortalOverview {
             overdue: r.next_invoice_overdue === true,
           }
         : null,
+    noClass:
+      r.no_class_from && r.no_class_until
+        ? { from: r.no_class_from, until: r.no_class_until }
+        : null,
+    academyPhone: r.academy_phone || null,
   };
 }
 

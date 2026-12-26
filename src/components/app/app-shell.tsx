@@ -208,8 +208,9 @@ export function AppShell({
   const name = shell.user.fullName || shell.user.email;
   return (
     <div className="flex min-h-full flex-1">
+      {/* No papel, o menu não sai: só a página. */}
       {/* A coluna branca vai até o fim da página; o conteúdo dela fica preso no topo da tela. */}
-      <aside className="bg-sidebar text-sidebar-foreground border-border/70 hidden w-[17.5rem] shrink-0 border-r lg:block">
+      <aside className="bg-sidebar text-sidebar-foreground border-border/70 hidden w-[17.5rem] shrink-0 border-r lg:block print:hidden">
         <div className="sticky top-0 h-dvh overflow-y-auto">
           <SidebarPanel idPrefix="menu-lateral" {...shell} />
         </div>
@@ -220,7 +221,7 @@ export function AppShell({
         </MobileNav>
         <main
           id="conteudo"
-          className="mx-auto w-full max-w-[90rem] flex-1 px-4 pt-6 pb-12 sm:px-6 lg:px-10 lg:pt-10"
+          className="mx-auto w-full max-w-[90rem] flex-1 px-4 pt-6 pb-12 sm:px-6 lg:px-10 lg:pt-10 print:p-0"
         >
           {notice}
           {children}

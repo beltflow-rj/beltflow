@@ -5,6 +5,7 @@ import {
   dismissAlertAction,
   snoozeAlertAction,
 } from "@/features/actions/actions";
+import { setPlannedAbsenceAction } from "@/features/days/actions";
 import {
   alertPath,
   type AlertItem,
@@ -19,6 +20,7 @@ import type { AlertCardItem } from "./alerts-panel";
 import {
   alertLink,
   factText,
+  isAbsenceKind,
   isContactKind,
   lastContactText,
   missedRollWarning,
@@ -41,6 +43,7 @@ export function alertCardItem({
   withLink = true,
   withHistory = true,
   missedRolls = [],
+  canPlanAbsence = false,
 }: {
   slug: string;
   alert: AlertItem;
@@ -54,6 +57,8 @@ export function alertCardItem({
   withHistory?: boolean;
   /** As aulas da turma do aluno sem chamada no período do aviso (missedRollsOfAlerts). */
   missedRolls?: readonly MissedRoll[];
+  /** Quem vê combina ausência (can.managePlannedAbsence): o aviso de sumiço ganha "Avisou quando volta". */
+  canPlanAbsence?: boolean;
 }): AlertCardItem {
   const contactKind = isContactKind(alert.kind);
   const link = alertLink(slug, alert);
@@ -86,6 +91,10 @@ export function alertCardItem({
       act: contactKind ? actOnAlertAction.bind(null, slug, alert.id) : null,
       snooze: snoozeAlertAction.bind(null, slug, alert.id),
       dismiss: dismissAlertAction.bind(null, slug, alert.id),
+      away:
+        canPlanAbsence && isAbsenceKind(alert.kind) && alert.studentId
+          ? { action: setPlannedAbsenceAction.bind(null, slug, alert.studentId), today }
+          : null,
       snoozeOptions: snoozeOptions(today),
       snoozeRange: snoozeRange(today),
     },

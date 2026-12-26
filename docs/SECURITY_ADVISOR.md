@@ -97,6 +97,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.notice_settings(p_academy_id uuid)`
 - `public.open_session(p_class_id uuid, p_schedule_id uuid, p_session_date date, p_start_time time without time zone, p_duration_minutes smallint)`
 - `public.overdue_students(p_academy_id uuid)`
+- `public.planned_absences_on(p_academy_id uuid, p_on date, p_student_id uuid)`
 - `public.platform_academies_overview(p_status text, p_plan_code text)`
 - `public.platform_academy_events(p_academy_id uuid)`
 - `public.platform_academy_invoices(p_academy_id uuid)`

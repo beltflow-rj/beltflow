@@ -75,6 +75,8 @@ const CLOSE_REASON_TEXT: Record<string, string> = {
   not_certifiable: "a graduação não pede certificado",
   class_recovered: "a frequência da turma voltou ao limite",
   class_archived: "a turma foi arquivada",
+  planned_absence: "a ausência foi combinada",
+  no_class_days: "não houve aula nesses dias",
 };
 
 /** A frase de cada evento, sem repetir o nome de quem fez (vai na linha de baixo). */
