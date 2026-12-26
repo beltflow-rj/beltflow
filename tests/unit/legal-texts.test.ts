@@ -8,6 +8,7 @@ import {
   PORTAL_TERMS_VERSION_LABEL,
 } from "@/components/portal/terms";
 import { PORTAL_TABS } from "@/components/portal/view";
+import { COMPANY_PRIVACY, COMPANY_PRIVACY_VERSION } from "@/components/sales/privacy";
 import {
   SITE_CONSENT_TEXT,
   SITE_PRIVACY_VERSION,
@@ -62,6 +63,14 @@ describe("texto legal publicado não muda sem versão nova", () => {
     ];
     expect({ [SITE_PRIVACY_VERSION]: digest(text) }).toEqual({
       "2026-12-site-provisorio-2": "b308228403033e1d",
+    });
+  });
+});
+
+describe("política de privacidade da BeltFlow", () => {
+  it("o texto em vigor é o desta versão", () => {
+    expect({ [COMPANY_PRIVACY_VERSION]: digest(COMPANY_PRIVACY) }).toEqual({
+      "2026-12-beltflow-rascunho-2": "181fc8f73251f075",
     });
   });
 });

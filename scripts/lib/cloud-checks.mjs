@@ -77,8 +77,9 @@ export function linkedProjectRef() {
  * `supabase link`): as chaves do beltflow-dev não passam por chaves da produção. Com `siteUrl`, a
  * URL do app tem de ser exatamente essa (a de produção). Com `preview`, é o contrário: as variáveis
  * são das prévias, `projectRef` é o beltflow-dev e a URL do app não pode abrir a produção.
+ * `privacyDraft` diz se a política de privacidade ainda é rascunho; só pesa com a página de vendas ligada.
  * @param {Record<string, string | undefined>} env
- * @param {{ projectRef?: string, siteUrl?: string, preview?: boolean, localSecretKeySha256?: string }} [expected]
+ * @param {{ projectRef?: string, siteUrl?: string, preview?: boolean, localSecretKeySha256?: string, privacyDraft?: boolean }} [expected]
  */
 export function checkCloudEnv(env, expected = {}) {
   const localSecretKeySha256 = expected.localSecretKeySha256 ?? LOCAL_SECRET_KEY_SHA256;
@@ -113,6 +114,40 @@ export function checkCloudEnv(env, expected = {}) {
         "NEXT_PUBLIC_SITE_URL é a de produção: os links dos e-mails da prévia abririam o app de verdade",
       );
     }
+  }
+  // A página de vendas (src/lib/sales/gate.ts): sem SALES_PAGE, desligada. O número é o de src/lib/sales/contact.ts.
+  const salesOn = env.SALES_PAGE?.trim() === "on";
+  if (present("SALES_PAGE"))
+    add("SALES_PAGE", salesOn, 'só vale "on"; para desligar, apague a variável');
+  if (salesOn || present("NEXT_PUBLIC_SALES_WHATSAPP")) {
+    add(
+      "NEXT_PUBLIC_SALES_WHATSAPP",
+      /^55[1-9]{2}(?:9\d{8}|[2-5]\d{7})$/.test((env.NEXT_PUBLIC_SALES_WHATSAPP ?? "").trim()),
+      "precisa ser só dígitos, com 55 e DDD: sem isso, a página de vendas não aparece",
+    );
+  }
+  // Nas prévias o rascunho aparece, para revisar, e os avisos podem estar desligados.
+  if (salesOn && !expected.preview) {
+    add(
+      "política de privacidade pronta",
+      expected.privacyDraft === false,
+      'src/components/sales/privacy.ts ainda tem colchete ou a versão diz "rascunho": a página de vendas não aparece',
+    );
+    // A página promete os avisos no celular, e eles só saem com estas quatro (seção 6b do roteiro).
+    const promise =
+      "falta ou está errada, e a página de vendas promete os avisos no celular (seção 6b do roteiro)";
+    add(
+      "NEXT_PUBLIC_VAPID_PUBLIC_KEY",
+      /^B[\w-]{86}$/.test((env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "").trim()),
+      promise,
+    );
+    add("VAPID_PRIVATE_KEY", /^[\w-]{43}$/.test((env.VAPID_PRIVATE_KEY ?? "").trim()), promise);
+    add(
+      "VAPID_SUBJECT",
+      /^(mailto:[^\s@]+@[^\s@]+\.[^\s@]+|https:\/\/\S+)$/.test((env.VAPID_SUBJECT ?? "").trim()),
+      promise,
+    );
+    add("NOTICE_DISPATCH_SECRET", has("NOTICE_DISPATCH_SECRET"), promise);
   }
   if (has("NEXT_PUBLIC_SUPABASE_URL")) {
     let ok = false;

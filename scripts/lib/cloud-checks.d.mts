@@ -14,6 +14,7 @@ export function checkCloudEnv(
     siteUrl?: string;
     preview?: boolean;
     localSecretKeySha256?: string;
+    privacyDraft?: boolean;
   },
 ): Required<CheckResult>[];
 export function isProjectRef(value: string | undefined): boolean;
