@@ -1,10 +1,14 @@
 import { alertCard } from "./actions-helpers";
+import { cleanupCertificates, graduatedStudent } from "./certificates-helpers";
 import { expect, type Page, test } from "./fixtures";
 import {
+  DEMO,
+  DEMO_PASSWORD,
   expectNoHorizontalScroll,
   expectTapTarget,
   PASSWORD,
   signIn,
+  supabaseAs,
   uniqueSuffix,
   waitForHydration,
 } from "./helpers";
@@ -30,6 +34,8 @@ test.beforeEach(async ({ page, isMobile }) => {
   test.setTimeout(150_000);
   if (isMobile) await page.setViewportSize({ width: 320, height: 640 });
 });
+
+test.afterAll(cleanupCertificates);
 
 /** Liga a ficha de professor `fullName` ao acesso deste e-mail. */
 const linkTeacher = ({ academyId }: RollAcademy, fullName: string, email: string) =>
@@ -97,7 +103,8 @@ test("a chamada esquecida vem antes do aviso, com o nome de quem dá a aula; ao 
   );
   await expectTapTarget(card.getByRole("link", { name: "Ver o aviso mais urgente" }));
   await card.getByRole("link", { name: "Ver a frequência" }).click();
-  await expect(page.getByRole("button", { name: /^Abrir chamada/ })).toBeVisible();
+  await page.waitForURL(/\/attendance$/);
+  await expect(page.getByRole("button", { name: /^Abrir chamada/ }).first()).toBeVisible();
 });
 
 test("o professor vê a aula de outro dia que ainda pode fazer, e até quando", async ({ page }) => {
@@ -370,4 +377,26 @@ test("Certificados diz que grau não gera certificado, até a BeltFlow ligar a o
   await page.reload();
   await expect(page.getByRole("heading", { name: "Certificados", level: 1 })).toBeVisible();
   await expect(page.getByText(TEXT)).toHaveCount(0);
+});
+
+test("aprovado um grau, a ficha diz que ele não gera certificado; na troca de faixa, não", async ({
+  page,
+}) => {
+  const id = uniqueSuffix();
+  const owner = await supabaseAs(DEMO.owner, DEMO_PASSWORD);
+  const [degree, belt] = [
+    await graduatedStudent(owner, `Grau ${id}`, { to: { belt: "white", degree: 1 } }),
+    await graduatedStudent(owner, `Faixa ${id}`),
+  ];
+  const record = (studentId: string) => `/app/academia-demo/students/${studentId}`;
+  const notice = page.getByText(/^Graduação aprovada\./);
+  await signIn(page, DEMO.owner, DEMO_PASSWORD, { next: record(degree.studentId) });
+  await page.goto(`${record(degree.studentId)}?graduacao=aprovada`);
+  await expect(notice).toContainText(
+    "Esta academia emite certificado só na troca de faixa. Quem quiser o de grau pede em Fale com a BeltFlow.",
+  );
+  await expectNoHorizontalScroll(page);
+  await page.goto(`${record(belt.studentId)}?graduacao=aprovada`);
+  await expect(notice).toBeVisible();
+  await expect(notice).not.toContainText("certificado");
 });
