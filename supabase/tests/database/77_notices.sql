@@ -4,7 +4,7 @@
 --   K. limpeza, exclusão e Histórico.
 -- O relógio do envio é um parâmetro das funções private: as bordas do dia, do mês e do fuso são datas fixas.
 begin;
-select plan(180);
+select plan(183);
 
 create function pg_temp.u(p integer) returns uuid language sql immutable as $$ select ('00000000-0000-4000-8000-0000000000' || lpad(p::text, 2, '0'))::uuid $$;
 create function pg_temp.a() returns uuid language sql immutable as $$ select 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid $$;
@@ -497,6 +497,16 @@ insert into public.invoices (academy_id, student_id, subscription_id, plan_id, c
 select b.academy_id, b.student_id, b.id, b.plan_id, date_trunc('month', pg_temp.today() - 40)::date, pg_temp.today() - 40, 100, 0, 100, 0, 'open' from public.student_subscriptions b join public.students s on s.id = b.student_id where s.full_name = 'Aluno Em Atraso';
 select pg_temp.as_user(1);
 select results_eq($$ select count(*)::int, bool_and(has_more) from public.overdue_students(pg_temp.a()) $$, $$ values (500, true) $$, 'I8: com 501, vêm 500 e o aviso de que há mais');
+select is((select count(*)::int from public.overdue_students(pg_temp.a()) where student_id = pg_temp.s(1)), 0, 'I9: quem ficou de fora é o do atraso mais novo');
+reset role;
+-- Um deles deve também de ontem: no corte por mensalidade, essa ficaria de fora, e a mensagem pronta diria um valor menor.
+insert into public.invoices (academy_id, student_id, subscription_id, plan_id, competence, due_on, base_amount_cents, discount_cents, amount_cents, paid_cents, status)
+select b.academy_id, b.student_id, b.id, b.plan_id, date_trunc('month', pg_temp.today() - 1)::date, pg_temp.today() - 1, 100, 0, 100, 0, 'open'
+from public.student_subscriptions b where b.student_id = '5d000000-0000-4000-8000-000000000001';
+select pg_temp.as_user(1);
+select is((select count(*)::int from public.overdue_students(pg_temp.a()) x where x.student_id = '5d000000-0000-4000-8000-000000000001'), 2,
+  'I10: quem aparece vem com todas as mensalidades dele, mesmo as mais novas que as dos outros');
+select ok((select count(*) <= 500 and bool_and(has_more) from public.overdue_students(pg_temp.a())), 'I11: ainda até 500, dizendo que há mais');
 reset role;
 rollback to many;
 

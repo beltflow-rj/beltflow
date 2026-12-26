@@ -411,15 +411,28 @@ as $$
 #variable_conflict use_column
 declare
   v_today date;
+  v_shown uuid[];
+  v_more boolean;
 begin
   perform private.require_payment_mark(p_academy_id,
     private.require_read_role(p_academy_id, array['owner', 'financial', 'instructor']::public.academy_role[]));
   v_today := private.today_in(p_academy_id);
+  -- O corte é por aluno, e nunca no meio de um: a mensagem pronta diz tudo o que ele deve. Até 500 mensalidades, dos alunos
+  -- com o atraso mais antigo.
+  select coalesce(array_agg(w.student_id) filter (where w.fits), '{}'), coalesce(bool_or(not w.fits), false) into v_shown, v_more
+  from (
+    select i.student_id, sum(count(*)) over (order by min(i.due_on), i.student_id) <= 500
+                         or row_number() over (order by min(i.due_on), i.student_id) = 1 as fits
+    from public.invoices i
+    where i.academy_id = p_academy_id and i.status in ('open', 'partial') and i.due_on < v_today
+      and not private.is_erased_student(i.student_id)
+    group by i.student_id
+  ) w;
   return query
     select s.id, s.full_name, i.id, i.competence, i.amount_cents - i.paid_cents, i.due_on,
            case when m.minor then 'guardian' else 'student' end, c.name, case when c.blocked is null then c.phone end, c.blocked,
            -- Só o sim ou não: quantos são ao todo não sai daqui.
-           count(*) over () > 500
+           v_more
     from public.invoices i
     join public.students s on s.id = i.student_id and s.academy_id = i.academy_id
     cross join lateral (select private.is_minor_on(s.birth_date, v_today) as minor) m
@@ -438,9 +451,8 @@ begin
                   when (case when m.minor then g.phone else s.phone end) is null then 'no_phone' end as blocked
     ) c
     where i.academy_id = p_academy_id and i.status in ('open', 'partial') and i.due_on < v_today
-      and not private.is_erased_student(s.id)
-    order by i.due_on, s.full_name, i.id
-    limit 500;
+      and s.id = any (v_shown)
+    order by i.due_on, s.full_name, i.id;
 end;
 $$;
 
