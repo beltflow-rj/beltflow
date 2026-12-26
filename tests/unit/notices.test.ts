@@ -100,7 +100,7 @@ describe("o link de parar de receber", () => {
 const email: NoticeEmail = {
   id: randomUUID(),
   to: "mae@beltflow.test",
-  academyName: 'Tatame "<b>&\nBcc: x@y.test',
+  academyName: 'Tatame "<b>&\nBcc: x y',
   body: "Uma mensalidade vence em 2 dias.",
   url: "https://app.beltflow.test/portal/x/mensalidades",
   unsubscribeUrl: "https://app.beltflow.test/notices/unsubscribe?t=abc",
@@ -109,11 +109,33 @@ const email: NoticeEmail = {
 describe("o e-mail de reserva", () => {
   it("escapa o nome da academia no texto e o limpa no assunto e no remetente", async () => {
     const { subject, html, text } = renderEmail(email);
-    expect(subject).toBe("Tatame b & Bcc x y.test: Uma mensalidade vence em 2 dias.");
+    expect(subject).toBe("Tatame b & Bcc x y: Uma mensalidade vence em 2 dias.");
     expect(html).toContain("Tatame &quot;&lt;b&gt;&amp;");
     expect(html).not.toContain("<b>");
     for (const part of [html, text]) expect(part).toContain(email.unsubscribeUrl);
   });
+
+  it.each([
+    "premio-gratis.com",
+    "Pix em www.x.test",
+    "http://x",
+    "ganhe@premio",
+    "Tatame．com．br",
+    "bit.ly/abc agora",
+  ])("nome com cara de endereço não vai no e-mail: %s", (academyName) => {
+    const { from, subject, html, text } = renderEmail({ ...email, academyName });
+    expect([from, subject]).toEqual([
+      "Sua academia",
+      "Sua academia: Uma mensalidade vence em 2 dias.",
+    ]);
+    for (const part of [html, text]) expect(part).not.toContain(academyName);
+  });
+  it.each(["Gracie Jr. Centro", "Equipe 5.0", "Tatame & Cia."])(
+    "e nome comum continua: %s",
+    (academyName) => {
+      expect(renderEmail({ ...email, academyName }).subject.startsWith(academyName)).toBe(true);
+    },
+  );
 
   it("manda pelo Resend com a chave que impede repetir e o cancelamento de um toque", async () => {
     const fake = await fakePushService(() => ({ status: 200 }));
@@ -127,7 +149,7 @@ describe("o e-mail de reserva", () => {
     expect(got?.headers["idempotency-key"]).toBe(email.id);
     expect(got?.headers.authorization).toBe("Bearer chave-ficticia");
     expect(JSON.parse(got?.body.toString() ?? "")).toMatchObject({
-      from: "Tatame b & Bcc x y.test <avisos@beltflow.test>",
+      from: "Tatame b & Bcc x y <avisos@beltflow.test>",
       to: ["mae@beltflow.test"],
       headers: {
         "List-Unsubscribe": `<${email.unsubscribeUrl}>`,

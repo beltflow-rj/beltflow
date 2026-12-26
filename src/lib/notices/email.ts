@@ -31,11 +31,21 @@ const headerText = (text: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
+/**
+ * O dono escreve o nome da academia. Com cara de endereço, os programas de e-mail o transformariam num link, assinado pelo
+ * domínio da BeltFlow: nenhum pedaço dele vai no e-mail.
+ */
+const looksLikeAddress = (text: string) =>
+  /@|:\/\/|\bwww\b|[\p{L}\p{N}-]\.\p{L}{2,}/iu.test(text.normalize("NFKC"));
+
 export function renderEmail(email: NoticeEmail) {
-  const why = `Você recebe este e-mail porque tem acesso ao portal de ${email.academyName}.`;
-  const name = escapeHtml(email.academyName);
+  const hidden = looksLikeAddress(email.academyName);
+  const from = hidden ? "Sua academia" : headerText(email.academyName) || "Sua academia";
+  const why = `Você recebe este e-mail porque tem acesso ao portal ${hidden ? "da sua academia" : `de ${email.academyName}`}.`;
+  const name = escapeHtml(hidden ? from : email.academyName);
   return {
-    subject: `${headerText(email.academyName)}: ${email.body}`,
+    from,
+    subject: `${from}: ${email.body}`,
     text: `${email.body}\n\nVer no portal: ${email.url}\n\n${why}\nParar de receber: ${email.unsubscribeUrl}\n`,
     html: `<!doctype html><html lang="pt-BR"><body style="margin:0;padding:24px;background:#ffffff;color:#1a2230;font:16px/1.5 Arial,sans-serif">
 <div style="max-width:480px;margin:0 auto">
@@ -57,7 +67,7 @@ export function resendProvider(
   if (!key || !from || !/^[^\s@<>"]+@[^\s@<>"]+$/.test(from)) return null;
   return {
     async send(email) {
-      const { subject, text, html } = renderEmail(email);
+      const { from: name, subject, text, html } = renderEmail(email);
       let response: Response;
       try {
         response = await send("https://api.resend.com/emails", {
@@ -68,7 +78,7 @@ export function resendProvider(
             "Idempotency-Key": email.id,
           },
           body: JSON.stringify({
-            from: `${headerText(email.academyName)} <${from}>`,
+            from: `${name} <${from}>`,
             to: [email.to],
             subject,
             text,

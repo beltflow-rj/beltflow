@@ -293,6 +293,7 @@ Nenhum achado alto ou médio. Corrigidos: o nome de um ex-integrante da equipe B
 - **Disparo:** `POST /notices/dispatch`, só com o segredo, comparado em tempo constante. Sem o segredo no servidor, ninguém entra. Não recebe dado nenhum e responde só com números. No Supabase o segredo fica no Vault. **Aceito:** enquanto o pedido espera para sair, o pg_net o guarda por instantes numa tabela interna que a API não alcança.
 - **Chave de serviço:** agora em dois arquivos (`src/lib/public/lead-intake.ts` e `src/lib/notices/gateway.ts`), e com três portas a mais. Uma chave vazada consegue pedir os envios da hora, com o endereço dos aparelhos e o e-mail de quem receberia. Continua sem ler nenhuma tabela.
 - **"Parar de receber":** link assinado (HMAC), que só desliga. Quem o recebe encaminhado consegue desligar os e-mails daquela pessoa, e nada mais.
+- **Nome da academia no e-mail:** quem escreve é o dono. Com cara de endereço (site, e-mail, `www`), não vai no remetente, no assunto nem no texto: sai "Sua academia". Sem isso, um nome viraria link num e-mail assinado pela BeltFlow.
 - **Lista de quem atrasou:** o professor sem a marca, o administrador e outra academia são recusados. Sem totais, plano nem desconto, e as tabelas continuam fechadas ao professor. **Aceito, a pedido do fundador:** o professor liberado vê todos os atrasados, e não mais um aluno por vez.
 - **Recado para o aluno:** o financeiro não lê; não há edição; retirar fica no Histórico. Nenhuma função do recado lê `student_notes`.
 
