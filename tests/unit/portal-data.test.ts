@@ -396,6 +396,42 @@ describe("P6: chaves exatas de cada página do portal", () => {
     ]);
   });
 
+  it("o total dos filhos: soma o que falta de cada um que a conta vê, e separa o vencido", async () => {
+    const row = (status: string, amount_cents: number, paid_cents = 0, overdue = false) => ({
+      ...{ invoice_id: `${status}-${amount_cents}`, status, amount_cents, paid_cents, overdue },
+      // Um mês para cada linha.
+      ...{ competence: `2026-${amount_cents}`, due_on: "2027-01-10", payments: [], ...FORBIDDEN },
+    });
+    mocks.results.set("portal_invoices", {
+      data: [
+        row("open", 12000),
+        row("partial", 10000, 4000, true),
+        row("paid", 9000, 9000),
+        row("cancelled", 7000),
+      ],
+      error: null,
+    });
+    const child = (studentId: string, relation: "guardian" | "self" = "guardian") => ({
+      ...target.student,
+      studentId,
+      relation,
+    });
+    const portal = (...students: ReturnType<typeof child>[]) => ({
+      academy: target.academy,
+      students,
+    });
+    const family = await data.getFamilyOpen(portal(child("me", "self"), child("a"), child("b")));
+    expect(family).toEqual({ openCents: 36000, overdueCents: 12000 });
+    // Filho por filho, com o slug da URL: quem decide o que a conta vê é o banco. O próprio adulto não entra.
+    expect(mocks.rpc.mock.calls).toEqual(
+      ["a", "b"].map((id) => ["portal_invoices", { p_academy_slug: SLUG, p_student_id: id }]),
+    );
+    mocks.rpc.mockReset();
+    for (const students of [[child("a")], [child("me", "self"), child("a")], []])
+      expect(await data.getFamilyOpen(portal(...students))).toBeNull();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
   it("Certificados (só ativos; sem snapshot nem motivo de cancelamento)", async () => {
     mocks.results.set("portal_certificates", {
       data: [

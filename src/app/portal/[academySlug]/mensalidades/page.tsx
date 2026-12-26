@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 
+import { FamilyOpenLine } from "@/components/portal/family-open";
 import { PortalInvoices } from "@/components/portal/invoice-list";
 import { PortalPageTitle } from "@/components/portal/page-title";
 import { readStudentParam } from "@/components/portal/view";
 import { requirePortal } from "@/lib/auth/portal";
-import { listPortalInvoices } from "@/lib/data/portal";
+import { getFamilyOpen, listPortalInvoices } from "@/lib/data/portal";
+import { loadSection } from "@/lib/sections";
 
 export const metadata: Metadata = { title: "Mensalidades" };
 
@@ -16,7 +18,10 @@ export default async function PortalInvoicesPage({
   const { academySlug } = await params;
   const sp = await searchParams;
   const portal = await requirePortal(academySlug, readStudentParam(sp.aluno));
-  const invoices = await listPortalInvoices(portal);
+  const [invoices, family] = await Promise.all([
+    listPortalInvoices(portal),
+    loadSection(getFamilyOpen(portal)),
+  ]);
   return (
     <>
       <PortalPageTitle
@@ -25,6 +30,7 @@ export default async function PortalInvoicesPage({
         studentName={portal.student.studentName}
         forGuardian={portal.student.relation === "guardian"}
       />
+      <FamilyOpenLine family={family} className="bg-brand-soft mb-4 rounded-2xl px-4 py-3" />
       <PortalInvoices invoices={invoices} />
     </>
   );

@@ -18,6 +18,7 @@ import { addDaysIso } from "@/lib/classes/domain";
 import { isCertificateLogoPath, readCertificateLogo, toSnapshot } from "@/lib/data/certificates";
 import { isUuid } from "@/lib/data/classes";
 import { dbErrorKey } from "@/lib/errors";
+import { balanceCents } from "@/lib/finance/domain";
 import { BELT_LABELS, todayIn } from "@/lib/students/domain";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
@@ -375,6 +376,30 @@ export async function listPortalInvoices(target: PortalTarget): Promise<PortalIn
   });
   if (error) failPortal(error, "as mensalidades");
   return withoutReplaced((data ?? []).map(mapInvoice));
+}
+
+/** O que falta pagar dos filhos que a conta vê, somado, e quanto disso já venceu. Em centavos. */
+export type FamilyOpen = { openCents: number; overdueCents: number };
+
+/**
+ * A soma do que está em aberto de todos os filhos que a conta vê nesta academia, pelas mesmas mensalidades da página de
+ * cada um (o banco confere filho por filho). null para quem tem um filho só, ou nenhum: a página dele já diz.
+ */
+export async function getFamilyOpen(
+  portal: Pick<PortalSession, "academy" | "students">,
+): Promise<FamilyOpen | null> {
+  const children = portal.students.filter((s) => s.relation === "guardian");
+  if (children.length < 2) return null;
+  const invoices = await Promise.all(
+    children.map((student) => listPortalInvoices({ academy: portal.academy, student })),
+  );
+  const total: FamilyOpen = { openCents: 0, overdueCents: 0 };
+  for (const { status, amountCents, paidCents, overdue } of invoices.flat()) {
+    const left = balanceCents(status, amountCents, paidCents);
+    total.openCents += left;
+    if (overdue) total.overdueCents += left;
+  }
+  return total;
 }
 
 // ------------------------------------------------------------------ Certificados
