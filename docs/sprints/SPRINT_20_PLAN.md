@@ -1,6 +1,6 @@
 # Sprint 20 — O aplicativo da academia e os avisos no celular (plano)
 
-> 26/12/2026. Ideia do fundador: "teria a logo da academia, o nome (...) a gente não vai criar um aplicativo por academia, não, já tem a BeltFlow (...) e aí a gente usa a notificação no celular, em vez de pegar o WhatsApp". E o foco: "o professor receberia o aviso que aquele aluno atrasou (...) vai abrir o WhatsApp já com a mensagem pronta, e aí ele mesmo já envia". **Espera a aprovação dele.** Nada foi construído.
+> 26/12/2026. Ideia do fundador: "teria a logo da academia, o nome (...) a gente não vai criar um aplicativo por academia, não, já tem a BeltFlow (...) e aí a gente usa a notificação no celular, em vez de pegar o WhatsApp". E o foco: "o professor receberia o aviso que aquele aluno atrasou (...) vai abrir o WhatsApp já com a mensagem pronta, e aí ele mesmo já envia". **Aprovado em 26/12/2026** ("Show, gostei da ideia"), com o preço da personalização confirmado por ele: A7 e A8. As outras recomendações foram entendidas como aceitas, e isso foi dito a ele. Nada foi construído.
 
 ## A ideia
 Um sistema só, a BeltFlow, que se instala no celular com **o ícone, o nome e a cor de cada academia**. A equipe BeltFlow configura, o mestre manda um link no grupo, e o aluno instala pelo navegador, sem loja. Os avisos chegam como notificação, com o nome da academia.
@@ -47,8 +47,8 @@ Pede migration (aparelhos, preferências e registro de envio) e uma tarefa agend
 | A4 | A equipe da academia também usa o ícone dela? | Sim, o mesmo aplicativo |
 | A5 | E-mail de reserva? | Sim, para quem não ligou as notificações |
 | A6 | Quem escreve recado ao aluno? | Dono, administrador e professor. O aluno não responde por ali: evita virar outro chat |
-| A7 | Quanto custa a personalização? | **R$ 100, uma vez só,** no plano de R$ 79,90. Grátis nos de R$ 149,90 e R$ 299,90, para puxar a academia para cima, e grátis no piloto. Ideia do fundador, valor a confirmar |
-| A8 | E quem não quer pagar por ela? | Usa o aplicativo com o ícone e o nome da BeltFlow, com os mesmos avisos |
+| A7 | Quanto custa a personalização? | **R$ 100, uma vez só,** no plano de R$ 79,90. Grátis nos de R$ 149,90 e R$ 299,90, para puxar a academia para cima, e grátis no piloto. **Confirmado pelo fundador** |
+| A8 | E quem não quer pagar por ela? | Usa o aplicativo com o ícone e o nome da BeltFlow, com os mesmos avisos. **Confirmado:** "ninguém deixa de fechar por causa dos R$100" |
 | A9 | Entra antes do piloto? | Sim, logo depois da 19. É o que mais ajuda a vender |
 
 ## Limites

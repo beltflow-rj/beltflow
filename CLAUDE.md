@@ -48,7 +48,7 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
 - **Sprint 16 (do cadastro ao portal), aprovada em 24/12/2026 com as cinco recomendações:** concluída, em `develop` (PR #63, merge `e7cd1b8`), sem migration; decisões G1 em diante a confirmar (`docs/sprints/SPRINT_16.md`).
 - **Sprint 17 (da matrícula ao pagamento), aprovada em 25/12/2026 com as cinco recomendações:** concluída, em `develop` (PR #67, merge `42a0089`), sem migration; decisões P1 a P8 a confirmar (`docs/sprints/SPRINT_17.md`).
 - **Sprint 18 (o primeiro mês sem atrito), 25/12/2026:** escolhida e construída com a permissão geral dele; concluída, em `develop` (PR #68, merge `a228d98`); migration `20270101002100`, já no banco de teste; decisões S1 a S13 a confirmar (`docs/sprints/SPRINT_18.md`).
-- **Sprint 20 (o aplicativo da academia e os avisos no celular):** ideia do fundador de 26/12/2026, plano à espera da aprovação dele (`docs/sprints/SPRINT_20_PLAN.md`).
+- **Sprint 20 (o aplicativo da academia e os avisos no celular):** aprovada em 26/12/2026, começa depois da 19 (`docs/sprints/SPRINT_20_PLAN.md`).
 - **Ensaio da primeira semana do piloto (25 e 26/12/2026):** dá para começar; mais de 40 consertos, sem migration; decisões Y1 a Y7 e W1 a W19 a confirmar (`docs/sprints/PILOT_WEEK_REHEARSAL.md`).
 - **Sprint 19 (o dinheiro do dia e os dias sem aula), aprovada em 25/12/2026 com as seis recomendações:** em construção (`docs/sprints/SPRINT_19_PLAN.md`); a 19b tem quatro migrations.
 - **Pagamentos (fundador, 26/12/2026):** a BeltFlow não recebe pagamento de aluno (o dono, o financeiro e os professores que o dono liberar dão baixa); a assinatura das academias será pela **Stripe**, na 09b, depois do piloto (`docs/DECISIONS.md`, PG1 a PG3).
