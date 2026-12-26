@@ -61,7 +61,7 @@ process.on("exit", () => clones("drop", copy));
 process.on("SIGINT", () => process.exit(130));
 clones("test", copy);
 const database = `bf_${copy}`;
-if (psqlIn(LAST_MIGRATION, { database }) !== psqlIn(LAST_MIGRATION)) {
+if (psqlIn(LAST_MIGRATION, { database }) < psqlIn(LAST_MIGRATION)) {
   console.error(
     "O molde está atrás do banco local. Rode `node scripts/db-clones.mjs template` e repita.",
   );
