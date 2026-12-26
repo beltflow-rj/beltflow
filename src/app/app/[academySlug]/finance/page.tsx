@@ -1,4 +1,5 @@
 import {
+  CalendarClock,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
@@ -66,7 +67,13 @@ import {
   INVOICE_FILTER_LABELS,
   type InvoiceFilter,
 } from "@/lib/finance/domain";
-import { batchPaymentsPath, cashPath, financePath, financePlansPath } from "@/lib/finance/paths";
+import {
+  batchPaymentsPath,
+  cashPath,
+  financePath,
+  financePlansPath,
+  overduePath,
+} from "@/lib/finance/paths";
 import { dueSoonMessage, whatsappOffer } from "@/lib/finance/reminders";
 import { can } from "@/lib/permissions/roles";
 import { loadSection } from "@/lib/sections";
@@ -183,6 +190,14 @@ export default async function FinancePage({ params, searchParams }: Props) {
                 Caixa
               </Link>
             </Button>
+            {canManage ? (
+              <Button asChild variant="outline" className="h-12 rounded-full px-5">
+                <Link href={overduePath(slug)}>
+                  <CalendarClock aria-hidden />
+                  Quem atrasou
+                </Link>
+              </Button>
+            ) : null}
             {canManage ? (
               <WritableOnly>
                 <Button asChild variant="outline" className="h-12 rounded-full px-5">

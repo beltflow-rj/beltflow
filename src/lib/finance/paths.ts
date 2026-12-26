@@ -37,6 +37,9 @@ export const receivePath = (slug: string) => `/app/${slug}/receive`;
 export const receivedPath = (slug: string, day?: string) =>
   day ? `/app/${slug}/receive/received?day=${day}` : `/app/${slug}/receive/received`;
 
+/** "Quem atrasou" (Sprint 20b): para onde leva o aviso do celular (src/lib/notices/domain.ts usa o mesmo endereço). */
+export const overduePath = (slug: string) => `/app/${slug}/finance/overdue`;
+
 /** Planos de mensalidade. */
 export const financePlansPath = (slug: string) => `/app/${slug}/finance/plans`;
 

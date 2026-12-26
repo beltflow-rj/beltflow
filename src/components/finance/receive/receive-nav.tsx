@@ -1,14 +1,21 @@
 import Link from "next/link";
 
 import { LinkPending } from "@/components/app/link-pending";
-import { receivedPath, receivePath } from "@/lib/finance/paths";
+import { overduePath, receivedPath, receivePath } from "@/lib/finance/paths";
 import { cn } from "@/lib/utils";
 
-/** As duas telas de quem recebe: dar baixa e acertar com a academia. */
-export function ReceiveNav({ slug, current }: { slug: string; current: "receive" | "received" }) {
+/** As telas de quem recebe: dar baixa, acertar com a academia e ver quem atrasou. */
+export function ReceiveNav({
+  slug,
+  current,
+}: {
+  slug: string;
+  current: "receive" | "received" | "overdue";
+}) {
   const items = [
     { key: "receive", href: receivePath(slug), label: "Receber" },
     { key: "received", href: receivedPath(slug), label: "Recebi hoje" },
+    { key: "overdue", href: overduePath(slug), label: "Quem atrasou" },
   ] as const;
   return (
     <nav aria-label="Receber pagamentos" className="flex flex-wrap gap-2">
