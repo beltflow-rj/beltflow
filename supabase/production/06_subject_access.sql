@@ -391,7 +391,16 @@ with request as (
   where c.asked
   group by c.who, c.id, c.caution, coalesce(v.label, l.payload ->> 'action'), l.ip_address
   union all
+  select 16, c.who, max(m.created_at), 'student_message_recipients', c.id::text, 'Recados da equipe que esta conta pode ler no portal',
+         jsonb_build_object('Quantos', count(*), 'Desde', min(m.created_at)), c.caution
+  from account c cross join academy a join public.student_message_recipients w on w.user_id = c.id and w.academy_id = a.id
+  join public.student_messages m on m.id = w.message_id
+  where c.asked
+  group by c.who, c.id, c.caution
+  union all
   select 16, c.who, d.created_at, 'push_devices', d.id::text, 'Aparelho que recebe avisos', jsonb_build_object(
+           'Tipo de aparelho', case d.device when 'iphone' then 'iPhone' when 'ipad' then 'iPad' when 'android' then 'Android'
+             when 'computer' then 'Computador' else 'Outro' end,
            'Serviço do navegador', split_part(d.endpoint, '/', 3), 'Último registro', d.seen_at), c.caution
   from account c cross join academy a join public.push_devices d on d.user_id = c.id and d.academy_id = a.id
   where c.asked

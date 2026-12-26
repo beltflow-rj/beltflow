@@ -8,9 +8,22 @@ import { useOpenedBy } from "@/components/app/opened-by";
 import { FormMessage } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
 import type { ActionState } from "@/lib/forms";
-import { type DeviceState, undoDenied } from "@/lib/notices/device";
+import {
+  DEVICE_NAMES,
+  deviceKind,
+  type DeviceState,
+  type MyDevice,
+  undoDenied,
+} from "@/lib/notices/device";
 
-import { readDevice, turnOffDevice, turnOnDevice, VAPID_PUBLIC_KEY } from "./device-client";
+import {
+  readDevice,
+  readDevices,
+  turnOffDevice,
+  turnOnDevice,
+  VAPID_PUBLIC_KEY,
+} from "./device-client";
+import { DeviceList } from "./device-list";
 import { allowInvite, refuseInvite } from "./device-memory";
 
 function Status({
@@ -47,11 +60,17 @@ export function DeviceCard({
 }) {
   const userId = useOpenedBy();
   const [device, setDevice] = useState<DeviceState | null>(null);
+  const [devices, setDevices] = useState<readonly MyDevice[]>([]);
   const [reply, setReply] = useState<ActionState>({ status: "idle" });
   const [busy, setBusy] = useState(false);
 
   const read = useCallback(
-    () => readDevice(slug, userId).then((state) => setDevice(state)),
+    // A lista depois: a leitura deste aparelho pode mudar de quem ele é.
+    () =>
+      readDevice(slug, userId).then(async (state) => {
+        setDevice(state);
+        setDevices(await readDevices(slug, userId));
+      }),
     [slug, userId],
   );
   useEffect(() => {
@@ -73,6 +92,7 @@ export function DeviceCard({
     setDevice(result.device);
     setReply(result.reply);
     setBusy(false);
+    setDevices(await readDevices(slug, userId));
   };
 
   if (!VAPID_PUBLIC_KEY)
@@ -126,7 +146,7 @@ export function DeviceCard({
         <Status icon={<BellOff aria-hidden />} title="O aparelho está bloqueando os avisos">
           <p>Eles foram recusados antes. Para liberar:</p>
           <ol className="text-foreground grid list-decimal gap-1.5 pl-5">
-            {undoDenied(navigator.userAgent, appName).map((step) => (
+            {undoDenied(navigator.userAgent, appName, navigator.maxTouchPoints).map((step) => (
               <li key={step}>{step}</li>
             ))}
           </ol>
@@ -146,10 +166,14 @@ export function DeviceCard({
           </Button>
         </>
       ) : device === "old_iphone" ? (
-        <Status icon={<Smartphone aria-hidden />} title="O iPhone precisa de atualização">
+        <Status
+          icon={<Smartphone aria-hidden />}
+          title={`O ${DEVICE_NAMES[deviceKind(navigator.userAgent, navigator.maxTouchPoints)]} precisa de atualização`}
+        >
           <p>
-            Os avisos funcionam do iOS 16.4 em diante. Em Ajustes, toque em Geral e em Atualização
-            de Software. Se o aparelho não atualizar mais, os lembretes podem ir por e-mail.
+            Os avisos funcionam da versão 16.4 em diante. Em Ajustes, toque em Geral e em
+            Atualização de Software. Se o aparelho não atualizar mais, os lembretes podem ir por
+            e-mail.
           </p>
         </Status>
       ) : device === "unsupported" ? (
@@ -174,10 +198,13 @@ export function DeviceCard({
           </Button>
         </>
       )}
-      <p className="text-muted-foreground border-border/70 border-t pt-4 text-sm text-pretty">
-        Usa outro aparelho? Ligue e desligue nele. Perdeu um celular? Troque a senha em Minha conta:
-        ele sai da conta, e os avisos param.
-      </p>
+      <div className="border-border/70 grid gap-4 border-t pt-4">
+        <DeviceList slug={slug} devices={devices} onRemoved={read} />
+        <p className="text-muted-foreground text-sm text-pretty">
+          Outro aparelho se liga nele mesmo. Perdeu um celular? Desligue aqui e troque a senha em
+          Minha conta: ele sai da conta.
+        </p>
+      </div>
     </div>
   );
 }

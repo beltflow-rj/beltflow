@@ -26,6 +26,8 @@ create table public.push_devices (
   endpoint     text not null,
   p256dh       text not null,
   auth_secret  text not null,
+  -- O nome simples que a própria pessoa vê na lista dela. Sem modelo nem número: só um desta lista.
+  device       text not null default 'other',
   created_at   timestamptz not null default now(),
   seen_at      timestamptz not null default clock_timestamp(),
   constraint push_devices_academy_endpoint_key unique (academy_id, endpoint),
@@ -34,6 +36,7 @@ create table public.push_devices (
   constraint push_devices_endpoint check (char_length(endpoint) <= 1000 and endpoint ~
     '^https://(fcm\.googleapis\.com|([a-z0-9-]+\.)+push\.apple\.com|updates\.push\.services\.mozilla\.com|([a-z0-9-]+\.)+notify\.windows\.com)/[A-Za-z0-9._~:/?=&%+-]+$'),
   constraint push_devices_p256dh check (p256dh ~ '^B[A-Za-z0-9_-]{86}$'),
+  constraint push_devices_device check (device in ('iphone', 'ipad', 'android', 'computer', 'other')),
   constraint push_devices_auth check (auth_secret ~ '^[A-Za-z0-9_-]{22}$')
 );
 comment on table public.push_devices is
@@ -203,7 +206,8 @@ $$;
 -- -----------------------------------------------------------------------------
 -- 3. Aparelhos e preferências, da própria pessoa
 -- -----------------------------------------------------------------------------
-create function public.register_push_device(p_academy_slug text, p_endpoint text, p_p256dh text, p_auth text)
+create function public.register_push_device(p_academy_slug text, p_endpoint text, p_p256dh text, p_auth text,
+  p_device text default 'other')
 returns void
 language plpgsql volatile security definer set search_path = ''
 as $$
@@ -220,11 +224,11 @@ begin
   -- O aparelho é de quem o ligou por último: os avisos de quem usava antes param de chegar nele, em qualquer academia.
   delete from public.push_devices d where d.endpoint = p_endpoint and d.user_id <> v_uid;
   begin
-    insert into public.push_devices as d (academy_id, user_id, session_id, endpoint, p256dh, auth_secret)
-    values (v_academy, v_uid, v_session, p_endpoint, p_p256dh, p_auth)
+    insert into public.push_devices as d (academy_id, user_id, session_id, endpoint, p256dh, auth_secret, device)
+    values (v_academy, v_uid, v_session, p_endpoint, p_p256dh, p_auth, coalesce(p_device, 'other'))
     on conflict (academy_id, endpoint) do update
       set user_id = excluded.user_id, session_id = excluded.session_id, p256dh = excluded.p256dh,
-          auth_secret = excluded.auth_secret, seen_at = clock_timestamp();
+          auth_secret = excluded.auth_secret, device = excluded.device, seen_at = clock_timestamp();
   exception when check_violation or not_null_violation then
     raise exception 'push_device_invalid';
   end;
@@ -264,6 +268,34 @@ declare
 begin
   return exists (select 1 from private.live_devices(v_academy) d
                  where d.endpoint = p_endpoint and d.user_id = (select auth.uid()));
+end;
+$$;
+
+-- Os aparelhos ligados desta pessoa nesta academia, para ela desligar o que perdeu. Nunca o endereço: só o nome simples e
+-- desde quando. p_endpoint: o deste aparelho, para dizer qual é ele.
+create function public.my_push_devices(p_academy_slug text, p_endpoint text default null)
+returns table (id uuid, device text, created_at timestamptz, is_current boolean)
+language plpgsql stable security definer set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_academy uuid := private.notice_academy(p_academy_slug);
+begin
+  return query
+    select d.id, d.device, d.created_at, d.endpoint is not distinct from p_endpoint
+    from private.live_devices(v_academy) d
+    where d.user_id = (select auth.uid())
+    order by d.endpoint is not distinct from p_endpoint desc, d.created_at desc, d.id;
+end;
+$$;
+
+create function public.remove_my_push_device(p_id uuid)
+returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+begin
+  if (select auth.uid()) is null then raise exception 'not_authenticated'; end if;
+  delete from public.push_devices d where d.id = p_id and d.user_id = (select auth.uid());
 end;
 $$;
 
@@ -780,14 +812,17 @@ revoke all on function private.notice_kinds(), private.notice_enabled(uuid, text
   private.claim_academy_notices(uuid, timestamptz, boolean, integer, integer), private.purge_notices(timestamptz)
 from public, anon, authenticated, service_role;
 
-revoke all on function public.register_push_device(text, text, text, text), public.push_device_status(text, text),
+revoke all on function public.register_push_device(text, text, text, text, text), public.my_push_devices(text, text),
+  public.remove_my_push_device(uuid), public.push_device_status(text, text),
   public.settle_push_device(text), public.remove_push_device(text, text), public.my_notice_preferences(text), public.set_notice_preference(text, text, boolean),
   public.notice_settings(uuid), public.set_notice_setting(uuid, text, boolean), public.notice_reach(uuid),
   public.student_message_readers(uuid), public.overdue_students(uuid),
   public.claim_notices(timestamptz, boolean, integer, integer), public.report_notice(uuid, text, uuid[], integer),
   public.stop_notice_emails(uuid, uuid)
 from public, anon, authenticated, service_role;
-grant execute on function public.register_push_device(text, text, text, text) to authenticated;
+grant execute on function public.register_push_device(text, text, text, text, text) to authenticated;
+grant execute on function public.my_push_devices(text, text) to authenticated;
+grant execute on function public.remove_my_push_device(uuid) to authenticated;
 grant execute on function public.push_device_status(text, text) to authenticated;
 grant execute on function public.settle_push_device(text) to authenticated;
 grant execute on function public.remove_push_device(text, text) to authenticated;

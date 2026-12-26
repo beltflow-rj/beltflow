@@ -3,12 +3,19 @@
 import { isInstalledApp } from "@/components/academy-app/installed-app";
 import {
   deviceStatusAction,
+  listDevicesAction,
   registerDeviceAction,
   removeDeviceAction,
   renewDeviceAction,
 } from "@/features/notices/actions";
 import { type ActionState, readAction, settleFormAction } from "@/lib/forms";
-import { type DeviceState, deviceState, keyBytes } from "@/lib/notices/device";
+import {
+  type DeviceState,
+  deviceKind,
+  deviceState,
+  keyBytes,
+  type MyDevice,
+} from "@/lib/notices/device";
 
 import { remember, rememberedEndpoint } from "./device-memory";
 
@@ -38,16 +45,22 @@ const subscribe = (registration: ServiceWorkerRegistration) =>
 
 const deviceOf = (subscription: PushSubscription) => {
   const { endpoint, keys } = subscription.toJSON();
-  return { endpoint, p256dh: keys?.p256dh, auth: keys?.auth };
+  const device = deviceKind(navigator.userAgent, navigator.maxTouchPoints);
+  return { endpoint, p256dh: keys?.p256dh, auth: keys?.auth, device };
 };
 
 /** O registro deste navegador. Se ele trocou o endereço sozinho, conta ao servidor. */
-async function currentEndpoint(userId: string): Promise<string | null> {
-  const registration = await worker();
+async function currentEndpoint(userId: string, installed: boolean): Promise<string | null> {
+  // Numa aba comum, só olha: quem nunca instalou não ganha o script do aplicativo.
+  const registration = installed
+    ? await worker()
+    : await navigator.serviceWorker.getRegistration("/");
+  if (!registration) return null;
   let subscription = await registration.pushManager.getSubscription();
   const before = rememberedEndpoint();
   // Sumiu sem ninguém desligar: refaz. O servidor só aceita se o endereço velho ainda estava ligado para esta pessoa.
-  if (!subscription && before) subscription = await subscribe(registration).catch(() => null);
+  if (!subscription && before && installed)
+    subscription = await subscribe(registration).catch(() => null);
   if (!subscription) return null;
   if (before && before !== subscription.endpoint)
     await readAction(() => renewDeviceAction(userId, before, deviceOf(subscription)));
@@ -59,6 +72,7 @@ async function currentEndpoint(userId: string): Promise<string | null> {
 export async function readDevice(slug: string, userId: string): Promise<DeviceState> {
   const facts = {
     userAgent: navigator.userAgent,
+    touchPoints: navigator.maxTouchPoints,
     installed: isInstalledApp(),
     supported: supported(),
     permission: supported() ? Notification.permission : ("default" as const),
@@ -66,15 +80,19 @@ export async function readDevice(slug: string, userId: string): Promise<DeviceSt
   const before = deviceState({ ...facts, registered: true });
   if (before !== "on") return before;
   try {
-    const endpoint = await currentEndpoint(userId);
+    const endpoint = await currentEndpoint(userId, facts.installed);
     const registered = endpoint
       ? await readAction(() => deviceStatusAction(slug, userId, endpoint))
       : false;
     return deviceState({ ...facts, registered });
   } catch {
-    return "unknown";
+    return facts.installed ? "unknown" : "not_installed";
   }
 }
+
+/** Os aparelhos ligados desta pessoa nesta academia. Sem resposta, a lista não aparece. */
+export const readDevices = (slug: string, userId: string): Promise<MyDevice[]> =>
+  readAction(() => listDevicesAction(slug, userId, rememberedEndpoint())).catch(() => []);
 
 export type TurnOnResult = { device: DeviceState; reply: ActionState };
 
@@ -119,5 +137,7 @@ export async function turnOffDevice(slug: string, userId: string): Promise<TurnO
   const endpoint = rememberedEndpoint();
   if (!endpoint) return { device: "off", reply: { status: "idle" } };
   const reply = await settleFormAction(() => removeDeviceAction(slug, userId, endpoint));
-  return { device: reply.status === "success" ? "off" : "on", reply };
+  // Numa aba comum, desligado aqui só se liga de novo pelo aplicativo.
+  const off = isInstalledApp() ? "off" : "not_installed";
+  return { device: reply.status === "success" ? off : "on", reply };
 }

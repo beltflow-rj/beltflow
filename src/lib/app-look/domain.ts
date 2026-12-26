@@ -67,6 +67,10 @@ export function isAppleBrowser(userAgent: string | null | undefined): boolean {
   return /Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrom(e|ium)\//.test(ua);
 }
 
+/** O iPad se apresenta como um Mac: o toque na tela é o que diz que não é. */
+export const isTouchMac = (userAgent: string, touchPoints: number): boolean =>
+  /Macintosh/.test(userAgent) && touchPoints > 1;
+
 /** O manifest da academia. `team` só faz diferença fora dos aparelhos da Apple, onde um aplicativo serve a todos. */
 export function buildAppManifest({
   slug,

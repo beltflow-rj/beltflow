@@ -64,6 +64,7 @@ insert into guard_exceptions values
   ('public.set_support_message_status(uuid, text)', 'plataforma: marca a mensagem como vista ou resolvida'),
   -- Sprint 20b: desligar avisos é da pessoa e vale sempre; o envio (chave de serviço) só pega academia ativa.
   ('public.remove_push_device(text, text)', 'a pessoa desliga o próprio aparelho'),
+  ('public.remove_my_push_device(uuid)', 'a pessoa desliga um aparelho dela, de longe'),
   ('public.settle_push_device(text)', 'desliga o aparelho de quem usava este celular antes'),
   ('public.set_notice_preference(text, text, boolean)', 'a pessoa escolhe os próprios avisos'),
   ('public.stop_notice_emails(uuid, uuid)', 'parar de receber e-mail, sem login (chave de serviço)'),

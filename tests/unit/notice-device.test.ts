@@ -1,7 +1,11 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import {
+  DEVICE_NAMES,
   type DeviceFacts,
+  deviceKind,
   deviceState,
   isOldIphone,
   keyBytes,
@@ -13,9 +17,17 @@ import { summarizeReach } from "@/lib/notices/reach";
 
 const iphone = (version: string) =>
   `Mozilla/5.0 (iPhone; CPU iPhone OS ${version} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1`;
+const ipad = (version: string) =>
+  `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${version} Safari/605.1.15`;
 const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 7) Chrome/126.0 Mobile Safari/537.36";
 const facts = (over: Partial<DeviceFacts> = {}): DeviceFacts => ({
-  ...{ userAgent: ANDROID, installed: true, supported: true, permission: "granted" },
+  ...{
+    userAgent: ANDROID,
+    touchPoints: 5,
+    installed: true,
+    supported: true,
+    permission: "granted",
+  },
   ...{ registered: true, ...over },
 });
 
@@ -26,7 +38,25 @@ describe("este aparelho", () => {
     ["o servidor não respondeu: não afirma nada", { registered: null }, "unknown"],
     ["nunca perguntado", { permission: "default" }, "off"],
     ["recusado antes", { permission: "denied" }, "denied"],
-    ["no navegador, e não no aplicativo", { installed: false }, "not_installed"],
+    ["no navegador, e nunca ligado", { installed: false, registered: false }, "not_installed"],
+    ["ligado no aplicativo, visto numa aba comum", { installed: false }, "on"],
+    [
+      "aba comum, sem resposta do servidor",
+      { installed: false, registered: null },
+      "not_installed",
+    ],
+    ["aba comum, recusado", { installed: false, permission: "denied" }, "not_installed"],
+    ["iPad velho, que se diz Mac", { supported: false, userAgent: ipad("16.3") }, "old_iphone"],
+    [
+      "iPad novo, no Safari",
+      { supported: false, installed: false, userAgent: ipad("17.5") },
+      "not_installed",
+    ],
+    [
+      "Mac de verdade",
+      { supported: false, userAgent: ipad("16.3"), touchPoints: 0 },
+      "unsupported",
+    ],
     ["navegador sem avisos", { supported: false }, "unsupported"],
     ["iPhone velho", { supported: false, userAgent: iphone("16_3_1") }, "old_iphone"],
     // Mandar instalar não resolveria.
@@ -63,6 +93,27 @@ describe("este aparelho", () => {
     expect(undoDenied("Mozilla/5.0 (Windows NT 10.0) Chrome/126", "Onda").join(" ")).not.toContain(
       "dedo",
     );
+  });
+
+  it("o iPad que se diz Mac recebe os passos do iPad", () => {
+    expect(undoDenied(ipad("17.5"), "Onda", 5)[0]).toBe("Abra os Ajustes do iPad.");
+    expect(undoDenied(ipad("17.5"), "Onda", 0).join(" ")).toMatch(/Clique/);
+    expect(undoDenied(iphone("17_5"), "Onda")[0]).toBe("Abra os Ajustes do iPhone.");
+  });
+
+  it("o nome simples do aparelho, na lista da pessoa", () => {
+    const kinds = [iphone("17_5"), ipad("17.5"), ANDROID, "Mozilla/5.0 (Windows NT 10.0)", "?"];
+    expect(kinds.map((ua) => deviceKind(ua, 5))).toEqual([
+      "iphone",
+      "ipad",
+      "android",
+      "computer",
+      "other",
+    ]);
+    expect(deviceKind(ipad("17.5"), 0)).toBe("computer");
+    const sql = readFileSync("supabase/migrations/20270101002900_notices.sql", "utf8");
+    const list = /push_devices_device check \(device in \(([^)]*)\)/.exec(sql)?.[1] ?? "";
+    expect([...list.matchAll(/'(\w+)'/g)].map((m) => m[1])).toEqual(Object.keys(DEVICE_NAMES));
   });
 
   it("a chave do servidor vira os bytes que o navegador pede", () => {

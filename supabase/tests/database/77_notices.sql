@@ -4,7 +4,7 @@
 --   K. limpeza, exclusão e Histórico.
 -- O relógio do envio é um parâmetro das funções private: as bordas do dia, do mês e do fuso são datas fixas.
 begin;
-select plan(183);
+select plan(190);
 
 create function pg_temp.u(p integer) returns uuid language sql immutable as $$ select ('00000000-0000-4000-8000-0000000000' || lpad(p::text, 2, '0'))::uuid $$;
 create function pg_temp.a() returns uuid language sql immutable as $$ select 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid $$;
@@ -134,6 +134,27 @@ select throws_ok($$ select public.register_push_device('aviso-a', pg_temp.ep('q'
 reset role;
 delete from public.push_devices;
 select pg_temp.device(n) from unnest(array[1, 2, 3, 4, 5, 10, 11]) n;
+
+-- B2. Os aparelhos da pessoa ----------------------------------------------------------------------
+select pg_temp.as_user(10);
+select public.register_push_device('aviso-a', pg_temp.ep('d10'), pg_temp.pk(), pg_temp.ak(), 'android');
+select public.register_push_device('aviso-a', pg_temp.ep('lista'), pg_temp.pk(), pg_temp.ak(), 'iphone');
+select results_eq($$ select device, is_current, created_at <= now() from public.my_push_devices('aviso-a', pg_temp.ep('d10')) $$, $$ values ('android', true, true), ('iphone', false, true) $$,
+  'B19: a pessoa vê os dela, com um nome simples, e qual é este');
+select set_eq($$ select unnest(p.proargnames[3:]) from pg_proc p where p.oid = 'public.my_push_devices(text, text)'::regprocedure $$, array['id', 'device', 'created_at', 'is_current'], 'B20: e nunca o endereço');
+create temporary table other_device on commit drop as select id from public.my_push_devices('aviso-a', pg_temp.ep('d10')) where not is_current;
+grant select on other_device to authenticated;
+select throws_ok($$ select public.register_push_device('aviso-a', pg_temp.ep('lista'), pg_temp.pk(), pg_temp.ak(), 'celular do João') $$, 'P0001', 'push_device_invalid', 'B21: o nome é um de uma lista, sem texto livre');
+select pg_temp.as_user(11);
+select is((select count(*)::int from public.my_push_devices('aviso-a') d where d.id in (select id from other_device)), 0, 'B22: outra pessoa não vê');
+select public.remove_my_push_device(id) from other_device;
+select pg_temp.as_user(10);
+select is((select count(*)::int from public.my_push_devices('aviso-a')), 2, 'B23: nem desliga');
+select public.remove_my_push_device(id) from other_device;
+select results_eq($$ select device from public.my_push_devices('aviso-a') $$, $$ values ('android') $$, 'B24: ela mesma desliga o outro, de longe');
+select pg_temp.as_user(6);
+select throws_ok($$ select * from public.my_push_devices('aviso-a') $$, 'P0001', 'not_found', 'B25: quem é de outra academia não entra');
+reset role;
 
 -- C. Preferências ---------------------------------------------------------------------------------
 create function pg_temp.kinds() returns text language sql stable as $$ select string_agg(kind || case when not academy_on then '(off)' else '' end || case when wanted then '' else '(mudo)' end, ' ') from public.my_notice_preferences('aviso-a') $$;

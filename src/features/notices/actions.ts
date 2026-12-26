@@ -7,9 +7,11 @@ import { isOtherAccount, refuseOtherAccount } from "@/features/auth/other-accoun
 import { requireAcademy } from "@/lib/data/academies";
 import {
   myNoticeAcademies,
+  myPushDevices,
   pushDeviceSchema,
   pushDeviceStatus,
   registerPushDevice,
+  removeListedDevice,
   removePushDevice,
   renewPushDevice,
   settlePushDevice,
@@ -24,9 +26,11 @@ import {
   portalNoticesPath,
   teamNoticesPath,
 } from "@/lib/notices/domain";
+import type { MyDevice } from "@/lib/notices/device";
 import { can } from "@/lib/permissions/roles";
 import { pushEndpoint } from "@/lib/push/endpoint";
 import { createClient } from "@/lib/supabase/server";
+import { uuidSchema } from "@/lib/validations/schemas";
 
 // Os avisos (Sprint 20b). As da pessoa servem à equipe e ao portal: a academia sai das que ela tem (myNoticeAcademies), e o
 // banco confere de novo. O aparelho vem do navegador, com o endereço conferido aqui e na trava da tabela. Nada vai para o log.
@@ -82,6 +86,33 @@ export async function settleDeviceAction(userId: string, endpoint: unknown): Pro
   if (typeof endpoint !== "string" || pushEndpoint(endpoint) === null) return;
   if (await isOtherAccount(userId)) return;
   await settlePushDevice(endpoint);
+}
+
+/** Os aparelhos ligados da pessoa. Nunca o endereço de nenhum. */
+export async function listDevicesAction(
+  slug: string,
+  userId: string,
+  endpoint: unknown,
+): Promise<MyDevice[]> {
+  if (await isOtherAccount(userId)) return [];
+  const own = await ownAcademy(slug);
+  return (await myPushDevices(own, typeof endpoint === "string" ? endpoint : null)) ?? [];
+}
+
+/** Desliga, daqui, outro aparelho da pessoa. O banco só apaga o que é dela. */
+export async function removeListedDeviceAction(
+  slug: string,
+  userId: string,
+  id: unknown,
+): Promise<ActionState> {
+  const refused = await refuseOtherAccount(userId, "o aparelho não foi desligado");
+  if (refused) return refused;
+  await ownAcademy(slug);
+  const device = uuidSchema.safeParse(id);
+  if (!device.success) return refusal("not_found");
+  const error = await removeListedDevice(device.data);
+  if (error) return { status: "error", message: translateDbError(error) };
+  return { status: "success", message: "Desligado. Os avisos não chegam mais nele." };
 }
 
 /** Desliga este aparelho nesta academia. */

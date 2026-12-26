@@ -3679,6 +3679,7 @@ describe("guarda de escrita da academia suspensa (Sprint 09a)", () => {
     unlink_guardian: "LGPD: desfazer o vínculo do responsável",
     // Sprint 20b.
     remove_push_device: "a pessoa desliga o próprio aparelho",
+    remove_my_push_device: "a pessoa desliga um aparelho dela, de longe",
     settle_push_device: "desliga o aparelho de quem usava este celular antes",
     set_notice_preference: "a pessoa escolhe os próprios avisos",
     stop_notice_emails: "parar de receber e-mail, sem login (chave de serviço)",

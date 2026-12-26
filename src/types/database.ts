@@ -1573,14 +1573,14 @@ isOneToOne: false
                   ]
                 },"push_devices": {
                   Row: {
-                    "academy_id": string,"auth_secret": string,"created_at": string,"endpoint": string,"id": string,"p256dh": string,"seen_at": string,"session_id": string,"user_id": string
+                    "academy_id": string,"auth_secret": string,"created_at": string,"device": string,"endpoint": string,"id": string,"p256dh": string,"seen_at": string,"session_id": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "academy_id": string,"auth_secret": string,"created_at"?: string,"endpoint": string,"id"?: string,"p256dh": string,"seen_at"?: string,"session_id": string,"user_id": string
+                    "academy_id": string,"auth_secret": string,"created_at"?: string,"device"?: string,"endpoint": string,"id"?: string,"p256dh": string,"seen_at"?: string,"session_id": string,"user_id": string
                   }
                   Update: {
-                    "academy_id"?: string,"auth_secret"?: string,"created_at"?: string,"endpoint"?: string,"id"?: string,"p256dh"?: string,"seen_at"?: string,"session_id"?: string,"user_id"?: string
+                    "academy_id"?: string,"auth_secret"?: string,"created_at"?: string,"device"?: string,"endpoint"?: string,"id"?: string,"p256dh"?: string,"seen_at"?: string,"session_id"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -1714,6 +1714,38 @@ isOneToOne: false
     },{
       foreignKeyName: "student_imports_undone_by_fkey"
       columns: ["undone_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"student_message_recipients": {
+                  Row: {
+                    "academy_id": string,"message_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"message_id": string,"user_id": string
+                  }
+                  Update: {
+                    "academy_id"?: string,"message_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "student_message_recipients_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: false
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "student_message_recipients_message_id_fkey"
+      columns: ["message_id"]
+isOneToOne: false
+      referencedRelation: "student_messages"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "student_message_recipients_user_id_fkey"
+      columns: ["user_id"]
 isOneToOne: false
       referencedRelation: "profiles"
       referencedColumns: ["id"]
@@ -2318,6 +2350,11 @@ isOneToOne: false
               "active_students": number,"current_price_cents": number,"discount_cents": number,"discount_percent": number,"discount_until": string,"due_day": number,"effective_status": string,"features": (string)[],"open_cents": number,"payment_instructions": string,"pilot_until": string,"plan_code": string,"plan_name": string,"price_cents": number,"student_limit": number,"support_contact": string,"suspended_reason": string,"trial_days_left": number,"trial_ends_on": string
             }[]
                            },
+"my_push_devices":
+{ Args: { "p_academy_slug": string,"p_endpoint"?: string }; Returns: {
+              "created_at": string,"device": string,"id": string,"is_current": boolean
+            }[]
+                           },
 "my_received_payments":
 { Args: { "p_academy_id": string,"p_on": string }; Returns: {
               "amount_cents": number,"competence": string,"method": Database["public"]['Enums']["payment_method"],"payment_id": string,"received_total_cents": number,"recorded_at": string,"reversed": boolean,"reversed_total_cents": number,"student_name": string
@@ -2511,7 +2548,7 @@ isOneToOne: false
 { Args: { "p_academy_id": string }; Returns: number
                            },
 "register_push_device":
-{ Args: { "p_academy_slug": string,"p_auth": string,"p_endpoint": string,"p_p256dh": string }; Returns: undefined
+{ Args: { "p_academy_slug": string,"p_auth": string,"p_device"?: string,"p_endpoint": string,"p_p256dh": string }; Returns: undefined
                            },
 "reissue_owner_invitation":
 { Args: { "p_academy_id": string,"p_email": string }; Returns: {
@@ -2523,6 +2560,9 @@ isOneToOne: false
                            },
 "remove_member":
 { Args: { "p_membership_id": string }; Returns: undefined
+                           },
+"remove_my_push_device":
+{ Args: { "p_id": string }; Returns: undefined
                            },
 "remove_no_class_days":
 { Args: { "p_academy_id": string,"p_id": string }; Returns: undefined

@@ -5,7 +5,7 @@ import { type ReactNode, useState, useSyncExternalStore } from "react";
 
 import { CopyButton } from "@/components/copy-button";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { type InstallDevice, installDevice } from "@/lib/app-look/domain";
+import { type InstallDevice, installDevice, isTouchMac } from "@/lib/app-look/domain";
 import { cn } from "@/lib/utils";
 
 import { isInstalledApp } from "./installed-app";
@@ -222,10 +222,9 @@ export function InstallGuide({
     () => false,
   );
   const opened = useSyncExternalStore(never, isInstalledApp, () => false);
-  // O iPad se apresenta como um Mac: o toque na tela é o que diz que não é.
   const tablet = useSyncExternalStore(
     never,
-    () => /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1,
+    () => isTouchMac(navigator.userAgent, navigator.maxTouchPoints),
     () => false,
   );
   const { device, inside, otherBrowser, samsung } = tablet
