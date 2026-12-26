@@ -2,6 +2,7 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  Banknote,
   CircleX,
   HandCoins,
   Info,
@@ -28,6 +29,7 @@ import { InvoiceCard } from "@/components/finance/invoices/invoice-card";
 import { InvoiceRows } from "@/components/finance/invoices/invoice-rows";
 import { ReviewGroup } from "@/components/finance/invoices/review-group";
 import {
+  dueSoonText,
   emptyInvoicesState,
   FILTER_ORDER,
   FINANCE_SEARCH_MAX,
@@ -47,6 +49,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { requireAcademy } from "@/lib/data/academies";
 import {
+  countDueSoon,
   getFinanceSettings,
   getFinanceSummary,
   listInvoices,
@@ -61,7 +64,8 @@ import {
   INVOICE_FILTER_LABELS,
   type InvoiceFilter,
 } from "@/lib/finance/domain";
-import { batchPaymentsPath, financePath, financePlansPath } from "@/lib/finance/paths";
+import { batchPaymentsPath, cashPath, financePath, financePlansPath } from "@/lib/finance/paths";
+import { dueSoonMessage, whatsappOffer } from "@/lib/finance/reminders";
 import { can } from "@/lib/permissions/roles";
 import { loadSection } from "@/lib/sections";
 import { cn } from "@/lib/utils";
@@ -95,6 +99,8 @@ export default async function FinancePage({ params, searchParams }: Props) {
   const status = parseInvoiceFilter(sp.status);
   const q = parseFinanceSearch(sp.q);
   const filtered = status !== "all" || q !== "";
+  /** De qualquer mês: o escolhido no alto da tela não vale para esta lista. */
+  const dueSoon = status === "due_soon";
   const monthLabel = formatCompetence(view.competence);
   const currentMonth = competenceMonth(settings.currentCompetence);
   const canGenerate = canManage && canGenerateCompetence(view.competence, settings.today);
@@ -106,7 +112,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
   // Quem parou e ainda deve sai da própria lista, com busca ou sem ela. Num filtro mais estreito ela não tem todos, e
   // as que faltam receber do mês vêm à parte.
   const listHasAll = status === "all" || status === "pending";
-  const [list, summary, pending, preview, withoutPlan] = await Promise.all([
+  const [list, summary, pending, preview, withoutPlan, soon] = await Promise.all([
     listInvoices(academy.id, { competence: view.competence, filter: status, q }),
     loadSection(getFinanceSummary(academy.id, view.competence)),
     listHasAll
@@ -118,6 +124,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
     canGenerate
       ? loadSection(listWithoutPlan(academy.id, view.competence, settings.today))
       : Promise.resolve(null),
+    loadSection(countDueSoon(academy.id, settings.today)),
   ]);
   const previewValue = preview?.ok ? preview.value : null;
   const today = list.today;
@@ -131,6 +138,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
     list.items.length === 0
       ? emptyInvoicesState({
           filtered,
+          dueSoon: dueSoon && q === "",
           canManage,
           monthLabel,
           maxCompetence: settings.maxCompetence,
@@ -148,6 +156,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
     ? {
         all: summary.value.invoicesCount + summary.value.cancelledCount,
         pending: summary.value.openCount + summary.value.partialCount,
+        ...(soon.ok ? { due_soon: soon.value } : {}),
         overdue: summary.value.overdueCount,
         open: summary.value.openCount,
         partial: summary.value.partialCount,
@@ -167,6 +176,12 @@ export default async function FinancePage({ params, searchParams }: Props) {
         }
         action={
           <>
+            <Button asChild variant="outline" className="h-12 rounded-full px-5">
+              <Link href={cashPath(slug)}>
+                <Banknote aria-hidden />
+                Caixa
+              </Link>
+            </Button>
             {canManage ? (
               <WritableOnly>
                 <Button asChild variant="outline" className="h-12 rounded-full px-5">
@@ -278,6 +293,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
           summary={summary.value}
           monthLabel={monthLabel}
           overdueHref={`${href({ status: "overdue", q: "" })}#${INVOICE_LIST_ID}`}
+          cashHref={cashPath(slug)}
         />
       ) : (
         <Card className="px-5 sm:px-6">
@@ -335,9 +351,14 @@ export default async function FinancePage({ params, searchParams }: Props) {
             tabIndex={-1}
             className="flex flex-wrap items-baseline gap-x-2 text-xl font-extrabold tracking-[-0.02em]"
           >
-            Mensalidades de {monthLabel}
+            {dueSoon ? "Vence em breve" : `Mensalidades de ${monthLabel}`}
             <span className="text-muted-foreground text-sm font-medium tabular-nums">{found}</span>
           </h2>
+          {dueSoon ? (
+            <p className="text-muted-foreground -mt-2 max-w-[65ch] text-sm text-pretty">
+              {dueSoonText(today)}
+            </p>
+          ) : null}
 
           {/* Mês sem nenhuma mensalidade (e sem filtro): busca e filtros não teriam o que achar. */}
           {list.items.length === 0 && !filtered ? null : (
@@ -459,9 +480,16 @@ export default async function FinancePage({ params, searchParams }: Props) {
                   key={invoice.id}
                   slug={slug}
                   invoice={invoice}
-                  monthLabel={monthLabel}
+                  monthLabel={formatCompetence(invoice.competence)}
                   canManage={canManage}
                   today={today}
+                  reminder={
+                    invoice.contact &&
+                    whatsappOffer(
+                      invoice.contact,
+                      dueSoonMessage(invoice, invoice.contact, academy.name),
+                    )
+                  }
                 />
               ))}
             </ul>
