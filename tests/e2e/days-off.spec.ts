@@ -154,6 +154,9 @@ test.describe("dias sem aula", () => {
     await taps.press(registerButton(page));
     const done = page.getByRole("status").filter({ hasText: "Registrado: sem aula" });
     await expect(done).toContainText(`de ${dm(from)} a ${dm(to)}, para toda a academia.`);
+    // O formulário voltou ao começo: o foco vai para a resposta, e não para o botão, lá embaixo.
+    await expect(done).toBeFocused();
+    await expect(done).toBeInViewport();
     test
       .info()
       .annotations.push({ type: "toques: recesso de 14 aulas", description: `${taps.count}` });

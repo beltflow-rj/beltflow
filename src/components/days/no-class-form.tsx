@@ -4,7 +4,13 @@ import { CalendarOff, Megaphone } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 
-import { Field, FormMessage, SubmitButton, useFormError } from "@/components/forms/form-parts";
+import {
+  Field,
+  focusReply,
+  FormMessage,
+  SubmitButton,
+  useFormError,
+} from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
 import type { NoClassReply } from "@/features/days/actions";
 import {
@@ -82,6 +88,12 @@ export function NoClassForm({
   useEffect(() => {
     if (form.current) setDraft(readValues(new FormData(form.current)));
   }, [state]);
+  // Registrado, o formulário volta ao começo e o foco se perderia: ele vai para a resposta, no alto, junto do recado.
+  const reply = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (state.status === "success")
+      focusReply(reply.current?.querySelector<HTMLElement>('[role="status"]') ?? null);
+  }, [state]);
   const { message } = useFormError(
     state,
     () => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? null,
@@ -101,7 +113,7 @@ export function NoClassForm({
   return (
     <div className="grid min-w-0 gap-5">
       {state.status === "success" ? (
-        <div className="grid gap-3">
+        <div ref={reply} className="grid gap-3">
           <FormMessage state={state} />
           {href ? (
             <div className="bg-brand-soft/60 grid gap-3 rounded-2xl p-4">
