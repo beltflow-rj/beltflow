@@ -23,6 +23,7 @@ import {
   ok,
   verifyByApi,
 } from "./portal-invites-helpers";
+import { psql } from "./site-helpers";
 
 // O que o ensaio da primeira semana do piloto encontrou no financeiro e no portal das famílias: quem parou e ainda
 // deve, de quem são as mensalidades a gerar, a troca de plano antes do primeiro mês, a conta nova e o total de quem tem
@@ -346,6 +347,30 @@ test("a mãe de dois: a conta nova manda abrir o e-mail, o link serve de novo, e
   await expect(page.getByRole("heading", { level: 2, name: LABEL })).toHaveCount(1);
   await expect(page.getByText("Cancelada")).toHaveCount(0);
   await expectNoHorizontalScroll(page);
+
+  // Este filho em dia e o irmão em aberto: o total vem com o telefone da academia, uma vez só.
+  psql(
+    `update public.academy_settings set phone = '2126223040' where academy_id = '${academy.academyId}'`,
+  );
+  ok(
+    await academy.owner.rpc("record_payment", {
+      p_invoice_id: (await invoicesOf(academy, kids[0]!)).find((i) => i.status === "open")!.id,
+      p_amount_cents: 12000,
+      p_paid_on: todayInAcademy(),
+      p_method: "pix",
+      p_reference: none,
+      p_request_id: crypto.randomUUID(),
+    }),
+  );
+  const left = "Em aberto dos seus filhos: R$ 120,00. Nada venceu ainda.";
+  for (const path of ["", "/mensalidades"]) {
+    await page.goto(`/portal/${academy.slug}${path}?aluno=${kids[0]}`);
+    await expect(page.getByText(left)).toBeVisible();
+    const call = page.getByRole("link", { name: /^Ligar para a academia/ });
+    await expect(call).toHaveCount(1);
+    await expectTapTarget(call);
+    await expectNoHorizontalScroll(page);
+  }
 });
 
 test("a mãe de um filho só não vê a soma", async ({ page }) => {

@@ -169,6 +169,23 @@ describe("Receber", () => {
       expect(box.textContent).toContain(said);
   });
 
+  it.each([
+    [
+      "100.5",
+      "Escreva o valor só com números e vírgula nos centavos, com até 2 casas. Ex.: 180,50.",
+    ],
+    ["0", "Informe um valor maior que zero."],
+    ["", "Informe um valor maior que zero."],
+    ["1.005", "O valor passa do que falta pagar nesta mensalidade."],
+  ])("o valor %s é recusado com a frase certa, e nada vai ao servidor", async (amount, why) => {
+    await openForm();
+    await choose("method", "pix");
+    await type("amount", amount);
+    await press("Registrar");
+    expect(box.textContent).toContain(why);
+    expect(server.payments).toEqual([]);
+  });
+
   it("o valor já vem, a forma se escolhe, e a frase repete nome, mês e valor antes de gravar", async () => {
     await openForm();
     expect(props(input("amount")).value).toBe("120,00");

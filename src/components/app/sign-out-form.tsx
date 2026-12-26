@@ -8,14 +8,18 @@ import { rollStore } from "@/components/classes/roll-store";
 import { forgetDevice } from "@/components/notices/device-memory";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { deviceStorage } from "@/lib/whatsapp-opened";
 
 /** Texto quando o aparelho sabe que está sem rede: o pedido nem sairia, e a sessão ficaria. `button`: o nome na tela. */
 export const signOutOffline = (button: string) =>
   `Sem conexão: não foi possível sair. Conecte-se e toque em ${button} de novo.`;
 
+const CLEARED = ["beltflow.roll-", "beltflow.batch-payments.", "beltflow.whatsapp-opened."];
+
 /**
  * Apaga o que a chamada guardou nesta aba (id de aba e fila de marcações sem confirmação, com nomes
- * de alunos avulsos) e as marcas de "Registrar vários pagamentos": depois do "Sair", o próximo usuário do aparelho não lê nada do anterior
+ * de alunos avulsos) e as marcas de "Registrar vários pagamentos", e, no aparelho (localStorage), as horas em que
+ * as conversas do WhatsApp foram abertas: depois do "Sair", o próximo usuário do aparelho não lê nada do anterior
  * (SEC-AO-01). Só depois de a pessoa confirmar a saída: recusando, a fila continua e é enviada.
  */
 export function clearRollStorage(storage: Storage | undefined = globalThis.sessionStorage) {
@@ -24,8 +28,7 @@ export function clearRollStorage(storage: Storage | undefined = globalThis.sessi
     const keys: string[] = [];
     for (let i = 0; i < storage.length; i += 1) {
       const key = storage.key(i);
-      if (key?.startsWith("beltflow.roll-") || key?.startsWith("beltflow.batch-payments."))
-        keys.push(key);
+      if (CLEARED.some((prefix) => key?.startsWith(prefix))) keys.push(key!);
     }
     for (const key of keys) storage.removeItem(key);
   } catch {
@@ -80,6 +83,7 @@ export function SignOutForm({
         // Antes de apagar: a resposta de uma marcação no ar não pode guardar a fila de novo.
         rollStore.discardAll();
         clearRollStorage();
+        clearRollStorage(deviceStorage() ?? undefined);
         // Os avisos deste aparelho são de quem está saindo (Sprint 20b): o servidor o desliga junto com a sessão.
         if (device.current) device.current.value = forgetDevice() ?? "";
       }}

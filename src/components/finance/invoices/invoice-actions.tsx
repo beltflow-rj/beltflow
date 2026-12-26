@@ -23,7 +23,7 @@ import {
   type PaymentResult,
   REASON_FIELDS,
 } from "@/lib/finance/form-data";
-import { formatBRL } from "@/lib/finance/money";
+import { formatBRL, parseBRLToCents } from "@/lib/finance/money";
 import type { ActionState } from "@/lib/forms";
 import { FINANCE_LIMITS, PAYMENT_METHODS } from "@/lib/validations/finance";
 
@@ -89,12 +89,24 @@ export function InvoiceActions({ slug, invoice, actions, today }: Props) {
   const ids = useId();
   const userId = useOpenedBy();
 
-  const [payState, payAction, payPending, payInFlight] = useAttemptAction(
-    recordPaymentAction.bind(null, slug, invoice.id, userId),
+  // Em "A receber", "Vence em breve" e "Vencidas", a linha sai da lista junto com a resposta: quem a mostra é a lista
+  // (InvoiceRows), que diz de quem e quanto, porque a linha não está mais ali para dizer.
+  const reportRow = useReportRow();
+  const [payState, payAction, payPending, payInFlight] = useAttemptAction<PaymentResult>(
+    async (prev, formData) => {
+      const next = await recordPaymentAction(slug, invoice.id, userId, prev, formData);
+      if (next.status === "success") {
+        const cents = parseBRLToCents(String(formData.get("amount") ?? ""));
+        const amount = cents === null ? "" : `: ${formatBRL(cents)}`;
+        reportRow(invoice.id, {
+          ...next,
+          message: `${next.message} ${invoice.studentName}, ${invoice.monthLabel}${amount}.`,
+        });
+      }
+      return next;
+    },
     PAYMENT_FIELDS,
   );
-  // Em "A receber" e "Vencidas", a linha sai da lista junto com a resposta: quem a mostra é a lista (InvoiceRows).
-  const reportRow = useReportRow();
   const [cancelState, cancelAction, cancelPending, cancelInFlight] = useAttemptAction<CancelResult>(
     async (prev, formData) => {
       const next = await cancelInvoiceAction(slug, invoice.id, userId, prev, formData);

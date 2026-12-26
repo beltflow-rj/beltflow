@@ -15,6 +15,7 @@ import { receivedPath } from "@/lib/finance/paths";
 import { type OpenInvoice, paymentSentence, RECEIVE_MESSAGES } from "@/lib/finance/receive";
 import type { ActionState } from "@/lib/forms";
 import { formatDateBR } from "@/lib/students/domain";
+import { amountProblem } from "@/lib/validations/finance";
 
 import { centsToInput } from "../student/view";
 
@@ -67,24 +68,24 @@ export function ReceiveForm({
   const { message, error } = useFormError(local ?? reply ?? { status: "idle" });
 
   const cents = parseBRLToCents(amount);
-  const amountProblem = !cents
-    ? "invalid_amount"
-    : cents > invoice.balanceCents
-      ? "payment_exceeds_balance"
-      : null;
-  const ready = !amountProblem && method !== undefined;
+  // A mesma frase dos outros campos de valor: "100.5" não é zero, é o jeito de escrever.
+  const wrongAmount =
+    amountProblem(amount) ??
+    (cents! > invoice.balanceCents
+      ? translateDbError({ message: "payment_exceeds_balance" })
+      : null);
+  const ready = !wrongAmount && method !== undefined;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (pending) return;
     if (!ready) {
-      const say = (key: string) => [translateDbError({ message: key })];
       setLocal({
         status: "error",
         message: "Revise os campos destacados.",
         fieldErrors: {
-          ...(amountProblem ? { amount: say(amountProblem) } : {}),
-          ...(method ? {} : { method: say("invalid_payment_method") }),
+          ...(wrongAmount ? { amount: [wrongAmount] } : {}),
+          ...(method ? {} : { method: [translateDbError({ message: "invalid_payment_method" })] }),
         },
       });
       return;
@@ -152,7 +153,7 @@ export function ReceiveForm({
               <p>Vão faltar {formatBRL(invoice.balanceCents - cents!)} deste mês.</p>
             ) : null}
           </>
-        ) : amountProblem ? (
+        ) : wrongAmount ? (
           <p>Confira o valor.</p>
         ) : (
           <p>Escolha a forma de pagamento.</p>

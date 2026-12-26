@@ -11,6 +11,10 @@ import { AcademyPhone } from "./academy-phone";
 import { PortalEmptyState } from "./portal-empty";
 import { invoiceDisplayStatus } from "./view";
 
+/** Há o que pagar aqui, e o telefone da academia aparece junto. */
+export const hasOpenInvoice = (invoices: readonly PortalInvoice[]): boolean =>
+  invoices.some((i) => i.status === "open" || i.status === "partial");
+
 /** Mensalidades, da mais recente para a mais antiga. Sem botão de pagar: o pagamento é na academia. */
 export function PortalInvoices({
   invoices,
@@ -37,9 +41,7 @@ export function PortalInvoices({
         <Info className="mt-0.5 size-4 shrink-0" aria-hidden />O pagamento é feito direto com a
         academia. Depois que ela registrar, a mensalidade aparece aqui como paga.
       </p>
-      {invoices.some((i) => i.status === "open" || i.status === "partial") ? (
-        <AcademyPhone phone={phone} className="-mt-1" />
-      ) : null}
+      {hasOpenInvoice(invoices) ? <AcademyPhone phone={phone} className="-mt-1" /> : null}
       <ul className="grid gap-4">
         {sorted.map((invoice) => {
           const cancelled = invoice.status === "cancelled";

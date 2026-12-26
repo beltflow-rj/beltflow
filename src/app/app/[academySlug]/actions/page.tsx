@@ -353,6 +353,7 @@ export default async function ActionsPage({
       {neverCame && (unfiltered || filter.neverCame) ? (
         <NeverCameSection
           slug={academy.slug}
+          academyId={academy.id}
           academyName={academy.name}
           result={neverCame}
           today={today}

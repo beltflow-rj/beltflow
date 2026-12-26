@@ -2,9 +2,10 @@
 
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
-import { RowResults } from "@/components/app/row-results";
+import { ReportRowProvider, useRowResult } from "@/components/app/row-results";
+import { FormMessage } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
 import type { CancelResult } from "@/lib/finance/form-data";
 import { stopChargingPath } from "@/lib/finance/paths";
@@ -34,23 +35,48 @@ export function StopChargingLink({
   );
 }
 
-/** As linhas da lista, com a resposta da que saiu dela (cancelada em "A receber"). */
+/**
+ * As linhas da lista. Paga em "A receber" ou cancelada, a linha sai com a resposta: ela fica no lugar da linha, onde a
+ * pessoa estava olhando, e recebe o foco. Sem mais nenhuma linha, em cima do aviso de lista vazia.
+ */
 export function InvoiceRows({
   slug,
-  present,
-  children,
+  rows,
+  empty,
 }: {
   slug: string;
-  present: readonly string[];
-  children: ReactNode;
+  rows: readonly { id: string; node: ReactNode }[];
+  /** O que aparece sem nenhuma linha. */
+  empty: ReactNode;
 }) {
+  const { report, shown, index, ref } = useRowResult(rows.map((row) => row.id));
+  const reply = shown ? (
+    <div ref={ref} tabIndex={-1} className="rounded-lg">
+      <FormMessage state={shown} />
+      <StopChargingLink slug={slug} state={shown as ActionState<CancelResult>} />
+    </div>
+  ) : null;
+  const items: ReactNode[] = rows.map(({ id, node }) => <Fragment key={id}>{node}</Fragment>);
+  if (reply)
+    items.splice(
+      index,
+      0,
+      <li key="reply" className="px-4 py-4 sm:px-6">
+        {reply}
+      </li>,
+    );
   return (
-    <RowResults
-      present={present}
-      className="mx-4 mb-4 sm:mx-6"
-      after={(state) => <StopChargingLink slug={slug} state={state as ActionState<CancelResult>} />}
-    >
-      {children}
-    </RowResults>
+    <ReportRowProvider value={report}>
+      {rows.length > 0 ? (
+        <ul data-list-result className="grid min-w-0 divide-y border-t">
+          {items}
+        </ul>
+      ) : (
+        <>
+          {reply ? <div className="mx-4 mb-4 sm:mx-6">{reply}</div> : null}
+          {empty}
+        </>
+      )}
+    </ReportRowProvider>
   );
 }

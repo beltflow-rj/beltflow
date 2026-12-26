@@ -10,6 +10,9 @@ import type { PortalInvoice } from "@/lib/data/portal";
 const mocks = vi.hoisted(() => ({
   fullName: "",
   relation: "guardian" as "self" | "guardian",
+  /** O que falta de todos os filhos; null: um filho só. */
+  family: null as { openCents: number; overdueCents: number } | null,
+  invoices: [] as object[],
 }));
 
 vi.mock("server-only", () => ({}));
@@ -35,9 +38,10 @@ vi.mock("@/lib/auth/portal", () => ({
   },
 }));
 vi.mock("@/lib/data/portal", () => ({
-  getPortalOverview: async () => ({}),
+  getPortalOverview: async () => ({ academyPhone: "2126223040" }),
+  listPortalInvoices: async () => mocks.invoices,
   listPortalAnnouncements: async () => [],
-  getFamilyOpen: async () => null,
+  getFamilyOpen: async () => mocks.family,
   recentPortalMessages: async () => [],
 }));
 vi.mock("@/components/portal/home", async () => {
@@ -50,10 +54,15 @@ vi.mock("@/components/portal/home", async () => {
 const { default: PortalHomePage } = await import("@/app/portal/[academySlug]/page");
 const { default: PortalAcademyNotFound } = await import("@/app/portal/[academySlug]/not-found");
 const { FamilyOpenLine } = await import("@/components/portal/family-open");
+const { default: PortalInvoicesPage } =
+  await import("@/app/portal/[academySlug]/mensalidades/page");
+const { NextInvoiceCard } = await vi.importActual<typeof import("@/components/portal/home")>(
+  "@/components/portal/home",
+);
 const { PortalInvoices } = await import("@/components/portal/invoice-list");
 
 beforeEach(() => {
-  mocks.fullName = "";
+  Object.assign(mocks, { fullName: "", family: null, invoices: [] });
   mocks.relation = "guardian";
 });
 
@@ -94,6 +103,33 @@ describe("o total em aberto de quem tem mais de um filho", () => {
     ["zero", 0, 0, "Nenhuma mensalidade em aberto dos seus filhos."],
   ])("%s", (_, openCents, overdueCents, text) => {
     expect(line({ openCents, overdueCents }).replaceAll("\u00a0", " ")).toBe(text);
+  });
+  // Clarice em dia e Lara em aberto: o total aparecia sem o telefone, que só estava na ficha da Lara.
+  it.each([
+    ["este em dia, o irmão deve", "paid", 12000, 1],
+    ["este deve: o telefone já está na mensalidade", "open", 24000, 1],
+    ["ninguém deve", "paid", 0, 0],
+  ] as const)("%s: o telefone aparece no máximo uma vez", async (_, status, openCents, times) => {
+    mocks.family = { openCents, overdueCents: 0 };
+    const own = {
+      ...{ id: "i", competence: "2027-01-01", dueOn: "2027-01-10", amountCents: 12000 },
+      ...{ paidCents: 0, overdue: false, status },
+    };
+    mocks.invoices = [{ ...own, payments: [] }];
+    const page = renderToStaticMarkup(
+      await PortalInvoicesPage({
+        params: Promise.resolve({ academySlug: "demo" }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+    const home = renderToStaticMarkup(
+      createElement(NextInvoiceCard, {
+        invoice: status === "open" ? own : null,
+        family: { ok: true, value: mocks.family },
+        ...{ href: "/m", phone: "2126223040" },
+      }),
+    );
+    for (const html of [page, home]) expect(html.match(/href="tel:/g) ?? []).toHaveLength(times);
   });
   it("um filho só: sem a linha; soma que falhou: diz, e não some", () => {
     expect(line(null)).toBe("");

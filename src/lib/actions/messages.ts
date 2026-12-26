@@ -367,6 +367,13 @@ export const LIST_MESSAGES = {
     guardian:
       "Oi, {nome}! Aqui é da {academia}. A matrícula de {aluno} já está pronta, mas o primeiro treino ainda não aconteceu. Quer combinar? É só responder com o melhor dia e horário.",
   },
+  // Quem já é aluno e só não treinou desde que a academia usa o BeltFlow: a base que veio pela planilha.
+  never_came_veteran: {
+    student:
+      "Oi, {nome}! Aqui é da {academia}. Sentimos a sua falta nos treinos. Está tudo bem? Se precisar de algo, é só responder esta mensagem.",
+    guardian:
+      "Oi, {nome}! Aqui é da {academia}. Sentimos falta de {aluno} nos treinos. Está tudo bem? Se precisar de algo, é só responder esta mensagem.",
+  },
   missed_week: {
     student:
       "Oi, {nome}! Aqui é da {academia}. Sentimos a sua falta nos treinos desta semana. Está tudo bem? Se precisar de algo, é só responder esta mensagem.",

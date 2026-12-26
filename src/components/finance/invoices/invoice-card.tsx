@@ -15,6 +15,7 @@ import { invoiceRowActions, studentSituation } from "./view";
 
 type Props = {
   slug: string;
+  academyId: string;
   invoice: InvoiceListItem;
   /** "dezembro de 2026". */
   monthLabel: string;
@@ -30,7 +31,15 @@ type Props = {
  * a seção Mensalidades da ficha), plano, vencimento, valores, situação e, para quem gerencia, as
  * ações. No celular, os valores ficam em duas colunas; do computador em diante, numa linha.
  */
-export function InvoiceCard({ slug, invoice, monthLabel, canManage, today, reminder }: Props) {
+export function InvoiceCard({
+  slug,
+  academyId,
+  invoice,
+  monthLabel,
+  canManage,
+  today,
+  reminder,
+}: Props) {
   const situation = studentSituation(invoice.studentStatus, invoice.studentArchived);
   const actions = invoiceRowActions(invoice, canManage);
   const cancelled = invoice.status === "cancelled";
@@ -117,6 +126,7 @@ export function InvoiceCard({ slug, invoice, monthLabel, canManage, today, remin
         <div className="sm:pl-[3.25rem]">
           <WhatsappLink
             offer={reminder}
+            mark={{ academyId, id: invoice.id }}
             about={`avisar ${invoice.studentName} do vencimento de ${monthLabel}`}
           />
         </div>

@@ -14,7 +14,7 @@ import { FormMessage, focusReply } from "@/components/forms/form-parts";
 import type { ActionState } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 
-type RowResult = { id: string; state: ActionState<unknown> };
+type RowResult = { id: string; state: ActionState<unknown>; index: number };
 
 const ReportContext = createContext<(id: string, state: ActionState<unknown>) => void>(() => {});
 
@@ -23,11 +23,34 @@ export const useReportRow = () => use(ReportContext);
 
 /** A última resposta, só quando a linha dela já saiu da lista. */
 export function goneRowResult(
-  last: RowResult | null,
+  last: Pick<RowResult, "id" | "state"> | null,
   present: readonly string[],
 ): ActionState<unknown> | null {
   return last && !present.includes(last.id) ? last.state : null;
 }
+
+/** A última resposta de uma linha que saiu, em que lugar ela estava, e o elemento que recebe o foco com ela. */
+export function useRowResult(present: readonly string[]) {
+  const [last, setLast] = useState<RowResult | null>(null);
+  const order = useRef(present);
+  useEffect(() => {
+    order.current = present;
+  });
+  const report = useCallback(
+    (id: string, state: ActionState<unknown>) =>
+      setLast({ id, state, index: Math.max(order.current.indexOf(id), 0) }),
+    [],
+  );
+  const shown = goneRowResult(last, present);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (shown) focusReply(ref.current);
+  }, [shown]);
+  return { report, shown, index: last?.index ?? 0, ref };
+}
+
+/** Dá às linhas o useReportRow. */
+export const ReportRowProvider = ReportContext;
 
 /**
  * Lista em que a ação pode tirar a própria linha da tela (revogar um convite, remover alguém, ou
@@ -49,17 +72,7 @@ export function RowResults({
   className?: string;
   children: ReactNode;
 }) {
-  const [last, setLast] = useState<RowResult | null>(null);
-  const report = useCallback(
-    (id: string, state: ActionState<unknown>) => setLast({ id, state }),
-    [],
-  );
-  const shown = goneRowResult(last, present);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (shown) focusReply(ref.current);
-  }, [shown]);
-
+  const { report, shown, ref } = useRowResult(present);
   return (
     <ReportContext value={report}>
       {shown ? (
