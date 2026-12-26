@@ -1,4 +1,4 @@
-// Sprint 19c: o professor que dá baixa em pagamentos (20270101002600, S1300 a S1350).
+// Sprint 19c: o professor que dá baixa em pagamentos (20270101002600, S1300 a S1351).
 import { replaceInFunction } from "../lib/sabotage.mjs";
 
 export const sprint = "19c-receber";
@@ -166,6 +166,14 @@ export const sabotages = [
     "o envio de outro devolve o pagamento dele",
     "or (v_role = 'instructor' and p.recorded_by <> (select auth.uid()))",
     "",
+  ),
+  inRecord(
+    "S1351",
+    "a marca tirada na fila ainda registra",
+    `  v_role := private.require_role(v_inv.academy_id, ${TEAM}::public.academy_role[]);
+  perform private.require_payment_mark(v_inv.academy_id, v_role);
+  -- Reenvio`,
+    "  -- Reenvio",
   ),
   // A própria ficha não troca de e-mail.
   [

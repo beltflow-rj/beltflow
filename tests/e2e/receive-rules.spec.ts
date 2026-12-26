@@ -8,15 +8,18 @@ import {
   payments,
   rawApi,
   scene,
+  setMark,
   today,
 } from "./receive-helpers";
-import { psql } from "./site-helpers";
+import { psql, psqlLater } from "./site-helpers";
 
 // Sprint 19c, revisão de segurança: as regras de quem recebe, pela API, como quem não usa a tela. O pgTAP não vê o que a
 // API acrescenta em volta da função (conversão, filtro, cabeçalho), nem duas requisições ao mesmo tempo.
 
 test.setTimeout(180_000);
 
+const HOLDING = `select count(*) from pg_stat_activity
+  where query like '%select pg_sleep(4)%' and wait_event = 'PgSleep' and pid <> pg_backend_pid()`;
 const OBJECT = { Accept: "application/vnd.pgrst.object+json" };
 
 /** O que faz a requisição falhar depois de a função responder, ou tenta. */
@@ -145,6 +148,33 @@ test("Recebi hoje e o recibo: filtro e conversão só alcançam o que ele regist
   const receipt = await seen("my_payment_receipt", { p_payment_id: payment });
   expect(receipt).toHaveLength(1);
   expect(receipt[0]).toContain("not_found");
+});
+
+test("a marca tirada com o envio na fila da mensalidade: nada entra", async () => {
+  const made = await scene(true);
+  const invoice = await invoiceOf(made, made.ana.id, month);
+  const api = await supabaseAs(made.teacher, PASSWORD);
+  // Outra transação segura a mensalidade por 4 segundos, como um registro demorado.
+  const holding = psqlLater(
+    `begin; select id from public.invoices where id = '${invoice}' for update; select pg_sleep(4); commit;`,
+  );
+  const waiting = () =>
+    psql(
+      `select count(*) from pg_stat_activity
+        where wait_event_type = 'Lock' and query like '%record_payment%' and pid <> pg_backend_pid()`,
+    );
+  await expect.poll(() => psql(HOLDING)).not.toBe("0");
+  const going = api
+    .rpc("record_payment", {
+      ...{ p_invoice_id: invoice, p_amount_cents: 11000, p_paid_on: today },
+      ...{ p_method: "cash" as const, p_reference: none },
+    })
+    .then((reply) => reply);
+  await expect.poll(waiting).not.toBe("0");
+  await setMark(made, false);
+  expect((await going).error?.message).toBe("forbidden");
+  await holding;
+  expect(await payments(made)).toEqual([]);
 });
 
 test("a própria mensalidade: nem trocando o e-mail da ficha, nem o da conta pela API", async () => {

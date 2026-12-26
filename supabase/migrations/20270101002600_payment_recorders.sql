@@ -245,6 +245,9 @@ begin
   perform private.require_payment_mark(v_inv.academy_id, v_role);
   -- Trava a mensalidade: dois registros ao mesmo tempo entram em fila e o segundo vê o saldo novo.
   select * into v_inv from public.invoices i where i.id = p_invoice_id for no key update;
+  -- A espera na fila pode ser longa: o papel e a marca valem os de agora, e não os de quando ele enviou.
+  v_role := private.require_role(v_inv.academy_id, array['owner', 'financial', 'instructor']::public.academy_role[]);
+  perform private.require_payment_mark(v_inv.academy_id, v_role);
   -- Reenvio do mesmo formulário: devolve o pagamento já gravado (antes das checagens de saldo, que
   -- recusariam o reenvio de quem quitou a mensalidade). Já estornado, ou com outros dados, recusa:
   -- devolvê-lo diria "registrado" sem gravar o que a pessoa acabou de digitar.

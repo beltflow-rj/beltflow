@@ -4,7 +4,7 @@
 --   H. o que continua fechado; I. a marca desligada no meio; J. outra academia; K. Histórico; L. academia suspensa;
 --   M. a própria ficha não troca de e-mail.
 begin;
-select plan(159);
+select plan(160);
 
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'receber.dono@beltflow.test');
 select tests.create_user('22222222-2222-4222-8222-222222222222', 'receber.dono.b@beltflow.test');
@@ -252,6 +252,11 @@ select results_eq($$ select amount_cents, recorded_by from public.payments where
   $$ values (5000, '33333333-3333-4333-8333-333333333333'::uuid), (10000, '33333333-3333-4333-8333-333333333333') $$, 'E8: gravados no nome dele, para o Caixa');
 select is((select status::text || ' ' || paid_cents from public.invoices where id = pg_temp.inv(1, 2)), 'paid 15000', 'E9: e a mensalidade ficou paga');
 
+-- A corrida de verdade está em tests/e2e/receive-rules.spec.ts: aqui, uma transação só, vale a ordem no corpo da função.
+select ok((select strpos(substr(p.prosrc, strpos(p.prosrc, 'for no key update')), 'require_role') > 0
+              and strpos(substr(p.prosrc, strpos(p.prosrc, 'for no key update')), 'require_payment_mark') > 0
+           from pg_proc p where p.oid = 'public.record_payment(uuid, integer, date, public.payment_method, text, uuid)'::regprocedure),
+  'E9b: o papel e a marca são conferidos de novo depois da trava da mensalidade');
 select pg_temp.as_user('5');
 select results_eq($$ select (f ->> 'competence')::date, (f ->> 'balance_cents')::integer, f ->> 'status' from jsonb_array_elements(pg_temp.search(pg_temp.a(), 'mariana')) f $$, $$ values (pg_temp.month(0), 7000, 'partial') $$,
   'E10: a busca já não traz a paga, e a que foi paga em parte vem com o que falta');
