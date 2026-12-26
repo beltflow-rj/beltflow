@@ -159,7 +159,7 @@ A revisão em 4 lentes, com verificação adversarial, confirmou 1 achado médio
 | E-mail | `CHECK` mais estrito, que fecha injeção de parâmetros em links `mailto:` (`?bcc=`), com até 254 caracteres |
 | Versão do texto de ciência | Formato curto e controlado, sem texto livre |
 | Grau sem faixa; matrícula antes do nascimento | Recusados pelo banco. A matrícula no futuro é recusada na ação, no fuso da academia; na importação, também no banco (revisão geral, 22/12/2026) |
-| "Responsável legal" ao vincular | Começa desmarcado: a pessoa precisa afirmar que quem está vinculando é responsável legal |
+| "Responsável legal" ao vincular | Começa desmarcado: a pessoa precisa afirmar que quem está vinculando é responsável legal. *(Mudou em 25/12/2026: Y2)* |
 | Lista de responsáveis enviada à ficha | Só `id` e um rótulo (nome e telefone), não o diretório com e-mails |
 | Página da lista além da última | Redireciona para a última página válida, sem erro |
 | Telefones sintéticos | DDD 20 (não atribuído no Brasil) no seed e nos testes |
@@ -843,6 +843,17 @@ Escolhas de detalhe do contrato, tomadas sem ele; **a confirmar**:
 | S11 | Professor, interessado, observação, nota, recado e campeonato **iguais em menos de 30 minutos** contam como o mesmo envio | Quem repete um envio que ficou sem resposta gravava duas vezes. **Custo:** dois registros iguais de propósito pedem mudar uma palavra ou esperar |
 | S12 | Com aula hoje, o destaque e a agenda vêm **antes de Primeiros passos** na Visão geral. Sem aula hoje, a lista continua na frente | No celular, a lista empurrava o dia para fora da primeira tela, bem no primeiro mês |
 | S13 | A marcação recusada **só porque a academia estava suspensa** fica guardada na aba por até 12 horas, e sai quando a academia volta e a chamada é aberta de novo, se ninguém mudou aquele aluno | Antes ela se perdia, e a tela mandava tentar de novo sem adiantar |
+
+## Ensaio do cadastro com 90 alunos (25/12/2026, tomadas sem o fundador; **a confirmar**)
+| # | Decisão | Por quê |
+|---|---|---|
+| Y1 | Depois de **Anular ligação**, "Ligar a um plano" traz o plano, a data de início e o vencimento da ligação anulada, e diz que vieram dela. Só da última, por até **7 dias** e sem outra ligação feita depois. O desconto não vem | Em branco, a cobrança começava no dia do cadastro, e o vencimento mudava sem aviso. Depois de uma semana, a data antiga cobraria os meses do meio |
+| Y2 | Com **Mãe, Pai ou Responsável legal**, a caixa "É responsável legal" vem marcada, à vista e desmarcável, na ficha e no aluno novo. Quem mexeu nela não vê a escolha mudar. Muda a Sprint 02, em que ela começava sempre desmarcada. Virou aluno fica como estava (P5) | A mãe cadastrada pela ficha não liberava o "Ativo", e a tela não dizia por quê. É a conta que a planilha já fazia |
+| Y3 | E-mail de duas pessoas na planilha: a linha diz de quem é o parentesco que fica. Só aviso | Quem fica na ficha é uma pessoa, e o parentesco gravado é o da outra |
+| Y4 | Nome **todo** em maiúsculas, ou todo em minúsculas, entra na importação com as iniciais maiúsculas. Nome misto não muda, nem o de quem já está cadastrado | Ele vai para a chamada e para o certificado. **Custo:** sigla e nome estrangeiro podem pedir acerto na ficha |
+| Y5 | Turma de todas as idades com idade marcada mostra só a idade | "Todas as idades, 5 a 12 anos" se contradiz |
+| Y6 | "Mestre", na saudação, só para o dono. Muda o design v2 | No Jiu-Jitsu, professor nem sempre é mestre |
+| Y7 | Telefone daqui aparece sem o +55 em todas as telas. O número gravado não muda, nem ao salvar a ficha, e os links também não | A mesma lista misturava os dois formatos |
 
 ## Quem pede para ver os próprios dados (25/12/2026, tomadas sem o fundador; **a confirmar**)
 | # | Decisão | Por quê |

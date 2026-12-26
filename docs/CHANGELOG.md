@@ -1,5 +1,20 @@
 # Changelog
 
+## Não lançado — Consertos do ensaio do cadastro
+> 25/12/2026. Escolhas Y1 a Y7 em `docs/DECISIONS.md`. Sem migration.
+### Mudou
+- **Ligar a um plano depois de anular** já vem com o plano, a data de início e o vencimento da ligação anulada.
+- **Mãe, pai e responsável legal** já vêm com a caixa "É responsável legal" marcada, na ficha e no aluno novo.
+- **Nome todo em maiúsculas ou em minúsculas** na planilha entra com as iniciais maiúsculas, e a prévia diz quantos mudaram.
+- **"Mestre"** na saudação só para o dono.
+- **Telefone daqui** sempre como "(21) 98888-7777".
+### Corrigido
+- **Aviso do menor** diz quem já está na ficha sem a marca de responsável legal, e onde marcar.
+- **E-mail de duas pessoas na planilha:** a linha diz de quem é o parentesco que fica.
+- **Turma com idade marcada** não diz mais "Todas as idades".
+### Documentos
+- `docs/ASSISTED_SETUP.md`, `docs/PILOT_TRAINING.md`, a folha da conversa e o guia do mestre, com o que o ensaio mostrou.
+
 ## Não lançado — Sprint 18: o primeiro mês sem atrito
 > 25/12/2026. Relatório: `docs/sprints/SPRINT_18.md`. Migration `20270101002100`.
 ### Adicionado

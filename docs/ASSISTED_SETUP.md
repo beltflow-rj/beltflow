@@ -19,6 +19,14 @@
 | Confirmar a faixa de cada aluno | **Só o mestre** | É a assinatura dele. Ninguém da BeltFlow confirma por ele |
 | Mensalidades do mês | Mestre ou financeiro | Cobrar é decisão da academia |
 
+## Quanto tempo reservar
+| Parte | Tempo |
+|---|---|
+| Você, sozinho | 1h15 a 1h30 |
+| Junto com o mestre | Cerca de 1h |
+
+Estimativa de um ensaio pelas telas, em dezembro de 2026, com 90 alunos inventados. Não é medida com gente de verdade. **Não conta a espera pelas respostas do mestre** sobre a lista: no ensaio, 11 das 92 linhas vieram com erro.
+
 ## Regras
 1. **Quem autoriza é o mestre.** Você entra por convite dele, como **Administrador**, com a sua própria conta. Nunca use a senha dele.
 2. **Use uma conta só para isso**, diferente da conta da Plataforma. Se uma vazar, a outra continua protegida.
@@ -46,6 +54,7 @@
 
 ### 1. Antes de receber qualquer dado
 - [ ] As quatro condições da seção 9 do `docs/CLOUD_RUNBOOK.md` cumpridas: produção conferida; cópia restaurada num teste e dia fechado, com o **False** da seção 8b (o arquivo da chave apagado); repositório privado; e exclusão ensaiada.
+- [ ] Academia **em piloto:** Plataforma → Assinaturas → a academia → **"Colocar em piloto"**. Sem isso ela fica "Em teste", no plano de 50 alunos.
 - [ ] Termo do piloto assinado, já dizendo que a BeltFlow faz o cadastro.
 - [ ] O mestre respondeu **por escrito** que avisou os alunos e os responsáveis, e que tem autorização para as fotos que vai mandar. A importação pede essa confirmação, e você só pode marcar com a resposta dele em mãos.
 - [ ] BitLocker ligado no seu computador (`docs/CLOUD_RUNBOOK.md`, passo 0.8).
@@ -55,25 +64,32 @@
 1. O mestre cria o convite em **Equipe**, com o papel Administrador, e manda o link para você. Vale 7 dias.
 2. **Configurações:** telefone, cidade, UF e fuso.
 3. **Professores:** a ficha de todos que dão aula, inclusive a do mestre, com "Sem acesso ao painel". A ligação com o acesso fica para a conversa com ele.
-4. **Turmas** e horários. Quem está na turma leva falta em toda aula dela: se os alunos se dividem por dia ou horário (a folha da conversa pergunta), faça uma turma para cada grupo, como "Adulto noite, seg e qua" e "Adulto noite, ter e qui".
+4. **Turmas** e horários. Quem está na turma leva falta em toda aula dela: se os alunos se dividem por dia ou horário (a folha da conversa pergunta), faça uma turma para cada grupo, como "Adulto noite, seg e qua" e "Adulto noite, ter e qui". **Escolha o Público de cada turma:** Kids, Adultos ou Todas as idades, que é o que já vem marcado. Turma de jovens: Todas as idades, com a idade mínima e a máxima; as telas e a página pública mostram só a idade.
 5. **Alunos → Importar planilha:** primeiro três alunos. Confira as três fichas e só então mande a planilha inteira. **Se um dos três tem irmão na planilha, leve o irmão junto:** o responsável sem e-mail vira outra ficha a cada envio. **A prévia diz quantas linhas têm algo para conferir**, e o botão **Ver as linhas com aviso** leva até elas. Em três casos, pare e pergunte ao mestre antes de importar, porque só ele sabe quem é quem: (a) o mesmo e-mail com dois responsáveis diferentes, em que fica um só, com os filhos dos dois; (b) o mesmo e-mail com dois alunos adultos, em que entram os dois, mas só um consegue usar o portal; (c) a planilha tem uma coluna só de e-mail, e a tela pergunta se o e-mail das crianças é do responsável. Marque essa caixa só se ele disser que é, e depois olhe de novo **Com aviso**: a partir dos 13 anos, a linha pede para ver se o e-mail não é do próprio aluno; e, se o mesmo responsável ficaria com dois e-mails, nenhum muda de lugar. Quem já tem ficha se corrige na ficha, em **Editar**, e não na planilha. Célula com um traço vale como vazia. Quem treina em dois grupos de dias: escreva os dois na coluna Turma ("seg e qua + ter e qui") e, na etapa das turmas, escolha uma para esse nome e toque em **Adicionar outra turma**. Ligou uma coluna errada? **Desfazer a importação**, em até 7 dias, tira quem ninguém usou ainda; corrija a planilha e mande de novo. Os planos ficam de fora nesta hora, e a tela avisa.
+   - **Reserve tempo para corrigir a lista.** Mande as dúvidas ao mestre de uma vez só, corrija a planilha e envie de novo.
+   - **A coluna "Último grau" não é ligada sozinha,** porque pode ser o número do grau. Se nela há datas, toque em **Ligar as colunas** e escolha-a em "Último grau em". Sem essa data, o tempo do aluno conta desde a entrada na faixa, e no primeiro dia aparece gente demais pronta para avaliação.
+   - **Nome todo em maiúsculas ou em minúsculas** entra só com as iniciais maiúsculas. A prévia diz quantos mudaram: passe os olhos neles.
+   - **Menor sem responsável legal entra Inativo.** Na ficha dele, em **Responsáveis**: (1) cadastre ou vincule a mãe ou o pai; (2) confira a caixa **É responsável legal**, que já vem marcada para mãe e pai; (3) em **Mudar status**, escolha **Ativo**; (4) envie a mesma planilha de novo, para ligar a turma. Se a pessoa já está na ficha sem a marca, o caminho é **Mudar parentesco**.
 6. **Fotos:** Alunos → **Enviar fotos**. O arquivo precisa ter o nome completo do aluno ("Ana Maria Souza.jpg") ou o número da matrícula ("0042.jpg"). Confira a miniatura e o nome de cada uma antes de enviar. JPG, PNG ou WebP. Menor precisa ter o responsável legal vinculado antes.
 7. **Página da academia:** textos e logo pela Plataforma, com a sua outra conta. Depois, com o acesso de Administrador, **Configurações → Site da academia**: ligue as turmas que aparecem. Turma que ninguém ligou fica fora.
 8. **Números de antes:** Resultados → **Informar os números de antes**, com o que está na folha da conversa com o mestre. O que ele não souber fica vazio. Na frequência, se ele só sabe quantos alunos vêm por aula, divida pelos matriculados na turma: 15 de 30 dá 50%.
 9. Anote quanto tempo levou cada parte.
 
 ### 3. Junto com o mestre, na conta dele
-1. **Professores:** conferir a grafia do nome, a faixa e o grau dele e de quem mais aprova graduação, e ligar cada ficha ao acesso ao painel. Sem isso ele não confirma faixa. A dos outros aprovadores é ligada depois que eles aceitarem o convite.
+1. **Professores:** conferir a grafia do nome, a faixa e o grau dele e de quem mais aprova graduação, e ligar cada ficha ao acesso ao painel. Sem isso ele não confirma faixa. A dos outros é ligada depois que eles aceitarem o convite (passo 9).
 2. **Graduações → Critérios:** a regra dele.
 3. **Financeiro → Planos:** nome, valor e vencimento.
 4. **Alunos → Importar planilha:** a **mesma planilha**, agora por ele. Ninguém é cadastrado de novo: os alunos só ganham o plano que faltava. Se a planilha traz um valor que não é o de nenhum plano (quem tem desconto), a tela pede para escolher o plano.
-5. **Descontos e bolsas:** a tela lista quem tem valor diferente do preço do plano e, à parte, quem a planilha diz que não paga ("BOLSA", "isento"). Nesses, "Anular ligação" na ficha e ligar de novo com o desconto e a mesma data de início, **antes de gerar as mensalidades**.
-6. **Graduações → Conferir faixas:** ele marca e confirma. Não marque por ele.
+5. **Descontos e bolsas:** a tela lista quem tem valor diferente do preço do plano e, à parte, quem a planilha diz que não paga ("BOLSA", "isento"). Nesses, "Anular ligação" na ficha e, em seguida, "Ligar a um plano", **antes de gerar as mensalidades**. O plano, a data de início e o **vencimento** já vêm da ligação anulada (por até 7 dias): escolha o desconto e confira os três antes de salvar.
+6. **Graduações → Conferir faixas:** ele marca e confirma. Não marque por ele. **A faixa do filho do mestre, e a dele mesmo se ele também é aluno, ele não confirma:** é outro professor com **"Aprova graduações"** (passo 9). Sem outro aprovador, essa faixa fica parada.
 7. Abrir com ele algumas fichas de cada turma e corrigir o que estiver errado.
 8. **Página da academia:** ele lê e publica.
+9. **Equipe:** ele convida os professores e o financeiro, e cada um aceita com a própria conta. Só depois do aceite: em **Professores**, ligue a ficha de cada um ao acesso dele; em **Equipe**, ligue **"Aprova graduações"** em quem aprova. Se o mestre tem filho aluno, um deles confirma a faixa do filho em **Graduações → Conferir faixas**.
 
 ### 4. Fechar
 - [ ] O mestre confirmou que os cadastros estão certos.
+- [ ] Os professores aceitaram o convite, e a ficha de cada um está ligada ao acesso.
+- [ ] Nenhuma faixa parada: a do filho do mestre foi confirmada por outro professor.
 - [ ] **O mestre treina ou tem filho na academia?** Antes de perder o seu acesso, abra **Alunos → Convidar para o portal**, confira e convide o mestre. Ninguém confere nem convida a si mesmo, e a equipe do piloto não tem outro administrador.
 - [ ] O mestre removeu o seu acesso em **Equipe**. Peça para ele abrir a lista e ver que você saiu.
 - [ ] Você apagou a pasta `beltflow-copias\cadastro`, com **False** na tela (regra 6), e os seus downloads, e esvaziou a lixeira do computador.
@@ -89,16 +105,18 @@
 >
 > **1. Alunos, numa planilha** (mando o modelo). Se você já tem uma lista sua, manda do jeito que está.
 > - Nome completo e data de nascimento
-> - Telefone, e-mail e data de matrícula
+> - Celular com DDD, e-mail e data de matrícula
 > - Turma, plano e dia de vencimento. Se o aluno só vem em alguns dias, escreve os dias junto da turma: "Adulto noite, ter e qui"
 > - Faixa, grau, desde quando está na faixa e a data do último grau
-> - Se é menor: nome, telefone, e-mail e parentesco do responsável
+> - Se é menor: nome, celular com DDD, e-mail e parentesco do responsável
+>
+> **Para a lista não voltar:** um celular só em cada célula, sem nome nem recado junto. Datas com dia, mês e ano de quatro números, como 15/03/2014. Na data da faixa ou do grau, se não lembra o dia, põe o primeiro do mês.
 >
 > **Sobre o e-mail:** é um por pessoa, de quem vai usar o portal (o aluno adulto ou o responsável da criança). Não repete o da academia nem o do casal. Se a pessoa não tem, deixa em branco e manda o telefone: ela entra no portal quando tiver um.
 >
 > **2. Turmas:** nome, dias, horários e professor.
 > **3. Planos:** nome e valor. E quem tem desconto ou bolsa.
-> **4. Professores:** nome como sai no certificado, faixa e grau, e quem aprova graduação.
+> **4. Professores:** nome como sai no certificado, faixa e grau, e quem aprova graduação. Se você tem filho treinando, quem confirma a faixa dele é outro professor: me diz qual.
 > **5. Fotos dos alunos** (se quiser usar): uma por aluno, com o nome completo dele no arquivo. Só de quem autorizou; de menor, só com autorização do responsável.
 > **6. Página da academia:** logo, endereço, WhatsApp, Instagram e um texto curto sobre a academia.
 >
