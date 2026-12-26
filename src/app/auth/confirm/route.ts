@@ -1,3 +1,4 @@
+import type { EmailOtpType } from "@supabase/supabase-js";
 import { type NextRequest, NextResponse } from "next/server";
 
 import {
@@ -7,6 +8,7 @@ import {
   signedUpAgain,
 } from "@/lib/auth/email-link";
 import { isServiceFailure, logServiceFailure } from "@/lib/auth/service-failure";
+import { getCurrentUser } from "@/lib/auth/session";
 import { updatePasswordPath } from "@/lib/auth/update-password-path";
 import { fromThisSite } from "@/lib/http/same-origin";
 import { createClient } from "@/lib/supabase/server";
@@ -28,6 +30,16 @@ function goTo(request: NextRequest, path: string, query: Record<string, string> 
 /** O link não serve mais: o login diz o que fazer, e quem entrar segue para o mesmo destino. */
 const linkFailed = (request: NextRequest, next: string) =>
   goTo(request, "/login", { error: "link", next });
+
+/**
+ * O link de confirmar o cadastro, aberto de novo por quem já entrou: segue para o destino, em vez de "Entrar". Só
+ * nesse tipo: o link da senha nova ou da troca de e-mail que não valeu ainda deixa algo por fazer, e o login diz o quê.
+ */
+async function linkUsed(request: NextRequest, type: EmailOtpType, next: string) {
+  const signedIn =
+    (type === "email" || type === "signup") && (await getCurrentUser().catch(() => null)) !== null;
+  return signedIn ? goTo(request, next) : linkFailed(request, next);
+}
 
 /**
  * Destino dos links de e-mail do Supabase Auth (src/lib/auth/email-link.ts). O link com
@@ -83,7 +95,7 @@ export async function POST(request: NextRequest) {
     if (kept) logServiceFailure("tirar de uso a senha do primeiro cadastro", kept);
     return goTo(request, updatePasswordPath(next), { from: "signup" });
   }
-  if (!isServiceFailure(error)) return linkFailed(request, next);
+  if (!isServiceFailure(error)) return linkUsed(request, type, next);
 
   // O serviço não conferiu o link: a pessoa volta ao mesmo botão, para tentar daqui a pouco.
   logServiceFailure("conferir o link do e-mail", error);

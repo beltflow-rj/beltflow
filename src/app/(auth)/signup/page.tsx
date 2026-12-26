@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
-import { authLinkClass, AuthTitle } from "@/components/auth/auth-frame";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { safeNextPath } from "@/lib/validations/schemas";
 
-import { SignUpForm } from "./signup-form";
+import { SignUpCard } from "./signup-form";
 
 export const metadata: Metadata = { title: "Criar conta" };
 
@@ -24,23 +22,7 @@ export default async function SignUpPage({ searchParams }: PageProps<"/signup">)
 
   return (
     <Card className="[--card-spacing:--spacing(6)] sm:[--card-spacing:--spacing(8)]">
-      <CardHeader className="gap-2">
-        <CardTitle>
-          <AuthTitle>Criar conta</AuthTitle>
-        </CardTitle>
-        <CardDescription className="text-base text-pretty">
-          {signUpDescription(next)}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-4">
-        <SignUpForm next={next} />
-        <p className="text-sm">
-          Já tem conta?{" "}
-          <Link className={authLinkClass} href={`/login?next=${encodeURIComponent(next)}`}>
-            Entrar
-          </Link>
-        </p>
-      </CardContent>
+      <SignUpCard next={next} description={signUpDescription(next)} />
     </Card>
   );
 }
