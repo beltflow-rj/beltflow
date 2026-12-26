@@ -24,7 +24,7 @@ const refusal = (key: string): ActionState<never> => ({
 const bodySchema = z.object({
   body: z
     .string()
-    .transform((text) => text.replace(/\r\n?/g, "\n").trim())
+    .transform((text) => text.replace(/\r\n?/g, "\n").replaceAll("\t", " ").trim())
     .pipe(
       z
         .string()

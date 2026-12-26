@@ -159,6 +159,10 @@ export function StudentMessagePanel({
                 </li>
               ))}
             </ul>
+            <p className="text-pretty">
+              Só {readers.length === 1 ? "esta pessoa lê" : "estas pessoas leem"} este recado. Quem
+              ganhar acesso ao portal depois não vê os antigos.
+            </p>
           </div>
           <MessageForm slug={slug} studentId={studentId} />
         </>
