@@ -1,4 +1,4 @@
-// Sprint 20b e 20c: avisos no celular e recado para o aluno (20270101002800 e 20270101002900, S1500 a S1559).
+// Sprint 20b e 20c: avisos no celular e recado para o aluno (20270101002800 e 20270101002900, S1500 a S1567).
 import { replaceInFunction } from "../lib/sabotage.mjs";
 
 export const sprint = "20b-avisos";
@@ -24,6 +24,7 @@ const inLive = inside("private.live_devices(uuid)");
 const inStaff = inside("private.notice_staff(uuid)");
 const inEnabled = inside("private.notice_enabled(uuid, text)");
 const inSetting = inside("public.set_notice_setting(uuid, text, boolean)");
+const inReadersOf = inside("public.student_message_readers(uuid)");
 const inReach = inside("public.notice_reach(uuid)");
 const inOverdue = inside("public.overdue_students(uuid)");
 const inWho = inside("private.notice_candidates(uuid, timestamp with time zone, boolean, boolean)");
@@ -245,6 +246,50 @@ export const sabotages = [
     "S1559",
     "a exclusão da mãe deixa o aparelho",
     "delete from public.push_devices d where d.academy_id = p_academy_id and d.user_id = v_id;",
+    "",
+  ),
+  // Os achados da revisão.
+  inWho(
+    "S1560",
+    "o aluno apagado conta como atrasado",
+    "and not private.is_erased_student(l.student_id)",
+    "",
+  ),
+  inRound(
+    "S1561",
+    "um lote leva mais e-mails do que cabem no tempo",
+    "least(p_email_limit - count(distinct n.delivery_id), 5)",
+    "least(p_email_limit - count(distinct n.delivery_id), 50)",
+  ),
+  inReport(
+    "S1562",
+    "a reserva não usada gasta o limite",
+    "and n.status = 'sending' and n.attempts = 1",
+    "and false",
+  ),
+  inClaim(
+    "S1563",
+    "a nova tentativa de e-mail leva outra chave",
+    "case when c.channel = 'email' then n.delivery_id end",
+    "null::uuid",
+  ),
+  inOverdue("S1564", "a lista corta sem avisar", "count(*) over () > 500", "false"),
+  inSend(
+    "S1565",
+    "o erro conta que o aluno existe em outra academia",
+    "or not private.is_academy_member(v_s.academy_id)",
+    "",
+  ),
+  inWithdraw(
+    "S1566",
+    "o erro conta que o recado existe em outra academia",
+    "or not private.is_academy_member(v_m.academy_id)",
+    "",
+  ),
+  inReadersOf(
+    "S1567",
+    "ver quem lê conta que o aluno existe em outra academia",
+    "or not private.is_academy_member(v_academy)",
     "",
   ),
 ];

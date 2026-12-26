@@ -835,7 +835,7 @@ Contrato: `docs/sprints/sprint-10d/CONTRACT_10D.md`. Não destrutiva.
   - **Aviso novo:** entra em `private.notice_kinds`, `private.notice_candidates`, numa coluna de `academy_notice_settings`, nas duas travas (`notices_kind`, `notice_preferences_muted`) e em `src/lib/notices/domain.ts`.
   - `private.live_devices`: o aparelho só vale com a sessão que o ligou (`auth.sessions`).
   - `private.purge_notices()` roda de madrugada (`supabase/production/07_notices.sql`).
-  - pgTAP `77_notices.sql`; sabotagens S1500 a S1559 (com as do recado); conexões de verdade em `supabase/tests/concurrency/notices.mjs`; ponta a ponta em `scripts/rehearsal/notices-e2e.mjs`.
+  - pgTAP `77_notices.sql`; sabotagens S1500 a S1567 (com as do recado); conexões de verdade em `supabase/tests/concurrency/notices.mjs`; ponta a ponta em `scripts/rehearsal/notices-e2e.mjs`.
 - `import_students` roda com `enable_seqscan = off`: num banco sem estatísticas, a varredura inteira passava do corte de 8 s. Quem recriar a função mantém a linha (A5b do teste 61 confere).
 - pgTAP `60_starting_belt_batch.sql` e `61_import_classes_plans.sql`; sabotagens S740 a S799; duas conexões em `supabase/tests/concurrency/starting_belt_batch.mjs`.
 
