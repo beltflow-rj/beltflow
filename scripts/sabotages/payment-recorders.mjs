@@ -1,4 +1,4 @@
-// Sprint 19c: o professor que dá baixa em pagamentos (20270101002600, S1300 a S1342).
+// Sprint 19c: o professor que dá baixa em pagamentos (20270101002600, S1300 a S1350).
 import { replaceInFunction } from "../lib/sabotage.mjs";
 
 export const sprint = "19c-receber";
@@ -19,6 +19,8 @@ const inRecord = inside(
 const inDay = inside("public.my_received_payments(uuid, date)");
 const inReceipt = inside("public.my_payment_receipt(uuid)");
 const inWords = inside("private.name_has_words(text, text[])");
+const inOwnEmail = inside("private.forbid_own_record_email_change()");
+const inAccountEmail = inside("private.forbid_account_email_change()");
 const inPhrase = inside("private.audit_action_text(text, text, jsonb, jsonb)");
 const TEAM = "array['owner', 'financial', 'instructor']";
 const WITH_ADMIN = "array['owner', 'admin', 'financial', 'instructor']";
@@ -163,6 +165,41 @@ export const sabotages = [
     "S1327",
     "o envio de outro devolve o pagamento dele",
     "or (v_role = 'instructor' and p.recorded_by <> (select auth.uid()))",
+    "",
+  ),
+  // A própria ficha não troca de e-mail.
+  [
+    "S1343 o professor troca o e-mail da própria ficha de aluno",
+    "drop trigger students_own_email on public.students;",
+  ],
+  [
+    "S1344 o professor troca o e-mail da própria ficha de responsável",
+    "drop trigger guardians_own_email on public.guardians;",
+  ],
+  inOwnEmail(
+    "S1345",
+    "ninguém troca o próprio, nem o dono",
+    "is distinct from 'instructor'",
+    "is null",
+  ),
+  inOwnEmail(
+    "S1346",
+    "o responsável com a conta ligada troca",
+    "coalesce(old.profile_id = (select auth.uid()), false)",
+    "false",
+  ),
+  inOwnEmail(
+    "S1347",
+    "o responsável só pelo e-mail troca",
+    "coalesce(old.email = private.current_user_email(), false)",
+    "false",
+  ),
+  inOwnEmail("S1348", "o professor não troca o e-mail de ninguém", "if v_own then", "if true then"),
+  ["S1349 a conta troca de e-mail", "drop trigger on_auth_user_email_changed on auth.users;"],
+  inAccountEmail(
+    "S1350",
+    "a conta ligada também fica presa",
+    "and g.profile_id is distinct from old.id",
     "",
   ),
   // O que recebeu e o recibo.

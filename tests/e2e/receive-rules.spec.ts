@@ -1,6 +1,15 @@
 import { expect, test } from "./fixtures";
-import { PASSWORD, supabaseAs } from "./helpers";
-import { month, rawApi, scene } from "./receive-helpers";
+import { getConfirmationLink, PASSWORD, supabaseAnon, supabaseAs } from "./helpers";
+import {
+  invoiceOf,
+  lastMonth,
+  month,
+  none,
+  payments,
+  rawApi,
+  scene,
+  today,
+} from "./receive-helpers";
 import { psql } from "./site-helpers";
 
 // Sprint 19c, revisão de segurança: as regras de quem recebe, pela API, como quem não usa a tela. O pgTAP não vê o que a
@@ -106,13 +115,12 @@ test("limite de buscas: nenhuma requisição que falha de propósito mostra dado
 
 test("Recebi hoje e o recibo: filtro e conversão só alcançam o que ele registrou", async () => {
   const { academy, teacher, ana } = await scene(true);
-  const today = psql(`select private.today_in('${academy.academyId}')`);
   const invoice = psql(
     `select id from public.invoices where student_id = '${ana.id}' and competence = '${month}'`,
   );
   const { data: payment } = await academy.owner.rpc("record_payment", {
     ...{ p_invoice_id: invoice, p_amount_cents: 11000, p_paid_on: today },
-    ...{ p_method: "pix" as const, p_reference: null as unknown as string },
+    ...{ p_method: "pix" as const, p_reference: none },
   });
   const api = await rawApi(teacher);
   const seen = async (fn: string, body: Record<string, unknown>) => {
@@ -137,4 +145,44 @@ test("Recebi hoje e o recibo: filtro e conversão só alcançam o que ele regist
   const receipt = await seen("my_payment_receipt", { p_payment_id: payment });
   expect(receipt).toHaveLength(1);
   expect(receipt[0]).toContain("not_found");
+});
+
+test("a própria mensalidade: nem trocando o e-mail da ficha, nem o da conta pela API", async () => {
+  const made = await scene(true);
+  const { academy, teacher, ana } = made;
+  psql(`update public.students set email = '${teacher}' where id = '${ana.id}'`);
+  const invoice = await invoiceOf(made, ana.id, month);
+  const api = await supabaseAs(teacher, PASSWORD);
+  const pay = async () =>
+    (
+      await api.rpc("record_payment", {
+        ...{ p_invoice_id: invoice, p_amount_cents: 100, p_paid_on: today },
+        ...{ p_method: "cash" as const, p_reference: none },
+      })
+    ).error?.message;
+  expect(await pay()).toBe("payment_own_student");
+
+  const { data: saved } = await academy.owner.from("students").select().eq("id", ana.id).single();
+  const change = await api.rpc("update_student", {
+    ...{ p_student_id: ana.id, p_full_name: saved!.full_name, p_birth_date: saved!.birth_date },
+    ...{ p_email: "outro@beltflow.test", p_phone: saved!.phone!, p_enrolled_on: lastMonth },
+    ...{ p_declared_belt: "white" as const, p_declared_degree: 0 },
+  });
+  expect(change.error?.message).toBe("own_record_email");
+
+  // O login manda um link para cada endereço. Com os dois confirmados, a conta continua com o e-mail de antes.
+  const next = `troca-${teacher}`;
+  expect((await api.auth.updateUser({ email: next })).error).toBeNull();
+  const tokens = await Promise.all(
+    [next, teacher].map(async (to) =>
+      new URL(await getConfirmationLink(to)).searchParams.get("token_hash"),
+    ),
+  );
+  for (const token_hash of tokens)
+    await supabaseAnon().auth.verifyOtp({ type: "email_change", token_hash: token_hash! });
+  expect(psql(`select email from auth.users where email in ('${teacher}', '${next}')`)).toBe(
+    teacher,
+  );
+  expect(await pay()).toBe("payment_own_student");
+  expect(await payments(made)).toEqual([]);
 });

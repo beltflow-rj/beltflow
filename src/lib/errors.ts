@@ -129,6 +129,8 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   invoice_search_expired: "A busca demorou demais. Busque de novo.",
   payment_date_window:
     "Você registra pagamentos de hoje ou de ontem. Para outra data, peça ao dono ou ao financeiro.",
+  own_record_email:
+    "Esta ficha é sua ou do seu filho. Para trocar o e-mail, peça ao dono ou a um administrador.",
   payment_own_student:
     "Você não pode dar baixa na sua mensalidade nem na do seu filho. Peça ao dono ou ao financeiro.",
   payment_exceeds_balance: "O valor passa do que falta pagar nesta mensalidade.",

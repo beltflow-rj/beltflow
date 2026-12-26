@@ -1,9 +1,10 @@
 -- Sprint 19c: o professor que o dono liberar dá baixa em pagamentos (migration 20270101002600; contrato
 -- docs/sprints/sprint-19/CONTRACT_19C.md).
 --   A. grants; B. a marca; C. sem a marca, nada; D. achar o que receber; E. registrar; F. o que ele recebeu; G. recibo;
---   H. o que continua fechado; I. a marca desligada no meio; J. outra academia; K. Histórico; L. academia suspensa.
+--   H. o que continua fechado; I. a marca desligada no meio; J. outra academia; K. Histórico; L. academia suspensa;
+--   M. a própria ficha não troca de e-mail.
 begin;
-select plan(133);
+select plan(159);
 
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'receber.dono@beltflow.test');
 select tests.create_user('22222222-2222-4222-8222-222222222222', 'receber.dono.b@beltflow.test');
@@ -58,10 +59,10 @@ select pg_temp.student(n), pg_temp.a(), 'Bruno Aluno' || chr(45 + n), '1990-01-0
 -- Uma Carla na A e dez na B; e a avó da Mariana, com o mesmo sobrenome dela.
 insert into public.students (id, academy_id, full_name, birth_date, status, registration_number, data_notice_version)
 select pg_temp.student(n), case when n = 40 then pg_temp.a() else pg_temp.b() end, 'Carla ' || chr(25 + n), '1990-01-01', 'active', n + 100, 'v1' from generate_series(40, 50) n;
-insert into public.guardians (id, academy_id, full_name, phone, profile_id) values
-  ('6a000000-0000-4000-8000-000000000002', pg_temp.a(), 'Avó Souza', '21911110002', null),
-  ('6a000000-0000-4000-8000-000000000001', pg_temp.a(), 'Conceição Lima', '21911110001', null),
-  ('6a000000-0000-4000-8000-000000000003', pg_temp.a(), 'Professor Pai', '21911110003', '33333333-3333-4333-8333-333333333333');
+insert into public.guardians (id, academy_id, full_name, phone, email, profile_id) values
+  ('6a000000-0000-4000-8000-000000000002', pg_temp.a(), 'Avó Souza', '21911110002', null, null),
+  ('6a000000-0000-4000-8000-000000000001', pg_temp.a(), 'Conceição Lima', '21911110001', null, null),
+  ('6a000000-0000-4000-8000-000000000003', pg_temp.a(), 'Professor Pai', '21911110003', 'receber.prof@beltflow.test', '33333333-3333-4333-8333-333333333333');
 insert into public.student_guardians (academy_id, student_id, guardian_id, relationship, is_legal_guardian) values
   (pg_temp.a(), pg_temp.student(1), '6a000000-0000-4000-8000-000000000002', 'grandparent', false),
   (pg_temp.a(), pg_temp.student(1), '6a000000-0000-4000-8000-000000000001', 'mother', true),
@@ -283,6 +284,71 @@ select results_eq($$ select * from public.my_payment_receipt(pg_temp.id('p1')) $
 select throws_ok($$ select * from public.my_payment_receipt(pg_temp.id('p3')) $$, 'P0001', 'not_found', 'G2: o de outro professor não existe para ele');
 select throws_ok($$ select * from public.my_payment_receipt(pg_temp.id('p4')) $$, 'P0001', 'not_found', 'G3: nem o do financeiro');
 select throws_ok($$ select * from public.my_payment_receipt(pg_temp.id('p5')) $$, 'P0001', 'payment_reversed', 'G4: o estornado não tem recibo');
+
+-- M. A própria ficha não troca de e-mail (revisão da 19c) ------------------------------------------------------------------
+-- O professor 5 é o aluno 7 e o pai do 8, só pelo e-mail; o 3 é o pai do aluno 3, pela conta ligada. A mãe do 8 é outra.
+reset role;
+insert into public.students (id, academy_id, full_name, birth_date, email, status, registration_number, data_notice_version) values
+  (pg_temp.student(7), pg_temp.a(), 'Ficha Do Professor', '1990-01-01', 'receber.prof2@beltflow.test', 'active', 107, 'v1'),
+  (pg_temp.student(8), pg_temp.a(), 'Filha Pelo Email', '1990-01-01', 'filha@beltflow.test', 'active', 108, 'v1');
+insert into public.guardians (id, academy_id, full_name, email, phone) values
+  ('6a000000-0000-4000-8000-000000000008', pg_temp.a(), 'Pai Pelo Email', 'receber.prof2@beltflow.test', '21911110008'),
+  ('6a000000-0000-4000-8000-000000000009', pg_temp.a(), 'Mãe Da Filha', 'mae@beltflow.test', '21911110009');
+insert into public.student_guardians (academy_id, student_id, guardian_id, relationship, is_legal_guardian) values
+  (pg_temp.a(), pg_temp.student(8), '6a000000-0000-4000-8000-000000000008', 'father', true),
+  (pg_temp.a(), pg_temp.student(8), '6a000000-0000-4000-8000-000000000009', 'mother', true);
+insert into public.student_subscriptions (id, academy_id, student_id, plan_id, starts_on)
+select ('5b000000-0000-4000-8000-00000000000' || n)::uuid, pg_temp.a(), pg_temp.student(n), pg_temp.id('plano'), pg_temp.month(-3) from generate_series(7, 8) n;
+insert into public.invoices (id, academy_id, student_id, subscription_id, plan_id, competence, due_on, base_amount_cents, amount_cents, paid_cents, status)
+select pg_temp.inv(n, 3), pg_temp.a(), pg_temp.student(n), ('5b000000-0000-4000-8000-00000000000' || n)::uuid, pg_temp.id('plano'), pg_temp.month(0), pg_temp.today(), 100, 100, 0, 'open'
+from generate_series(7, 8) n;
+create function pg_temp.set_student_email(p integer, p_email text, p_name text default null) returns void language sql volatile as $$
+  select public.update_student(s.id, coalesce(p_name, s.full_name), s.birth_date, p_email, s.phone, s.enrolled_on, s.declared_belt, s.declared_degree)
+  from public.students s where s.id = pg_temp.student(p) $$;
+create function pg_temp.set_guardian_email(p integer, p_email text) returns void language sql volatile as $$
+  select public.update_guardian(g.id, g.full_name, p_email, g.phone) from public.guardians g
+  where g.id = ('6a000000-0000-4000-8000-00000000000' || p)::uuid $$;
+grant execute on all functions in schema pg_temp to authenticated;
+create temporary table own_pay (n integer, command text) on commit drop;
+insert into own_pay select n, format('select public.record_payment(%L, 100, pg_temp.today(), ''cash'', null)', pg_temp.inv(n, 3)) from generate_series(7, 8) n;
+grant select on own_pay to authenticated;
+select pg_temp.as_user('5');
+select throws_ok(command, 'P0001', 'payment_own_student', 'M1: pelo e-mail, a mensalidade é dele: aluno ' || n) from own_pay order by n;
+select throws_ok(c, 'P0001', 'own_record_email', 'M2: o professor não troca ' || l) from (values
+  ($$ select pg_temp.set_student_email(7, 'outro@beltflow.test') $$, 'o e-mail da própria ficha'),
+  ($$ select pg_temp.set_student_email(7, null) $$, 'nem apaga'),
+  ($$ select pg_temp.set_student_email(8, 'outro@beltflow.test') $$, 'o da ficha do filho'),
+  ($$ select pg_temp.set_guardian_email(8, 'outro@beltflow.test') $$, 'o da ficha dele como responsável'),
+  ($$ select pg_temp.set_guardian_email(8, null) $$, 'nem apaga')) v (c, l);
+select lives_ok(c, 'M3: ' || l) from (values
+  ($$ select pg_temp.set_student_email(7, ' RECEBER.prof2@beltflow.test ', 'Ficha Do Professor Silva') $$, 'o resto da própria ficha, com o mesmo e-mail, sim'),
+  ($$ select pg_temp.set_student_email(1, 'mariana@beltflow.test') $$, 'o e-mail de outro aluno, sim'),
+  ($$ select pg_temp.set_guardian_email(9, 'mae.nova@beltflow.test') $$, 'o da mãe do filho dele, sim: não muda de quem é')) v (c, l);
+select throws_ok(c, 'P0001', 'forbidden', 'M4: outros caminhos: ' || l) from (values
+  ($$ select public.unlink_guardian(pg_temp.student(8), '6a000000-0000-4000-8000-000000000008') $$, 'desvincular'),
+  ($$ select public.link_guardian(pg_temp.student(8), '6a000000-0000-4000-8000-000000000002', 'other', false) $$, 'vincular'),
+  ($$ select public.update_guardian_link(pg_temp.student(8), '6a000000-0000-4000-8000-000000000008', 'other', false) $$, 'mudar o vínculo'),
+  ($$ select public.create_and_link_guardian(pg_temp.student(8), 'Outro Pai', null, '21911110010', 'other', false) $$, 'cadastrar e vincular'),
+  ($$ select public.revoke_portal_access(pg_temp.a(), 'guardian', '6a000000-0000-4000-8000-000000000008') $$, 'desligar a conta'),
+  ($$ select public.import_students(pg_temp.a(), '[]'::jsonb, 'v1', true) $$, 'importar planilha')) v (c, l);
+select throws_ok($$ update public.students set email = null where id = pg_temp.student(7) $$, '42501', null, 'M5: nem direto na tabela');
+select throws_ok(command, 'P0001', 'payment_own_student', 'M6: continua sem dar baixa na dele: aluno ' || n) from own_pay order by n;
+reset role;
+select throws_ok($$ update auth.users set email = 'outra.conta@beltflow.test' where id = '55555555-5555-4555-8555-555555555555' $$, 'P0001', 'own_record_email',
+  'M8: nem o e-mail da conta, enquanto a ficha só é reconhecida por ele');
+select lives_ok($$ update auth.users set email = 'RECEBER.prof2@beltflow.test' where id = '55555555-5555-4555-8555-555555555555' $$, 'M9: a mesma, com maiúsculas, passa');
+select lives_ok($$ update auth.users set email = 'outra.conta3@beltflow.test' where id = '33333333-3333-4333-8333-333333333333' $$, 'M10: com a conta ligada à ficha, o e-mail da conta pode mudar');
+select pg_temp.as_user('3');
+select throws_ok($$ select pg_temp.set_guardian_email(3, 'outro@beltflow.test') $$, 'P0001', 'own_record_email', 'M7: e a ficha de quem tem a conta ligada, também não: a troca desligaria a conta');
+select pg_temp.as_user('4');
+select lives_ok($$ select pg_temp.set_guardian_email(8, 'pai.certo@beltflow.test') $$, 'M11: o administrador troca');
+select pg_temp.as_user('1');
+select lives_ok($$ select pg_temp.set_student_email(7, 'aluno.certo@beltflow.test') $$, 'M12: e o dono');
+reset role;
+update public.students set email = 'receber.dono@beltflow.test' where id = pg_temp.student(7);
+select pg_temp.as_user('1');
+select lives_ok($$ select pg_temp.set_student_email(7, 'dono.aluno@beltflow.test') $$, 'M13: até na própria ficha: ele já responde por tudo');
+select pg_temp.as_user('3');
 
 -- H. O que continua fechado, com a marca ---------------------------------------------------------------------------------
 select is((select count(*) from public.payments) + (select count(*) from public.invoices) + (select count(*) from public.membership_plans)

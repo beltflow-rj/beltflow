@@ -6,6 +6,7 @@
 --   2. start_invoice_search e find_open_invoices: as mensalidades em aberto de quem ele procurou, e só delas.
 --   3. record_payment aceita o professor com a marca, com data de hoje ou de ontem.
 --   4. my_received_payments e my_payment_receipt: só o que ele mesmo registrou.
+--   5. O professor não troca o e-mail da própria ficha nem da de filho dele: é por ele que o banco sabe que é dele.
 --
 -- O professor continua sem ler payments, invoices, planos e assinaturas: nenhuma policy muda. Estornar, cancelar, gerar e
 -- mexer em planos continuam com o dono e o financeiro.
@@ -336,6 +337,62 @@ begin
 end;
 $$;
 
+-- -----------------------------------------------------------------------------
+-- A própria ficha continua sendo a dele
+-- -----------------------------------------------------------------------------
+-- "O próprio aluno" (private.acts_on_own_student) sai da conta ligada e do e-mail da ficha, e o professor edita fichas. Sem
+-- esta trava, ele trocava o e-mail, dava baixa na própria mensalidade (ou aprovava a própria faixa) e devolvia o e-mail. Vale
+-- para todo professor e por qualquer caminho. O dono e o administrador trocam.
+create function private.forbid_own_record_email_change()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_own boolean;
+begin
+  if new.email is not distinct from old.email or private.actor_role(old.academy_id) is distinct from 'instructor' then
+    return new;
+  end if;
+  if tg_table_name = 'students' then
+    v_own := private.acts_on_own_student(old.id);
+  else
+    v_own := coalesce(old.profile_id = (select auth.uid()), false)
+             or coalesce(old.email = private.current_user_email(), false);
+  end if;
+  if v_own then raise exception 'own_record_email'; end if;
+  return new;
+end;
+$$;
+create trigger students_own_email before update of email on public.students
+  for each row execute function private.forbid_own_record_email_change();
+create trigger guardians_own_email before update of email on public.guardians
+  for each row execute function private.forbid_own_record_email_change();
+
+-- O outro lado do mesmo e-mail: o da conta. O app não tem tela para trocar, mas o login aceita o pedido pela API. A conta do
+-- professor não muda de e-mail enquanto uma ficha da academia dele só for reconhecida por ele.
+create function private.forbid_account_email_change()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if exists (
+    select 1 from public.academy_memberships m
+    where m.user_id = old.id and m.status = 'active' and m.role = 'instructor'
+      and (exists (select 1 from public.students s where s.academy_id = m.academy_id and s.email = lower(old.email)
+                     and s.profile_id is distinct from old.id)
+        or exists (select 1 from public.guardians g where g.academy_id = m.academy_id and g.email = lower(old.email)
+                     and g.profile_id is distinct from old.id))) then
+    raise exception 'own_record_email';
+  end if;
+  return new;
+end;
+$$;
+create trigger on_auth_user_email_changed before update of email on auth.users
+  for each row when (lower(old.email) is distinct from lower(new.email))
+  execute function private.forbid_account_email_change();
+
+revoke all on function private.forbid_own_record_email_change() from public, anon, authenticated, service_role;
+revoke all on function private.forbid_account_email_change() from public, anon, authenticated, service_role;
 revoke all on function private.require_payment_mark(uuid, public.academy_role) from public, anon, authenticated, service_role;
 revoke all on function private.name_has_words(text, text[]) from public, anon, authenticated, service_role;
 revoke all on function public.set_payment_recorder(uuid, boolean) from public, anon, authenticated, service_role;
