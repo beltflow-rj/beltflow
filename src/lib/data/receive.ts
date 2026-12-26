@@ -1,5 +1,7 @@
 import "server-only";
 
+import { z } from "zod";
+
 import type { AlertContact } from "@/lib/actions/domain";
 import { todayIn } from "@/lib/classes/domain";
 import { getAcademySettings } from "@/lib/data/students";
@@ -13,35 +15,58 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import { uuidSchema } from "@/lib/validations/schemas";
 
-// DAL de "Receber" e "Recebi hoje" (Sprint 19c). O professor não lê payments, invoices nem planos: tudo sai das quatro
+// DAL de "Receber" e "Recebi hoje" (Sprint 19c). O professor não lê payments, invoices nem planos: tudo sai das
 // funções do contrato (docs/sprints/sprint-19/CONTRACT_19C.md), que conferem a marca dele. Nada daqui lê aquelas tabelas.
 
 type DbError = { message?: string; code?: string };
 
-/** As mensalidades em aberto de quem foi procurado, ou do aluno. Cada chamada conta no limite do professor. */
+/** Uma linha de find_open_invoices, que devolve a lista em jsonb. */
+const openInvoiceRow = z.object({
+  student_id: z.string(),
+  student_name: z.string(),
+  registration_number: z.number(),
+  guardian_name: z.string().nullable(),
+  invoice_id: z.string(),
+  competence: z.string(),
+  balance_cents: z.number(),
+  due_on: z.string(),
+  status: z.enum(["open", "partial"]),
+  overdue: z.boolean(),
+});
+
+/**
+ * As mensalidades em aberto de quem foi procurado, ou do aluno. Em duas chamadas: a primeira conta no limite do professor e
+ * dá a senha; a segunda responde. Juntas, uma requisição que falhasse de propósito desfaria a contagem.
+ */
 export async function findOpenInvoices(
   academyId: string,
   asked: { search: string } | { studentId: string },
 ): Promise<{ invoices: OpenInvoice[] } | { error: DbError }> {
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("find_open_invoices", {
+  const query = {
     p_academy_id: academyId,
     ...("studentId" in asked ? { p_student_id: asked.studentId } : { p_search: asked.search }),
-  });
+  };
+  const { data: ticket, error: refused } = await supabase.rpc("start_invoice_search", query);
+  if (refused) return { error: refused };
+  const { data, error } = await supabase.rpc("find_open_invoices", { p_ticket: ticket, ...query });
   if (error) return { error };
   return {
-    invoices: (data ?? []).map((i) => ({
-      id: i.invoice_id,
-      studentId: i.student_id,
-      studentName: i.student_name,
-      registrationNumber: i.registration_number,
-      guardianName: i.guardian_name,
-      competence: i.competence,
-      balanceCents: i.balance_cents,
-      dueOn: i.due_on,
-      partial: i.status === "partial",
-      overdue: i.overdue,
-    })),
+    invoices: z
+      .array(openInvoiceRow)
+      .parse(data)
+      .map((i) => ({
+        id: i.invoice_id,
+        studentId: i.student_id,
+        studentName: i.student_name,
+        registrationNumber: i.registration_number,
+        guardianName: i.guardian_name,
+        competence: i.competence,
+        balanceCents: i.balance_cents,
+        dueOn: i.due_on,
+        partial: i.status === "partial",
+        overdue: i.overdue,
+      })),
   };
 }
 

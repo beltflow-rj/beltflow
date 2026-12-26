@@ -217,7 +217,7 @@ export function rollCount(page: Page, label: string) {
  * dev`); sem o arquivo, das variáveis de ambiente. A chave nunca aparece em mensagem de erro, e
  * qualquer endereço que não seja local é recusado: E2E nunca toca projeto remoto.
  */
-function localSupabaseEnv(): { url: string; key: string } {
+export function localSupabaseEnv(): { url: string; key: string } {
   const fromFile: Record<string, string> = {};
   try {
     const text = readFileSync(path.join(process.cwd(), ".env.local"), "utf8");

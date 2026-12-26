@@ -3,7 +3,7 @@
 -- (docs/sprints/SPRINT_19_PLAN.md, itens 9 a 11; contrato docs/sprints/sprint-19/CONTRACT_19C.md)
 --
 --   1. A marca "Registra pagamentos" ('payments.record') no vínculo de professor, ao lado de "Aprova graduações".
---   2. find_open_invoices: as mensalidades em aberto de quem ele procurou, e só delas.
+--   2. start_invoice_search e find_open_invoices: as mensalidades em aberto de quem ele procurou, e só delas.
 --   3. record_payment aceita o professor com a marca, com data de hoje ou de ontem.
 --   4. my_received_payments e my_payment_receipt: só o que ele mesmo registrou.
 --
@@ -88,25 +88,81 @@ $$;
 -- -----------------------------------------------------------------------------
 -- Achar o que receber
 -- -----------------------------------------------------------------------------
--- Pelo aluno escolhido ou por uma busca: a matrícula, ou o começo das palavras do nome do aluno ou do responsável, sem
--- acento. A busca que serve para mais de 10 alunos, devendo ou não, não devolve nada: pede mais uma palavra. Assim, "mar"
--- não vira a lista de quem deve. O professor faz até 120 por hora; dono e financeiro já leem a tabela.
--- Devolve só o que falta pagar de cada mês. Nada de plano, desconto, valor cheio, observação nem total da academia.
-create function public.find_open_invoices(p_academy_id uuid, p_search text default null, p_student_id uuid default null)
-returns table (student_id uuid, student_name text, registration_number integer, guardian_name text, invoice_id uuid,
-  competence date, balance_cents integer, due_on date, status public.invoice_status, overdue boolean)
+-- Em duas chamadas, para o limite por hora valer. O que uma função conta some quando a requisição falha depois dela, e pela
+-- API quem chama faz isso de propósito: uma conversão no select ou um filtro que dá erro desfaz a contagem, e o erro (ou a
+-- falta dele) conta o que havia na resposta. Por isso a primeira chamada conta e devolve só uma senha, sem dado nenhum; a
+-- segunda mostra o resultado, e só daquela busca, com a senha já gravada. Desfeita a primeira, não há senha.
+create table private.invoice_search_tickets (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  -- Só o resumo do que foi procurado: o nome não fica guardado.
+  query_hash bytea not null,
+  created_at timestamptz not null default clock_timestamp()
+);
+create index invoice_search_tickets_user_idx on private.invoice_search_tickets (user_id);
+alter table private.invoice_search_tickets enable row level security;
+revoke all on private.invoice_search_tickets from public, anon, authenticated, service_role;
+
+create function private.invoice_search_hash(p_academy_id uuid, p_search text, p_student_id uuid)
+returns bytea
+language sql stable set search_path = ''
+as $$
+  select sha256(convert_to(jsonb_build_array(p_academy_id, p_search, p_student_id)::text, 'UTF8'));
+$$;
+
+-- O professor faz até 120 por hora, e toda busca que ganhou senha conta, ache ou não. A de número 120 fica no Histórico.
+-- Dono e financeiro já leem a tabela: sem limite.
+create function public.start_invoice_search(p_academy_id uuid, p_search text default null, p_student_id uuid default null)
+returns uuid
 language plpgsql volatile security definer set search_path = ''
 as $$
-#variable_conflict use_column
 declare
   v_role public.academy_role;
+  v_uid uuid := (select auth.uid());
+  v_id uuid;
+begin
+  v_role := private.require_role(p_academy_id, array['owner', 'financial', 'instructor']::public.academy_role[]);
+  perform private.require_payment_mark(p_academy_id, v_role);
+  if v_role = 'instructor' then
+    perform private.consume_rate_limit('open_invoice_search', v_uid, 120, interval '1 hour');
+    if (select r.count from private.action_rate_limits r where r.bucket = 'open_invoice_search' and r.key = v_uid
+          and r.window_start = private.rate_limit_window(interval '1 hour')) = 120 then
+      insert into public.audit_logs (academy_id, actor_id, action, entity, new_data)
+      values (p_academy_id, v_uid, 'insert', 'invoice_searches', jsonb_build_object('count', 120));
+    end if;
+  end if;
+  delete from private.invoice_search_tickets t where t.user_id = v_uid and t.created_at < now() - interval '2 minutes';
+  insert into private.invoice_search_tickets (user_id, query_hash)
+  values (v_uid, private.invoice_search_hash(p_academy_id, p_search, p_student_id))
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+
+-- Pelo aluno escolhido ou por uma busca: a matrícula, ou o começo das palavras do nome do aluno ou do responsável, sem
+-- acento. A busca que serve para mais de 10 alunos, devendo ou não, não devolve nada: pede mais uma palavra. Assim, "mar"
+-- não vira a lista de quem deve.
+-- Devolve só o que falta pagar de cada mês, numa lista jsonb. Nada de plano, desconto, valor cheio, observação nem total.
+create function public.find_open_invoices(p_ticket uuid, p_academy_id uuid, p_search text default null, p_student_id uuid default null)
+returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
   v_today date;
   v_words text[];
   v_number integer;
   v_ids uuid[];
 begin
-  v_role := private.require_role(p_academy_id, array['owner', 'financial', 'instructor']::public.academy_role[]);
-  perform private.require_payment_mark(p_academy_id, v_role);
+  perform private.require_payment_mark(p_academy_id,
+    private.require_role(p_academy_id, array['owner', 'financial', 'instructor']::public.academy_role[]));
+  -- A senha é da pessoa, desta busca, de até 2 minutos, e de uma requisição anterior: now() é o começo desta.
+  if not exists (
+    select 1 from private.invoice_search_tickets t
+    where t.id = p_ticket and t.user_id = (select auth.uid())
+      and t.query_hash = private.invoice_search_hash(p_academy_id, p_search, p_student_id)
+      and t.created_at < now() and t.created_at >= now() - interval '2 minutes') then
+    raise exception 'invoice_search_expired';
+  end if;
 
   if p_student_id is not null then
     v_ids := array(select s.id from public.students s where s.id = p_student_id and s.academy_id = p_academy_id);
@@ -129,30 +185,29 @@ begin
       limit 11);
     if cardinality(v_ids) > 10 then raise exception 'invoice_search_broad'; end if;
   end if;
-  -- Só a busca que respondeu conta: a recusada não mostra nada, e o raise desfaz.
-  if v_role = 'instructor' then
-    perform private.consume_rate_limit('open_invoice_search', (select auth.uid()), 120, interval '1 hour');
-  end if;
 
   v_today := private.today_in(p_academy_id);
-  return query
-  select s.id, s.full_name, s.registration_number, m.guardian_name, i.id, i.competence, i.amount_cents - i.paid_cents, i.due_on,
-         i.status, i.due_on < v_today
-  from public.students s
-  cross join lateral (
-    -- Só o responsável que a busca achou, e só quando o nome do aluno não serviu.
-    select case when v_words is not null and v_number is null and not private.name_has_words(s.full_name, v_words) then (
-      select g.full_name from public.student_guardians sg join public.guardians g on g.id = sg.guardian_id
-      where sg.student_id = s.id and sg.academy_id = p_academy_id and private.name_has_words(g.full_name, v_words)
-      order by g.full_name, g.id limit 1) end as guardian_name
-  ) m
-  cross join lateral (
-    select * from public.invoices v
-    where v.student_id = s.id and v.academy_id = p_academy_id and v.status in ('open', 'partial')
-    order by v.due_on, v.competence, v.id limit 12
-  ) i
-  where s.id = any (v_ids)
-  order by s.full_name, s.id, i.due_on, i.competence;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object(
+             'student_id', s.id, 'student_name', s.full_name, 'registration_number', s.registration_number,
+             'guardian_name', m.guardian_name, 'invoice_id', i.id, 'competence', i.competence,
+             'balance_cents', i.amount_cents - i.paid_cents, 'due_on', i.due_on, 'status', i.status,
+             'overdue', i.due_on < v_today)
+           order by s.full_name, s.id, i.due_on, i.competence), '[]'::jsonb)
+    from public.students s
+    cross join lateral (
+      -- Só o responsável que a busca achou, e só quando o nome do aluno não serviu.
+      select case when v_words is not null and v_number is null and not private.name_has_words(s.full_name, v_words) then (
+        select g.full_name from public.student_guardians sg join public.guardians g on g.id = sg.guardian_id
+        where sg.student_id = s.id and sg.academy_id = p_academy_id and private.name_has_words(g.full_name, v_words)
+        order by g.full_name, g.id limit 1) end as guardian_name
+    ) m
+    cross join lateral (
+      select * from public.invoices v
+      where v.student_id = s.id and v.academy_id = p_academy_id and v.status in ('open', 'partial')
+      order by v.due_on, v.competence, v.id limit 12
+    ) i
+    where s.id = any (v_ids));
 end;
 $$;
 
@@ -285,8 +340,11 @@ revoke all on function private.require_payment_mark(uuid, public.academy_role) f
 revoke all on function private.name_has_words(text, text[]) from public, anon, authenticated, service_role;
 revoke all on function public.set_payment_recorder(uuid, boolean) from public, anon, authenticated, service_role;
 grant execute on function public.set_payment_recorder(uuid, boolean) to authenticated;
-revoke all on function public.find_open_invoices(uuid, text, uuid) from public, anon, authenticated, service_role;
-grant execute on function public.find_open_invoices(uuid, text, uuid) to authenticated;
+revoke all on function private.invoice_search_hash(uuid, text, uuid) from public, anon, authenticated, service_role;
+revoke all on function public.start_invoice_search(uuid, text, uuid) from public, anon, authenticated, service_role;
+grant execute on function public.start_invoice_search(uuid, text, uuid) to authenticated;
+revoke all on function public.find_open_invoices(uuid, uuid, text, uuid) from public, anon, authenticated, service_role;
+grant execute on function public.find_open_invoices(uuid, uuid, text, uuid) to authenticated;
 revoke all on function public.my_received_payments(uuid, date) from public, anon, authenticated, service_role;
 grant execute on function public.my_received_payments(uuid, date) to authenticated;
 revoke all on function public.my_payment_receipt(uuid) from public, anon, authenticated, service_role;
@@ -295,8 +353,13 @@ grant execute on function public.my_payment_receipt(uuid) to authenticated;
 create index payments_recorder_idx on public.payments (academy_id, recorded_by, paid_on);
 
 -- -----------------------------------------------------------------------------
--- Histórico: a marca nova pelo nome dela
+-- Histórico: a marca nova pelo nome dela, e quem chegou ao limite de buscas
 -- -----------------------------------------------------------------------------
+insert into private.audit_entities (entity, kind, label, noun) values
+  ('invoice_searches', 'payments', 'Buscas em Receber', 'uma busca de mensalidade');
+insert into private.audit_field_map (entity, column_name, label, show_value, format) values
+  ('invoice_searches', 'count', 'Buscas em uma hora', true, 'number');
+
 create or replace function private.audit_format(p_value jsonb, p_format text, p_domain text, p_tz text)
 returns text
 language plpgsql stable security definer set search_path = ''
@@ -517,6 +580,9 @@ begin
       return 'mudou a data da ausência combinada de um aluno';
     when 'data_exports' then
       if p_action = 'insert' then return 'exportou os dados da academia'; end if;
+    -- Sprint 19c.
+    when 'invoice_searches' then
+      return 'chegou ao limite de buscas de mensalidade por hora';
     when 'belt_systems' then
       if p_action = 'insert' then return 'criou os critérios de graduação'; end if;
       return 'revisou os critérios de graduação';

@@ -126,6 +126,7 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
     "Só professores ativos podem ser liberados para registrar pagamentos.",
   invoice_search_short: "Escreva pelo menos 3 letras do nome, ou o número da matrícula.",
   invoice_search_broad: "Há mais de 10 alunos com esse nome. Escreva também o sobrenome.",
+  invoice_search_expired: "A busca demorou demais. Busque de novo.",
   payment_date_window:
     "Você registra pagamentos de hoje ou de ontem. Para outra data, peça ao dono ou ao financeiro.",
   payment_own_student:

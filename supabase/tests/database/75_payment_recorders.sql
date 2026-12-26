@@ -3,7 +3,7 @@
 --   A. grants; B. a marca; C. sem a marca, nada; D. achar o que receber; E. registrar; F. o que ele recebeu; G. recibo;
 --   H. o que continua fechado; I. a marca desligada no meio; J. outra academia; K. Histórico; L. academia suspensa.
 begin;
-select plan(115);
+select plan(133);
 
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'receber.dono@beltflow.test');
 select tests.create_user('22222222-2222-4222-8222-222222222222', 'receber.dono.b@beltflow.test');
@@ -34,6 +34,18 @@ create function pg_temp.inv(p integer, p_month integer) returns uuid language sq
   select ('1f000000-0000-4000-8000-00000000' || lpad(p::text, 2, '0') || lpad(p_month::text, 2, '0'))::uuid $$;
 create function pg_temp.as_user(p text) returns void language sql as $$
   select tests.authenticate_as((repeat(p, 8) || '-' || repeat(p, 4) || '-4' || repeat(p, 3) || '-8' || repeat(p, 3) || '-' || repeat(p, 12))::uuid) $$;
+-- A busca como o app faz, em duas requisições. O teste roda numa transação só: a senha precisa parecer de antes dela.
+create function pg_temp.age(p_id uuid, p_by interval default '1 second') returns uuid language sql security definer as $$
+  update private.invoice_search_tickets set created_at = now() - p_by where id = p_id returning id $$;
+create function pg_temp.search(p_academy uuid, p_search text default null, p_student uuid default null) returns jsonb language plpgsql volatile as $$
+declare v_ticket uuid := public.start_invoice_search(p_academy, p_search, p_student);
+begin
+  perform pg_temp.age(v_ticket);
+  return public.find_open_invoices(v_ticket, p_academy, p_search, p_student);
+end $$;
+create function pg_temp.searches(p text) returns integer language sql security definer as $$
+  select coalesce(sum(count), 0)::integer from private.action_rate_limits
+  where bucket = 'open_invoice_search' and key = (repeat(p, 8) || '-' || repeat(p, 4) || '-4' || repeat(p, 3) || '-8' || repeat(p, 3) || '-' || repeat(p, 12))::uuid $$;
 grant execute on all functions in schema pg_temp to authenticated, anon;
 
 -- 1 Mariana (mãe: Conceição Lima); 2 Ana Beatriz; 3 filho do professor; 4 saiu e deve; 5 em dia; 6 é da B; 20 a 31, doze "Bruno".
@@ -70,18 +82,22 @@ from (values (1, 2), (1, 3), (2, 3), (3, 3), (4, 1), (5, 3), (6, 3), (20, 3)) v 
 -- A. Grants -------------------------------------------------------------------------------------------
 select ok(has_function_privilege('authenticated', f, 'execute') and not has_function_privilege('anon', f, 'execute')
           and not has_function_privilege('service_role', f, 'execute'), 'A1: só quem entrou executa ' || split_part(f, '(', 1))
-from unnest(array['public.set_payment_recorder(uuid, boolean)', 'public.find_open_invoices(uuid, text, uuid)',
+from unnest(array['public.set_payment_recorder(uuid, boolean)', 'public.start_invoice_search(uuid, text, uuid)', 'public.find_open_invoices(uuid, uuid, text, uuid)',
   'public.my_received_payments(uuid, date)', 'public.my_payment_receipt(uuid)',
   'public.record_payment(uuid, integer, date, public.payment_method, text, uuid)']) f;
 select ok(not has_function_privilege('authenticated', f, 'execute'), 'A2: ninguém da API executa ' || split_part(f, '(', 1))
-from unnest(array['private.require_payment_mark(uuid, public.academy_role)', 'private.name_has_words(text, text[])']) f;
+from unnest(array['private.require_payment_mark(uuid, public.academy_role)', 'private.name_has_words(text, text[])',
+  'private.invoice_search_hash(uuid, text, uuid)']) f;
+select ok(not has_table_privilege('authenticated', 'private.invoice_search_tickets', 'select, insert, update, delete')
+      and not has_table_privilege('service_role', 'private.invoice_search_tickets', 'select, insert, update, delete')
+      and (select relrowsecurity from pg_class where oid = 'private.invoice_search_tickets'::regclass), 'A3: ninguém lê nem grava as senhas da busca');
 
 -- C. Sem a marca, nada ------------------------------------------------------------------------------------
 create temporary table closed (n integer generated always as identity, command text, label text) on commit drop;
 grant select on closed to authenticated;
 insert into closed (command, label) values
-  ($$ select * from public.find_open_invoices(pg_temp.a(), 'Mariana') $$, 'buscar'),
-  ($$ select * from public.find_open_invoices(pg_temp.a(), null, pg_temp.student(1)) $$, 'ver o que um aluno deve'),
+  ($$ select public.start_invoice_search(pg_temp.a(), 'Mariana') $$, 'buscar'),
+  ($$ select public.find_open_invoices(gen_random_uuid(), pg_temp.a(), null, pg_temp.student(1)) $$, 'ver o que um aluno deve'),
   ($$ select public.record_payment(pg_temp.inv(1, 2), 100, pg_temp.today(), 'cash', null) $$, 'registrar'),
   ($$ select * from public.my_received_payments(pg_temp.a(), pg_temp.today()) $$, 'ver o que recebeu');
 select pg_temp.as_user('3');
@@ -121,16 +137,18 @@ reset role;
 
 -- D. Achar o que receber ----------------------------------------------------------------------------------------
 create function pg_temp.find(p text) returns text language sql volatile as $$
-  select coalesce(string_agg(distinct f.student_name || coalesce(' por ' || f.guardian_name, ''), ', '), 'nada') from public.find_open_invoices(pg_temp.a(), p) f $$;
+  select coalesce(string_agg(distinct (f ->> 'student_name') || coalesce(' por ' || (f ->> 'guardian_name'), ''), ', '), 'nada')
+  from jsonb_array_elements(pg_temp.search(pg_temp.a(), p)) f $$;
 grant execute on function pg_temp.find(text) to authenticated;
 select pg_temp.as_user('3');
-select results_eq($$ select student_id, student_name, registration_number, guardian_name, invoice_id, competence, balance_cents, due_on, status, overdue
-    from public.find_open_invoices(pg_temp.a(), 'mariana') $$,
+select results_eq($$ select f.* from jsonb_array_elements(pg_temp.search(pg_temp.a(), 'mariana')) with ordinality e (x, n)
+    cross join lateral jsonb_to_record(e.x) f (student_id uuid, student_name text, registration_number integer, guardian_name text, invoice_id uuid,
+      competence date, balance_cents integer, due_on date, status public.invoice_status, overdue boolean) order by e.n $$,
   $$ values (pg_temp.student(1), 'Mariana Souza', 101, null::text, pg_temp.inv(1, 2), pg_temp.month(-1), 15000, pg_temp.month(-1) + 9, 'open'::public.invoice_status, true),
             (pg_temp.student(1), 'Mariana Souza', 101, null, pg_temp.inv(1, 3), pg_temp.month(0), 15000, pg_temp.today(), 'open', false) $$,
   'D1: a mais antiga primeiro, com o que falta e a que venceu; a que vence hoje ainda não');
-select is((select p.proargnames[4:] from pg_proc p where p.oid = 'public.find_open_invoices(uuid, text, uuid)'::regprocedure),
-  array['student_id', 'student_name', 'registration_number', 'guardian_name', 'invoice_id', 'competence', 'balance_cents', 'due_on', 'status', 'overdue'],
+select is((select array_agg(distinct k order by k) from jsonb_array_elements(pg_temp.search(pg_temp.a(), 'mariana')) f, jsonb_object_keys(f) k),
+  array['balance_cents', 'competence', 'due_on', 'guardian_name', 'invoice_id', 'overdue', 'registration_number', 'status', 'student_id', 'student_name'],
   'D2: nada de plano, valor cheio, desconto, telefone nem total');
 select is(pg_temp.find(q), e, 'D3: ' || l) from (values
   ('conceicao', 'Mariana Souza por Conceição Lima', 'pelo responsável, sem acento, e diz qual'),
@@ -144,31 +162,69 @@ select is(pg_temp.find(q), e, 'D3: ' || l) from (values
   ('souza', 'Mariana Souza', 'achou pelo nome do aluno: não cita a avó, que tem o mesmo sobrenome'),
   ('carla', 'nada', 'as dez Carlas da outra academia não contam no limite de 10'),
   ('bruno alunoa', 'Bruno AlunoA', 'com mais uma palavra, um só')) v (q, e, l);
-select throws_ok(format('select * from public.find_open_invoices(pg_temp.a(), %L)', q), 'P0001', 'invoice_search_short', 'D4: busca curta demais: ' || coalesce(q, 'vazia'))
+select throws_ok(format('select pg_temp.search(pg_temp.a(), %L)', q), 'P0001', 'invoice_search_short', 'D4: busca curta demais: ' || coalesce(q, 'vazia'))
 from unnest(array[null, '', 'an', 'a b c', '%%%', '12 an']) q;
-select throws_ok($$ select * from public.find_open_invoices(pg_temp.a(), 'bruno') $$, 'P0001', 'invoice_search_broad',
+select throws_ok($$ select pg_temp.search(pg_temp.a(), 'bruno') $$, 'P0001', 'invoice_search_broad',
   'D5: doze Brunos, e só um deve: não diz qual, pede mais uma palavra');
-select is((select count(*) from public.find_open_invoices(pg_temp.a(), null, pg_temp.student(1))), 2::bigint, 'D6: pelo aluno escolhido');
-select throws_ok($$ select * from public.find_open_invoices(pg_temp.a(), null, pg_temp.student(6)) $$, 'P0001', 'not_found', 'D7: o aluno da B não existe aqui');
+select is(jsonb_array_length(pg_temp.search(pg_temp.a(), null, pg_temp.student(1))), 2, 'D6: pelo aluno escolhido');
+select throws_ok($$ select pg_temp.search(pg_temp.a(), null, pg_temp.student(6)) $$, 'P0001', 'not_found', 'D7: o aluno da B não existe aqui');
 reset role;
 -- Doze meses atrasados e mais um: vêm os doze mais antigos.
 insert into public.invoices (academy_id, student_id, subscription_id, plan_id, competence, due_on, base_amount_cents, amount_cents, paid_cents, status)
 select pg_temp.a(), pg_temp.student(2), '5b000000-0000-4000-8000-000000000002', pg_temp.id('plano'), pg_temp.month(-n), pg_temp.month(-n) + 9, 100, 100, 0, 'open' from generate_series(1, 13) n;
 select pg_temp.as_user('3');
-select is((select count(*)::text || ' ' || (min(competence) = pg_temp.month(-13))::text from public.find_open_invoices(pg_temp.a(), 'ana')), '12 true', 'D8: até 12 mensalidades por aluno, das mais antigas');
+select is((select count(*)::text || ' ' || (min((f ->> 'competence')::date) = pg_temp.month(-13))::text from jsonb_array_elements(pg_temp.search(pg_temp.a(), 'ana')) f), '12 true', 'D8: até 12 mensalidades por aluno, das mais antigas');
 reset role;
--- O limite por hora: só do professor, e só a busca que respondeu conta.
-update private.action_rate_limits set count = 119 where bucket = 'open_invoice_search' and key = '33333333-3333-4333-8333-333333333333';
+-- O limite por hora: só do professor, e cada busca conta, ache ou não.
+delete from private.action_rate_limits;
 select pg_temp.as_user('3');
-select lives_ok($$ select * from public.find_open_invoices(pg_temp.a(), 'mariana') $$, 'D9: a de número 120 ainda responde');
-select throws_ok($$ select * from public.find_open_invoices(pg_temp.a(), 'mariana') $$, 'P0001', 'rate_limited', 'D10: a seguinte, só na próxima hora');
-select pg_temp.as_user('5');
-select lives_ok($$ select * from public.find_open_invoices(pg_temp.a(), 'mariana') $$, 'D11: o limite é de cada professor');
-select pg_temp.as_user('6');
-select public.find_open_invoices(pg_temp.a(), 'mariana');
-select is(pg_temp.find('mariana'), 'Mariana Souza', 'D12: o financeiro também busca');
+select throws_ok($$ select pg_temp.search(pg_temp.a(), 'bruno') $$, 'P0001', 'invoice_search_broad', 'D9: a busca larga é recusada');
+select public.start_invoice_search(pg_temp.a(), 'bruno');
+select public.start_invoice_search(pg_temp.a(), null, pg_temp.student(6));
+select is(pg_temp.searches('3'), 2, 'D10: a senha já contou, antes de qualquer resposta');
 reset role;
-select is((select count(*) from private.action_rate_limits where bucket = 'open_invoice_search' and key = '66666666-6666-4666-8666-666666666666'), 0::bigint, 'D13: sem limite, porque já lê a tabela');
+update private.action_rate_limits set count = 118 where bucket = 'open_invoice_search' and key = '33333333-3333-4333-8333-333333333333';
+select pg_temp.as_user('3');
+select public.start_invoice_search(pg_temp.a(), 'mariana');
+reset role;
+select is((select count(*) from public.audit_logs where entity = 'invoice_searches'), 0::bigint, 'D11: na de número 119, nada no Histórico');
+select pg_temp.as_user('3');
+select is(pg_temp.find('mariana'), 'Mariana Souza', 'D12: a de número 120 ainda responde');
+select throws_ok($$ select public.start_invoice_search(pg_temp.a(), 'mariana') $$, 'P0001', 'rate_limited', 'D13: a seguinte, só na próxima hora');
+reset role;
+select results_eq($$ select l.academy_id, l.actor_id, private.audit_action_text(l.entity, l.action, l.old_data, l.new_data),
+      private.audit_changes(l.entity, l.action, l.old_data, l.new_data, 'UTC') -> 0 ->> 'to' from public.audit_logs l where l.entity = 'invoice_searches' $$,
+  $$ values (pg_temp.a(), '33333333-3333-4333-8333-333333333333'::uuid, 'chegou ao limite de buscas de mensalidade por hora', '120') $$,
+  'D14: o dono vê no Histórico, uma vez, sem o que foi procurado');
+select pg_temp.as_user('1');
+select is((select count(*) from public.audit_feed(pg_temp.a(), null, null, null, 'payments') f where f.entity = 'invoice_searches'), 1::bigint, 'D15: no filtro de pagamentos');
+select pg_temp.as_user('5');
+select lives_ok($$ select pg_temp.search(pg_temp.a(), 'mariana') $$, 'D16: o limite é de cada professor');
+select pg_temp.as_user('6');
+select is(pg_temp.find('mariana'), 'Mariana Souza', 'D17: o financeiro também busca');
+select is(pg_temp.searches('6'), 0, 'D18: sem limite, porque já lê a tabela');
+-- A senha: só a de quem pediu, daquela busca, de uma requisição anterior e recente.
+select pg_temp.as_user('5');
+create temporary table tickets (name text primary key, id uuid) on commit drop;
+insert into tickets values ('nova', public.start_invoice_search(pg_temp.a(), 'mariana')), ('boa', pg_temp.age(public.start_invoice_search(pg_temp.a(), 'mariana'))),
+  ('aluno', pg_temp.age(public.start_invoice_search(pg_temp.a(), null, pg_temp.student(1)))),
+  ('velha', pg_temp.age(public.start_invoice_search(pg_temp.a(), 'mariana'), '121 seconds'));
+grant select on tickets to authenticated;
+create function pg_temp.ticket(p text) returns uuid language sql stable as $$ select id from tickets where name = p $$;
+select throws_ok(c, 'P0001', 'invoice_search_expired', 'D19: recusa ' || l) from (values
+  ($$ select public.find_open_invoices(null, pg_temp.a(), 'mariana') $$, 'a busca sem senha'),
+  ($$ select public.find_open_invoices(gen_random_uuid(), pg_temp.a(), 'mariana') $$, 'a senha inventada'),
+  ($$ select public.find_open_invoices(pg_temp.ticket('nova'), pg_temp.a(), 'mariana') $$, 'a senha da mesma requisição, que ainda pode ser desfeita'),
+  ($$ select public.find_open_invoices(pg_temp.ticket('velha'), pg_temp.a(), 'mariana') $$, 'a de mais de 2 minutos'),
+  ($$ select public.find_open_invoices(pg_temp.ticket('boa'), pg_temp.a(), 'ana') $$, 'a de outra busca'),
+  ($$ select public.find_open_invoices(pg_temp.ticket('aluno'), pg_temp.a(), null, pg_temp.student(2)) $$, 'a de outro aluno')) v (c, l);
+select lives_ok($$ select public.find_open_invoices(pg_temp.ticket('boa'), pg_temp.a(), 'mariana') $$, 'D20: e aceita a certa');
+select pg_temp.as_user('6');
+select throws_ok($$ select public.find_open_invoices(pg_temp.ticket('boa'), pg_temp.a(), 'mariana') $$, 'P0001', 'invoice_search_expired', 'D21: a de outra pessoa, não');
+reset role;
+select public.start_invoice_search(pg_temp.a(), 'x') from (select pg_temp.as_user('5')) u;
+reset role;
+select is((select count(*) from private.invoice_search_tickets where id = pg_temp.ticket('velha')), 0::bigint, 'D22: a busca seguinte apaga as senhas vencidas');
 delete from private.action_rate_limits;
 
 -- E. Registrar ----------------------------------------------------------------------------------------------------
@@ -196,7 +252,7 @@ select results_eq($$ select amount_cents, recorded_by from public.payments where
 select is((select status::text || ' ' || paid_cents from public.invoices where id = pg_temp.inv(1, 2)), 'paid 15000', 'E9: e a mensalidade ficou paga');
 
 select pg_temp.as_user('5');
-select results_eq($$ select competence, balance_cents, status::text from public.find_open_invoices(pg_temp.a(), 'mariana') $$, $$ values (pg_temp.month(0), 7000, 'partial') $$,
+select results_eq($$ select (f ->> 'competence')::date, (f ->> 'balance_cents')::integer, f ->> 'status' from jsonb_array_elements(pg_temp.search(pg_temp.a(), 'mariana')) f $$, $$ values (pg_temp.month(0), 7000, 'partial') $$,
   'E10: a busca já não traz a paga, e a que foi paga em parte vem com o que falta');
 reset role;
 
@@ -245,7 +301,7 @@ select public.set_payment_recorder(pg_temp.id('m_prof_b'), true);
 select pg_temp.as_user('7');
 select throws_ok(command, 'P0001', 'forbidden', 'J1: o professor da B, com a marca lá, não pode na A: ' || label) from closed order by n;
 select throws_ok($$ select * from public.my_payment_receipt(pg_temp.id('p1')) $$, 'P0001', 'forbidden', 'J2: nem ver um recibo');
-select is((select string_agg(student_name, ' ') from public.find_open_invoices(pg_temp.b(), 'mariana')), 'Mariana Da B', 'J3: na dele, sim');
+select is(pg_temp.search(pg_temp.b(), 'mariana') #>> '{0,student_name}', 'Mariana Da B', 'J3: na dele, sim');
 
 -- I. A marca desligada no meio ---------------------------------------------------------------------------------------------
 select pg_temp.as_user('1');
@@ -282,7 +338,8 @@ select pg_temp.as_user('1');
 select throws_ok($$ select public.set_payment_recorder(pg_temp.id('m_prof2'), false) $$, 'P0001', 'academy_suspended', 'L1: suspensa, o dono não mexe na marca');
 select pg_temp.as_user('5');
 select throws_ok($$ select public.record_payment(pg_temp.inv(1, 3), 100, pg_temp.today(), 'cash', null) $$, 'P0001', 'academy_suspended', 'L2: nem o professor registra');
-select throws_ok($$ select * from public.find_open_invoices(pg_temp.a(), 'mariana') $$, 'P0001', 'academy_suspended', 'L3: nem busca para receber');
+select throws_ok($$ select public.start_invoice_search(pg_temp.a(), 'mariana') $$, 'P0001', 'academy_suspended', 'L3: nem busca para receber');
+select throws_ok($$ select public.find_open_invoices(pg_temp.ticket('boa'), pg_temp.a(), 'mariana') $$, 'P0001', 'academy_suspended', 'L3: nem com a senha de antes');
 select is((select count(*) from public.my_received_payments(pg_temp.a(), pg_temp.today())), 1::bigint, 'L4: mas ainda vê o que recebeu');
 select lives_ok($$ select * from public.my_payment_receipt(pg_temp.id('p3')) $$, 'L5: e dá o recibo');
 reset role;

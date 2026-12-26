@@ -9,6 +9,7 @@ const ACADEMY = { id: "11111111-0000-4000-8000-000000000001", name: "Onda", slug
 const INVOICE = "77777777-0000-4000-8000-000000000001";
 const PAYMENT = "88888888-0000-4000-8000-000000000001";
 const REQUEST = "99999999-0000-4000-8000-000000000001";
+const TICKET = "66666666-0000-4000-8000-000000000001";
 const STUDENT = "44444444-0000-4000-8000-000000000001";
 const MEMBER = "55555555-0000-4000-8000-000000000001";
 const REMOVED = "O dono tirou esta permissão. Você não registra mais pagamentos.";
@@ -108,7 +109,7 @@ describe("quem não registra não chega ao banco", () => {
 
 describe("buscar", () => {
   it("a academia vem do servidor, e a resposta não traz nada além do contrato", async () => {
-    mocks.rpc.mockResolvedValue({
+    mocks.rpc.mockResolvedValueOnce({ data: TICKET, error: null }).mockResolvedValueOnce({
       data: [
         {
           student_id: STUDENT,
@@ -144,21 +145,25 @@ describe("buscar", () => {
         ],
       },
     });
-    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("find_open_invoices", {
-      p_academy_id: ACADEMY.id,
-      p_search: "ana",
-    });
+    const query = { p_academy_id: ACADEMY.id, p_search: "ana" };
+    expect(mocks.rpc.mock.calls).toEqual([
+      ["start_invoice_search", query],
+      ["find_open_invoices", { p_ticket: TICKET, ...query }],
+    ]);
   });
 
   it("na ficha, pelo aluno", async () => {
-    mocks.rpc.mockResolvedValue({ data: [], error: null });
+    mocks.rpc
+      .mockResolvedValueOnce({ data: TICKET, error: null })
+      .mockResolvedValueOnce({ data: [], error: null });
     await findOpenInvoicesAction("onda", STUDENT, "prof", "");
-    expect(mocks.rpc).toHaveBeenCalledWith("find_open_invoices", {
-      p_academy_id: ACADEMY.id,
-      p_student_id: STUDENT,
-    });
+    const query = { p_academy_id: ACADEMY.id, p_student_id: STUDENT };
+    expect(mocks.rpc.mock.calls).toEqual([
+      ["start_invoice_search", query],
+      ["find_open_invoices", { p_ticket: TICKET, ...query }],
+    ]);
     await findOpenInvoicesAction("onda", "x", "prof", "");
-    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
   });
 
   it.each([
@@ -171,6 +176,12 @@ describe("buscar", () => {
   ])("%s", async (key, message) => {
     fails(key);
     expect(await search()).toEqual({ status: "error", message });
+  });
+
+  it("sem a senha da busca, a segunda chamada nem sai", async () => {
+    fails("rate_limited");
+    await search();
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
   });
 
   it("a marca desligada no meio", async () => {

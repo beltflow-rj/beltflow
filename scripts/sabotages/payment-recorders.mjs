@@ -1,4 +1,4 @@
-// Sprint 19c: o professor que dá baixa em pagamentos (20270101002600, S1300 a S1334).
+// Sprint 19c: o professor que dá baixa em pagamentos (20270101002600, S1300 a S1342).
 import { replaceInFunction } from "../lib/sabotage.mjs";
 
 export const sprint = "19c-receber";
@@ -11,7 +11,8 @@ const inside = (signature) => (id, text, from, to) => [
 const inMark = inside("public.set_payment_recorder(uuid, boolean)");
 const inApprover = inside("public.set_graduation_approver(uuid, boolean)");
 const inGate = inside("private.require_payment_mark(uuid, public.academy_role)");
-const inFind = inside("public.find_open_invoices(uuid, text, uuid)");
+const inFind = inside("public.find_open_invoices(uuid, uuid, text, uuid)");
+const inStart = inside("public.start_invoice_search(uuid, text, uuid)");
 const inRecord = inside(
   "public.record_payment(uuid, integer, date, public.payment_method, text, uuid)",
 );
@@ -59,12 +60,12 @@ export const sabotages = [
   inMark("S1306", "a suspensa muda a marca", "private.require_role(", "private.require_read_role("),
   inGate("S1307", "todo professor pode", "p_role = 'instructor' and not", "false and not"),
   // Buscar.
-  inFind("S1308", "o administrador busca para receber", TEAM, WITH_ADMIN),
+  inStart("S1308", "o administrador busca para receber", TEAM, WITH_ADMIN),
   inFind(
     "S1309",
     "a busca não confere a marca",
-    "perform private.require_payment_mark(p_academy_id, v_role);",
-    "",
+    "perform private.require_payment_mark(p_academy_id,",
+    "perform (",
   ),
   inFind("S1310", "duas letras bastam", "'[a-z].*[a-z].*[a-z]'", "'[a-z].*[a-z]'"),
   inFind(
@@ -73,8 +74,8 @@ export const sabotages = [
     "if cardinality(v_ids) > 10 then",
     "if false then",
   ),
-  inFind("S1312", "sem limite por hora", "if v_role = 'instructor' then", "if false then"),
-  inFind(
+  inStart("S1312", "sem limite por hora", "if v_role = 'instructor' then", "if false then"),
+  inStart(
     "S1313",
     "o limite vale para o financeiro",
     "if v_role = 'instructor' then",
@@ -108,6 +109,30 @@ export const sabotages = [
   inFind("S1319", "todas as mensalidades do aluno", "limit 12", "limit 100"),
   inFind("S1320", "a que vence hoje aparece vencida", "i.due_on < v_today", "i.due_on <= v_today"),
   inWords("S1321", "acha pelo meio da palavra", "' ' || w) = 0", "w) = 0"),
+  // A senha da busca: sem ela, uma requisição que falha de propósito mostra sem contar.
+  inFind("S1335", "a senha serve para outra pessoa", "and t.user_id = (select auth.uid())", ""),
+  inFind(
+    "S1336",
+    "uma senha serve para qualquer busca",
+    "and t.query_hash = private.invoice_search_hash(p_academy_id, p_search, p_student_id)",
+    "",
+  ),
+  inFind("S1337", "vale a senha da mesma requisição", "and t.created_at < now()", ""),
+  inFind("S1338", "a senha não vence", "interval '2 minutes'", "interval '2 days'"),
+  inStart("S1339", "o limite não vai para o Histórico", "= 120 then", "= 121 then"),
+  inStart("S1340", "o Histórico avisa antes do limite", "= 120 then", ">= 119 then"),
+  inStart(
+    "S1341",
+    "a senha não confere a marca",
+    "perform private.require_payment_mark(p_academy_id, v_role);",
+    "",
+  ),
+  inStart(
+    "S1342",
+    "as senhas vencidas ficam guardadas",
+    "delete from private.invoice_search_tickets t where t.user_id = v_uid",
+    "delete from private.invoice_search_tickets t where false",
+  ),
   // Registrar.
   inRecord(
     "S1322",

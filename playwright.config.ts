@@ -43,7 +43,7 @@ export default defineConfig({
     // Cada um com a sua conta, os formulários compridos e o envio sem resposta (18): nos dois.
     // O financeiro e o portal na primeira semana do piloto: nos dois.
     // O Caixa, Vence em breve, o recibo e o primeiro mês da cobrança (19a): nos dois.
-    // O professor que registra pagamentos (19c): nos dois.
+    // O professor que registra pagamentos (19c): nos dois. As regras pela API (receive-rules): só no "desktop".
     // Spec que se pula fora do celular entra nas duas expressões: tests/unit/e2e-projects.test.ts confere.
     {
       name: "desktop",
