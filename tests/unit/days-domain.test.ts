@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { eventText } from "@/components/actions/history";
 import { absentAllText, rateText, weekRanges } from "@/components/days/week-view";
 import { noClassSchema, plannedAbsenceSchema } from "@/features/days/schemas";
 import {
@@ -18,6 +19,7 @@ import {
   rangeText,
   trialText,
 } from "@/lib/days/domain";
+import type { AlertHistoryEntry } from "@/lib/actions/domain";
 import { isBrazilMobile } from "@/lib/students/domain";
 
 // Sprint 19b — as contas e os textos dos dias da academia. O recesso é o do ensaio: de quinta, 24/12/2026, a sexta,
@@ -261,4 +263,12 @@ it("WhatsApp da academia: só celular daqui, com ou sem o 55", () => {
   // Fixo, DDD que não existe (o celular do Chile tem 11 dígitos com o 9 no mesmo lugar), de fora e vazio.
   for (const no of ["2133334444", "552133334444", "56912345678", "351912345678", "", null])
     expect(isBrazilMobile(no), String(no)).toBe(false);
+});
+
+it.each([
+  ["planned_absence", "Fechou sozinho: a ausência foi combinada."],
+  ["no_class_days", "Fechou sozinho: não houve aula nesses dias."],
+])("o histórico do aviso diz o fechamento %s", (closeReason, text) => {
+  const event = { kind: "auto_close", closeReason, evidence: null } as AlertHistoryEntry;
+  expect(eventText(event)).toBe(text);
 });
