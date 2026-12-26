@@ -84,11 +84,13 @@ function alert(overrides: Partial<AlertItem> = {}): AlertItem {
 }
 
 describe("homeGreeting", () => {
-  it("chama de mestre o dono e o professor, pulando o título do próprio nome", () => {
+  it("chama de mestre só o dono, pulando o título do próprio nome", () => {
     expect(homeGreeting("owner", "Mestre Demo (teste)")).toBe("Oss, mestre Demo!");
-    expect(homeGreeting("instructor", "Júlia Braga")).toBe("Oss, mestre Júlia!");
+    expect(homeGreeting("owner", "")).toBe("Oss, mestre!");
   });
-  it("chama pelo nome o admin e o financeiro", () => {
+  it("chama pelo nome o professor, o admin e o financeiro", () => {
+    expect(homeGreeting("instructor", "Caio Prado")).toBe("Oss, Caio!");
+    expect(homeGreeting("instructor", "")).toBe("Oss!");
     expect(homeGreeting("admin", "Ana Lima")).toBe("Oss, Ana!");
     expect(homeGreeting("financial", "")).toBe("Oss!");
   });

@@ -35,11 +35,10 @@ export type HomeHighlight = {
   pose: BeltinhoPose;
 };
 
-/** "Oss, mestre Rafael!" para dono e professor; "Oss, Ana!" para admin e financeiro. */
+/** "Oss, mestre Rafael!" só para o dono; "Oss, Caio!" para os outros: professor nem sempre é mestre no Jiu-Jitsu. */
 export function homeGreeting(role: AcademyRole, fullName: string): string {
   const name = greetingName(fullName);
-  if (role === "owner" || role === "instructor")
-    return name ? `Oss, mestre ${name}!` : "Oss, mestre!";
+  if (role === "owner") return name ? `Oss, mestre ${name}!` : "Oss, mestre!";
   return name ? `Oss, ${name}!` : "Oss!";
 }
 
