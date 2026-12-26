@@ -36,6 +36,8 @@ type Props = {
   onLeave: RollStudent[];
   dropIns: RollStudent[];
   others: RollStudent[];
+  /** Ausência combinada, por aluno: até quando (AAAA-MM-DD). */
+  awayUntil?: Record<string, string>;
   enrollHref: string | null;
   registerHref: string | null;
   /** Aviso de prazo ou de chamada fechada, mostrado depois da lista. */

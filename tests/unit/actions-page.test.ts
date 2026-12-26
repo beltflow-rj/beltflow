@@ -66,6 +66,10 @@ vi.mock("@/features/actions/actions", () => {
   return { actOnAlertAction: action, dismissAlertAction: action, snoozeAlertAction: action };
 });
 
+vi.mock("@/features/days/actions", () => ({
+  setPlannedAbsenceAction: async () => ({ status: "idle" }),
+}));
+
 const { default: ActionsPage } = await import("@/app/app/[academySlug]/actions/page");
 
 /** Certificado pendente: o professor vê este tipo com ou sem a ficha ligada. */

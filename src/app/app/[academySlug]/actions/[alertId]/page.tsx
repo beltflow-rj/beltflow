@@ -59,6 +59,7 @@ export default async function AlertPage({
         timeZone,
         withHistory: false,
         missedRolls: missed?.ok ? missed.value.get(alert.id) : undefined,
+        canPlanAbsence: can.managePlannedAbsence(membership.role),
       })
     : null;
   const back = actionsPath(academy.slug);

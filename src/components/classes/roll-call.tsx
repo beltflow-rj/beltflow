@@ -188,6 +188,8 @@ export type RollCallProps = {
   enrollHref: string | null;
   /** Novo aluno, já como experimental (RollDropInSearch); null para quem não cadastra. */
   registerHref: string | null;
+  /** Ausência combinada, por aluno: até quando (AAAA-MM-DD). Só informa. */
+  awayUntil?: Record<string, string>;
   close: SessionFormAction<{ absences: number }>;
   cancel: SessionFormAction<undefined>;
   reopen: SessionFormAction<undefined>;
@@ -256,6 +258,7 @@ export function RollCall({
   others,
   enrollHref,
   registerHref,
+  awayUntil = {},
   close,
   cancel,
   reopen,
@@ -898,6 +901,7 @@ export function RollCall({
       <RollRowItem
         key={row.studentId}
         row={row}
+        awayUntil={awayUntil[row.studentId]}
         editable={canEdit}
         disabled={locked}
         showNoMark={!cancelled}

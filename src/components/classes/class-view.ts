@@ -82,6 +82,8 @@ export type EnrollListItem = {
   outOfAgeRange: boolean;
   /** O aluno na chamada aberta de hoje (rollMarkOf), para a confirmação de remover. */
   rollMark: RollMark | null;
+  /** Até quando ele está fora por ausência combinada (AAAA-MM-DD); só vem quando há. */
+  awayUntil?: string;
 };
 
 /**
@@ -90,8 +92,9 @@ export type EnrollListItem = {
  */
 export function toEnrollListItems(
   classId: string,
-  enrollments: readonly Omit<EnrollListItem, "rollMark">[],
+  enrollments: readonly Omit<EnrollListItem, "rollMark" | "awayUntil">[],
   rolls: OpenRolls,
+  away: ReadonlyMap<string, string> = new Map(),
 ): EnrollListItem[] {
   return enrollments.map((e) => ({
     studentId: e.studentId,
@@ -103,6 +106,7 @@ export function toEnrollListItems(
     age: e.age,
     outOfAgeRange: e.outOfAgeRange,
     rollMark: e.archived ? null : rollMarkOf(rolls, classId, e.studentId, e.studentStatus),
+    ...(!e.archived && away.has(e.studentId) ? { awayUntil: away.get(e.studentId) } : {}),
   }));
 }
 
