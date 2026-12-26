@@ -2015,7 +2015,7 @@ isOneToOne: false
                            },
 "get_invitation_preview":
 { Args: { "p_token": string }; Returns: {
-              "academy_name": string,"email_hint": string,"role": Database["public"]['Enums']["academy_role"],"status": string
+              "academy_name": string,"email_hint": string,"role": Database["public"]['Enums']["academy_role"],"status": string,"wrong_account": boolean
             }[]
                            },
 "get_platform_settings":
@@ -2025,7 +2025,7 @@ isOneToOne: false
                            },
 "get_portal_invitation_preview":
 { Args: { "p_token": string }; Returns: {
-              "academy_name": string,"email_hint": string,"kind": string,"status": string
+              "academy_name": string,"email_hint": string,"kind": string,"status": string,"wrong_account": boolean
             }[]
                            },
 "graduation_eligibility":
@@ -2189,7 +2189,7 @@ isOneToOne: false
                            },
 "portal_overview":
 { Args: { "p_academy_slug": string,"p_student_id": string }; Returns: {
-              "absent_30d": number,"absent_90d": number,"attendance_rate_30d": number,"attendance_rate_90d": number,"belt": Database["public"]['Enums']["belt_color"],"belt_since": string,"degree": number,"full_name": string,"last_graduated_on": string,"next_class_duration_minutes": number,"next_class_name": string,"next_class_on": string,"next_class_starts_at": string,"next_invoice_amount_cents": number,"next_invoice_competence": string,"next_invoice_due_on": string,"next_invoice_id": string,"next_invoice_overdue": boolean,"next_invoice_paid_cents": number,"next_invoice_status": Database["public"]['Enums']["invoice_status"],"no_class_from": string,"no_class_until": string,"present_30d": number,"present_90d": number,"relation": string,"student_id": string,"today": string,"track": Database["public"]['Enums']["belt_track"],"weeks_streak": number
+              "absent_30d": number,"absent_90d": number,"academy_phone": string,"attendance_rate_30d": number,"attendance_rate_90d": number,"belt": Database["public"]['Enums']["belt_color"],"belt_since": string,"degree": number,"full_name": string,"last_graduated_on": string,"next_class_duration_minutes": number,"next_class_name": string,"next_class_on": string,"next_class_starts_at": string,"next_invoice_amount_cents": number,"next_invoice_competence": string,"next_invoice_due_on": string,"next_invoice_id": string,"next_invoice_overdue": boolean,"next_invoice_paid_cents": number,"next_invoice_status": Database["public"]['Enums']["invoice_status"],"no_class_from": string,"no_class_until": string,"present_30d": number,"present_90d": number,"relation": string,"student_id": string,"today": string,"track": Database["public"]['Enums']["belt_track"],"weeks_streak": number
             }[]
                            },
 "portal_schedule":

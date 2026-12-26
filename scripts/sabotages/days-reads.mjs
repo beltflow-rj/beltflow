@@ -62,6 +62,18 @@ export const sabotages = [
     "S1261 o visitante abre o portal",
     "grant execute on function public.portal_overview(text, uuid) to anon;",
   ],
+  inPortal(
+    "S1290",
+    "o portal traz o telefone de outra academia",
+    "where st.academy_id = v_academy)",
+    "where st.phone is not null order by st.academy_id desc limit 1)",
+  ),
+  inPortal(
+    "S1291",
+    "o portal traz também a cidade",
+    "select st.phone from",
+    "select concat_ws(' ', st.phone, st.city) from",
+  ),
   // Experimental do dia.
   inTrials("S1262", "o financeiro vê quem vem", TEAM, EVERYONE),
   inTrials(

@@ -1,6 +1,6 @@
 # Sprint 19b — contrato entre o banco e as telas
 
-> Migrations `20270101002200_no_class_days.sql`, `20270101002300_absence_rules.sql` e `20270101002400_days_reads.sql`. Nada é apagado. A versão que está no ar continua funcionando com este banco (no fim, "Versão antiga").
+> Migrations `20270101002200_no_class_days.sql`, `20270101002300_absence_rules.sql`, `20270101002400_days_reads.sql` e `20270101002500_invitation_account.sql`. Nada é apagado. A versão que está no ar continua funcionando com este banco (no fim, "Versão antiga").
 
 Todas as funções são `SECURITY DEFINER`, só para `authenticated`. "Hoje" é sempre o dia da academia. Além das chaves abaixo, todas podem devolver `not_authenticated` e `forbidden`; as que gravam, também `academy_suspended`.
 
@@ -49,6 +49,15 @@ Está valendo enquanto `away_until >= hoje`; a linha antiga fica até alguém tr
 `portal_overview` tem duas colunas novas no fim: `no_class_from` e `no_class_until`. Vêm preenchidas quando a próxima aula da grade do aluno cai num dia em que todas as turmas dele estão sem aula. `next_class_*` já pula esses dias, também quando o recesso passa de duas semanas.
 - Texto sugerido: "Sem aula de 24/12 a 01/01. Próximo treino: 04/01". Se `no_class_from` é hoje: "Sem aula até 01/01".
 - **O motivo não aparece à família**, nem quais outras turmas pararam.
+- **Com quem falar para pagar:** `academy_phone`, também no fim do `portal_overview`. É o telefone de Configurações (`academy_settings.phone`), só números com DDD, de 10 a 13. Sem telefone cadastrado, vem **nulo**: a tela mostra "Fale com a academia", sem botão. Só para quem tem vínculo válido no portal daquela academia; nada mais das Configurações sai.
+
+## 5b. Convite da equipe e do portal
+`get_invitation_preview` e `get_portal_invitation_preview` têm `wrong_account` no fim:
+- **verdadeiro:** a conta conectada é outra. Oferecer "Sair e entrar com o e-mail do convite", com o `email_hint` mascarado;
+- **falso:** é a conta certa (maiúsculas não importam);
+- **nulo:** a conta ainda não confirmou o e-mail. Seguir o caminho de hoje.
+
+O e-mail inteiro do convite continua sem sair. Quem não está conectado continua recebendo `not_authenticated`. Quem recusa a conta errada continua sendo o aceite.
 
 ## 6. Exportação
 `export_academy_data` traz `no_class_periods` e `student_planned_absences`, e o ZIP já tem os dois arquivos (`src/lib/export/academy.ts`).

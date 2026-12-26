@@ -86,7 +86,7 @@ A fila de marcações da chamada, que fica no navegador, está em 4.13.
 | Dado | Onde fica | Titular | Finalidade | Quem acessa | Base legal (sugestão a validar) | Retenção hoje e como sai | Observações |
 |---|---|---|---|---|---|---|---|
 | Nome e endereço curto da academia (`slug`), situação | `academies` | Academia (pessoa jurídica; pode identificar o dono) | Identificar o cliente e montar os endereços do app | Membros da academia e Equipe BeltFlow. **Público** quando o site está no ar (4.10c) | Execução de contrato (academia–BeltFlow) | A academia não se apaga pelo app: fica suspensa ou com o contrato encerrado | A Equipe BeltFlow cria a academia (`create_academy`). O nome também sai no certificado |
-| Telefone, cidade, UF, fuso, dia de vencimento padrão | `academy_settings` | Academia (o telefone pode ser pessoal do dono) | Contato e regras de data e cobrança | Todos os membros. A cidade e a UF saem no site; a cidade, também no certificado | Execução de contrato | Sem exclusão pelo app | Auditado |
+| Telefone, cidade, UF, fuso, dia de vencimento padrão | `academy_settings` | Academia (o telefone pode ser pessoal do dono) | Contato e regras de data e cobrança | Todos os membros. A cidade e a UF saem no site; a cidade, também no certificado. **O telefone aparece no portal** para o aluno e o responsável com vínculo (Sprint 19b), para saberem com quem falar para pagar | Execução de contrato | Sem exclusão pelo app | Auditado |
 | Marca de Super Admin | `platform_admins` | Equipe BeltFlow | Dar acesso ao painel da BeltFlow | Ninguém pela API; só funções internas | Execução de contrato / legítimo interesse | Some junto com a conta; fora isso, só quem opera o banco tira | Concedida só por comando no banco; auditada |
 
 ### 4.3 Equipe e convites

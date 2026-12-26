@@ -3,7 +3,7 @@
 -- 72 horas do professor está nos arquivos 14 (parte E) e 52 (C22 a C25).
 --   A. grants; B. portal; C. experimental do dia; D. novas matrículas e saídas; E. quem faltou a todas.
 begin;
-select plan(61);
+select plan(67);
 
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'leituras.dono@beltflow.test');
 select tests.create_user('22222222-2222-4222-8222-222222222222', 'leituras.dono.b@beltflow.test');
@@ -77,6 +77,11 @@ delete from public.no_class_periods;
 select pg_temp.period(1, 2, '{1}');
 select is(pg_temp.portal(1), 'Adultos 9 sem aula 1 a 2', 'B7: só a turma dele parada');
 select is(pg_temp.portal(2), 'Noite 3', 'B8: quem tem outra turma vê a próxima dela, sem aviso');
+insert into public.class_sessions (academy_id, class_id, session_date, starts_at, duration_minutes, status, cancel_reason, cancelled_at)
+values (pg_temp.a(), pg_temp.class(1), pg_temp.today() + 1, now(), 60, 'cancelled', 'Feriado', now());
+select ok(private.class_off_on(pg_temp.a(), pg_temp.class(1), pg_temp.today() + 1) and not private.class_off_on(pg_temp.a(), pg_temp.class(2), pg_temp.today() + 1),
+  'B8b: o registro é só da turma dele, e a aula cancelada não a tira da parada');
+delete from public.class_sessions;
 delete from public.no_class_periods;
 select pg_temp.period(8, 10);
 select is(pg_temp.portal(1), 'Adultos 2', 'B9: a parada que começa depois do próximo treino ainda não é notícia');
@@ -92,7 +97,23 @@ select is(pg_temp.portal(1), 'Adultos 2', 'B11: a aula que já existe continua v
 update public.class_sessions set status = 'cancelled', cancel_reason = 'Feriado', cancelled_at = now();
 select is(pg_temp.portal(1), 'Adultos 9 sem aula 1 a 3', 'B12: cancelada, não');
 delete from public.class_sessions;
+-- O telefone da academia: com quem falar para pagar.
+create function pg_temp.phone() returns text language plpgsql as $$
+declare v text;
+begin
+  perform pg_temp.as_user('7');
+  select coalesce(o.academy_phone, 'vazio') into v from public.portal_overview('leituras-a', pg_temp.student(1)) o;
+  perform set_config('role', 'postgres', true);
+  return v;
+end $$;
+update public.academy_settings set phone = '21911112222' where academy_id = pg_temp.b();
+select is(pg_temp.phone(), 'vazio', 'B16: sem telefone nas Configurações, vem nulo, e não o de outra academia');
+update public.academy_settings set phone = '21933334444', city = 'Niterói' where academy_id = pg_temp.a();
+select is(pg_temp.phone(), '21933334444', 'B17: com telefone, só os números, como foi gravado');
 select pg_temp.as_user('7');
+select ok((select o::text !~ 'Niterói' from public.portal_overview('leituras-a', pg_temp.student(1)) o), 'B18: e nada mais das Configurações');
+select is((select count(*) from public.academy_settings), 0::bigint, 'B19: que a conta do portal continua sem ler');
+select throws_ok($$ select * from public.portal_overview('leituras-b', pg_temp.student(1)) $$, 'P0001', 'not_found', 'B20: nem o telefone da academia em que não tem vínculo');
 select ok((select o::text !~ 'Luto' from public.portal_overview('leituras-a', pg_temp.student(1)) o), 'B13: o motivo não sai no portal');
 select is((select count(*) from public.no_class_periods) + (select count(*) from public.no_class_period_classes) + (select count(*) from public.student_planned_absences), 0::bigint,
   'B14: nem a conta do aluno lê as tabelas');

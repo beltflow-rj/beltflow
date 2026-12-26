@@ -6,9 +6,10 @@
 --   2. "Sem treinar" e "Possível abandono": o dia em que todas as turmas do aluno estavam sem aula não conta no prazo;
 --      a ausência combinada segura o aviso até a volta, e o prazo recomeça dela.
 --   3. "Ainda não vieram" vira função (never_came_students), com a mesma regra. A consulta da versão no ar continua.
---   4. portal_overview pula os dias sem aula e diz de quando a quando a turma do aluno está parada. Sem o motivo.
+--   4. portal_overview pula os dias sem aula e diz de quando a quando a turma do aluno está parada. Sem o motivo. E traz
+--      o telefone da academia, que a família não tinha onde ver.
 --
--- Não destrutiva: portal_overview ganha duas colunas no fim (é apagada e criada de novo, com os grants); as outras
+-- Não destrutiva: portal_overview ganha três colunas no fim (é apagada e criada de novo, com os grants); as outras
 -- partem dos corpos em vigor.
 -- =============================================================================
 
@@ -614,7 +615,8 @@ grant execute on function public.never_came_students(uuid) to authenticated;
 -- Portal: a próxima aula pula os dias sem aula
 -- -----------------------------------------------------------------------------
 -- no_class_from e no_class_until: a parada que começa antes da próxima aula, só quando vale para todas as turmas do
--- aluno. Nunca o motivo nem quais turmas.
+-- aluno. Nunca o motivo nem quais turmas. academy_phone: o telefone das Configurações, para a família saber com quem falar
+-- para pagar. Nenhum outro contato da academia sai aqui.
 drop function public.portal_overview(text, uuid);
 create function public.portal_overview(p_academy_slug text, p_student_id uuid)
 returns table (
@@ -626,7 +628,8 @@ returns table (
   next_class_name text, next_class_on date, next_class_starts_at time, next_class_duration_minutes smallint,
   next_invoice_id uuid, next_invoice_competence date, next_invoice_due_on date,
   next_invoice_amount_cents integer, next_invoice_paid_cents integer, next_invoice_status public.invoice_status,
-  next_invoice_overdue boolean, today date, no_class_from date, no_class_until date)
+  next_invoice_overdue boolean, today date, no_class_from date, no_class_until date,
+  academy_phone text)
 language plpgsql stable security definer set search_path = ''
 as $$
 declare
@@ -735,7 +738,8 @@ begin
     v_class.name, v_class.on_date, v_class.starts_at, v_class.duration_minutes,
     v_inv.id, v_inv.competence, v_inv.due_on, v_inv.amount_cents, v_inv.paid_cents, v_inv.status,
     case when v_inv.id is null then null else v_inv.due_on < v_today end,
-    v_today, v_off_from, v_off_until;
+    v_today, v_off_from, v_off_until,
+    (select st.phone from public.academy_settings st where st.academy_id = v_academy);
 end;
 $$;
 revoke all on function public.portal_overview(text, uuid) from public, anon, authenticated, service_role;

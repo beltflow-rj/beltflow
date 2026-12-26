@@ -1,10 +1,12 @@
 # Changelog
 
 ## Não lançado — Sprint 19b: os dias da academia (banco)
-> 26/12/2026. Contrato: `docs/sprints/sprint-19/CONTRACT.md`. Migrations `20270101002200` a `20270101002400`. As telas vêm depois.
+> 26/12/2026. Contrato: `docs/sprints/sprint-19/CONTRACT.md`. Migrations `20270101002200` a `20270101002500`. As telas vêm depois.
 ### Adicionado
 - **Dias sem aula** e **ausência combinada**, com as funções, as permissões e o Histórico.
 - **Aula experimental do dia** para o professor: só o nome e a idade.
+- **Portal:** o telefone da academia, para a família saber com quem falar para pagar.
+- **Convite:** a prévia diz se a conta conectada é outra, sem mostrar o e-mail do convite.
 - **Quem faltou a todas** as aulas do período e **Ainda não vieram** por função.
 - Dois arquivos na exportação: `dias-sem-aula.csv` e `ausencias-combinadas.csv`.
 ### Mudou
