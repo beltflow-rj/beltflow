@@ -1134,6 +1134,22 @@ function UnusedColumnsNotice({ data }: { data: ImportPreviewData }) {
   );
 }
 
+/** "5 nomes de alunos e 2 de responsáveis estão todos em maiúsculas ou em minúsculas na planilha. ..." */
+function RecasedNotice({ recased: { students, guardians } }: Pick<SheetChecks, "recased">) {
+  const total = students + guardians;
+  if (total === 0) return null;
+  const student = `${n(students)} ${students === 1 ? "nome de aluno" : "nomes de alunos"}`;
+  const guardian = `${n(guardians)} ${students > 0 ? "" : guardians === 1 ? "nome " : "nomes "}de ${guardians === 1 ? "responsável" : "responsáveis"}`;
+  const who = listText([...(students > 0 ? [student] : []), ...(guardians > 0 ? [guardian] : [])]);
+  return (
+    <ImportNote data-import-cased-names>
+      {who} {total === 1 ? "está todo" : "estão todos"} em maiúsculas ou em minúsculas na planilha.{" "}
+      {total === 1 ? "Ele entra" : "Eles entram"} só com as iniciais maiúsculas, como na lista
+      abaixo.
+    </ImportNote>
+  );
+}
+
 /** "12 linhas estão sem data de matrícula. Os alunos entram com a data de hoje e contam como..." */
 function MissingEnrollmentNotice({ data }: { data: ImportPreviewData }) {
   const notice = missingEnrollmentNotice(
@@ -1289,6 +1305,7 @@ export function PreviewStep({
         <RepeatedEmailsNotice emails={checks.emails} lineOf={lineIn(data)} />
         <ExampleNotice line={data.exampleLine} />
         <UnusedColumnsNotice data={data} />
+        <RecasedNotice recased={checks.recased} />
         <MissingEnrollmentNotice data={data} />
 
         {empty ? null : (

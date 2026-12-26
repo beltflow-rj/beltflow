@@ -1,6 +1,7 @@
 import { translateDbError } from "@/lib/errors";
 import { toCsv } from "@/lib/export/csv";
 import { type CsvTable, isEmptyCell } from "@/lib/import/csv";
+import { tidyNameCase } from "@/lib/people";
 import {
   BELT_LABELS,
   BELTS,
@@ -617,7 +618,7 @@ export type ImportRow = Partial<Record<ImportRowKey, string | number>> & {
 const oneLine = (v: string) => v.trim().replace(/\s+/g, " ");
 
 const NORMALIZERS: Record<ImportFieldKey, (value: string) => string | number | null> = {
-  full_name: oneLine,
+  full_name: (v) => tidyNameCase(oneLine(v)),
   birth_date: normalizeImportDate,
   email: (v) => v.trim().toLowerCase(),
   phone: normalizeImportPhone,
@@ -627,7 +628,7 @@ const NORMALIZERS: Record<ImportFieldKey, (value: string) => string | number | n
   degree: normalizeImportDegree,
   belt_since: normalizeImportDate,
   degree_since: normalizeImportDate,
-  guardian_full_name: oneLine,
+  guardian_full_name: (v) => tidyNameCase(oneLine(v)),
   guardian_email: (v) => v.trim().toLowerCase(),
   guardian_phone: normalizeImportPhone,
   guardian_relationship: normalizeImportRelationship,
@@ -734,6 +735,8 @@ export type PreparedImport = {
   names: ImportRowNames[];
   /** A linha da planilha de cada uma (lines[i] é a de rows[i]). */
   lines: number[];
+  /** De quem o nome estava todo em maiúsculas ou em minúsculas, e entra arrumado (recased[i] é de rows[i]). */
+  recased: { student: boolean; guardian: boolean }[];
   /** A linha da planilha onde estava o exemplo do modelo, que foi ignorado; null se não havia. */
   exampleLine: number | null;
 };
@@ -750,6 +753,9 @@ export function prepareImportRows(
   const rows: ImportRow[] = [];
   const names: ImportRowNames[] = [];
   const lines: number[] = [];
+  const recased: PreparedImport["recased"] = [];
+  const changed = (key: "full_name" | "guardian_full_name", row: SheetRow, index: number) =>
+    row[key] !== undefined && row[key] !== oneLine(table.rows[index]?.[mapping[key] ?? -1] ?? "");
   let exampleLine: number | null = null;
   all.forEach((sheetRow, index) => {
     const line = table.lines?.[index] ?? index + 2;
@@ -761,8 +767,12 @@ export function prepareImportRows(
     rows.push(row);
     names.push({ className: text(class_name), planName: text(plan_name) });
     lines.push(line);
+    recased.push({
+      student: changed("full_name", sheetRow, index),
+      guardian: changed("guardian_full_name", sheetRow, index),
+    });
   });
-  return { rows, names, lines, exampleLine };
+  return { rows, names, lines, recased, exampleLine };
 }
 
 // ---------------------------------------------------------------------------- resultado

@@ -116,6 +116,55 @@ const notice = (html: string) => {
   return match ? text(match[1]!) : null;
 };
 
+describe("nome todo em maiúsculas ou em minúsculas", () => {
+  const cased = (html: string) => {
+    const match = /<p[^>]*data-import-cased-names[^>]*>([\s\S]*?)<\/p>/.exec(html);
+    return match ? text(match[1]!) : null;
+  };
+  const sheet = (lines: string[], results: [ImportOutcome][]) =>
+    previewOf(
+      [
+        "Nome completo;Data de nascimento;Nome do responsável;Parentesco;Telefone do responsável",
+        ...lines,
+      ].join("\n"),
+      results,
+    );
+  const ARTHUR = "ARTHUR CARDOSO PINTO;10/05/2018;MARIA DA GRAÇA PINTO;Mãe;(21) 99999-0001";
+
+  it("a prévia mostra o nome como vai entrar e diz quantos mudaram, sem contar o irmão duas vezes", () => {
+    const data = sheet(
+      [
+        ARTHUR,
+        "bruna cardoso pinto;10/05/2016;MARIA DA GRAÇA PINTO;Mãe;(21) 99999-0001",
+        "Caio Lima;10/05/2016;Rosa Lima;Mãe;(21) 99999-0002",
+      ],
+      [["create"], ["create"], ["create"]],
+    );
+    expect(data.rows[0]).toMatchObject({
+      full_name: "Arthur Cardoso Pinto",
+      guardian_full_name: "Maria da Graça Pinto",
+    });
+    const html = render(data);
+    expect(text(html)).toContain("Bruna Cardoso Pinto");
+    expect(text(html)).toContain("Responsável: Maria da Graça Pinto (mãe)");
+    expect(text(html)).not.toContain("ARTHUR");
+    expect(cased(html)).toBe(
+      "2 nomes de alunos e 1 de responsável estão todos em maiúsculas ou em minúsculas na planilha. Eles entram só com as iniciais maiúsculas, como na lista abaixo.",
+    );
+  });
+
+  it("um só, e só quem entra conta", () => {
+    expect(cased(render(sheet(["ANA LIMA;10/05/1990;;;"], [["create"]])))).toBe(
+      "1 nome de aluno está todo em maiúsculas ou em minúsculas na planilha. Ele entra só com as iniciais maiúsculas, como na lista abaixo.",
+    );
+    expect(
+      cased(render(sheet(["Ana Lima;10/05/2018;ROSA LIMA;Mãe;(21) 99999-0001"], [["create"]]))),
+    ).toContain("1 nome de responsável está todo em maiúsculas");
+    expect(cased(render(sheet([ARTHUR], [["duplicate"]])))).toBeNull();
+    expect(cased(render(sheet(["Ana Lima;10/05/1990;;;"], [["create"]])))).toBeNull();
+  });
+});
+
 describe("a primeira etapa", () => {
   const first = (linksPlans = true) =>
     text(

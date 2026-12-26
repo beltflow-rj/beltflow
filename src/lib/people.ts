@@ -12,6 +12,34 @@ export function initials(name: string): string {
   return (first + last).toLocaleUpperCase("pt-BR");
 }
 
+/** Ficam em minúsculas no meio do nome: "Maria da Silva e Souza". */
+const PARTICLES = new Set(["da", "de", "do", "das", "dos", "e"]);
+/** "Pedro Lima II": o número romano não é uma palavra. */
+const ROMAN = new Set(["ii", "iii", "iv"]);
+
+/**
+ * O nome escrito todo em maiúsculas, ou todo em minúsculas, com as iniciais maiúsculas. O misto fica como está: quem
+ * escreveu "Ana McDonald" escolheu. Muda só maiúscula e minúscula, e por isso a chave que acha quem já existe (nameKey, e
+ * private.import_name_key no banco) é a mesma.
+ */
+export function tidyNameCase(name: string): string {
+  const lower = name.toLocaleLowerCase("pt-BR");
+  // Uma letra só não diz se o resto seria maiúsculo.
+  if (!/\p{L}.*\p{L}/u.test(name)) return name;
+  if (name !== lower && name !== name.toLocaleUpperCase("pt-BR")) return name;
+  return lower
+    .split(" ")
+    .map((word, index) => {
+      if (index > 0 && PARTICLES.has(word)) return word;
+      if (index > 0 && ROMAN.has(word)) return word.toLocaleUpperCase("pt-BR");
+      // A primeira letra, também depois de hífen, apóstrofo, ponto ou parêntese: o acento separado é da mesma letra.
+      return word.replace(/(?<![\p{L}\p{M}\p{N}])\p{L}/gu, (letter) =>
+        letter.toLocaleUpperCase("pt-BR"),
+      );
+    })
+    .join(" ");
+}
+
 /** Títulos que a pessoa às vezes põe no próprio nome e que a saudação já diz ("Oss, mestre …"). */
 const TITLES = new Set(["mestre", "professor", "professora", "prof", "prof.", "sensei"]);
 

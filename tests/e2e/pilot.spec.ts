@@ -629,6 +629,46 @@ async function newClass(owner: SupabaseClient<Database>, academyId: string, name
   expect(saved.error, saved.error?.message).toBeNull();
 }
 
+test("nomes todos em maiúsculas entram com as iniciais, e a mesma planilha não cria ninguém em dobro", async ({
+  page,
+}) => {
+  const academy = await createPilotAcademy(uniqueSuffix());
+  const owner = await supabaseAs(academy.ownerEmail, PASSWORD);
+  // Um deles já está na academia, em maiúsculas, de antes desta mudança.
+  psql(`insert into public.students (academy_id, full_name, birth_date, registration_number, data_notice_version, data_notice_confirmed_at)
+    values ('${academy.academyId}', 'CECÍLIA D''ÁVILA', '1991-06-11', 900, '2026-12-provisorio-2', now())`);
+  const sheet = familySheet([
+    ["ARTHUR DA CONCEIÇÃO", KID_BIRTH, "", "MARIA DA CONCEIÇÃO", "Mãe", "(20) 99999-0001", ""],
+    ["bruno e silva", "10/05/1990", "", "", "", "", ""],
+    ["CECÍLIA D'ÁVILA", "11/06/1991", "", "", "", "", ""],
+  ]);
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  await page.goto(importUrl(academy.slug));
+  await uploadSpreadsheet(page, sheet);
+  const preview = previewSection(page);
+  await expect(preview.locator("[data-import-cased-names]")).toContainText(
+    "2 nomes de alunos e 1 de responsável estão todos em maiúsculas ou em minúsculas na planilha.",
+  );
+  await expect(importRow(preview, 2)).toContainText("Arthur da Conceição");
+  await expect(importRow(preview, 2)).toContainText("Responsável: Maria da Conceição (mãe)");
+  await expect(importRow(preview, 4)).toContainText("Já cadastrado (pulado)");
+  await preview.getByRole("button", { name: "Importar 2 alunos" }).click();
+  await expect(page.locator("[data-import-result]")).toBeVisible({ timeout: 30_000 });
+  const names = async (table: "students" | "guardians") =>
+    (await owner.from(table).select("full_name").eq("academy_id", academy.academyId))
+      .data!.map((r) => r.full_name)
+      .toSorted();
+  const students = ["Arthur da Conceição", "Bruno e Silva", "CECÍLIA D'ÁVILA"];
+  expect(await names("students")).toEqual(students);
+  expect(await names("guardians")).toEqual(["Maria da Conceição"]);
+
+  await page.goto(importUrl(academy.slug));
+  await uploadSpreadsheet(page, sheet);
+  for (const line of [2, 3, 4])
+    await expect(importRow(preview, line)).toContainText("Já cadastrado (pulado)");
+  expect(await names("students")).toEqual(students);
+});
+
 // O que apareceu usando o app nas cenas do piloto: a planilha do jeito que o mestre tem.
 test.describe("Sprint 16 — a planilha do jeito que vem", () => {
   test.setTimeout(180_000);
