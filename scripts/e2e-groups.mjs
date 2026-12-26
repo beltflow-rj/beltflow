@@ -18,6 +18,7 @@ const OWN = [
   "auth-journeys",
   "batch-enrollment",
   "batch-payments",
+  "days-off",
   "billing-mobile",
   "finance-search",
   "foundation",

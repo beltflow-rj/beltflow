@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { fetchAllRows, PAGE_ROWS, type RowsPage } from "@/lib/paging";
+import { fetchAllAfter, fetchAllRows, PAGE_ROWS, type RowsPage } from "@/lib/paging";
 
 // fetchAllRows contra um PostgREST de mentira: `maxRows` é o teto do servidor (max_rows), e
 // `withCount` diz se a consulta pediu { count: "exact" }.
@@ -73,6 +73,55 @@ describe("fetchAllRows", () => {
     });
     await expect(fetchAllRows(page, "Falha ao carregar a chamada.")).rejects.toThrow(
       "Falha ao carregar a chamada.",
+    );
+  });
+});
+
+describe("fetchAllAfter: continua do último lido", () => {
+  /** Uma tabela em ordem crescente; `maxRows`: quantas linhas o servidor devolve por vez. */
+  const table = (ids: number[], maxRows: number) => {
+    const asked: (number | null)[] = [];
+    const page = async (last: number | null): Promise<RowsPage<number>> => {
+      asked.push(last);
+      const rest = ids.filter((id) => last === null || id > last).toSorted((a, b) => a - b);
+      return {
+        data: rest.slice(0, maxRows),
+        error: null,
+        count: last === null ? rest.length : null,
+      };
+    };
+    return { page, asked, ids };
+  };
+  const upTo = (n: number) => Array.from({ length: n }, (_, i) => i * 10);
+
+  it.each([
+    [0, 1],
+    [7, 1],
+    [100, 1],
+    [250, 3],
+    [300, 4],
+  ])("%i linhas, 100 por vez: todas, em %i leituras", async (n, reads) => {
+    const { page, asked, ids } = table(upTo(n), 100);
+    expect(await fetchAllAfter(page, "falhou")).toEqual(ids);
+    expect(asked).toHaveLength(reads);
+  });
+
+  it("uma linha gravada no meio da leitura não esconde nem repete outra", async () => {
+    const { page, ids } = table(upTo(300), 100);
+    let reads = 0;
+    const rows = await fetchAllAfter<number>((last) => {
+      if (++reads === 2) ids.push(5, 1505);
+      return page(last);
+    }, "falhou");
+    expect(rows).toHaveLength(301);
+    expect(new Set(rows).size).toBe(301);
+    expect(rows.at(-1)).toBe(2990);
+  });
+
+  it("erro de qualquer página vira a mensagem do DAL", async () => {
+    const failing = async (): Promise<RowsPage<number>> => ({ data: null, error: {} });
+    await expect(fetchAllAfter(failing, "Falha ao carregar.")).rejects.toThrow(
+      "Falha ao carregar.",
     );
   });
 });

@@ -5,7 +5,7 @@ import { cache } from "react";
 
 import { requireUser } from "@/lib/auth/session";
 import { UNNAMED } from "@/lib/people";
-import type { AcademyRole, MembershipStatus } from "@/lib/permissions/roles";
+import { type AcademyRole, type MembershipStatus, seesReceive } from "@/lib/permissions/roles";
 import { createClient } from "@/lib/supabase/server";
 import { slugSchema } from "@/lib/validations/schemas";
 
@@ -75,6 +75,8 @@ export type TeamMember = {
   role: AcademyRole;
   status: MembershipStatus;
   createdAt: string;
+  /** Professor ativo com a marca "Registra pagamentos" (dono e financeiro registram sem ela). */
+  recordsPayments: boolean;
 };
 
 export async function getTeam(academyId: string): Promise<TeamMember[]> {
@@ -82,7 +84,7 @@ export async function getTeam(academyId: string): Promise<TeamMember[]> {
   const { data, error } = await supabase
     .from("academy_memberships")
     .select(
-      "id, user_id, role, status, created_at, profiles!academy_memberships_user_id_fkey(full_name)",
+      "id, user_id, role, status, created_at, permissions, profiles!academy_memberships_user_id_fkey(full_name)",
     )
     .eq("academy_id", academyId)
     .neq("status", "removed")
@@ -96,5 +98,6 @@ export async function getTeam(academyId: string): Promise<TeamMember[]> {
     role: m.role,
     status: m.status,
     createdAt: m.created_at,
+    recordsPayments: m.status === "active" && seesReceive(m.role, m.permissions),
   }));
 }

@@ -60,6 +60,7 @@ import { actionsPath } from "@/lib/actions/domain";
 import { requireAcademy } from "@/lib/data/academies";
 import { getMessageTemplates, leadAlerts } from "@/lib/data/actions";
 import { listTrialClassOptions } from "@/lib/data/classes";
+import { listNoClassPeriods } from "@/lib/data/days";
 import { getLead, listLeadEvents } from "@/lib/data/leads";
 import { getAcademySettings } from "@/lib/data/students";
 import { can } from "@/lib/permissions/roles";
@@ -92,11 +93,17 @@ export default async function LeadPage({ params }: PageProps<"/app/[academySlug]
   const id = uuidSchema.safeParse(leadId);
   if (!id.success) notFound();
 
-  const [lead, events, settings, classes, alerts] = await Promise.all([
+  const [lead, events, settings, classes, noClass, alerts] = await Promise.all([
     getLead(academy.id, id.data),
     listLeadEvents(academy.id, id.data),
     getAcademySettings(academy.id),
     listTrialClassOptions(academy.id),
+    // Dias sem aula (Sprint 19b): só para avisar ao agendar; falha sozinho.
+    loadSection(
+      getAcademySettings(academy.id).then(({ timezone }) =>
+        listNoClassPeriods(academy.id, { from: todayIn(timezone) }),
+      ),
+    ),
     // Ações (Sprint 08a): "Interessado sem atendimento" dele, no topo da ficha; falha sozinho.
     can.seeActions(role)
       ? loadSection(Promise.all([leadAlerts(academy.id, id.data), getMessageTemplates(academy.id)]))
@@ -310,8 +317,9 @@ export default async function LeadPage({ params }: PageProps<"/app/[academySlug]
                     classes={classes}
                     today={today}
                     defaultDate={lead.trialOn && lead.trialOn >= today ? lead.trialOn : null}
-                    defaultClassId={lead.trialClassId}
+                    defaultClassId={lead.trialClassId ?? lead.interestClassId}
                     rescheduling={lead.stage === "trial_scheduled"}
+                    noClassPeriods={noClass.ok ? noClass.value : []}
                   />
                 ) : null}
                 {canMarkLost(lead.stage) ? <LostForm action={stageAction} /> : null}

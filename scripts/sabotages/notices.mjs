@@ -261,11 +261,11 @@ export const sabotages = [
     "least(p_email_limit - count(distinct n.delivery_id), 5)",
     "least(p_email_limit - count(distinct n.delivery_id), 50)",
   ),
-  inReport(
+  inRound(
     "S1562",
     "a reserva não usada gasta o limite",
-    "and n.status = 'sending' and n.attempts = 1",
-    "and false",
+    "and n.status <> 'retry' and n.claimed_at",
+    "and n.claimed_at",
   ),
   inClaim(
     "S1563",

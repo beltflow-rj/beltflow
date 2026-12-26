@@ -79,6 +79,15 @@ const thisMonth = `${today.slice(0, 7)}-01`;
 
 const calls = (table: string) => mocks.queries.filter((q) => q.table === table);
 
+/** Uma linha de payment_people. */
+const person = (user_id: string, full_name: string) => ({
+  user_id,
+  full_name,
+  role: "financial",
+  removed: false,
+  email: null,
+});
+
 /** Ligação do aluno com um plano como o banco devolve: aberta e não anulada. */
 function subscriptionRow(over: Record<string, unknown> = {}) {
   return {
@@ -247,6 +256,44 @@ describe("listInvoices", () => {
     expect(pending?.calls).toContainEqual(["in", "status", ["open", "partial"]]);
     expect(pending?.calls.some((c) => c[0] === "lt")).toBe(false);
     expect(paid?.calls).toContainEqual(["eq", "status", "paid"]);
+  });
+
+  it("filtro 'due_soon': de hoje a 7 dias, de qualquer mês, e só ele lê o contato", async () => {
+    const guardians = {
+      is_legal_guardian: true,
+      linked_at: "2026-12-01T10:00:00Z",
+      guardians: { id: "g", full_name: "Carla", phone: "+5521977776666", contact_opt_out: false },
+    };
+    const base = invoiceRow({ due_on: addDaysIso(today, 7) });
+    mocks.results.invoices = {
+      data: [
+        {
+          ...base,
+          students: {
+            ...base.students,
+            ...{ birth_date: addDaysIso(today, -3000), phone: null, contact_opt_out: false },
+            student_guardians: [guardians],
+          },
+        },
+      ],
+      error: null,
+      count: 1,
+    };
+    const { items, stopped } = await dal.listInvoices(ACADEMY, {
+      filter: "due_soon",
+      competence: "2020-01-01",
+    });
+    expect(items[0]).toMatchObject({ contact: { target: "guardian", name: "Carla" } });
+    expect(stopped).toBeNull();
+    const q = calls("invoices")[0]?.calls ?? [];
+    expect(q).toContainEqual(["eq", "academy_id", ACADEMY]);
+    expect(q).toContainEqual(["in", "status", ["open", "partial"]]);
+    expect(q).toContainEqual(["gte", "due_on", today]);
+    expect(q).toContainEqual(["lte", "due_on", addDaysIso(today, 7)]);
+    expect(q.some(([, column]) => column === "competence")).toBe(false);
+
+    await dal.listInvoices(ACADEMY, { filter: "pending" });
+    expect(JSON.stringify(calls("invoices")[1]?.calls)).not.toContain("phone");
   });
 
   /** Theo, filho de Ana Lima (legal) e Beto Conceição; Bia Lima, adulta. */
@@ -498,12 +545,15 @@ describe("getStudentFinance", () => {
       ],
       error: null,
     };
-    mocks.results.profiles = { data: [{ id: recorder, full_name: "Fin" }], error: null };
+    mocks.results["rpc:payment_people"] = {
+      data: [person(recorder, "Fin")],
+      error: null,
+    };
     const f = await dal.getStudentFinance(ACADEMY, STUDENT);
     expect(f?.current?.id).toBe("s2");
     expect(f?.history.map((s) => s.id)).toEqual(["s1"]);
     expect(f?.invoices[0]?.payments[0]).toMatchObject({
-      recordedByName: "Fin",
+      recordedByName: "Fin (financeiro)",
       reversed: false,
       method: "pix",
     });
@@ -534,10 +584,13 @@ describe("getStudentFinance", () => {
     };
     mocks.results.students = { data: [studentRow()], error: null };
     mocks.results.invoices = { data: [{ ...invoiceRow(), payments: [payment] }], error: null };
-    mocks.results.profiles = { data: [{ id: unnamed, full_name: "" }], error: null };
+    mocks.results["rpc:payment_people"] = {
+      data: [person(unnamed, "")],
+      error: null,
+    };
     const f = await dal.getStudentFinance(ACADEMY, STUDENT);
     expect(f?.invoices[0]?.payments[0]).toMatchObject({
-      recordedByName: "Pessoa sem nome",
+      recordedByName: "Pessoa sem nome (financeiro)",
       reversedByName: null,
     });
   });
@@ -552,11 +605,19 @@ describe("getStudentFinance", () => {
       void_reason: "Bolsa por engano",
     });
     mocks.results.student_subscriptions = { data: [voided], error: null };
-    mocks.results.profiles = { data: [{ id: voider, full_name: "Dona Ana" }], error: null };
+    mocks.results["rpc:payment_people"] = {
+      data: [person(voider, "Dona Ana")],
+      error: null,
+    };
     const alone = await dal.getStudentFinance(ACADEMY, STUDENT);
     expect(alone?.current).toBeNull();
     expect(alone?.history).toMatchObject([
-      { id: "wrong", endsOn: null, voidReason: "Bolsa por engano", voidedByName: "Dona Ana" },
+      {
+        id: "wrong",
+        endsOn: null,
+        voidReason: "Bolsa por engano",
+        voidedByName: "Dona Ana (financeiro)",
+      },
     ]);
 
     // A certa entrou no mesmo dia: ela é a atual, venha antes ou depois da anulada.

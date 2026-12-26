@@ -2,8 +2,10 @@ import {
   Activity,
   ArrowLeft,
   Award,
+  CalendarCheck2,
   CalendarDays,
   FileCheck2,
+  HandCoins,
   History,
   IdCard,
   Info,
@@ -30,7 +32,10 @@ import { PortalAccessSection } from "@/components/portal-access/portal-access-se
 import { portalInviteBlock } from "@/components/portal-access/view";
 import { toStudentCertificates } from "@/components/certificates/view";
 import { rollMarkOf } from "@/components/classes/class-view";
+import { ReceivePanel } from "@/components/finance/receive/receive-panel";
 import { planBrief, statusNotice } from "@/components/finance/student/view";
+import { PlannedAbsencePanel } from "@/components/days/planned-absence";
+import { PlannedAbsenceBadge } from "@/components/days/planned-absence-badge";
 import { BeltChip } from "@/components/students/belt-chip";
 import {
   ActiveNotice,
@@ -42,9 +47,10 @@ import { StudentStatusBadge } from "@/components/students/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { setContactOptOutAction } from "@/features/actions/actions";
+import { clearPlannedAbsenceAction, setPlannedAbsenceAction } from "@/features/days/actions";
 import { actionsPath } from "@/lib/actions/domain";
 import { championshipPath, championshipsPath } from "@/lib/championships/domain";
-import { enrollmentStartRange } from "@/lib/classes/domain";
+import { addDaysIso, enrollmentStartRange } from "@/lib/classes/domain";
 import { requireAcademy } from "@/lib/data/academies";
 import { studentCompetitions } from "@/lib/data/championships";
 import { getMessageTemplates, studentAlerts } from "@/lib/data/actions";
@@ -58,9 +64,11 @@ import {
 import { getStudentAttendance, openRollsOn } from "@/lib/data/attendance";
 import {
   countJoinedClasses,
+  ELIGIBLE_STUDENT_STATUSES,
   listEnrollableClasses,
   listStudentEnrollments,
 } from "@/lib/data/classes";
+import { getPlannedAbsence } from "@/lib/data/days";
 import { getStudentFinance, listPlans } from "@/lib/data/finance";
 import { STOP_PARAM } from "@/lib/finance/paths";
 import {
@@ -88,6 +96,7 @@ import {
   can,
   canApproveGraduation,
   canVoidGraduation,
+  seesReceive,
 } from "@/lib/permissions/roles";
 import {
   ageOn,
@@ -100,6 +109,7 @@ import {
   isMinor,
   minorCanActivate,
   STUDENT_STATUS_LABELS,
+  type StudentStatus,
   todayIn,
 } from "@/lib/students/domain";
 import { readEnrollmentQuery } from "@/lib/students/enrollment";
@@ -259,6 +269,7 @@ export default async function StudentPage({
     alerts,
     optOut,
     competitions,
+    planned,
   ] = await Promise.all([
     getAcademySettings(academy.id),
     getStudent(academy.id, id.data, {
@@ -281,7 +292,7 @@ export default async function StudentPage({
         )
       : emptySection(null),
     // Mensalidades (Sprint 05): só dono, admin e financeiro; o professor não vê dinheiro e a
-    // página nem busca. Os planos (seletor) só para quem grava (dono e financeiro).
+    // página nem busca (o que o dono liberou pede em Receber, por uma ação). Os planos (seletor) só para quem grava (dono e financeiro).
     can.seeFinance(role)
       ? loadSection(
           Promise.all([
@@ -313,11 +324,28 @@ export default async function StudentPage({
     can.seeChampionships(role)
       ? loadSection(studentCompetitions(academy.id, id.data))
       : emptySection(null),
+    // Ausência combinada (Sprint 19b): o financeiro não vê. Falha sozinha.
+    can.managePlannedAbsence(role)
+      ? loadSection(
+          getAcademySettings(academy.id).then(({ timezone }) =>
+            getPlannedAbsence(academy.id, id.data, todayIn(timezone)),
+          ),
+        )
+      : null,
   ]);
   if (!student) notFound();
 
   const timeZone = settings.timezone;
   const today = todayIn(timeZone);
+  // Quem saiu ou foi arquivado não combina ausência, e a que ficou de antes não diz mais nada.
+  const canPlanAbsence =
+    planned !== null &&
+    !student.archived &&
+    (ELIGIBLE_STUDENT_STATUSES as readonly StudentStatus[]).includes(student.status);
+  const absence = canPlanAbsence && planned.ok ? planned.value : null;
+  // Quem treinou depois de combinar já voltou: a ausência acabou, e a ficha diz quando.
+  const returnedOn = absence?.returnedOn ?? null;
+  const awayUntil = returnedOn ? null : (absence?.awayUntil ?? null);
   // Aviso de sumiço com aula da turma sem chamada: o cartão diz. Sem aviso de sumiço, nada é lido.
   const missedRolls = await loadSection(
     missedRollsOfAlerts(academy.id, (alerts.ok && alerts.value?.[0]) || [], today, { role }),
@@ -444,6 +472,8 @@ export default async function StudentPage({
   const showAttendance = !attendance.ok || attendance.value !== null;
   const showGraduation = !(graduation.ok && graduation.value === null);
   const showFinance = !(finance.ok && finance.value === null);
+  // Receber (19c): o professor que o dono liberou. A ficha não traz valor nenhum: ele pede.
+  const showReceive = seesReceive(role, membership.permissions);
   const showNotes = student.notes !== null;
   const showPortal = can.seePortalAccess(role);
   const managePortal = can.managePortalAccess(role);
@@ -459,7 +489,9 @@ export default async function StudentPage({
     ...(showAttendance ? [{ id: "frequencia", label: "Frequência" }] : []),
     ...(showGraduation ? [{ id: "graduacao", label: "Graduação" }] : []),
     ...(showFinance ? [{ id: "mensalidades", label: "Mensalidades" }] : []),
+    ...(showReceive ? [{ id: "receber", label: "Receber" }] : []),
     { id: "status", label: "Status" },
+    ...(canPlanAbsence ? [{ id: "ausencia", label: "Ausência combinada" }] : []),
     ...(showNotes ? [{ id: "observacoes", label: "Observações" }] : []),
   ];
 
@@ -508,6 +540,7 @@ export default async function StudentPage({
                   declaredDegree={student.declaredDegree}
                 />
                 <StudentStatusBadge status={student.status} />
+                {awayUntil ? <PlannedAbsenceBadge awayUntil={awayUntil} /> : null}
               </div>
             </div>
           </div>
@@ -561,6 +594,7 @@ export default async function StudentPage({
               timeZone,
               withLink: false,
               missedRolls: missedRolls.ok ? missedRolls.value.get(alert.id) : undefined,
+              canPlanAbsence: can.managePlannedAbsence(role),
             }),
           )}
         />
@@ -847,6 +881,24 @@ export default async function StudentPage({
               )}
             </SectionCard>
           ) : null}
+
+          {showReceive ? (
+            <SectionCard
+              id="receber"
+              title="Receber"
+              icon={<HandCoins />}
+              tone="orange"
+              description="Registre a mensalidade que este aluno, ou o responsável, pagou a você."
+            >
+              <ReceivePanel
+                slug={academy.slug}
+                today={today}
+                yesterday={addDaysIso(today, -1)}
+                timezone={timeZone}
+                studentId={student.id}
+              />
+            </SectionCard>
+          ) : null}
         </div>
 
         <div className="grid min-w-0 gap-6 lg:gap-8">
@@ -878,6 +930,26 @@ export default async function StudentPage({
               </p>
             ) : null}
           </SectionCard>
+
+          {canPlanAbsence ? (
+            <SectionCard id="ausencia" title="Ausência combinada" icon={<CalendarCheck2 />}>
+              {planned.ok ? (
+                <PlannedAbsencePanel
+                  who={student.fullName}
+                  awayUntil={awayUntil}
+                  returnedOn={returnedOn}
+                  today={today}
+                  save={setPlannedAbsenceAction.bind(null, academy.slug, student.id)}
+                  clear={clearPlannedAbsenceAction.bind(null, academy.slug, student.id)}
+                />
+              ) : (
+                <SectionUnavailable>
+                  Não foi possível carregar a ausência combinada agora. Recarregue a página para
+                  tentar de novo.
+                </SectionUnavailable>
+              )}
+            </SectionCard>
+          ) : null}
 
           {student.notes !== null ? (
             <SectionCard

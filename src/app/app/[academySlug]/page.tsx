@@ -14,10 +14,12 @@ import { DaySlotOpenForm } from "@/components/classes/day-slot-open-form";
 import { RollNotice } from "@/components/classes/roll-notice";
 import { AcademyDashboard } from "@/components/finance/dashboard/dashboard-cards";
 import { LeadsHomeCard, LeadsSpamNotice } from "@/components/leads/home-card";
+import { WeekHomeCard, WeekHomeCardLoading } from "@/components/days/week-home-card";
 import { DismissOnboardingForm } from "@/components/onboarding/dismiss-form";
 import { OnboardingCard } from "@/components/onboarding/onboarding-card";
 import { PortalWaitingNotice } from "@/components/portal-access/waiting-notice";
 import { hasDashboard } from "@/components/finance/dashboard/model";
+import { ReceiveShortcut } from "@/components/finance/receive/home-shortcut";
 import { ToCompleteNotice } from "@/components/students/to-complete-notice";
 import { Button } from "@/components/ui/button";
 import {
@@ -54,9 +56,10 @@ import { academyOnboarding, onboardingVisible } from "@/lib/data/onboarding";
 import { countGuardiansWaiting } from "@/lib/data/portal-access";
 import { countStudents, countToComplete, getAcademySettings } from "@/lib/data/students";
 import { isAcademyReadOnly } from "@/lib/data/subscription";
+import { offDayLines } from "@/lib/days/domain";
 import { financePath } from "@/lib/finance/paths";
 import { graduationPath } from "@/lib/graduation/paths";
-import { type AcademyRole, can, canManageTeam } from "@/lib/permissions/roles";
+import { type AcademyRole, can, canManageTeam, seesReceive } from "@/lib/permissions/roles";
 import { loadSection } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 
@@ -125,6 +128,8 @@ async function todaySlots(
 ): Promise<{
   date: string;
   slots: DaySlot[];
+  /** Hoje, no todo ou em parte, é dia sem aula: uma frase por registro. */
+  off: string[];
   overnight: DaySlot[];
   shown: DaySlot[];
   openBefore: number;
@@ -137,7 +142,7 @@ async function todaySlots(
   const early =
     can.takeAttendance(role) &&
     minutesOfDay(formatTimeInZone(now.toISOString(), timezone)) < LONGEST_CLASS_MINUTES;
-  const [{ slots }, yesterday, openBefore, missedRolls] = await Promise.all([
+  const [{ slots, off, offPeriods }, yesterday, openBefore, missedRolls] = await Promise.all([
     listDaySlots(academyId, timezone, date, { role, now }),
     early
       ? loadSection(listDaySlots(academyId, timezone, addDaysIso(date, -1), { role, now }))
@@ -160,6 +165,7 @@ async function todaySlots(
   return {
     date,
     slots,
+    off: offDayLines(off, offPeriods),
     overnight,
     shown: pickHomeSlots(slots, now, HOME_SLOTS),
     openBefore: readOnly ? 0 : open,
@@ -246,6 +252,7 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
   const activeTeam = team.filter((m) => m.status === "active").length;
   const graduation = can.seeGraduation(role);
 
+  const offText = today.off.join(" ");
   const highlight = homeHighlight({
     role,
     fullName: user.fullName,
@@ -266,7 +273,10 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
     readOnly: today.readOnly,
     instructorId: ownProfile?.ok ? ownProfile.value : null,
     missedBefore: ownMissed?.ok ? ownMissed.value : [],
+    offToday: offText || null,
   });
+  // O dia inteiro sem aula já está escrito no destaque: a agenda não repete.
+  const offInAgenda = highlight.description === offText ? "" : offText;
   const ready = openAlerts?.ok ? openAlerts.value.ready : 0;
   /** O horário da aula que o destaque abre. */
   const opens = highlight.action?.kind === "open" ? highlight.action.slot.scheduleId : null;
@@ -386,7 +396,9 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
           </CardTitle>
           <CardDescription>
             {lessons === 0
-              ? "Nenhuma aula na grade para hoje."
+              ? today.off.length > 0
+                ? "Hoje não tem aula."
+                : "Nenhuma aula na grade para hoje."
               : lessons === 1
                 ? "1 aula hoje."
                 : `${lessons} aulas hoje.`}
@@ -420,6 +432,11 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
             ) : null}
           </RowResults>
         </CardContent>
+        {offInAgenda ? (
+          <CardContent>
+            <RollNotice tone="info">{offInAgenda}</RollNotice>
+          </CardContent>
+        ) : null}
         {today.missed === 0 ? null : (
           <CardContent>
             <RollNotice tone="warning">
@@ -445,6 +462,11 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
     </div>
   );
 
+  // Receber (19c): só o professor que o dono liberou. Depois do destaque: na hora da aula, a chamada vem antes.
+  const receive = seesReceive(role, membership.permissions) ? (
+    <ReceiveShortcut key="receive" slug={slug} />
+  ) : null;
+
   return (
     // Na hora da aula, no celular de menos de 360 px, menos espaço entre os blocos: folga para o botão da chamada.
     <div className={cn("grid gap-6 lg:gap-8", highlight.classTime && "max-[359px]:gap-4")}>
@@ -461,10 +483,23 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
           primeira tela. Com aula hoje, o dia vem antes dos "Primeiros passos"; sem aula, a lista é o mais útil. A ordem é a do documento, a
           mesma do teclado e do leitor de tela, e a chave guarda o que está na tela quando ela muda. */}
       {highlight.classTime || highlight.missedRoll
-        ? [momentCards, notices, firstSteps]
+        ? [momentCards, receive, notices, firstSteps]
         : lessons > 0
-          ? [notices, momentCards, firstSteps]
-          : [notices, firstSteps, momentCards]}
+          ? [notices, momentCards, receive, firstSteps]
+          : [notices, firstSteps, momentCards, receive]}
+
+      {/* O professor sem a ficha ligada não tem aulas suas para mostrar. */}
+      {can.seeAbsentAll(role) && (role !== "instructor" || (ownProfile?.ok && ownProfile.value)) ? (
+        <Suspense fallback={<WeekHomeCardLoading slug={slug} today={today.date} />}>
+          <WeekHomeCard
+            academyId={academy.id}
+            slug={slug}
+            today={today.date}
+            instructorId={role === "instructor" && ownProfile?.ok ? ownProfile.value : null}
+            money={can.seeFinance(role)}
+          />
+        </Suspense>
+      ) : null}
 
       {dashboard ? <AcademyDashboard academyId={academy.id} slug={slug} role={role} /> : null}
 

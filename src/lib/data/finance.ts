@@ -1,10 +1,12 @@
 import "server-only";
 
+import type { AlertContact } from "@/lib/actions/domain";
 import { daysBetween } from "@/lib/billing/domain";
-import { todayIn } from "@/lib/classes/domain";
+import { addDaysIso, todayIn } from "@/lib/classes/domain";
 import { statusOn } from "@/lib/classes/roll";
 import { studentSearchTerm } from "@/lib/classes/search";
 import { byPtName, isUuid } from "@/lib/data/classes";
+import { getPaymentPeople } from "@/lib/data/payment-people";
 import { getAcademySettings } from "@/lib/data/students";
 import {
   type DayPayment,
@@ -19,6 +21,7 @@ import {
   balanceCents,
   competenceOf,
   type DiscountKind,
+  DUE_SOON_DAYS,
   type GenerationPreview,
   type InvoiceDisplayStatus,
   invoiceDisplayStatus,
@@ -34,7 +37,13 @@ import {
   type StudentsWithoutPlan,
 } from "@/lib/finance/domain";
 import { discountCents } from "@/lib/finance/money";
-import { fetchAllRows, PAGE_ROWS } from "@/lib/paging";
+import {
+  CONTACT_COLUMNS,
+  contactFor,
+  type ContactStudent,
+  type Receipt,
+} from "@/lib/finance/reminders";
+import { fetchAllRows } from "@/lib/paging";
 import { nameKey, type StudentStatus } from "@/lib/students/domain";
 import { createClient } from "@/lib/supabase/server";
 
@@ -196,10 +205,12 @@ export type InvoiceListItem = {
   lastPaidOn: string | null;
   /** Só quando a busca achou pelo responsável, e não pelo aluno: os dele, o legal primeiro. */
   foundByGuardians?: string[];
+  /** Só em "Vence em breve": com quem falar. Tem telefone: fica no servidor. */
+  contact?: AlertContact;
 };
 
 export type InvoiceListQuery = {
-  /** Competência ("AAAA-MM-01"); nula = o mês de hoje. */
+  /** Competência ("AAAA-MM-01"); nula = o mês de hoje. "Vence em breve" não olha o mês. */
   competence?: string | null;
   /** Padrão "all" (inclusive canceladas). Ver INVOICE_FILTERS. */
   filter?: InvoiceFilter;
@@ -222,6 +233,12 @@ const INVOICE_COLUMNS =
 const SEARCHED_INVOICE_COLUMNS = INVOICE_COLUMNS.replace(
   "archived_at)",
   "archived_at, student_guardians(is_legal_guardian, guardians(full_name)))",
+) as typeof INVOICE_COLUMNS;
+
+/** Com o contato e os responsáveis, para "Vence em breve". */
+const DUE_SOON_COLUMNS = INVOICE_COLUMNS.replace(
+  "archived_at)",
+  `archived_at, ${CONTACT_COLUMNS})`,
 ) as typeof INVOICE_COLUMNS;
 
 type InvoiceDbRow = {
@@ -301,6 +318,7 @@ export async function listInvoices(
   const competence = query.competence ?? currentCompetence;
   if (!isCompetence(competence)) return { competence, today, items: [], stopped: null };
   const filter = query.filter ?? "all";
+  const dueSoon = filter === "due_soon";
   const search = query.q ? payerMatcher(query.q) : null;
   // Busca de uma letra só (ou só símbolos) não filtra nada: devolve vazio em vez de tudo.
   if (tooShort(query.q)) return { competence, today, items: [], stopped: null };
@@ -309,13 +327,21 @@ export async function listInvoices(
   const rows = await fetchAllRows<InvoiceDbRow>((from, to) => {
     let q = supabase
       .from("invoices")
-      .select(search ? SEARCHED_INVOICE_COLUMNS : INVOICE_COLUMNS, { count: "exact" })
+      .select(dueSoon ? DUE_SOON_COLUMNS : search ? SEARCHED_INVOICE_COLUMNS : INVOICE_COLUMNS, {
+        count: "exact",
+      })
       .eq("academy_id", academyId)
-      .eq("competence", competence)
       .is("payments.reversed_at", null);
+    if (!dueSoon) q = q.eq("competence", competence);
     switch (filter) {
       case "pending":
         q = q.in("status", ["open", "partial"]);
+        break;
+      case "due_soon":
+        q = q
+          .in("status", ["open", "partial"])
+          .gte("due_on", today)
+          .lte("due_on", addDaysIso(today, DUE_SOON_DAYS));
         break;
       case "overdue":
         q = q.in("status", ["open", "partial"]).lt("due_on", today);
@@ -336,7 +362,14 @@ export async function listInvoices(
     }>;
   }, INVOICES_ERROR);
 
-  const all = rows.map((r) => ({ r, item: mapInvoiceRow(r, today) }));
+  const all = rows.map((r) => {
+    const item = mapInvoiceRow(r, today);
+    if (!dueSoon) return { r, item };
+    return {
+      r,
+      item: { ...item, contact: contactFor(r.students as unknown as ContactStudent, today) },
+    };
+  });
   const items = all
     .flatMap(({ r, item }): InvoiceListItem[] => {
       if (!search) return [item];
@@ -357,6 +390,20 @@ export async function listInvoices(
     );
   const stopped = listReadsStopped(query) ? stoppedOwing(all.map(({ item }) => item)) : null;
   return { competence, today, items, stopped };
+}
+
+/** Quantas vencem de hoje a 7 dias, de qualquer mês: o número do filtro. */
+export async function countDueSoon(academyId: string, today: string): Promise<number> {
+  const supabase = await createClient();
+  const { count, error } = await supabase
+    .from("invoices")
+    .select("id", { count: "exact", head: true })
+    .eq("academy_id", academyId)
+    .in("status", ["open", "partial"])
+    .gte("due_on", today)
+    .lte("due_on", addDaysIso(today, DUE_SOON_DAYS));
+  if (error) throw new Error(INVOICES_ERROR);
+  return count ?? 0;
 }
 
 /** Uma letra só, ou só símbolos: a busca não consulta nada. */
@@ -1005,12 +1052,8 @@ export async function getStudentFinance(
     InvoiceDbRow,
     "student_id" | "students" | "payments"
   > & { subscription_id: string; generated_at: string; payments: PaymentDbRow[] | null })[];
-  const names = await profileNames([
-    ...subs.map((s) => s.voided_by),
-    ...invoiceRows.flatMap((i) =>
-      (i.payments ?? []).flatMap((p) => [p.recorded_by, p.reversed_by]),
-    ),
-  ]);
+  const people = await getPaymentPeople(academyId);
+  const names = new Map([...people].map(([id, person]) => [id, person.label]));
 
   let pendingCents = 0;
   let overdueCents = 0;
@@ -1080,25 +1123,6 @@ export async function getStudentFinance(
     pendingCents,
     overdueCents,
   };
-}
-
-/**
- * Nomes de quem registrou e estornou (payments.recorded_by/reversed_by não têm FK: o histórico
- * sobrevive à conta) e de quem anulou a ligação (voided_by, nulo se a conta for apagada). O RLS de
- * profiles só mostra quem divide academia com o usuário; quem saiu fica fora do mapa (a tela
- * mostra "conta removida" ou similar). Conta que ainda não tem nome não é conta removida.
- */
-async function profileNames(ids: readonly (string | null)[]): Promise<Map<string, string>> {
-  const unique = [...new Set(ids.filter((id): id is string => id !== null && isUuid(id)))];
-  if (unique.length === 0) return new Map();
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("id, full_name")
-    .in("id", unique)
-    .limit(PAGE_ROWS);
-  if (error) throw new Error(STUDENT_ERROR);
-  return new Map((data ?? []).map((p) => [p.id, p.full_name || "Pessoa sem nome"]));
 }
 
 // ---------------------------------------------------------------- prévia da geração
@@ -1362,4 +1386,44 @@ export async function paymentStudentId(
     .maybeSingle();
   if (error) throw new Error("Falha ao conferir o registro.");
   return data?.invoices.student_id ?? null;
+}
+
+/**
+ * O recibo de um pagamento, se ele é desta academia, e com quem falar. "reversed": foi estornado, e estornado não tem
+ * recibo. O que falta é o de agora, e não o do dia do pagamento.
+ */
+export async function getPaymentReceipt(
+  academyId: string,
+  paymentId: string,
+): Promise<{ receipt: Omit<Receipt, "academyName">; contact: AlertContact } | "reversed" | null> {
+  if (!isUuid(paymentId)) return null;
+  const supabase = await createClient();
+  const [{ data, error }, { timezone }] = await Promise.all([
+    supabase
+      .from("payments")
+      .select(
+        `amount_cents, paid_on, method, recorded_by, reversed_at, invoices!inner(competence, status, amount_cents, paid_cents, students!inner(full_name, ${CONTACT_COLUMNS}))`,
+      )
+      .eq("academy_id", academyId)
+      .eq("id", paymentId)
+      .maybeSingle(),
+    getAcademySettings(academyId),
+  ]);
+  if (error) throw new Error("Falha ao preparar o recibo.");
+  if (!data) return null;
+  if (data.reversed_at !== null) return "reversed";
+  const invoice = data.invoices;
+  const people = await getPaymentPeople(academyId);
+  return {
+    receipt: {
+      studentName: invoice.students.full_name,
+      competence: invoice.competence,
+      amountCents: data.amount_cents,
+      method: data.method,
+      paidOn: data.paid_on,
+      balanceCents: balanceCents(invoice.status, invoice.amount_cents, invoice.paid_cents),
+      receivedBy: people.get(data.recorded_by)?.name ?? null,
+    },
+    contact: contactFor(invoice.students, todayIn(timezone)),
+  };
 }

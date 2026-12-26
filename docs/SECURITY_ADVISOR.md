@@ -9,7 +9,7 @@ Aviso `anon_security_definer_function_executable`. Só o site público da academ
 
 - `public.public_site(p_slug text)`
 
-## Funções abertas a quem entrou: 184
+## Funções abertas a quem entrou: 188
 
 Aviso `authenticated_security_definer_function_executable`. São as portas do app. Cada uma confere por dentro quem chamou, a academia e o papel, e tem teste negativo no pgTAP.
 
@@ -66,7 +66,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.export_academy_data(p_academy_id uuid)`
 - `public.extend_trial(p_academy_id uuid, p_days integer, p_reason text)`
 - `public.finance_summary(p_academy_id uuid, p_competence date)`
-- `public.find_open_invoices(p_academy_id uuid, p_search text, p_student_id uuid)`
+- `public.find_open_invoices(p_ticket uuid, p_academy_id uuid, p_search text, p_student_id uuid)`
 - `public.generate_invoices(p_academy_id uuid, p_competence date, p_cancelled_invoice_ids uuid[])`
 - `public.generate_platform_invoices(p_period date, p_academy_id uuid)`
 - `public.get_alert(p_academy_id uuid, p_alert_id uuid)`
@@ -87,6 +87,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.list_platform_plans()`
 - `public.medal_board(p_academy_id uuid, p_year integer)`
 - `public.my_notice_preferences(p_academy_slug text)`
+- `public.my_payment_balance(p_payment_id uuid)`
 - `public.my_payment_receipt(p_payment_id uuid)`
 - `public.my_platform_invoices(p_academy_id uuid)`
 - `public.my_platform_subscription(p_academy_id uuid)`
@@ -97,6 +98,8 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.notice_settings(p_academy_id uuid)`
 - `public.open_session(p_class_id uuid, p_schedule_id uuid, p_session_date date, p_start_time time without time zone, p_duration_minutes smallint)`
 - `public.overdue_students(p_academy_id uuid)`
+- `public.payment_people(p_academy_id uuid)`
+- `public.planned_absences_on(p_academy_id uuid, p_on date, p_student_id uuid)`
 - `public.platform_academies_overview(p_status text, p_plan_code text)`
 - `public.platform_academy_events(p_academy_id uuid)`
 - `public.platform_academy_invoices(p_academy_id uuid)`
@@ -174,6 +177,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.set_support_message_status(p_id uuid, p_status text)`
 - `public.snooze_alert(p_academy_id uuid, p_alert_id uuid, p_until date)`
 - `public.start_academy_pilot(p_academy_id uuid, p_until date, p_reason text)`
+- `public.start_invoice_search(p_academy_id uuid, p_search text, p_student_id uuid)`
 - `public.starting_belt_queue(p_academy_id uuid)`
 - `public.student_attendance_summary(p_student_id uuid, p_from date, p_to date)`
 - `public.student_belts(p_academy_id uuid)`
@@ -198,7 +202,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.withdraw_announcement(p_academy_id uuid, p_id uuid, p_seen_at timestamp with time zone)`
 - `public.withdraw_student_message(p_id uuid)`
 
-## Tabelas com RLS e sem policy: 26
+## Tabelas com RLS e sem policy: 27
 
 Aviso `rls_enabled_no_policy`. Fechadas de propósito: ninguém lê nem grava pela API, só as funções do banco.
 
@@ -206,6 +210,7 @@ Aviso `rls_enabled_no_policy`. Fechadas de propósito: ninguém lê nem grava pe
 - `private.audit_entities`
 - `private.audit_field_map`
 - `private.audit_value_labels`
+- `private.invoice_search_tickets`
 - `public.academy_counters`
 - `public.academy_notice_settings`
 - `public.alert_events`

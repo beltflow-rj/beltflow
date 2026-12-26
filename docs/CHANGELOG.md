@@ -9,13 +9,45 @@
 - **Quem atrasou:** a lista com o contato certo, também para o professor com "Registra pagamentos".
 - `scripts/generate-vapid-keys.mjs`, `supabase/production/07_notices.sql` e a seção 6b de `docs/CLOUD_RUNBOOK.md`.
 
+## Não lançado — Sprint 19c: professor que dá baixa em pagamentos (telas)
+> 26/12/2026. Relatório: `docs/sprints/SPRINT_19.md`. Escolhas PG11 a PG19 em `docs/DECISIONS.md`. Sem migration nova.
+### Adicionado
+- **Equipe → Quem registra pagamentos:** o dono liga e desliga por professor, e lê antes o que ele passa a ver e o que não vê. A lista da equipe mostra quem está liberado.
+- **Receber,** no menu, na Visão geral e na ficha do aluno, só para o professor liberado: busca, confere, registra e dá o recibo.
+- **Recebi hoje:** o que ele mesmo registrou, com o total de cada forma, até 7 dias atrás.
+- **Caixa:** o total de cada pessoa que registrou, quando foi mais de uma.
+### Mudou
+- **Trocar o papel** de um professor liberado avisa que a marca é desligada.
+### Documentos
+- Guias do professor e do mestre, treinamento e roteiro de testes.
+
 ## Não lançado — Sprint 19c: professor que dá baixa em pagamentos (banco)
-> 26/12/2026. Contrato: `docs/sprints/sprint-19/CONTRACT_19C.md`. Migration `20270101002600`. As telas vêm depois.
+> 26/12/2026. Contrato: `docs/sprints/sprint-19/CONTRACT_19C.md`. Migration `20270101002600`.
 ### Adicionado
 - **Registra pagamentos:** o dono libera por professor. Ele busca o aluno, vê o que falta pagar, registra e dá o recibo.
 - **Recebi hoje:** só o que a própria pessoa registrou, com o estornado à parte.
 ### Mudou
 - **Aprova graduações** e **Registra pagamentos** são independentes: ligar uma não mexe na outra.
+
+## Não lançado — Sprint 19b: os dias da academia (telas)
+> 26/12/2026. Relatório: `docs/sprints/SPRINT_19.md`. Escolhas Z9 a Z20 em `docs/DECISIONS.md`. Sem migration.
+### Adicionado
+- **Dias sem aula:** registrar de um dia a outro, com a conta das aulas que saem, o recado do Mural já escrito e desfazer.
+- **Ausência combinada** na ficha e na resposta do aviso de sumiço. Aparece na turma e na chamada.
+- **Sua semana:** a tela da conversa semanal e o cartão na Visão geral. A do professor não tem dinheiro.
+- **Abrir WhatsApp** em "Ainda não vieram" e em quem faltou a todas.
+- **Experimental hoje**, na chamada, com o nome e a idade.
+- **Portal:** até quando não há aula e o telefone da academia.
+### Mudou
+- **Agenda, Frequência, destaque e Aulas sem chamada** não pedem chamada em dia sem aula. Abrir uma nesse dia avisa antes.
+- **Interessados** pede a turma ao agendar a experimental.
+- **Convite com a conta errada:** a tela diz e oferece sair, antes de a pessoa tentar aceitar.
+- **A mensagem do aviso de sumiço** não conta os dias que não tiveram aula.
+### Corrigido na revisão independente
+- **Ausência combinada** acaba quando o aluno treina de novo, e a ficha diz quando ele voltou. Tirar uma já vencida não deixa mais dois avisos.
+- **Desfazer dias sem aula** diz quais continuam parados por outro registro.
+- **Portal:** com recessos seguidos, acha o próximo treino depois do último.
+- **Agendar experimental** num dia sem aula avisa.
 
 ## Não lançado — Sprint 19b: os dias da academia (banco)
 > 26/12/2026. Contrato: `docs/sprints/sprint-19/CONTRACT.md`. Migrations `20270101002200` a `20270101002500`. As telas vêm depois.
@@ -30,8 +62,24 @@
 - **O professor mexe na chamada até 72 horas** depois do fim da aula (eram 48).
 - **O aviso de sumiço** não conta os dias sem aula nem os da ausência combinada.
 - **O portal** não anuncia treino em dia sem aula.
-- **Novas matrículas** não conta ficha repetida arquivada nem quem saiu e voltou no mesmo dia; a retenção também não conta a repetida como saída.
+- **Novas matrículas** não conta a ficha repetida, arquivada em até 7 dias depois do cadastro, nem quem saiu e voltou no mesmo dia; a retenção também não conta a repetida como saída.
 - **Scripts do banco:** cada branch pode ter o seu molde (`BF_TEMPLATE`, `node scripts/db-clones.mjs branch-template`).
+
+## Não lançado — Sprint 19a: o dinheiro do dia
+> 26/12/2026. Relatório: `docs/sprints/SPRINT_19.md`. Escolhas T7 a T16 em `docs/DECISIONS.md`. Sem migration.
+### Adicionado
+- **Caixa,** no Financeiro: quanto entrou hoje, na semana, no mês ou entre duas datas, pelo dia do pagamento, com o total de cada forma, quem pagou e quem registrou. Baixa em planilha e imprime.
+- **Vence em breve,** nas mensalidades: quem vence em até 7 dias, de qualquer mês, com o WhatsApp e a mensagem prontos.
+- **Recibo** em cada pagamento, na ficha e no Caixa: copiar ou abrir no WhatsApp.
+- **Primeira mensalidade:** "Este mês", "Mês que vem" ou outra data, com o valor e o vencimento de cada uma, em Novo aluno, Virou aluno e Ligar a um plano.
+### Mudou
+- **A cobrança do aluno novo** começa no mês que vem, se ninguém mudar. Antes começava no dia do cadastro.
+- **No papel,** o menu do app não sai mais.
+- **A data de início do plano** é obrigatória: em branco, a tela recusa. Antes valia hoje, e cobrava este mês sem ninguém escolher.
+- **O Caixa de um período longo** abre em cerca de 1 segundo. O total conta tudo, a tela mostra os 200 pagamentos mais recentes, e a planilha traz todos.
+### Documentos
+- Guia do financeiro: fechar o caixa, avisar antes de vencer e o recibo. Guia do mestre: quando começa a cobrança.
+
 ## Não lançado — Calendário do piloto com meta mais cedo
 > 26/12/2026. Só documentos. Decisões PC0 a PC5 em `docs/DECISIONS.md`.
 ### Mudou

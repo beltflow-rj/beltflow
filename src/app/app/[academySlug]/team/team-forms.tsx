@@ -112,6 +112,7 @@ function RoleForm({
   currentRole,
   startRole,
   approves,
+  recordsPayments,
   roles,
   action,
 }: {
@@ -121,12 +122,13 @@ function RoleForm({
   /** O papel que o seletor mostra ao abrir: o atual ou, depois de um erro, o que foi escolhido. */
   startRole: AcademyRole;
   approves: boolean;
+  recordsPayments: boolean;
   roles: AcademyRole[];
   action: (formData: FormData) => void;
 }) {
   const [role, setRole] = useState(startRole);
   const noteId = useId();
-  const note = roleChangeNote({ from: currentRole, to: role, approves });
+  const note = roleChangeNote({ from: currentRole, to: role, approves, recordsPayments });
   return (
     <form action={action}>
       <input type="hidden" name="membershipId" value={membershipId} />
@@ -181,6 +183,7 @@ export function MemberActions({
   memberName,
   currentRole,
   approves,
+  recordsPayments,
   roles,
 }: {
   slug: string;
@@ -189,6 +192,8 @@ export function MemberActions({
   currentRole: AcademyRole;
   /** Tem a marca "Aprova graduações". */
   approves: boolean;
+  /** Tem a marca "Registra pagamentos". */
+  recordsPayments: boolean;
   roles: AcademyRole[];
 }) {
   const report = useReportRow();
@@ -218,6 +223,7 @@ export function MemberActions({
           currentRole={currentRole}
           startRole={roleState.status === "error" && chosen ? chosen : currentRole}
           approves={approves}
+          recordsPayments={recordsPayments}
           roles={roles}
           action={roleAction}
         />

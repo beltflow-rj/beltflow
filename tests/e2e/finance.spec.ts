@@ -110,7 +110,7 @@ test.describe("Sprint 05 — papéis no financeiro (F4)", () => {
     await expect(nav(page).getByRole("link", { name: "Financeiro" })).toHaveCount(0);
   });
 
-  test("o professor não vê dinheiro: 404 no financeiro e nada de R$ no início nem na ficha", async ({
+  test("o professor sem a marca não vê dinheiro (o liberado: receive-payments.spec.ts): 404 no financeiro e nada de R$ no início nem na ficha", async ({
     page,
   }) => {
     const owner = await supabaseAs(DEMO.owner);
@@ -952,7 +952,9 @@ test.describe("Sprint 05 — Mensalidades na ficha do aluno", () => {
     await expect(form.getByText("Valor previsto da mensalidade: R$ 162,00")).toBeVisible();
     await percent.fill("15");
     await expect(form.getByText("Valor previsto da mensalidade: R$ 153,00")).toBeVisible();
-    await expect(form.getByLabel("Começa em")).toHaveValue(todayInAcademy());
+    await expect(form.getByRole("radio", { name: /^Mês que vem/ })).toBeChecked();
+    await form.getByRole("radio", { name: /^Outra data/ }).check();
+    await form.getByLabel("Começa em").fill(todayInAcademy());
     await form.getByRole("button", { name: "Ligar ao plano" }).click();
 
     await expect(section.getByRole("status")).toHaveText("Plano do aluno salvo.");

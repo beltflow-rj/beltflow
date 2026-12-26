@@ -49,6 +49,7 @@ import {
   ELIGIBLE_STUDENT_STATUSES,
   getClass,
 } from "@/lib/data/classes";
+import { listPlannedAbsences } from "@/lib/data/days";
 import { can } from "@/lib/permissions/roles";
 import { loadSection } from "@/lib/sections";
 import type { StudentStatus } from "@/lib/students/domain";
@@ -128,6 +129,16 @@ export default async function ClassPage({
   // Quem já está marcado na chamada aberta de hoje: a confirmação de remover não manda marcar de novo. Falha sozinha.
   const openRolls = canEnroll
     ? await loadSection(openRollsOn(academy.id, cls.today, [cls.id]))
+    : null;
+  // Ausência combinada (Sprint 19b): o financeiro não vê. Falha sozinha.
+  const planned = can.managePlannedAbsence(role)
+    ? await loadSection(
+        listPlannedAbsences(
+          academy.id,
+          cls.today,
+          cls.enrollments.map((e) => e.studentId),
+        ),
+      )
     : null;
   // Sprint 10c (D-10c-1): dono e admin escolhem "A partir de", até 30 dias para trás.
   const startRange = can.backdateEnrollments(role) ? enrollmentStartRange(cls.today) : null;
@@ -237,6 +248,7 @@ export default async function ClassPage({
                   cls.id,
                   cls.enrollments,
                   openRolls?.ok ? openRolls.value : new Map(),
+                  planned?.ok ? planned.value : undefined,
                 )}
                 canRemove={canEnroll}
                 ageWarning={ageWarning}

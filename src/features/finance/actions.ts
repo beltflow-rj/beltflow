@@ -242,7 +242,7 @@ export async function setPlanArchivedAction(
 /**
  * Liga o aluno a um plano (subscribe_student): abre a assinatura ou troca o plano (a anterior
  * termina na véspera de startsOn). Bind: (slug, studentId, userId). Campos: SUBSCRIPTION_FIELDS;
- * startsOn vazio = hoje; discountPercent (1 a 99) ou discountAmount (reais) conforme discountKind;
+ * startsOn é obrigatório (vazio, cobraria este mês sem ninguém escolher); discountPercent (1 a 99) ou discountAmount (reais) conforme discountKind;
  * dueDay vazio = o padrão da academia. Sucesso: `data.subscriptionId`.
  */
 export async function subscribeStudentAction(
@@ -259,8 +259,7 @@ export async function subscribeStudentAction(
   const student = uuidSchema.safeParse(studentId);
   if (!student.success) return { status: "error", message: NOT_FOUND };
 
-  const raw = formValues(formData, [...SUBSCRIPTION_FIELDS]);
-  const values = withDefaultDate(raw, "startsOn", await academyToday(academy.id));
+  const values = formValues(formData, [...SUBSCRIPTION_FIELDS]);
   const parsed = subscriptionSchema.safeParse(values);
   if (!parsed.success) return validationError(parsed.error, values);
   const check = await scoped(

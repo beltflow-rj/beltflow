@@ -8,6 +8,31 @@ export const PAGE_ROWS = 1000;
 export type RowsPage<Row> = { data: Row[] | null; error: unknown; count?: number | null };
 
 /**
+ * Lê uma consulta inteira continuando do último registro lido, e não da posição: numa leitura longa, pular 10.000
+ * linhas custa lê-las de novo, e uma gravada no meio empurraria as outras. `page` recebe o último (null na primeira) e
+ * pede os PAGE_ROWS seguintes, sempre na mesma ordem, que termina numa chave única. Só a primeira conta o total
+ * (`count: "exact"`): se ela não trouxe tudo, o tamanho dela é o da página do servidor, e uma menor é a última.
+ */
+export async function fetchAllAfter<Row>(
+  page: (last: Row | null) => PromiseLike<RowsPage<Row>>,
+  errorMessage: string,
+): Promise<Row[]> {
+  const rows: Row[] = [];
+  let size: number | null = null;
+  for (;;) {
+    const { data, error, count } = await page(rows.at(-1) ?? null);
+    if (error) throw new Error(errorMessage);
+    const received = data ?? [];
+    rows.push(...received);
+    if (size === null) {
+      if (received.length >= (count ?? Infinity)) return rows;
+      size = received.length;
+    } else if (received.length < size) return rows;
+    if (received.length === 0) return rows;
+  }
+}
+
+/**
  * Lê todas as páginas de uma consulta. O PostgREST corta cada resposta em max_rows sem avisar, e
  * um projeto pode ter max_rows MENOR que PAGE_ROWS: uma contagem de presença ou uma lista de
  * matrícula cortada pareceria dado real. Por isso `page` deve pedir `{ count: "exact" }`: com o

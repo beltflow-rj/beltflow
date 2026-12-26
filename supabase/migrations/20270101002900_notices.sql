@@ -636,10 +636,9 @@ language plpgsql volatile security definer set search_path = ''
 as $$
 begin
   if p_outcome is null or p_outcome not in ('sent', 'unknown', 'retry', 'failed', 'unsent') then raise exception 'invalid_outcome'; end if;
-  -- Faltou tempo, ou o provedor parou de responder antes da vez dele: nada foi mandado. A reserva some, e com ela a conta do
-  -- limite do dia; a próxima rodada decide de novo. A que já era nova tentativa continua sendo, com a mesma chave.
+  -- Faltou tempo, ou o provedor parou de responder antes da vez dele: nada foi mandado. Volta para a próxima rodada, sem
+  -- contar tentativa nem gastar o limite do dia, e com a mesma chave.
   if p_outcome = 'unsent' then
-    delete from public.notices n where n.delivery_id = p_delivery_id and n.status = 'sending' and n.attempts = 1;
     update public.notices n set status = 'retry', attempts = n.attempts - 1, next_try_at = clock_timestamp()
     where n.delivery_id = p_delivery_id and n.status = 'sending';
     return;

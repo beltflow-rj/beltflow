@@ -5,8 +5,10 @@ import { studentPath } from "@/lib/classes/paths";
 import type { InvoiceListItem } from "@/lib/data/finance";
 import { guardiansText } from "@/lib/finance/batch-payments";
 import { formatBRL } from "@/lib/finance/money";
+import type { WhatsappOffer } from "@/lib/finance/reminders";
 import { formatDateBR, formatRegistration } from "@/lib/students/domain";
 
+import { WhatsappLink } from "../whatsapp-link";
 import { InvoiceActions } from "./invoice-actions";
 import { InvoiceStatusBadge } from "./invoice-status-badge";
 import { invoiceRowActions, studentSituation } from "./view";
@@ -19,6 +21,8 @@ type Props = {
   /** Dono e financeiro: renderiza as ações. O admin só lê (nenhum controle de escrita). */
   canManage: boolean;
   today: string;
+  /** Só em "Vence em breve": a lista mistura meses, e a linha oferece a conversa. */
+  reminder?: WhatsappOffer;
 };
 
 /**
@@ -26,7 +30,7 @@ type Props = {
  * a seção Mensalidades da ficha), plano, vencimento, valores, situação e, para quem gerencia, as
  * ações. No celular, os valores ficam em duas colunas; do computador em diante, numa linha.
  */
-export function InvoiceCard({ slug, invoice, monthLabel, canManage, today }: Props) {
+export function InvoiceCard({ slug, invoice, monthLabel, canManage, today, reminder }: Props) {
   const situation = studentSituation(invoice.studentStatus, invoice.studentArchived);
   const actions = invoiceRowActions(invoice, canManage);
   const cancelled = invoice.status === "cancelled";
@@ -48,6 +52,9 @@ export function InvoiceCard({ slug, invoice, monthLabel, canManage, today }: Pro
               Matrícula {formatRegistration(invoice.registrationNumber)}, plano {invoice.planName}
               {situation ? `, ${situation}` : ""}
             </p>
+            {reminder ? (
+              <p className="text-muted-foreground mt-0.5 text-sm">Mensalidade de {monthLabel}</p>
+            ) : null}
             {/* Sem isto, a busca pela mãe mostraria a criança sem dizer por quê. */}
             {invoice.foundByGuardians ? (
               <p className="text-muted-foreground mt-0.5 text-sm wrap-anywhere">
@@ -104,6 +111,15 @@ export function InvoiceCard({ slug, invoice, monthLabel, canManage, today }: Pro
         <p className="text-muted-foreground pl-[3.25rem] text-sm wrap-anywhere">
           Motivo do cancelamento: {invoice.cancelReason}
         </p>
+      ) : null}
+
+      {reminder ? (
+        <div className="sm:pl-[3.25rem]">
+          <WhatsappLink
+            offer={reminder}
+            about={`avisar ${invoice.studentName} do vencimento de ${monthLabel}`}
+          />
+        </div>
       ) : null}
 
       {/* Sempre montado para quem gerencia: depois de pagar, o botão some, mas a mensagem de

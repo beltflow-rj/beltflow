@@ -12,8 +12,11 @@ export type ActionState<TData = undefined> = {
   data?: TData;
   /** Sem resposta do servidor: o que foi enviado pode ter sido gravado (ver settleFormAction). */
   unanswered?: true;
-  /** A sessão agora é de outra conta, e nada foi feito: a mensagem vem com "Entrar de novo" (FormMessage). */
-  code?: "session_changed";
+  /**
+   * "session_changed": a sessão agora é de outra conta, e nada foi feito: a mensagem vem com "Entrar de novo"
+   * (FormMessage). "no_class_day": a turma está sem aula nesse dia, e a chamada só abre se a pessoa confirmar.
+   */
+  code?: "session_changed" | "no_class_day";
 };
 
 export const initialActionState: ActionState<never> = { status: "idle" };

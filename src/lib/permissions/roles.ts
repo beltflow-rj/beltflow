@@ -282,6 +282,14 @@ export function canRecordPayments(role: AcademyRole, permissions: readonly strin
   return role !== "instructor" || permissions.includes(PAYMENTS_RECORD);
 }
 
+/**
+ * As telas "Receber" e "Recebi hoje" (Sprint 19c): só o professor com a marca. Dono e financeiro registram no
+ * Financeiro, que mostra mais.
+ */
+export function seesReceive(role: AcademyRole, permissions: readonly string[]): boolean {
+  return role === "instructor" && canRecordPayments(role, permissions);
+}
+
 // ---------------------------------------------------------------------------
 // Sprint 06a — certificados de graduação. Espelho das RPCs, da RLS e do Storage
 // (supabase/migrations/20261224000100_certificates.sql; contrato em
@@ -469,7 +477,7 @@ export function alertKindsForMembership(
 // Sprint 15 — "Ainda não vieram", nas Ações (contrato em docs/sprints/sprint-15/CONTRACT.md, parte B;
 // D-S15-3).
 //   seeNeverCame   never_came_students (20270101002300)                       dono, admin
-// listNeverCame (src/lib/data/never-came.ts) ainda lê direto, pela RLS, até a tela trocar pela função.
+// A leitura é listNeverCame (src/lib/data/never-came.ts).
 // O banco também deixa o professor ler as presenças (seeAttendanceDetails): quem o deixa fora da lista é a
 // página, que nem chama a leitura. O financeiro não lê presença nenhuma.
 // ---------------------------------------------------------------------------

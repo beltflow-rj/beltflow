@@ -84,7 +84,7 @@ Estimativa de um ensaio pelas telas, em dezembro de 2026, com 90 alunos inventad
 6. **Graduações → Conferir faixas:** ele marca e confirma. Não marque por ele. **A faixa do filho do mestre, e a dele mesmo se ele também é aluno, ele não confirma:** é outro professor com **"Aprova graduações"** (passo 9). Sem outro aprovador, essa faixa fica parada.
 7. Abrir com ele algumas fichas de cada turma e corrigir o que estiver errado.
 8. **Página da academia:** ele lê e publica.
-9. **Equipe:** ele convida os professores e o financeiro, e cada um aceita com a própria conta. Só depois do aceite: em **Professores**, ligue a ficha de cada um ao acesso dele; em **Equipe**, ligue **"Aprova graduações"** em quem aprova. Se o mestre tem filho aluno, um deles confirma a faixa do filho em **Graduações → Conferir faixas**.
+9. **Equipe:** ele convida os professores e o financeiro, e cada um aceita com a própria conta. Só depois do aceite: em **Professores**, ligue a ficha de cada um ao acesso dele; em **Equipe**, ligue **"Aprova graduações"** em quem aprova e, se o mestre quiser, **"Registra pagamentos"** em quem recebe no tatame. Se o mestre tem filho aluno, um deles confirma a faixa do filho em **Graduações → Conferir faixas**.
 
 ### 4. Fechar
 - [ ] O mestre confirmou que os cadastros estão certos.

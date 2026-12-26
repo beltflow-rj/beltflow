@@ -24,6 +24,8 @@
 - [ ] 2.11 **Alunos → Novo aluno:** cadastre uma criança inventada que **já se matriculou**, com mãe, turma e plano, num envio só. A ficha diz o que entrou? Falta alguma coisa que não devia?
 - [ ] 2.12 Cadastre outra que **veio experimentar**. A ficha diz como ativar? Em **Gerar mensalidades**, ela aparece em **Experimentais sem plano**?
 - [ ] 2.13 **Financeiro → Registrar vários pagamentos:** marque dois alunos, escolha o dia e toque em **Conferir**. O total bate? Registre e abra uma das fichas.
+- [ ] 2.14 **Financeiro → Caixa:** o total de hoje bate com o que você registrou? Toque em **Recibo** num pagamento, leia o texto, e depois **Baixar em planilha** e **Imprimir**.
+- [ ] 2.15 **Financeiro → Vence em breve:** se alguém vence em até 7 dias, toque em **Abrir WhatsApp** e leia a mensagem. Não precisa enviar.
 
 ## 3. O professor dá aula (celular, 10 min)
 - [ ] 3.1 Mande o link para o seu celular, abra, entre como professor e aceite.
@@ -31,7 +33,7 @@
 - [ ] 3.3 Deixe a mesma chamada aberta no computador, como mestre, e mude a marcação de um aluno. Em até um minuto o celular mostra a mudança.
 - [ ] 3.4 Desligue a internet do celular, marque três alunos e ligue de novo, **sem tocar em mais nada**. Em até um minuto as três ficam salvas sozinhas.
 - [ ] 3.5 **Fechar chamada.** Como mestre, veja a frequência na Visão geral.
-- [ ] 3.6 Confira que o professor **não** vê Financeiro no menu.
+- [ ] 3.6 Confira que o professor **não** vê Financeiro nem **Receber** no menu. Como mestre, em **Equipe**, ligue **Registra pagamentos** nele. No celular, atualize: aparece **Receber**. Ache um aluno pelo sobrenome, registre uma parte em dinheiro, toque em **Recibo** e veja em **Recebi hoje**. Como mestre, em **Financeiro → Caixa**, o total de cada um bate?
 - [ ] 3.7 Como mestre, em **Turmas**, edite essa turma e ponha a aula de hoje meia hora mais tarde. Em **Frequência**, a hora nova diz que é a mesma aula, e ninguém pede outra chamada. Se ela ainda não tinha começado, diz também "Se for outro treino, abra uma aula extra." Depois, volte a hora.
 
 ## 4. A aluna entra no portal (celular, 5 min)

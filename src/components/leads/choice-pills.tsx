@@ -13,6 +13,8 @@ export function ChoicePills<T extends string>({
   legend,
   options,
   defaultValue,
+  value,
+  onValueChange,
   errors,
   className,
   legendClassName,
@@ -22,6 +24,9 @@ export function ChoicePills<T extends string>({
   legend: string;
   options: readonly { value: T; label: string; hint?: string }[];
   defaultValue?: T;
+  /** Com `value`, quem chama guarda a escolha. */
+  value?: T;
+  onValueChange?: (value: T) => void;
   errors?: string[];
   className?: string;
   legendClassName?: string;
@@ -43,7 +48,9 @@ export function ChoicePills<T extends string>({
               type="radio"
               name={name}
               value={o.value}
-              defaultChecked={o.value === defaultValue}
+              {...(value === undefined
+                ? { defaultChecked: o.value === defaultValue }
+                : { checked: o.value === value, onChange: () => onValueChange?.(o.value) })}
               {...inputProps}
               className="peer absolute inset-0 size-full cursor-pointer opacity-0"
             />

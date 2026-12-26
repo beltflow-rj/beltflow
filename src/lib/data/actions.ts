@@ -47,6 +47,7 @@ const nullableDate = dbDate.nullish().transform((v) => v ?? null);
 const detailsSchema = z
   .looseObject({
     days: nullableNumber,
+    no_class_days: nullableNumber,
     hours: nullableNumber,
     amount_cents: nullableNumber,
     due_on: nullableDate,
@@ -67,6 +68,7 @@ const detailsSchema = z
   .nullish()
   .transform((d): AlertDetails => ({
     days: d?.days ?? null,
+    ...(d?.no_class_days ? { noClassDays: d.no_class_days } : {}),
     hours: d?.hours ?? null,
     amountCents: d?.amount_cents ?? null,
     dueOn: d?.due_on ?? null,
