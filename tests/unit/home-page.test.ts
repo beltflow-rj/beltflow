@@ -349,6 +349,28 @@ describe("na hora da aula (Sprint 18)", () => {
     expect(mocks.profile).not.toHaveBeenCalled();
   });
 
+  it("o professor vê a aula dele de outro dia que ainda está no prazo, e até quando", async () => {
+    mocks.open = [];
+    mocks.role = "instructor";
+    mocks.profile.mockResolvedValue("eu");
+    const saturday = {
+      ...{ className: "Feminino", sessionDate: "2027-02-13", startTime: "10:30" },
+      ...{ durationMinutes: 60, action: "open", instructor: { id: "eu" } },
+    };
+    mocks.missed.mockResolvedValue([
+      saturday,
+      { ...saturday, className: "De outro", instructor: { id: "outro" } },
+      { ...saturday, className: "Vencida", action: "expired" },
+    ]);
+    // Domingo, sem aula.
+    at("2027-02-14T18:00:00Z");
+    const html = await render();
+    expect(html).toContain(
+      "A aula de Feminino das 10:30 de sábado, 13/02, ficou sem chamada. Você pode fazer até segunda-feira, 15 de fevereiro às 11:30.",
+    );
+    expect(html).not.toMatch(/De outro|Vencida/);
+  });
+
   it("de madrugada, a aula de ontem que ainda acontece; de dia, ontem nem é lido", async () => {
     mocks.open = [];
     // 23:30 às 00:30 em São Paulo.

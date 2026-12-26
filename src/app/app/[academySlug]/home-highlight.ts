@@ -94,9 +94,67 @@ function openText(slot: DaySlot, instructorId: string | null): string {
   return `A chamada de ${slot.className} das ${slot.startTime}${whose}${whose && ","} está aberta.`;
 }
 
+/** Uma aula do professor, de outro dia, sem chamada e ainda no prazo dele. As datas já vêm escritas. */
+export type MissedBefore = {
+  className: string;
+  startTime: string;
+  /** "sábado, 26/12". */
+  day: string;
+  /** "segunda-feira, 28 de dezembro às 11:30". */
+  until: string;
+};
+
+/** As de outros dias, a de prazo mais curto na frente. null: nenhuma. */
+function missedBeforeText(missed: readonly MissedBefore[]): string | null {
+  const [first] = missed;
+  if (!first) return null;
+  return missed.length === 1
+    ? `A aula de ${first.className} das ${first.startTime} de ${first.day}, ficou sem chamada. Você pode fazer até ${first.until}.`
+    : `${missed.length} aulas suas de outros dias ficaram sem chamada. O prazo da primeira acaba ${first.until}.`;
+}
+
+/**
+ * As aulas de hoje que acabaram sem chamada, com as de quem vê na frente: o que faltou, e o que conferir antes de
+ * abrir, quando há dúvida. null: nenhuma.
+ */
+function missedToday(
+  missed: readonly DaySlot[],
+  instructorId: string | null,
+): { what: string; ask: string } | null {
+  const own = missed.filter((slot) => isMine(slot, instructorId));
+  const named = own.length > 0 ? own : missed;
+  const [first] = named;
+  if (!first) return null;
+  const doubt = missedDoubt(named);
+  const others = missed.length - named.length;
+  const whose = withWhom(first, instructorId);
+  const what = [
+    named.length > 1
+      ? `${named.length} aulas ${others > 0 ? "suas " : ""}de hoje ficaram sem chamada.`
+      : null,
+    doubt?.text ??
+      (named.length === 1
+        ? `A aula de ${first.className} das ${first.startTime}${whose}${whose && ","} ficou sem chamada.`
+        : null),
+    others > 0
+      ? others === 1
+        ? "Mais 1 aula de hoje também ficou sem chamada."
+        : `Mais ${others} aulas de hoje também ficaram sem chamada.`
+      : null,
+  ];
+  return {
+    what: what.filter(Boolean).join(" "),
+    ask: doubt
+      ? `Confira${doubt.check} antes de abrir.`
+      : `${missed.length === 1 ? "Abra a chamada" : "Abra as chamadas"} para registrar quem treinou.`,
+  };
+}
+
 type Paths = {
   roll: (sessionId: string) => string;
   attendance: string;
+  /** "Aulas sem chamada", na tela Frequência. */
+  missedRolls: string;
   classes: string;
   students: string;
   finance: string;
@@ -113,6 +171,12 @@ function openSessionsText(count: number): string {
     ? "1 chamada de outro dia continua aberta. Feche-a para a aula contar na frequência: quem ficou sem marcação leva falta."
     : `${count} chamadas de outros dias continuam abertas. Feche-as para as aulas contarem na frequência: quem ficou sem marcação leva falta.`;
 }
+
+/** As frases que ficam embaixo do botão; undefined quando não há nenhuma. */
+const note = (parts: readonly (string | null | undefined)[]) => {
+  const text = parts.filter(Boolean).join(" ");
+  return text ? { note: text } : undefined;
+};
 
 /** Nenhuma chamada por abrir hoje. Só diz que as aulas já passaram quando todas terminaram. */
 function dayDoneText(slots: readonly DaySlot[], nowMs: number): string {
@@ -133,11 +197,13 @@ function dayDoneText(slots: readonly DaySlot[], nowMs: number): string {
 
 /**
  * Mensagem do cartão de destaque. Para quem faz a chamada: na hora da aula (Sprint 18, S2), a chamada dela, e o
- * aviso das Ações vira o link ao lado. Fora dela, primeiro uma chamada aberta de hoje (continuar, é trabalho começado); para o dono e o administrador, depois as chamadas de outros
+ * aviso das Ações vira o link ao lado. Fora dela, primeiro uma chamada aberta de hoje (continuar, é trabalho começado);
+ * depois a aula de hoje que acabou sem chamada (para o professor, só as dele, e também as de outro dia ainda no prazo
+ * dele); para o dono e o administrador, depois as chamadas de outros
  * dias que ninguém fechou (sem fechar, a falta não nasce, e passadas 48 h o professor não fecha
  * mais); depois o aviso mais urgente das Ações (Sprint 08a), para todos os papéis; depois a próxima
  * aula de hoje (ou a que está acontecendo) para abrir, ou para conferir, se a turma já tem uma
- * chamada que pode ser a dela; sem aula por abrir, as que terminaram sem chamada, ou a frequência do
+ * chamada que pode ser a dela; sem aula por abrir, a frequência do
  * dia; sem aula na grade, as turmas (ou os alunos). O financeiro não faz chamada: sem aviso, o cartão
  * leva às mensalidades.
  */
@@ -152,6 +218,7 @@ export function homeHighlight({
   openSessions = 0,
   readOnly = false,
   instructorId = null,
+  missedBefore = [],
 }: {
   role: AcademyRole;
   fullName: string;
@@ -171,6 +238,8 @@ export function homeHighlight({
    * outro nunca passa à frente do aviso.
    */
   instructorId?: string | null;
+  /** Só para o professor: as aulas dele de outros dias, sem chamada, que ele ainda pode fazer (a de prazo mais curto antes). */
+  missedBefore?: readonly MissedBefore[];
 }): HomeHighlight {
   const title = homeGreeting(role, fullName);
   // A hora nova de uma aula já respondida não é outra aula.
@@ -189,6 +258,22 @@ export function homeHighlight({
   // Só o professor deixa de lado as dos colegas: o dono e o administrador cuidam de todas.
   const notOthers = (slot: DaySlot) =>
     role !== "instructor" || !instructorId || !slot.instructor || isMine(slot, instructorId);
+  // Sem a ficha ligada, não se sabe quais são as dele: valem todas, como na hora da aula.
+  const missed = missedToday(
+    takesAttendance
+      ? slots.filter(
+          (slot) =>
+            slot.action === "open" &&
+            endOf(slot) <= nowMs &&
+            (role !== "instructor" || !instructorId || isMine(slot, instructorId)),
+        )
+      : [],
+    instructorId,
+  );
+  const before = readOnly ? null : missedBeforeText(missedBefore);
+  const seeUrgent = urgent
+    ? { href: paths.alert(urgent.id), label: "Ver o aviso mais urgente" }
+    : null;
   const [current, ...alsoNow] =
     takesAttendance && !readOnly
       ? classTimeSlots(
@@ -220,25 +305,27 @@ export function homeHighlight({
       (slot) => slot.action === "continue" && endOf(slot) <= nowMs && notOthers(slot),
     );
     if (left) text.push(`A chamada de ${left.className} das ${left.startTime} continua aberta.`);
+    if (missed) text.push(missed.what);
+    if (before) text.push(before);
     // A de ontem que ainda acontece já é a do cartão.
-    const before = Math.max(0, openBefore - (going && !slots.includes(current) ? 1 : 0));
-    if (before > 0)
+    const waiting = Math.max(0, openBefore - (going && !slots.includes(current) ? 1 : 0));
+    if (waiting > 0)
       text.push(
-        before === 1
+        waiting === 1
           ? "1 chamada de outro dia continua aberta."
-          : `${before} chamadas de outros dias continuam abertas.`,
+          : `${waiting} chamadas de outros dias continuam abertas.`,
       );
-    const secondary = urgent
-      ? { href: paths.alert(urgent.id), label: "Ver o aviso mais urgente" }
+    const secondary = seeUrgent
+      ? seeUrgent
       : left?.session
         ? { href: paths.roll(left.session.id), label: `Continuar a das ${left.startTime}` }
-        : before > 0
+        : waiting > 0
           ? { href: paths.attendance, label: "Ver as de outros dias" }
           : null;
     return {
       title,
       description: main,
-      ...(text.length > 0 ? { note: text.join(" ") } : {}),
+      ...note(text),
       action: going
         ? { kind: "link", href: paths.roll(going.id), label: "Continuar chamada" }
         : doubt
@@ -257,9 +344,11 @@ export function homeHighlight({
     };
   }
 
+  // A chamada aberta de um colega não passa à frente do que é do professor.
+  const nothingOwn = !urgent && !missed && !before;
   const open = takesAttendance
     ? slots.find(
-        (slot) => slot.action === "continue" && slot.session && (!urgent || notOthers(slot)),
+        (slot) => slot.action === "continue" && slot.session && (nothingOwn || notOthers(slot)),
       )
     : undefined;
   if (open?.session) {
@@ -269,9 +358,32 @@ export function homeHighlight({
         openBefore > 0 ? ` ${openSessionsText(openBefore)}` : ""
       }`,
       action: { kind: "link", href: paths.roll(open.session.id), label: "Continuar chamada" },
+      ...note([missed?.what, before]),
       ...(openBefore > 0
         ? { secondary: { href: paths.attendance, label: "Ver as de outros dias" } }
         : {}),
+      pose: "guarda",
+    };
+  }
+
+  if (missed && !readOnly) {
+    return {
+      title,
+      description: `${missed.what} ${missed.ask}`,
+      ...note([before, openBefore > 0 ? openSessionsText(openBefore) : null]),
+      action: { kind: "link", href: paths.attendance, label: "Ver a frequência" },
+      ...(seeUrgent ? { secondary: seeUrgent } : {}),
+      pose: "guarda",
+    };
+  }
+
+  if (before) {
+    const one = missedBefore.length === 1;
+    return {
+      title,
+      description: before,
+      action: { kind: "link", href: paths.missedRolls, label: one ? "Ver a aula" : "Ver as aulas" },
+      ...(seeUrgent ? { secondary: seeUrgent } : {}),
       pose: "guarda",
     };
   }
@@ -282,9 +394,7 @@ export function homeHighlight({
       title,
       description: `${openSessionsText(openBefore)}${waiting}`,
       action: { kind: "link", href: paths.attendance, label: "Ver as chamadas" },
-      ...(urgent
-        ? { secondary: { href: paths.alert(urgent.id), label: "Ver o aviso mais urgente" } }
-        : {}),
+      ...(seeUrgent ? { secondary: seeUrgent } : {}),
       pose: "guarda",
     };
   }
@@ -338,22 +448,11 @@ export function homeHighlight({
     };
   }
 
-  // Sem próxima, as que ainda dá para abrir já terminaram: ninguém fez a chamada delas.
-  const missed = slots.filter((slot) => slot.action === "open");
-  const [firstMissed] = missed;
-  if (firstMissed) {
-    const one = missed.length === 1;
-    const doubt = missedDoubt(missed);
-    const what = one
-      ? (doubt?.text ??
-        `A aula de ${firstMissed.className} das ${firstMissed.startTime} ficou sem chamada.`)
-      : `${missed.length} aulas de hoje ficaram sem chamada.${doubt ? ` ${doubt.text}` : ""}`;
-    const ask = doubt
-      ? `Confira${doubt.check} antes de abrir.`
-      : `${one ? "Abra a chamada" : "Abra as chamadas"} para registrar quem treinou.`;
+  // Só chega aqui na academia somente leitura: ninguém abre, e o texto não pede.
+  if (missed) {
     return {
       title,
-      description: readOnly ? what : `${what} ${ask}`,
+      description: missed.what,
       action: { kind: "link", href: paths.attendance, label: "Ver a frequência" },
       pose: "guarda",
     };
@@ -362,7 +461,10 @@ export function homeHighlight({
   if (slots.length > 0) {
     return {
       title,
-      description: dayDoneText(slots, nowMs),
+      // As que sobraram sem chamada são de outro professor.
+      description: slots.some((slot) => slot.action === "open")
+        ? "Nenhuma chamada sua por fazer hoje."
+        : dayDoneText(slots, nowMs),
       action: { kind: "link", href: paths.attendance, label: "Ver a frequência" },
       pose: "oss",
     };

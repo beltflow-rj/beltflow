@@ -30,10 +30,18 @@ import {
 } from "@/components/ui/card";
 import { alertPath } from "@/lib/actions/domain";
 import { dismissOnboardingAction } from "@/features/onboarding/actions";
-import { addDaysIso, formatTimeInZone, minutesOfDay, todayIn } from "@/lib/classes/domain";
+import {
+  addDaysIso,
+  formatInTimeZone,
+  formatTimeInZone,
+  minutesOfDay,
+  sessionEndsAt,
+  sessionWindowEndsAt,
+  todayIn,
+} from "@/lib/classes/domain";
 import { formatDateLong, formatTimeRange } from "@/lib/classes/format";
 import { attendancePath, classesPath, missedRollsPath, rollPath } from "@/lib/classes/paths";
-import { pickHomeSlots } from "@/lib/classes/slots";
+import { pickHomeSlots, zonedInstant } from "@/lib/classes/slots";
 import { getTeam, requireAcademy } from "@/lib/data/academies";
 import { alertCounts, linkedInstructorId, listAlerts, refreshAlerts } from "@/lib/data/actions";
 import {
@@ -53,8 +61,9 @@ import { type AcademyRole, can, canManageTeam } from "@/lib/permissions/roles";
 import { loadSection } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 
+import { formatWindowDeadline } from "./attendance/day-view";
 import { GraduationHomeCard, GraduationHomeCardLoading } from "./graduation/home-card";
-import { homeHighlight } from "./home-highlight";
+import { homeHighlight, type MissedBefore } from "./home-highlight";
 
 export const metadata: Metadata = { title: "Visão geral" };
 
@@ -63,6 +72,46 @@ const HOME_SLOTS = 4;
 
 /** A aula mais comprida que a grade aceita (class_schedules_duration_range): depois disso, nenhuma de ontem continua. */
 const LONGEST_CLASS_MINUTES = 300;
+
+/** Quantos dias para trás cabem no prazo do professor: 48 h depois do fim de uma aula que pode virar a noite. */
+const MISSED_WINDOW_DAYS = 3;
+
+/** "sábado, 26/12". */
+const WEEKDAY_AND_DATE = { weekday: "long", day: "2-digit", month: "2-digit" } as const;
+
+/**
+ * As aulas do professor, de outros dias, sem chamada e ainda no prazo dele (48 h), a de prazo mais curto antes. As de
+ * dono e administrador, que não têm prazo, ficam na "Agenda de hoje". Falha sozinha: sem elas, o destaque segue.
+ */
+async function missedInWindow(
+  academyId: string,
+  instructorId: string,
+  now: Date,
+): Promise<MissedBefore[]> {
+  const { timezone } = await getAcademySettings(academyId);
+  const missed = await listMissedRolls(academyId, todayIn(timezone, now), {
+    role: "instructor",
+    now,
+    days: MISSED_WINDOW_DAYS,
+  });
+  return (
+    missed
+      .filter((item) => item.action === "open" && item.instructor?.id === instructorId)
+      .map((item) => {
+        const startsAt = zonedInstant(item.sessionDate, item.startTime, timezone);
+        return { item, startsAt, until: sessionWindowEndsAt(startsAt, item.durationMinutes) };
+      })
+      // A de ontem à noite que ainda não acabou não foi esquecida.
+      .filter(({ item, startsAt }) => sessionEndsAt(startsAt, item.durationMinutes) <= now)
+      .sort((a, b) => a.until.getTime() - b.until.getTime())
+      .map(({ item, startsAt, until }) => ({
+        className: item.className,
+        startTime: item.startTime,
+        day: formatInTimeZone(startsAt, timezone, WEEKDAY_AND_DATE),
+        until: formatWindowDeadline(until.toISOString(), timezone),
+      }))
+  );
+}
 
 /**
  * Aulas de hoje no fuso da academia, com a ação de cada uma para o papel, e, só para quem abre e fecha a
@@ -171,6 +220,14 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
   const profile = can.takeAttendance(role)
     ? loadSection(linkedInstructorId(academy.id, membership.id))
     : null;
+  const missedBefore =
+    role === "instructor" && profile
+      ? loadSection(
+          profile.then((own) =>
+            own.ok && own.value ? missedInWindow(academy.id, own.value, now) : [],
+          ),
+        )
+      : null;
   // Primeiros passos (Sprint 10a): dono e admin. academyOnboarding nunca lança (null: some).
   const [team, activeStudents, experimentalStudents, today, leads, openAlerts, onboarding] =
     await Promise.all([
@@ -183,6 +240,7 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
       can.seeOnboarding(role) ? academyOnboarding(academy.id) : null,
     ]);
   const ownProfile = await profile;
+  const ownMissed = await missedBefore;
   const studentsHref = `/app/${slug}/students`;
   // A turma que mudou de hora hoje, com a chamada já feita, aparece nas duas horas, e a aula é uma só.
   const lessons = today.slots.filter((slot) => !slot.sameAs).length;
@@ -199,6 +257,7 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
     paths: {
       roll: (sessionId) => rollPath(slug, sessionId),
       attendance: attendancePath(slug),
+      missedRolls: missedRollsPath(slug),
       classes: classesPath(slug),
       students: studentsHref,
       finance: financePath(slug),
@@ -208,6 +267,7 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
     openSessions: today.openBefore,
     readOnly: today.readOnly,
     instructorId: ownProfile?.ok ? ownProfile.value : null,
+    missedBefore: ownMissed?.ok ? ownMissed.value : [],
   });
   const ready = openAlerts?.ok ? openAlerts.value.ready : 0;
   /** O horário da aula que o destaque abre. */
