@@ -43,7 +43,10 @@ export const INVOICE_STATUSES = ["open", "partial", "paid", "cancelled"] as cons
  * R$ 100.000,00). `message` é a do campo vazio, zerado ou negativo. Ponto não vale como decimal:
  * "1.234" é milhar.
  */
-function amountProblem(text: string, message: string): string | null {
+export function amountProblem(
+  text: string,
+  message: string = dbMessage("invalid_amount"),
+): string | null {
   const cents = parseBRLToCents(text);
   if (cents === null) {
     return /^\s*(-|$)/.test(text)
