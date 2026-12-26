@@ -25,6 +25,7 @@ const AFFECTS = {
     // Um teste confere onde o roteiro da subida guarda a chave de produção.
     path === "docs/CLOUD_RUNBOOK.md" ||
     path === "docs/sprints/sprint-10/PR_MAIN.md" ||
+    path === "docs/legal/DATA_INVENTORY.md" ||
     /^brand\/(?:logo|fonts|exports\/png)\//.test(path),
   database: (path) =>
     /^(?:supabase|scripts)\//.test(path) ||
