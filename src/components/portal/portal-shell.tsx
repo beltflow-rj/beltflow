@@ -94,13 +94,17 @@ export function PortalShell({
         </Suspense>
         {children}
       </main>
-      <footer className="mx-auto w-full max-w-6xl px-4 pb-6 sm:px-6 lg:px-8">
+      <footer className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-6 px-4 pb-6 sm:px-6 lg:px-8">
         <Link
           href={PORTAL_TERMS_PATH}
           className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 inline-flex min-h-11 items-center rounded-sm text-sm font-semibold underline underline-offset-4 transition-colors duration-150 outline-none focus-visible:ring-3"
         >
           Termos e privacidade
         </Link>
+        <p className="text-muted-foreground inline-flex min-h-11 items-center gap-2 text-sm">
+          Feito com
+          <Logo height={18} />
+        </p>
       </footer>
     </div>
   );

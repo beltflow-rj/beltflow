@@ -17,10 +17,12 @@ import {
   Wallet,
 } from "lucide-react";
 
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 
 import { navBadge } from "@/components/actions/view";
+import { InstalledApp } from "@/components/academy-app/installed-app";
 import { AcademyReadOnlyProvider } from "@/components/app/academy-read-only";
 import { AppShell, type NavSection } from "@/components/app/app-shell";
 import { OpenedByProvider } from "@/components/app/opened-by";
@@ -29,6 +31,8 @@ import { UnsavedRollsNotice } from "@/components/classes/unsaved-rolls-notice";
 import { SupportSheetProvider, SupportSheetTrigger } from "@/components/support/support-sheet";
 import { sendSupportMessageAction } from "@/features/support/actions";
 import { actionsPath, resultsPath } from "@/lib/actions/domain";
+import { teamAppPath } from "@/lib/app-look/domain";
+import { appMetadata } from "@/lib/app-look/metadata";
 import { announcementsPath } from "@/lib/announcements/domain";
 import { isPlatformAdmin } from "@/lib/auth/session";
 import { academySubscriptionPath } from "@/lib/billing/domain";
@@ -140,6 +144,13 @@ function academySections(slug: string, role: AcademyRole, openAlerts: number | n
   ];
 }
 
+/** O aplicativo da equipe é o da academia, com a área do painel (Sprint 20a). O título é o de cada página. */
+export async function generateMetadata({
+  params,
+}: LayoutProps<"/app/[academySlug]">): Promise<Metadata> {
+  return appMetadata((await params).academySlug, { team: true });
+}
+
 export default async function AcademyLayout({
   children,
   params,
@@ -197,6 +208,8 @@ export default async function AcademyLayout({
   }
   // Convidar para o portal (16): dono e administrador.
   if (pathname === portalInvitesPath(academy.slug) && !can.managePortalAccess(role)) notFound();
+  // O aplicativo da academia (20a): os mesmos, que levam os alunos ao portal.
+  if (pathname === teamAppPath(academy.slug) && !can.managePortalAccess(role)) notFound();
   // Vários pagamentos de uma vez (17b): só quem registra (dono e financeiro).
   if (pathname === batchPaymentsPath(academy.slug) && !can.manageFinance(role)) notFound();
   const dataExport = `/app/${academy.slug}/settings/export`;
@@ -271,6 +284,7 @@ export default async function AcademyLayout({
   // academia suspensa e a tela de erro abrem a mesma folha (UX-B5).
   return (
     <OpenedByProvider userId={user.id}>
+      <InstalledApp />
       {supportMessages ? (
         <SupportSheetProvider
           action={sendSupportMessageAction.bind(null, academy.slug)}

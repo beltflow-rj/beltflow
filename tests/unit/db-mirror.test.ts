@@ -1502,6 +1502,9 @@ describe("regras das RPCs = regras do TypeScript", () => {
     // Turma no site: dono e admin. Publicar e despublicar: só o dono.
     set_class_show_on_site: "showOnSite",
     set_site_published: "publishSite",
+    // Sprint 20a: o dono aprova a aparência do aplicativo. As platform_*_academy_app_look (só platform_admins) e a
+    // public_app (anon) ficam FORA deste mapa, como as do site.
+    approve_academy_app_look: "approveAppLook",
     // seeLeads não tem RPC: é a RLS de leads e lead_events (conferida abaixo). public_site (anon),
     // submit_public_lead (chave de serviço), anonymize_stale_leads (sem grant para authenticated) e
     // platform_save_academy_site (só platform_admins, D-S7-6) ficam FORA deste mapa (bloco
@@ -3589,6 +3592,10 @@ describe("guarda de escrita da academia suspensa (Sprint 09a)", () => {
     reactivate_academy: "plataforma: reativa a suspensa",
     cancel_academy_subscription: "plataforma: encerra",
     save_platform_settings: "plataforma: configuração única",
+    platform_save_academy_app_look:
+      "plataforma: prepara a aparência do aplicativo, também da suspensa (20a)",
+    platform_submit_academy_app_look: "plataforma: manda a aparência ao dono (20a)",
+    platform_withdraw_academy_app_look: "plataforma: volta ao ícone da BeltFlow (20a)",
     accept_portal_invitation: "já recusa a academia suspensa (07a)",
     submit_public_lead: "já recusa a academia suspensa (07b)",
     refresh_alerts_nightly: "a rodada noturna só pega academias ativas (08a)",

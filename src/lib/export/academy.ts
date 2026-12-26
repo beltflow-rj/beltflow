@@ -106,6 +106,7 @@ export const EXPORT_EXCLUDED: readonly { text: string; tables: readonly string[]
   {
     text: "A equipe, os professores, as configurações, a assinatura e as mensagens para a BeltFlow",
     tables: [
+      "academy_app_looks",
       "academy_invitations",
       "academy_memberships",
       "academy_settings",

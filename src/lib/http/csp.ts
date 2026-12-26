@@ -27,6 +27,8 @@
 //                                            rota da chamada e a do formulário do site): o app não
 //                                            tem cliente Supabase no navegador. Em desenvolvimento,
 //                                            também ws:/wss: (o recarregamento do Next).
+//   manifest-src 'self'; worker-src 'self'  o aplicativo instalado (Sprint 20a): o manifest da academia e o
+//                                            public/sw.js, só do próprio site.
 //   object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 //                                            sem plugin, sem <base> de fora, formulário só para o
 //                                            próprio site, e ninguém põe o app num iframe.
@@ -83,6 +85,8 @@ export function buildCsp({ nonce, isDev, supabaseUrl }: CspOptions): string {
     ["img-src", "'self'", "blob:", "data:", ...(supabase ? [supabase] : [])],
     ["font-src", "'self'"],
     ["connect-src", "'self'", ...(isDev ? ["ws:", "wss:"] : [])],
+    ["manifest-src", "'self'"],
+    ["worker-src", "'self'"],
     ["object-src", "'none'"],
     ["base-uri", "'self'"],
     ["form-action", "'self'"],

@@ -102,6 +102,8 @@ export const can = {
   deleteLead: (r: AcademyRole) => r === "owner",
   showOnSite: (r: AcademyRole) => MANAGERS.includes(r),
   publishSite: (r: AcademyRole) => r === "owner",
+  /** A aparência do aplicativo (Sprint 20a): a BeltFlow prepara, e só o dono aprova (approve_academy_app_look). */
+  approveAppLook: (r: AcademyRole) => r === "owner",
   // Sprint 08a (ações e resultados): RPCs no bloco do fim do arquivo. Quais avisos cada papel vê
   // é alertKindsFor (abaixo), espelho de private.alert_kinds_for.
   seeActions: (r: AcademyRole) => EVERY_ROLE.includes(r),

@@ -1,12 +1,20 @@
 import type { Metadata } from "next";
 
+import { InstalledApp } from "@/components/academy-app/installed-app";
 import { PortalShell } from "@/components/portal/portal-shell";
 import { portalRoleLabel } from "@/components/portal/view";
+import { appMetadata } from "@/lib/app-look/metadata";
 import { requirePortal } from "@/lib/auth/portal";
 
-export const metadata: Metadata = {
-  title: { default: "Portal", template: "%s | Portal BeltFlow" },
-};
+/** Instalado a partir de qualquer página do portal, o celular usa o ícone e o nome da academia (Sprint 20a). */
+export async function generateMetadata({
+  params,
+}: LayoutProps<"/portal/[academySlug]">): Promise<Metadata> {
+  return {
+    title: { default: "Portal", template: "%s | Portal BeltFlow" },
+    ...(await appMetadata((await params).academySlug)),
+  };
+}
 
 /**
  * Moldura do portal de uma academia. requirePortal confere a conta e o slug (404 a qualquer
@@ -31,6 +39,7 @@ export default async function PortalAcademyLayout({
         relation: s.relation,
       }))}
     >
+      <InstalledApp />
       {children}
     </PortalShell>
   );

@@ -263,7 +263,7 @@ declare
   v_old text := pg_get_functiondef('private.erase_academy(uuid, text)'::regprocedure);
   v_new text := replace(v_old, '''academy_sites'',', '''academy_sites'', ''academy_app_looks'',');
 begin
-  if v_new = v_old then raise exception 'erase_academy: a lista de tabelas mudou de forma'; end if;
+  if v_new = v_old then raise exception using message = 'erase_academy: a lista de tabelas mudou de forma'; end if;
   execute v_new;
 end
 $do$;
