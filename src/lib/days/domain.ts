@@ -173,6 +173,34 @@ export function offDayLines(
   });
 }
 
+/**
+ * Os dias de um registro desfeito que outros registros ainda deixam sem aula, um trecho por registro: "de 24/12 a 26/12,
+ * para toda a academia", ou com os nomes das turmas dos dois. Vazio: todos voltaram.
+ */
+export function stillOff(
+  removed: NoClassPeriod,
+  others: readonly NoClassPeriod[],
+  classNames: ReadonlyMap<string, string>,
+): string[] {
+  return others.flatMap((other) => {
+    if (other.id === removed.id) return [];
+    const from = other.startsOn > removed.startsOn ? other.startsOn : removed.startsOn;
+    const to = other.endsOn < removed.endsOn ? other.endsOn : removed.endsOn;
+    const both = removed.classIds?.filter((id) => other.classIds?.includes(id) ?? true);
+    const shared = both ?? other.classIds;
+    if (from > to || shared?.length === 0) return [];
+    // Só o outro registro para toda a academia diz isso, mesmo que o desfeito fosse de uma turma.
+    const names = other.classIds && shared?.flatMap((id) => classNames.get(id) ?? []);
+    const who =
+      names === null
+        ? ", para toda a academia"
+        : names?.length
+          ? `, para ${LIST.format(names)}`
+          : "";
+    return [`${rangeText(from, to)}${who}`];
+  });
+}
+
 /** O que o portal diz da parada: "Sem aula de 24/12 a 01/01.", ou "Sem aula até 01/01." quando ela já começou. */
 export function portalOffText(off: { from: string; until: string }, today: string): string {
   const until = formatDateBR(off.until).slice(0, 5);

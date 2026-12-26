@@ -4,11 +4,19 @@ import { revalidatePath } from "next/cache";
 
 import { NO_CLASS_FIELDS, noClassSchema, plannedAbsenceSchema } from "@/features/days/schemas";
 import type { AlertReply } from "@/lib/actions/domain";
+import { addDaysIso } from "@/lib/classes/domain";
 import { homePath } from "@/lib/classes/paths";
 import { requireAcademy } from "@/lib/data/academies";
-import { studentExists } from "@/lib/data/classes";
+import { listClassOptions, studentExists } from "@/lib/data/classes";
+import { listNoClassPeriods } from "@/lib/data/days";
 import { getAcademySettings } from "@/lib/data/students";
-import { backOnOf, noClassAnnouncementPath, rangeText } from "@/lib/days/domain";
+import {
+  backOnOf,
+  NO_CLASS_PAST_DAYS,
+  noClassAnnouncementPath,
+  rangeText,
+  stillOff,
+} from "@/lib/days/domain";
 import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, sqlNullable, validationError } from "@/lib/forms";
 import { can } from "@/lib/permissions/roles";
@@ -90,6 +98,29 @@ export async function addNoClassDaysAction(
   };
 }
 
+/** Os dias do registro que outros ainda cobrem (stillOff), lidos antes de desfazer; null se não deu para conferir. */
+async function coveredByOthers(academyId: string, periodId: string): Promise<string[] | null> {
+  try {
+    const { timezone } = await getAcademySettings(academyId);
+    const [periods, classes] = await Promise.all([
+      listNoClassPeriods(academyId, { from: addDaysIso(todayIn(timezone), -NO_CLASS_PAST_DAYS) }),
+      listClassOptions(academyId),
+    ]);
+    const removed = periods.find((period) => period.id === periodId);
+    return removed ? stillOff(removed, periods, new Map(classes.map((c) => [c.id, c.name]))) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** O que a pessoa lê depois de desfazer: nunca que o dia voltou, se outro registro ainda o deixa sem aula. */
+const undoneText = (covered: string[] | null) =>
+  covered === null
+    ? "Desfeito. Confira na lista se outro registro ainda deixa esses dias sem aula."
+    : covered.length > 0
+      ? `Desfeito. Por outro registro, continua sem aula ${covered.join("; ")}.`
+      : "Desfeito. Esses dias voltaram a ser de aula na agenda, nos avisos e no portal.";
+
 /** Desfazer um registro: os dias voltam a ser de aula. `periodId` vem do bind da página. */
 export async function removeNoClassDaysAction(
   slug: string,
@@ -100,6 +131,7 @@ export async function removeNoClassDaysAction(
   if (!can.manageNoClassDays(membership.role)) return refused("forbidden");
   const id = uuidSchema.safeParse(periodId);
   if (!id.success) return refused("no_class_not_found");
+  const covered = await coveredByOthers(academy.id, id.data);
   const supabase = await createClient();
   const { error } = await supabase.rpc("remove_no_class_days", {
     p_academy_id: academy.id,
@@ -110,7 +142,7 @@ export async function removeNoClassDaysAction(
   if (error) return { status: "error", message: translateDbError(error) };
   return {
     status: "success",
-    message: "Desfeito. Esses dias voltaram a ser de aula na agenda, nos avisos e no portal.",
+    message: undoneText(covered),
   };
 }
 

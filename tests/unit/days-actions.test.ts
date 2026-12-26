@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   exists: vi.fn(),
   periodOn: vi.fn(),
+  periods: vi.fn(),
   revalidated: [] as unknown[][],
 }));
 vi.mock("server-only", () => ({}));
@@ -45,9 +46,14 @@ vi.mock("@/lib/data/classes", async (original) => ({
   ...(await original<object>()),
   studentExists: (...args: unknown[]) => mocks.exists(...args),
   classExists: async () => true,
+  listClassOptions: async () => [
+    { id: CLASS, name: "Kids" },
+    { id: OTHER_CLASS, name: "Adultos" },
+  ],
 }));
 vi.mock("@/lib/data/days", () => ({
   noClassPeriodOn: (...args: unknown[]) => mocks.periodOn(...args),
+  listNoClassPeriods: (...args: unknown[]) => mocks.periods(...args),
 }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ rpc: mocks.rpc }) }));
 const days = await import("@/features/days/actions");
@@ -72,6 +78,7 @@ const ROLES: AcademyRole[] = ["owner", "admin", "instructor", "financial"];
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-26T15:00:00Z") });
   mocks.role = "owner";
+  mocks.periods.mockResolvedValue([]);
   mocks.revalidated = [];
   mocks.rpc.mockReset().mockResolvedValue({ data: PERIOD, error: null });
   mocks.exists.mockReset().mockResolvedValue(true);
@@ -157,6 +164,48 @@ describe("desfazer", () => {
     const gone = await days.removeNoClassDaysAction("academia-a", PERIOD, idle);
     expect(gone.message).toBe(translateDbError({ message: "no_class_not_found" }));
     expect(mocks.revalidated).toHaveLength(1);
+  });
+
+  const undo = async (others: object[], classIds: string[] | null = null) => {
+    const own = {
+      id: PERIOD,
+      startsOn: "2026-12-24",
+      endsOn: "2027-01-01",
+      classIds,
+      reason: null,
+    };
+    mocks.periods.mockResolvedValue([own, ...others]);
+    return (await days.removeNoClassDaysAction("academia-a", PERIOD, idle)).message;
+  };
+  const other = (startsOn: string, endsOn: string, classIds: string[] | null = null) => ({
+    ...{ id: startsOn, startsOn, endsOn, classIds, reason: "Luto" },
+  });
+  const BACK = "Desfeito. Esses dias voltaram a ser de aula na agenda, nos avisos e no portal.";
+
+  it("sem outro registro nos mesmos dias, ou só de outra turma: todos voltaram", async () => {
+    expect(await undo([])).toBe(BACK);
+    expect(await undo([other("2027-01-02", "2027-01-05"), other("2026-12-20", "2026-12-23")])).toBe(
+      BACK,
+    );
+    expect(await undo([other("2026-12-24", "2026-12-25", [OTHER_CLASS])], [CLASS])).toBe(BACK);
+  });
+
+  it("com outro registro em parte dos dias, diz quais continuam sem aula, e nunca o motivo", async () => {
+    expect(
+      await undo([other("2026-12-20", "2026-12-26"), other("2026-12-31", "2027-01-10", [CLASS])]),
+    ).toBe(
+      "Desfeito. Por outro registro, continua sem aula de 24/12 a 26/12, para toda a academia; de 31/12 a 01/01, para Kids.",
+    );
+    expect(
+      await undo([other("2026-12-25", "2026-12-25", [CLASS, OTHER_CLASS])], [OTHER_CLASS]),
+    ).toBe("Desfeito. Por outro registro, continua sem aula em 25/12, para Adultos.");
+  });
+
+  it("sem conseguir conferir, desfaz e não promete que os dias voltaram", async () => {
+    mocks.periods.mockRejectedValue(new Error("tempo esgotado"));
+    const state = await days.removeNoClassDaysAction("academia-a", PERIOD, idle);
+    expect(state.status).toBe("success");
+    expect(state.message).toMatch(/^Desfeito\. Confira na lista/);
   });
 
   it("id fora do formato não chega ao banco", async () => {
