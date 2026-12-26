@@ -858,7 +858,7 @@ Escolhas de detalhe do contrato, tomadas sem ele; **a confirmar**:
 ## Ensaio da primeira semana: mestre e professores (25/12/2026, tomadas sem o fundador; **a confirmar**)
 | # | Decisão | Por quê |
 |---|---|---|
-| W1 | "Pronto para avaliação" nunca é o aviso do destaque nem entra em "mais N avisos": tem uma frase própria na Visão geral e uma linha só em Ações. O contador do menu e o de Todos continuam somando | Eram 56 no primeiro dia, e o mestre deixava de olhar os outros |
+| W1 | "Pronto para avaliação" nunca é o aviso do destaque nem entra em "mais N avisos": tem uma frase própria na Visão geral e uma linha só em Ações. O contador do menu também não soma; o de Todos, em Ações, soma | Eram 56 no primeiro dia, e o mestre deixava de olhar os outros |
 | W2 | Aviso desligado em Prazos e mensagens some na hora, também o já aberto, e volta ao religar | O banco só deixava de abrir novos. O corte é na leitura, e nada é apagado |
 | W3 | Aula de hoje que acabou sem chamada vem antes de qualquer aviso e da próxima aula. O professor vê só as dele, e também as de outro dia ainda no prazo de 48 horas, com a data. A regra S2 continua na frente. Muda a ordem da Sprint 08 | A frase só aparecia para quem não tinha aviso nenhum |
 | W4 | A aula de quem vê vem antes das outras, também para o dono e o administrador que dão aula. A de outro professor leva o nome dele | O botão do dono abria a chamada de outro, sem dizer de quem era |
@@ -868,6 +868,11 @@ Escolhas de detalhe do contrato, tomadas sem ele; **a confirmar**:
 | W8 | Novo aluno avisa também com o mesmo nascimento e o mesmo telefone ou e-mail do aluno. Avisa e deixa seguir | O adulto não tem responsável, e só o nome contava |
 | W9 | Ao fechar, se quem fecha tem ficha de professor e a aula está no nome de outro, a tela pergunta quem deu a aula. Vale também para o dono. Nunca troca sozinha | A aula do substituto ficava no nome errado |
 | W10 | A opção de certificado de grau continua desligada, e a tela diz com quem pedir | É a D-S6-2. Só faltava dizer |
+| W11 | **Quem parou e ainda deve:** no mês, um cartão lista afastado, inativo, cancelado e arquivado com mensalidade em aberto. O administrador também vê. Nada é cancelado sozinho | Três pessoas saíram no ensaio, e a cobrança só apareceu para quem abriu a ficha |
+| W12 | Trocar um plano que ainda não começou são dois passos guiados: anular e ligar o novo, com o mesmo início e vencimento. O desconto se escolhe de novo | A tela sugeria uma data que ela mesma recusava. **Custo:** quem para no meio deixa o aluno sem plano, e a tela avisa |
+| W13 | A prévia de gerar mensalidades mostra os nomes: até 10 à vista, e mais que isso em "Ver nomes" | "1 mensalidade será gerada", sem dizer de quem |
+| W14 | No portal, a mensalidade cancelada some quando há outra valendo no mês, e quem tem mais de um filho vê o total em aberto deles | A mãe lia o mesmo mês duas vezes, e somava de cabeça |
+| W15 | Depois de criar a conta: "Agora, abra o seu e-mail", igual para quem já tinha conta | A tela não dizia o próximo passo, e não pode revelar quem tem conta |
 
 ## Quem pede para ver os próprios dados (25/12/2026, tomadas sem o fundador; **a confirmar**)
 | # | Decisão | Por quê |

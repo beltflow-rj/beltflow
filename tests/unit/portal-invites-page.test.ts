@@ -83,7 +83,7 @@ vi.mock("@/lib/data/academies", () => ({
 }));
 vi.mock("@/lib/data/actions", () => ({
   refreshAlerts: async () => 0,
-  alertCounts: async () => ({ total: 0 }),
+  alertCounts: async () => ({ total: 0, pressing: 0 }),
 }));
 vi.mock("@/lib/data/support", () => ({ mySupportMessages: async () => [] }));
 vi.mock("@/lib/data/subscription", () => ({

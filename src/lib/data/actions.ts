@@ -371,12 +371,13 @@ export function sortAlerts(items: AlertItem[]): AlertItem[] {
   );
 }
 
-export type AlertCounts = { byKind: Record<AlertKind, number>; total: number };
+/** `pressing`: o que pede ação agora, para o contador do menu. Pronto para avaliação não tem pressa. */
+export type AlertCounts = { byKind: Record<AlertKind, number>; total: number; pressing: number };
 
 /** O contador do menu e das pílulas (alert_counts): só os avisos abertos que o papel vê. */
 export async function alertCounts(academyId: string): Promise<AlertCounts> {
   const byKind = Object.fromEntries(ALERT_KINDS.map((k) => [k, 0])) as Record<AlertKind, number>;
-  if (!isUuid(academyId)) return { byKind, total: 0 };
+  if (!isUuid(academyId)) return { byKind, total: 0, pressing: 0 };
   const supabase = untyped(await createClient());
   const [{ data, error }, enabled] = await Promise.all([
     supabase.rpc("alert_counts", { p_academy_id: academyId }),
@@ -385,7 +386,8 @@ export async function alertCounts(academyId: string): Promise<AlertCounts> {
   if (error) throw new Error(ACTIONS_ERROR);
   for (const row of parseRows(countRowSchema, data, ACTIONS_ERROR))
     if (enabled.includes(row.kind)) byKind[row.kind] += Math.max(0, Math.trunc(row.open_count));
-  return { byKind, total: ALERT_KINDS.reduce((sum, k) => sum + byKind[k], 0) };
+  const total = ALERT_KINDS.reduce((sum, k) => sum + byKind[k], 0);
+  return { byKind, total, pressing: total - byKind.graduation_ready };
 }
 
 /**

@@ -301,6 +301,17 @@ describe("alertCounts", () => {
     expect(counts.byKind.invoice_overdue).toBe(3);
     expect(counts.byKind.class_low_attendance).toBe(0);
   });
+
+  it("o contador do menu não soma quem está pronto para avaliação", async () => {
+    state.rpcResults.set("alert_counts", {
+      data: [
+        { kind: "graduation_ready", open_count: 56 },
+        { kind: "invoice_overdue", open_count: 2 },
+      ],
+      error: null,
+    });
+    expect(await dal.alertCounts(ACADEMY)).toMatchObject({ total: 58, pressing: 2 });
+  });
 });
 
 describe("tipo desligado em Prazos e mensagens", () => {

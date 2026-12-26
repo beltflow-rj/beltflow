@@ -233,7 +233,7 @@ export default async function AcademyLayout({
   const shell = (
     <AppShell
       navLabel="Seções da academia"
-      sections={academySections(academy.slug, role, counts?.ok ? counts.value.total : null)}
+      sections={academySections(academy.slug, role, counts?.ok ? counts.value.pressing : null)}
       academy={{ name: academy.name, switchHref }}
       user={user}
       roleLabel={ROLE_LABELS[membership.role]}
