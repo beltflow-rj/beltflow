@@ -1,3 +1,5 @@
+import { isOldIphone } from "@/lib/notices/device";
+
 import { expect, test } from "./fixtures";
 import {
   DEMO,
@@ -120,6 +122,12 @@ test("no navegador, sem o aplicativo: nenhum convite no Início, e o caminho par
   await page.waitForTimeout(1500);
   await expect(invite(page)).toHaveCount(0);
   await page.goto(PREFS);
+  // O iPhone de teste do Playwright se diz de um iOS velho: instalar não resolveria, e a tela diz outra coisa.
+  if (isOldIphone(await page.evaluate(() => navigator.userAgent))) {
+    await expect(page.getByText("O iPhone precisa de atualização")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Baixe o aplicativo" })).toHaveCount(0);
+    return;
+  }
   await expect(page.getByText("Primeiro, o aplicativo")).toBeVisible();
   await look(page, "portal-avisos-navegador");
   await page.getByRole("link", { name: "Baixe o aplicativo" }).click();

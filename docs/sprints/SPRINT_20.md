@@ -92,7 +92,20 @@ Do aviso à mensagem pronta no WhatsApp: **2** (o aviso e **Abrir WhatsApp**). O
 A versão passou para `2026-12-portal-provisorio-5`. Quem aceitou outra não é chamado de novo, e o registro continua com a versão que leu. Um convite aberto antes da publicação pede para recarregar a página. **Para o advogado:** os avisos pedem o toque da pessoa, mas o e-mail de reserva, não.
 
 ## Provas
-@@PROVAS@@
+Em 26/12/2026, num Supabase só desta frente (portas 593xx), com o serviço de avisos de mentira:
+
+| Prova | Resultado |
+|---|---|
+| Unitários | 307 arquivos, 8.054 testes, sem falha (4 pulados, de antes) |
+| Banco (pgTAP), com as migrations da 19b, 19c, 20a e 20b juntas | 79 arquivos, 5.688 asserções, sem falha. As 1.500 sabotagens ainda se aplicam |
+| Tipos, lint e build | Sem erro (um aviso antigo do lint). O formato acusa 4 arquivos que esta frente não mudou |
+| Navegador, a parte nova | 13 testes (`notices` e `student-message`): 13 no celular e 13 no computador, no Chromium; 12 no motor do Safari, que não entrega a mensagem ao script do aplicativo |
+| Navegador, o que podia piorar | Portal, aplicativo, financeiro, alunos, Receber, Caixa, Mural, convites, contas, áreas de toque, cores, exportação, painel e a chamada com o sinal ruim: sem falha, no celular e no computador. Parte rodou antes da última junção (alunos, Mural, convites, contas, áreas de toque e cores) |
+| O caminho inteiro | Ligar pela tela, mandar o recado, o disparo do app, a mensagem cifrada, aberta como o celular faria e entregue ao `public/sw.js` de verdade, a página do recado e o silêncio depois de Sair |
+| Cada trava tirada de propósito | 13 mudanças no código novo, todas pegas pelos unitários (uma escapava, e o teste foi completado) |
+| Telas | Olhadas em 390 e 320 px, no Claro e no Escuro |
+
+**Um erro que a junção trouxe e foi corrigido:** a tela Equipe dizia ao dono que o professor liberado não vê a lista de quem deve. Com a A35, ele vê, e o texto agora diz isso antes de o dono ligar a marca.
 
 Capturas em `docs/sprints/sprint-20/captures-20b/`.
 

@@ -40,6 +40,16 @@ export async function phoneWithApp(
       const store = window.localStorage;
       const permissionNow = () =>
         (store.getItem("e2e.permission") ?? permission) as NotificationPermission;
+      // O WebKit do Playwright não traz nem os avisos nem o registro de envio.
+      if (!("Notification" in window))
+        Object.defineProperty(window, "Notification", { value: class {}, configurable: true });
+      if (!("PushManager" in window)) {
+        class FakePushManager {}
+        Object.defineProperty(window, "PushManager", { value: FakePushManager });
+        Object.defineProperty(ServiceWorkerRegistration.prototype, "pushManager", {
+          get: () => new FakePushManager(),
+        });
+      }
       Object.defineProperty(Notification, "permission", { get: permissionNow });
       Notification.requestPermission = async () => {
         store.setItem("e2e.asked", String(Number(store.getItem("e2e.asked") ?? 0) + 1));
