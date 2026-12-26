@@ -20,7 +20,9 @@ Sem migration, sem dependência nova.
 
 **Não vira e-mail:** erro que só acontece no navegador; erro no `proxy.ts`; o 503 do ícone do aplicativo (`/a/<slug>/aplicativo/manifest`); e o que outras rotas já registram com frase própria (avisos, exportação, arquivos). Todos menos o primeiro ficam no registro da Vercel. Banco fora do ar é visto pelo vigia.
 
-**Não provado:** o Resend de verdade, a função da Vercel esperando o envio e o e-mail de falha do GitHub (passos 6c do `docs/CLOUD_RUNBOOK.md`).
+**O vigia no GitHub (26/12/2026, com o "pode" do fundador):** repositório público https://github.com/beltflow-rj/beltflow-uptime, sem chave nem dado. A rodada à mão tentou três vezes e ficou vermelha, como devia: a produção ainda publica o kit de planejamento, e `/login` responde 404. O agendamento está desligado até a subida (passo 6c.3). A rodada verde no GitHub só dá para provar com o app no ar.
+
+**Não provado:** o Resend de verdade, a função da Vercel esperando o envio e a chegada do e-mail de falha do GitHub (passos 6c do `docs/CLOUD_RUNBOOK.md`).
 
 **Conferido na documentação do Resend em 26/12/2026:** a chave de repetição vale 24 horas; o mesmo texto não sai de novo, e outro texto é recusado com 409 (https://resend.com/docs/dashboard/emails/idempotency-keys). Ela não diz se um pedido repetido conta no limite do dia; por isso cada servidor também guarda o que já perguntou.
 
