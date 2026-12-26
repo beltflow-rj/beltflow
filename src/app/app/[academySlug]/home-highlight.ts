@@ -126,7 +126,7 @@ function missedBeforeText(missed: readonly MissedBefore[]): string | null {
 function missedToday(
   missed: readonly DaySlot[],
   instructorId: string | null,
-): { what: string; ask: string } | null {
+): { what: string; ask: string; only: DaySlot | null } | null {
   const own = missed.filter((slot) => isMine(slot, instructorId));
   const named = own.length > 0 ? own : missed;
   const [first] = named;
@@ -149,6 +149,8 @@ function missedToday(
       : null,
   ];
   return {
+    // Uma só, sem dúvida: o botão abre a chamada dela, sem a pessoa ter de achá-la na lista do dia.
+    only: named.length === 1 && !doubt ? first : null,
     what: what.filter(Boolean).join(" "),
     ask: doubt
       ? `Confira${doubt.check} antes de abrir.`
@@ -183,6 +185,14 @@ const note = (parts: readonly (string | null | undefined)[]) => {
   const text = parts.filter(Boolean).join(" ");
   return text ? { note: text } : undefined;
 };
+
+/** A lista do dia ou, com uma aula só, a chamada dela, se ela tem e quem vê pode abri-la. */
+function seeDay(slots: readonly DaySlot[], paths: Paths): HomeHighlightAction {
+  const [first] = slots;
+  return slots.length === 1 && first?.session && first.action !== "none"
+    ? { kind: "link", href: paths.roll(first.session.id), label: "Ver a chamada" }
+    : { kind: "link", href: paths.attendance, label: "Ver a frequência" };
+}
 
 /** Nenhuma chamada por abrir hoje. Só diz que as aulas já passaram quando todas terminaram. */
 function dayDoneText(slots: readonly DaySlot[], nowMs: number): string {
@@ -377,7 +387,9 @@ export function homeHighlight({
       title,
       description: `${missed.what} ${missed.ask}`,
       ...note([before, openBefore > 0 ? openSessionsText(openBefore) : null]),
-      action: { kind: "link", href: paths.attendance, label: "Ver a frequência" },
+      action: missed.only
+        ? { kind: "open", slot: missed.only }
+        : { kind: "link", href: paths.attendance, label: "Ver a frequência" },
       ...(seeUrgent ? { secondary: seeUrgent } : {}),
       missedRoll: true,
       pose: "guarda",
@@ -473,7 +485,7 @@ export function homeHighlight({
       description: slots.some((slot) => slot.action === "open")
         ? "Nenhuma chamada sua por fazer hoje."
         : dayDoneText(slots, nowMs),
-      action: { kind: "link", href: paths.attendance, label: "Ver a frequência" },
+      action: seeDay(slots, paths),
       pose: "oss",
     };
   }

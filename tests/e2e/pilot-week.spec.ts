@@ -102,9 +102,12 @@ test("a chamada esquecida vem antes do aviso, com o nome de quem dá a aula; ao 
     `A aula de Adulto manhã das ${ended} ficou sem chamada. Abra a chamada para registrar quem treinou.`,
   );
   await expectTapTarget(card.getByRole("link", { name: "Ver o aviso mais urgente" }));
-  await card.getByRole("link", { name: "Ver a frequência" }).click();
-  await page.waitForURL(/\/attendance$/);
-  await expect(page.getByRole("button", { name: /^Abrir chamada/ }).first()).toBeVisible();
+  // O botão abre a chamada dela, e não a lista do dia.
+  const openRollButton = card.getByRole("button", { name: /^Abrir chamada/ });
+  await waitForHydration(openRollButton);
+  await openRollButton.click();
+  await page.waitForURL(/\/attendance\/[0-9a-f-]{36}/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Adulto manhã");
 });
 
 test("o professor vê a aula de outro dia que ainda pode fazer, e até quando", async ({ page }) => {
