@@ -77,7 +77,10 @@ export const FINANCE_MESSAGES = {
     "Já existe um plano ativo com esse nome. Renomeie um deles antes de desarquivar este.",
   /** O mapa geral só fala da data; quem ligou o plano errado, ou errou o último dia, tem outra saída. */
   subscriptionOverlap:
-    "O aluno já tem um plano nessa data. Escolha uma data mais à frente. Se o plano foi ligado errado, anule a ligação errada; se só o último dia dele está errado, corrija-o em Planos anteriores.",
+    "O aluno já tem um plano nessa data. Se o plano novo vale desde o começo desse, não mude a data: anule a ligação errada e ligue de novo. Com uma data mais à frente, os meses até ela ficam no plano de antes. Se só o último dia dele está errado, corrija-o em Planos anteriores.",
+  /** subscription_has_invoices no mapa geral também fala de encerrar. */
+  switchHasInvoices:
+    "O plano atual já tem mensalidade gerada depois dessa data. Para o plano novo valer nesse mês, cancele antes a mensalidade dele. Se esse mês fica no plano atual, escolha o mês seguinte.",
   /** reason_required no mapa geral fala de cancelamento. */
   voidReasonRequired: "Informe o motivo da anulação (de 3 a 300 caracteres).",
 } as const;

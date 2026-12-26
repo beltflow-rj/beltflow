@@ -287,6 +287,7 @@ export async function subscribeStudentAction(
     return (
       financeFieldError(error, subscriptionErrorFields(values.discountKind), values, {
         subscription_overlap: FINANCE_MESSAGES.subscriptionOverlap,
+        subscription_has_invoices: FINANCE_MESSAGES.switchHasInvoices,
       }) ?? { status: "error", message: translateDbError(error), values }
     );
   }

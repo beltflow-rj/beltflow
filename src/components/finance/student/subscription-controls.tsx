@@ -21,7 +21,7 @@ import {
   subscribeStudentAction,
   voidSubscriptionAction,
 } from "@/features/finance/actions";
-import type { DiscountKind } from "@/lib/finance/domain";
+import { type DiscountKind, formatCompetence } from "@/lib/finance/domain";
 import {
   END_SUBSCRIPTION_FIELDS,
   REASON_FIELDS,
@@ -41,6 +41,8 @@ import {
   type LinkToRedo,
   type PlanOption,
   subscriptionDefaults,
+  SWITCH_REASON,
+  switchPlanForm,
   type VoidNotice,
 } from "./view";
 import { VoidBlocked, VoidSubscriptionForm } from "./void-subscription";
@@ -83,13 +85,15 @@ type Props = {
   plansHref: string;
 };
 
-type Mode = "idle" | "subscribe" | "end" | "void";
+/** "switch": o primeiro passo da troca de um plano que ainda não começou (switchPlanForm); o segundo é "subscribe". */
+type Mode = "idle" | "subscribe" | "end" | "void" | "switch";
 
 /** O primeiro campo de cada formulário, que recebe o foco quando ele abre. */
 const FIRST_FIELD: Record<Exclude<Mode, "idle">, string> = {
   subscribe: "field-sub-plan",
   end: "field-end-date",
   void: "field-void-plan-current",
+  switch: "field-void-plan-current",
 };
 
 /**
@@ -123,17 +127,19 @@ export function SubscriptionControls({
     voidSubscriptionAction.bind(null, slug, current?.id ?? "", userId),
     REASON_FIELDS,
   );
-  const states = { subscribe: subState, end: endState, void: voidState };
+  const states = { subscribe: subState, end: endState, void: voidState, switch: voidState };
   // Aqui, e não dentro de cada formulário: ele remonta a cada resposta (key), e o erro novo já
   // nasceria visto, sem levar o foco (iria para o começo da página).
+  const voidError = useFormError(voidState);
   const formErrors = {
     subscribe: useFormError(subState),
     end: useFormError(endState),
-    void: useFormError(voidState),
+    void: voidError,
+    switch: voidError,
   };
   // O formulário aberto e o número da resposta dele quando abriu: uma resposta de sucesso depois
   // disso fecha o formulário (sem estado extra) e a confirmação fica no lugar dele.
-  const [opened, setOpened] = useState<{ mode: Mode; attempt: number }>({
+  const [opened, setOpened] = useState<{ mode: Mode; attempt: number; secondStep?: boolean }>({
     mode: "idle",
     attempt: 0,
   });
@@ -145,17 +151,24 @@ export function SubscriptionControls({
   const last = opened.mode === "idle" ? null : states[opened.mode];
   const result = last?.status === "success" && last.attempt > opened.attempt ? last : null;
   const mode: Mode = result ? "idle" : opened.mode;
+  // Anulada a ligação que ia ser trocada, e a ficha já sem ela: o plano novo se escolhe em seguida.
+  if (opened.mode === "switch" && result && !current && redo)
+    setOpened({ mode: "subscribe", attempt: subState.attempt, secondStep: true });
+  const secondStep = mode === "subscribe" && opened.secondStep === true;
 
   const doubtRef = usePlanGone(current === null);
   const refresh = useRefresh();
   useRefreshWhenClosed(subState, mode === "subscribe");
   useRefreshWhenClosed(endState, mode === "end");
-  useRefreshWhenClosed(voidState, mode === "void");
+  useRefreshWhenClosed(voidState, mode === "void" || mode === "switch");
 
   // Deu certo: o botão de envio sumiu, então o foco vai para a confirmação.
   useEffect(() => {
     if (result) focusReply(resultRef.current);
   }, [result]);
+  useEffect(() => {
+    if (secondStep) focusReply(document.getElementById(FIRST_FIELD.subscribe));
+  }, [secondStep]);
 
   function open(next: Exclude<Mode, "idle">) {
     flushSync(() => setOpened({ mode: next, attempt: states[next].attempt }));
@@ -170,7 +183,9 @@ export function SubscriptionControls({
     const { error, dismiss } = formErrors[from];
     dismiss();
     flushSync(() => setOpened({ mode: "idle", attempt: 0 }));
-    ({ subscribe: subscribeRef, end: endRef, void: voidRef })[from].current?.focus();
+    ({ subscribe: subscribeRef, end: endRef, void: voidRef, switch: subscribeRef })[
+      from
+    ].current?.focus();
     doubtRef.current = error !== null;
     if (error) refresh();
   }
@@ -190,6 +205,7 @@ export function SubscriptionControls({
           current={current}
           lastEnded={lastEnded}
           redo={redo}
+          secondStep={secondStep}
           plans={plans}
           today={today}
           defaultDueDay={defaultDueDay}
@@ -208,6 +224,25 @@ export function SubscriptionControls({
           error={formErrors.end.error}
           message={formErrors.end.message}
           onCancel={() => close("end")}
+        />
+      ) : mode === "switch" && current ? (
+        <VoidSubscriptionForm
+          state={voidState}
+          action={voidAction}
+          pending={voidPending}
+          sent={voidSent}
+          reasonId={FIRST_FIELD.switch}
+          label="Trocar de plano"
+          intro={`Passo 1 de 2: anule a ligação com o plano ${current.planName}. Ele ${current.startsOn > today ? "ainda não começou" : "começa hoje"}, e assim o plano novo vale desde o mesmo dia, ${formatDateBR(current.startsOn)}.`}
+          reason={SWITCH_REASON}
+          submitLabel="Anular e escolher o plano novo"
+          notice={{
+            effect: current.voidNotice.effect,
+            next: "Em seguida, você escolhe o plano novo. Até lá, o aluno fica sem plano.",
+          }}
+          error={formErrors.switch.error}
+          message={formErrors.switch.message}
+          onCancel={() => close("switch")}
         />
       ) : mode === "void" && current ? (
         <VoidSubscriptionForm
@@ -230,7 +265,9 @@ export function SubscriptionControls({
                 ref={subscribeRef}
                 type="button"
                 className="h-11 px-4"
-                onClick={() => open("subscribe")}
+                onClick={() =>
+                  open(current && switchPlanForm(current, today).restart ? "switch" : "subscribe")
+                }
               >
                 {current ? <Repeat aria-hidden /> : <WalletCards aria-hidden />}
                 {current ? "Trocar de plano" : "Ligar a um plano"}
@@ -300,6 +337,7 @@ function SubscribeForm({
   current,
   lastEnded,
   redo,
+  secondStep,
   plans,
   today,
   defaultDueDay,
@@ -310,6 +348,8 @@ function SubscribeForm({
   current: CurrentPlan | null;
   lastEnded: LastEnded | null;
   redo: LinkToRedo | null;
+  /** A ligação de antes acabou de ser anulada para esta troca: o plano se escolhe, e não vem o mesmo. */
+  secondStep: boolean;
   plans: PlanOption[];
   today: string;
   defaultDueDay: number;
@@ -317,11 +357,14 @@ function SubscribeForm({
   message: ReactNode;
   onCancel: () => void;
 }) {
+  const change = current && switchPlanForm(current, today);
   const initial = subscriptionDefaults(
-    current ? today : (redo?.startsOn ?? firstStartDate(today, lastEnded?.endsOn ?? null)),
+    change
+      ? change.suggested
+      : (redo?.startsOn ?? firstStartDate(today, lastEnded?.endsOn ?? null)),
     current ??
       (redo && {
-        planId: redo.planId,
+        planId: secondStep ? "" : redo.planId,
         dueDay: redo.dueDay,
         discountKind: "none",
         discountValue: null,
@@ -340,11 +383,13 @@ function SubscribeForm({
       action={action}
       noValidate
       className="grid gap-4 rounded-lg border p-3"
-      aria-label={current ? "Trocar de plano" : "Ligar a um plano"}
+      aria-label={current || secondStep ? "Trocar de plano" : "Ligar a um plano"}
     >
       {message}
       {!current && redo ? (
-        <p className="bg-muted rounded-lg p-3 text-sm wrap-anywhere">{redo.note}</p>
+        <p className="bg-muted rounded-lg p-3 text-sm wrap-anywhere">
+          {secondStep ? redo.switchNote : redo.note}
+        </p>
       ) : null}
       <FormFields locked={pending} legend="Dados do plano">
         <PlanFields
@@ -366,6 +411,13 @@ function SubscribeForm({
                   atual, e não pode vir antes de um mês que já tem mensalidade gerada. Se o plano
                   atual foi ligado errado, não troque: anule a ligação errada e ligue de novo.
                 </span>
+                {change?.kept ? (
+                  <span className="text-foreground mt-1 block font-semibold">
+                    A data sugerida é {formatDateBR(change.suggested)}, porque{" "}
+                    {formatCompetence(change.kept)} já tem mensalidade e fica no plano atual. Para o
+                    plano novo valer nesse mês, cancele antes essa mensalidade e troque de novo.
+                  </span>
+                ) : null}
               </>
             ) : lastEnded ? (
               <span className="mt-1 block">

@@ -778,7 +778,7 @@ describe("erros do banco: chave traduzida, no campo certo", () => {
     rpcError("subscription_overlap");
     expect((await ALL.subscribe()).fieldErrors).toEqual({
       startsOn: [
-        "O aluno já tem um plano nessa data. Escolha uma data mais à frente. Se o plano foi ligado errado, anule a ligação errada; se só o último dia dele está errado, corrija-o em Planos anteriores.",
+        "O aluno já tem um plano nessa data. Se o plano novo vale desde o começo desse, não mude a data: anule a ligação errada e ligue de novo. Com uma data mais à frente, os meses até ela ficam no plano de antes. Se só o último dia dele está errado, corrija-o em Planos anteriores.",
       ],
     });
     rpcError("subscription_has_invoices");
