@@ -963,7 +963,7 @@ T1 a T6 já estão aprovadas (`docs/sprints/SPRINT_19_PLAN.md`). Estas são as q
 | Z8 | A experimental aparece de hoje a 3 dias atrás | É o prazo da chamada. O professor não precisa de mais |
 
 ## Pagamentos: professor que dá baixa (Sprint 19c)
-Pedido do fundador em 26/12/2026: "dono, financeiro e também os professores que o dono liberar". Muda a D-S5-5, em que o professor não vê dinheiro nenhum. Os números PG1 a PG3 ficam reservados para o que ele responder sobre o plano. Estas foram tomadas ao construir o banco, sem o fundador; **a confirmar**:
+Pedido do fundador em 26/12/2026: "dono, financeiro e também os professores que o dono liberar". Muda a D-S5-5, em que o professor não vê dinheiro nenhum. PG1 a PG3 são dele, na seção abaixo. As outras foram tomadas ao construir o banco (até PG10) e as telas (de PG11 em diante), sem ele; **a confirmar**:
 
 | # | Decisão | Por quê |
 |---|---|---|
@@ -974,6 +974,15 @@ Pedido do fundador em 26/12/2026: "dono, financeiro e também os professores que
 | PG8 | Desligada a marca, ele deixa de ver também o que já tinha recebido | Desligado é sem valor nenhum. O dono vê no Caixa |
 | PG9 | Quem saiu e ainda deve aparece na busca | É de quem mais se recebe atrasado |
 | PG10 | O administrador continua sem registrar | Já era assim, e o pedido não fala dele |
+| PG11 | A forma de pagamento não vem marcada: o professor escolhe | É ela que faz o acerto do dia bater. Com Pix já marcado, o dinheiro vivo sairia como Pix |
+| PG12 | A conferência fica na mesma tela, em cima do botão, que diz o valor. Não há um segundo "Confirmar" | A frase repete nome, mês, valor, forma e dia. Com mais um passo, seriam 7 toques. **Custo:** um toque a menos para se arrepender |
+| PG13 | O recibo do professor não diz quanto falta da mensalidade | A função dele não devolve. A tela diz a ele, logo depois de registrar uma parte |
+| PG14 | Em "Recebi hoje", dois alunos com o mesmo nome completo: o recibo só se copia | O recibo de um não pode ir para a conversa do outro |
+| PG15 | Dono e financeiro não têm "Receber" | O Financeiro já faz isso e mostra mais |
+| PG16 | O selo "Registra pagamentos" na lista da equipe aparece para todos. Ligar e desligar, só para o dono | Todos sabem a quem se pode pagar |
+| PG17 | Desligada a marca com a tela aberta, ela apaga os valores, avisa e mostra "Voltar ao início" | Voltar sozinha esconderia o aviso |
+| PG18 | Pagamento sem resposta trava a busca: só o mesmo envio sai de novo. "Ver em Recebi hoje" fica à mão | Registrar de novo por outro caminho entraria em dobro |
+| PG19 | No Caixa, o total por pessoa separa as formas e só aparece com mais de uma pessoa | É a conta do acerto: quanto cada um entrega em dinheiro |
 
 ## Pagamentos (26/12/2026, **decisão do fundador**)
 | # | Decisão | O que muda |
