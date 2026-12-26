@@ -2,7 +2,7 @@
 
 > Plano: `docs/sprints/SPRINT_21_PLAN.md`, aprovado em 26/12/2026. Este relatório cresce a cada parte.
 
-## 21a — Saber do erro antes do mestre (construída em 26/12/2026)
+## 21a — Saber do erro antes do mestre (em `develop` desde 26/12/2026, PR #79, merge `5b74b81`)
 | Item | O que foi feito | Onde |
 |---|---|---|
 | 1 | E-mail de erro: academia, tela, tipo e código. Nunca a mensagem do erro, a busca, o endereço concreto nem nome. Vale para erro de tela, gravação recusada pelo banco sem explicação e parte de página que não abriu | `src/lib/alerts/`, `src/instrumentation.ts`, `src/lib/errors.ts`, `src/lib/sections.ts` |
