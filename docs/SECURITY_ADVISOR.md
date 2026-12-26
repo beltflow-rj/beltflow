@@ -10,7 +10,7 @@ Aviso `anon_security_definer_function_executable`. Só o site público da academ
 - `public.public_app(p_slug text)`
 - `public.public_site(p_slug text)`
 
-## Funções abertas a quem entrou: 206
+## Funções abertas a quem entrou: 209
 
 Aviso `authenticated_security_definer_function_executable`. São as portas do app. Cada uma confere por dentro quem chamou, a academia e o papel, e tem teste negativo no pgTAP.
 
@@ -36,7 +36,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.attendance_tab_clock(p_session_id uuid, p_tab_id uuid)`
 - `public.audit_actors(p_academy_id uuid)`
 - `public.audit_feed(p_academy_id uuid, p_from date, p_to date, p_actor_id uuid, p_kind text, p_cursor text)`
-- `public.cancel_academy_subscription(p_academy_id uuid, p_reason text)`
+- `public.cancel_academy_subscription(p_academy_id uuid, p_reason text, p_cancel_unpaid boolean)`
 - `public.cancel_invoice(p_invoice_id uuid, p_reason text)`
 - `public.cancel_platform_invoice(p_invoice_id uuid, p_reason text)`
 - `public.cancel_session(p_session_id uuid, p_reason text)`
@@ -116,7 +116,10 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.platform_archive_championship(p_championship_id uuid)`
 - `public.platform_billing_summary(p_today date)`
 - `public.platform_contract_overview()`
+- `public.platform_due_day_outlook(p_academy_id uuid)`
 - `public.platform_invoice_run_status()`
+- `public.platform_missing_invoices()`
+- `public.platform_next_invoice_run(p_day date)`
 - `public.platform_owner_invitations()`
 - `public.platform_save_academy_app_look(p_slug text, p_short_name text, p_app_name text, p_color text, p_icon_set uuid)`
 - `public.platform_save_academy_site(p_slug text, p_headline text, p_about text, p_address_line text, p_whatsapp text, p_instagram text, p_contact_email text, p_logo_path text, p_privacy_text_version text)`
@@ -191,7 +194,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.set_student_archived(p_student_id uuid, p_archived boolean)`
 - `public.set_student_photo(p_student_id uuid, p_path text)`
 - `public.set_subscription_discount(p_academy_id uuid, p_discount_cents integer, p_discount_percent integer, p_until date, p_reason text)`
-- `public.set_subscription_terms(p_academy_id uuid, p_due_day integer, p_grace_days integer, p_notes text)`
+- `public.set_subscription_terms(p_academy_id uuid, p_due_day integer, p_grace_days integer, p_notes text, p_keep_month boolean)`
 - `public.set_support_message_status(p_id uuid, p_status text)`
 - `public.settle_push_device(p_endpoint text)`
 - `public.snooze_alert(p_academy_id uuid, p_alert_id uuid, p_until date)`

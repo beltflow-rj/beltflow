@@ -212,10 +212,10 @@ test.describe("Sprint 21c — Faturas da BeltFlow", () => {
   });
 
   test("mudar o vencimento mostra a próxima fatura e o mês que ficaria sem", async ({ page }) => {
-    // Vence daqui a 9 dias, e o dia novo é o de ontem. Perto do fim do mês não dá para montar isso: o pgTAP cobre com data fixa.
+    // Vence daqui a até 9 dias, e o dia novo é o de ontem. No fim do mês não dá para montar isso: o pgTAP cobre com data fixa.
     const day = Number(psql("select extract(day from private.platform_today());"));
-    test.skip(day < 2 || day > 19, "Só do dia 2 ao 19.");
-    psql(`update public.platform_subscriptions set stored_status = 'active', trial_ends_on = null, due_day = ${day + 9},
+    test.skip(day < 2 || day > 25, "Só do dia 2 ao 25.");
+    psql(`update public.platform_subscriptions set stored_status = 'active', trial_ends_on = null, due_day = ${Math.min(day + 9, 28)},
         billing_starts_on = private.platform_today() where academy_id = '${academy.academyId}';`);
     await page.goto(platformSubscriptionUrl(academy.slug));
     const sheet = await openBillingSheet(page, "Vencimento e carência");
