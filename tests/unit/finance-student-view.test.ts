@@ -456,15 +456,12 @@ describe("openPlanWarning", () => {
     expect(owed({})).toBe(
       "A mensalidade de dezembro de 2026 está em aberto: se ele não vai pagar nem essa, cancele-a antes.",
     );
-    expect(owed({ paid: [] })).toBe(
-      "As mensalidades de outubro de 2026, novembro de 2026 e dezembro de 2026 estão em aberto: se ele não vai pagar nem essas, cancele-as antes.",
-    );
-    expect(owed({ startsOn: "2026-08-01", paid: [] })).toBe(
-      "As 5 mensalidades de agosto de 2026 a dezembro de 2026 estão em aberto: se ele não vai pagar nem essas, cancele-as antes.",
-    );
-    // The month has its link, and only one.
+    // The months before are from when he trained: the totals show them, and the notice does not ask to cancel them.
+    expect(owed({ paid: [] })).toBe(owed({}));
+    expect(owed({ paid: [], billed: [] })).toBeNull();
+    // The month has its link.
     const { owed: text } = openPlanWarning(plans(), true)!;
-    expect(text!.filter((part) => typeof part !== "string")).toEqual([{ month: "2026-10-01" }]);
+    expect(text!.filter((part) => typeof part !== "string")).toEqual([{ month: DEC }]);
     // Part paid cannot be cancelled, who only reads does not cancel, and next month's goes first.
     expect(owed({}, { status: "partial" })).toBe(
       "A mensalidade de dezembro de 2026 foi paga só em parte, e o resto está em aberto.",

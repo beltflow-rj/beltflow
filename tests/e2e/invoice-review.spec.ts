@@ -468,7 +468,7 @@ test("quem tranca: o status avisa, a ficha avisa, e a saída que elas mostram ti
   };
   await goOnLeave(joao, `${GOES_ON} Se ele não vai pagar, encerre o plano em Mensalidades.`);
   await expect(warning).toHaveText(
-    `Aluno afastado com plano aberto. ${GOES_ON} Se ele não vai pagar, encerre o plano abaixo.`,
+    `Aluno afastado com plano aberto. ${GOES_ON} A mensalidade de ${THIS_LABEL} está em aberto: se ele não vai pagar nem essa, cancele-a antes. Se ele não vai pagar, encerre o plano abaixo.`,
   );
   const nothing = "e nenhuma mensalidade nova sai.";
   await goOnLeave(
@@ -863,7 +863,7 @@ test("um mês esquecido, com a mensalidade de um depois já fora: a ficha e o ca
     await student.open(rosa);
     const eve = formatDateBR(EVE);
     await expect(warning).toHaveText(
-      `Aluno afastado com plano aberto. ${GOES_ON} Se ele não vai pagar, cancele as mensalidades de ${lastLabel} e ${LABEL} e depois encerre o plano abaixo, com o último dia até ${eve}.`,
+      `Aluno afastado com plano aberto. ${GOES_ON} A mensalidade de ${THIS_LABEL} está em aberto. Se ele não vai pagar, cancele as mensalidades de ${lastLabel} e ${LABEL} e depois encerre o plano abaixo, com o último dia até ${eve}.`,
     );
     await expectNoHorizontalScroll(page);
     await expect(warning.getByRole("link")).toHaveText([lastLabel]);

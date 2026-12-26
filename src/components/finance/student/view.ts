@@ -537,53 +537,30 @@ function stopText(
 }
 
 /**
- * O que ele já deve, até o mês de hoje, antes de como parar o que ainda vem: encerrar o plano não tira a mensalidade
- * que já saiu, e a pessoa parava ali. Cancelar vem primeiro, porque muda o último dia do plano. Com outra que o aviso
- * já manda cancelar antes (cancelFirst), ou paga em parte, que não se cancela, só conta. null: nada em aberto.
+ * A mensalidade deste mês, ainda em aberto, antes de como parar o que vem: encerrar o plano não tira a que já saiu, e a
+ * pessoa parava ali. Cancelá-la vem primeiro, porque muda o último dia do plano. Só conta, sem mandar, a paga em parte,
+ * que não se cancela, e a de quem tem outra para cancelar antes (cancelFirst). As dos meses de antes são de quando ele
+ * treinava, e estão nos totais. null: a deste mês não saiu, ou já se resolveu.
  */
 function owedText(
   { today, invoices }: StudentPlans,
   { cancelFirst }: PlanStop,
   canManage: boolean,
 ): NoticeText | null {
-  const until = (status: InvoiceStatus) =>
-    invoices
-      .filter(
-        (i) =>
-          i.status === status &&
-          i.competence <= competenceOf(today) &&
-          !cancelFirst.includes(i.competence),
-      )
-      .map((i) => i.competence)
-      .toSorted();
-  const open = until("open");
-  const partial = until("partial");
-  const months = open.length > 0 ? open : partial;
-  const [first] = months;
-  if (!first) return null;
-  const one = months.length === 1;
-  const link: NoticeText[number] =
-    cancelFirst.length > 0 ? formatCompetence(first) : { month: first };
-  const names: NoticeText =
-    months.length > 3
-      ? [`As ${months.length} mensalidades de `, link, ` a ${formatCompetence(months.at(-1)!)}`]
-      : [
-          one ? "A mensalidade de " : "As mensalidades de ",
-          link,
-          ...months
-            .slice(1)
-            .map((m, i) => `${i < months.length - 2 ? "," : " e"} ${formatCompetence(m)}`),
-        ];
-  if (open.length === 0)
-    return [
-      ...names,
-      `${one ? " foi paga" : " foram pagas"} só em parte, e o resto está em aberto.`,
-    ];
-  const are = one ? " está em aberto" : " estão em aberto";
-  if (!canManage || cancelFirst.length > 0) return [...names, `${are}.`];
+  const month = competenceOf(today);
+  const owed = invoices.find(
+    (i) => i.competence === month && (i.status === "open" || i.status === "partial"),
+  );
+  if (!owed || cancelFirst.includes(month)) return null;
+  // Um link por vez (invoicesToCancel).
+  const which = cancelFirst.length > 0 ? formatCompetence(month) : { month };
+  if (owed.status === "partial")
+    return ["A mensalidade de ", which, " foi paga só em parte, e o resto está em aberto."];
+  const asks = canManage && cancelFirst.length === 0;
   return [
-    ...names,
-    `${are}: se ele não vai pagar nem ${one ? "essa, cancele-a" : "essas, cancele-as"} antes.`,
+    "A mensalidade de ",
+    which,
+    ` está em aberto${asks ? ": se ele não vai pagar nem essa, cancele-a antes" : ""}.`,
   ];
 }
 
