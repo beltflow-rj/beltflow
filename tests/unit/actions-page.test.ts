@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   permissions: [] as string[],
   linked: false,
   alerts: [] as unknown[],
+  missed: new Map<string, unknown[]>(),
   /** De quem a página perguntou a ficha: [academia, vínculo]. */
   asked: [] as unknown[][],
 }));
@@ -44,6 +45,9 @@ vi.mock("@/lib/data/academies", () => ({
 }));
 vi.mock("@/lib/data/students", () => ({
   getAcademySettings: async () => ({ timezone: "America/Sao_Paulo" }),
+}));
+vi.mock("@/lib/data/alert-missed-rolls", () => ({
+  missedRollsOfAlerts: async () => mocks.missed,
 }));
 vi.mock("@/lib/data/actions", () => ({
   refreshAlerts: async () => null,
@@ -100,6 +104,7 @@ beforeEach(() => {
   mocks.permissions = [];
   mocks.linked = false;
   mocks.alerts = [];
+  mocks.missed = new Map();
   mocks.asked = [];
 });
 
@@ -198,5 +203,46 @@ describe("prontos para avaliação", () => {
     const one = await html({ kind: "graduation_ready" });
     expect(one).toContain("Aluno 10");
     expect(one).toContain("Aluno 11");
+  });
+});
+
+describe("aviso de sumiço com aula da turma sem chamada", () => {
+  const roll = { className: "Feminino", sessionDate: "2026-12-26", action: "open" };
+  const absence = {
+    ...certificate,
+    kind: "absence_short",
+    subjectName: "Mônica Prestes (fictícia)",
+    details: { days: 7, lastPresentOn: "2026-12-21" },
+  };
+  const card = async (rolls: object[]) => {
+    Object.assign(mocks, {
+      ...{ role: "owner", alerts: [absence], missed: new Map([[absence.id, rolls]]) },
+    });
+    return renderToStaticMarkup(
+      await ActionsPage({
+        params: Promise.resolve({ academySlug: ACADEMY.slug }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+  };
+
+  it("diz qual aula, com o caminho para fazer a chamada, antes de oferecer a mensagem", async () => {
+    const html = await card([roll]);
+    const text =
+      "A aula de Feminino de sábado, 26/12, ficou sem chamada. Antes de escrever, confira se Mônica treinou.";
+    expect(html).toContain(text);
+    expect(html).toMatch(
+      /<a[^>]*href="\/app\/academia-a\/attendance\?date=2026-12-26"[^>]*>Fazer a chamada<\/a>/,
+    );
+    expect(html.indexOf(text)).toBeLessThan(html.indexOf("Registrar contato"));
+    expect(await card([roll, roll])).toContain(
+      "2 aulas da turma ficaram sem chamada desde então. A mais recente é a de Feminino de sábado, 26/12.",
+    );
+  });
+
+  it("o professor fora do prazo não recebe o caminho, e sim a quem pedir", async () => {
+    const html = await card([{ ...roll, action: "expired" }]);
+    expect(html).toContain("Peça ao dono ou a um administrador para abrir.");
+    expect(html).not.toContain("Fazer a chamada");
   });
 });

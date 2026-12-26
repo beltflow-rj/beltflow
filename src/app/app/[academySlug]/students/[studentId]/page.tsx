@@ -48,6 +48,7 @@ import { enrollmentStartRange } from "@/lib/classes/domain";
 import { requireAcademy } from "@/lib/data/academies";
 import { studentCompetitions } from "@/lib/data/championships";
 import { getMessageTemplates, studentAlerts } from "@/lib/data/actions";
+import { missedRollsOfAlerts } from "@/lib/data/alert-missed-rolls";
 import { getContactOptOut } from "@/lib/data/contact-opt-out";
 import {
   listCertificatesForGraduations,
@@ -310,6 +311,10 @@ export default async function StudentPage({
 
   const timeZone = settings.timezone;
   const today = todayIn(timeZone);
+  // Aviso de sumiço com aula da turma sem chamada: o cartão diz. Sem aviso de sumiço, nada é lido.
+  const missedRolls = await loadSection(
+    missedRollsOfAlerts(academy.id, (alerts.ok && alerts.value?.[0]) || [], today, { role }),
+  );
   const age = ageOn(student.birthDate, today);
   const ageLabel = `${age} ${age === 1 ? "ano" : "anos"}`;
   const minor = isMinor(student.birthDate, today);
@@ -525,6 +530,7 @@ export default async function StudentPage({
               today,
               timeZone,
               withLink: false,
+              missedRolls: missedRolls.ok ? missedRolls.value.get(alert.id) : undefined,
             }),
           )}
         />

@@ -16,6 +16,8 @@ export type AlertCardItem = {
   offer: ContactOffer | null;
   /** A data do fato ("Última presença em 03/12/2026"), ou null. */
   factText: string | null;
+  /** "A aula de Feminino de sábado, 26/12, ficou sem chamada…", com o caminho para fazê-la, ou null. */
+  missedRoll: { text: string; link: { href: string; label: string } | null } | null;
   /** "Último contato: hoje, WhatsApp, Mestre Demo.", ou null. */
   lastContactText: string | null;
   actions: AlertCardActions;

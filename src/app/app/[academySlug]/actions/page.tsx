@@ -37,6 +37,7 @@ import {
   refreshAlerts,
   refreshGraduationAlerts,
 } from "@/lib/data/actions";
+import { missedRollsOfAlerts } from "@/lib/data/alert-missed-rolls";
 import { listNeverCame } from "@/lib/data/never-came";
 import { getAcademySettings } from "@/lib/data/students";
 import { graduationPath } from "@/lib/graduation/paths";
@@ -172,6 +173,11 @@ export default async function ActionsPage({
   /** Os prontos para avaliação são dezenas: em Todos, uma linha só. O filtro deles mostra um por um. */
   const together = (kind: AlertKind) => unfiltered && kind === "graduation_ready";
 
+  // A chamada esquecida vira aviso de sumiço de quem treinou: o cartão diz. Falha sozinha.
+  const cards = groups.flatMap((group) => (together(group.kind) ? [] : group.items));
+  const checked = await loadSection(missedRollsOfAlerts(academy.id, cards, today, { role }));
+  const missedRolls = checked.ok ? checked.value : null;
+
   const base = actionsPath(academy.slug);
   const card = (alert: (typeof all)[number]) =>
     alertCardItem({
@@ -181,6 +187,7 @@ export default async function ActionsPage({
       academyName: academy.name,
       today,
       timeZone,
+      missedRolls: missedRolls?.get(alert.id),
     });
 
   return (
@@ -240,9 +247,7 @@ export default async function ActionsPage({
       {/* Respondido ou guardado, o aviso sai da lista: a resposta fica à vista. Outro filtro começa sem ela. */}
       <AlertReplies
         key={filter.neverCame ? "never" : filter.snoozed ? "snoozed" : (filter.kind ?? "all")}
-        present={groups.flatMap((group) =>
-          together(group.kind) ? [] : group.items.map((alert) => alert.id),
-        )}
+        present={cards.map((alert) => alert.id)}
       >
         {groups.length === 0 ? (
           filter.kind || filter.snoozed ? (

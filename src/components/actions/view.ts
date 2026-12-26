@@ -10,6 +10,9 @@ import {
 } from "@/lib/actions/domain";
 import type { ContactOffer } from "@/lib/actions/messages";
 import { addDaysIso } from "@/lib/classes/domain";
+import { formatWeekdayDate, WINDOW_EXPIRED_ASK } from "@/lib/classes/format";
+import { attendancePath } from "@/lib/classes/paths";
+import type { MissedRoll } from "@/lib/data/attendance";
 import { formatBRL } from "@/lib/finance/money";
 import type { AcademyRole } from "@/lib/permissions/roles";
 import { formatDateBR } from "@/lib/students/domain";
@@ -171,6 +174,33 @@ export function contactTargetText(
 ): string | null {
   if (!offer || offer.target !== "guardian" || !offer.name) return null;
   return `A mensagem vai para ${offer.name}, responsável legal.`;
+}
+
+/**
+ * O que o aviso de sumiço diz antes da mensagem quando há aula da turma sem chamada no período dele (`rolls`: as de
+ * missedRollsOfAlerts, a mais recente primeiro): a pessoa pode ter treinado. O link leva ao dia da mais recente, onde se
+ * abre a chamada; para o professor fora do prazo, diz a quem pedir.
+ */
+export function missedRollWarning(
+  slug: string,
+  alert: Pick<AlertItem, "subjectName">,
+  rolls: readonly Pick<MissedRoll, "className" | "sessionDate" | "action">[],
+): { text: string; link: AlertLink | null } | null {
+  const [last] = rolls;
+  if (!last) return null;
+  const who = alert.subjectName ? shortName(alert.subjectName) : "o aluno";
+  const lesson = `${last.className} de ${formatWeekdayDate(last.sessionDate)}`;
+  const what =
+    rolls.length === 1
+      ? `A aula de ${lesson}, ficou sem chamada.`
+      : `${rolls.length} aulas da turma ficaram sem chamada desde então. A mais recente é a de ${lesson}.`;
+  const canOpen = last.action === "open";
+  return {
+    text: `${what} Antes de escrever, confira se ${who} treinou.${canOpen ? "" : ` ${WINDOW_EXPIRED_ASK}`}`,
+    link: canOpen
+      ? { href: attendancePath(slug, last.sessionDate), label: "Fazer a chamada" }
+      : null,
+  };
 }
 
 /** Tipos cuja ação é falar com a pessoa (mensagem e registro de contato). */
