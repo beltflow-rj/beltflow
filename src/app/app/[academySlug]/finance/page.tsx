@@ -53,7 +53,6 @@ import {
   listPlans,
   listWithoutPlan,
   previewInvoiceGeneration,
-  stoppedOwing,
 } from "@/lib/data/finance";
 import {
   canGenerateCompetence,
@@ -104,9 +103,9 @@ export default async function FinancePage({ params, searchParams }: Props) {
 
   // A lista é o conteúdo da página: se falhar, a página mostra o erro (error.tsx). O resumo, a
   // prévia da geração e quem está sem plano falham sozinhos (a seção avisa, a lista fica).
-  // Quem parou e ainda deve sai da própria lista. Com busca ou outro filtro, ela não tem todos, e as que faltam
-  // receber do mês vêm à parte.
-  const listHasAll = q === "" && (status === "all" || status === "pending");
+  // Quem parou e ainda deve sai da própria lista, com busca ou sem ela. Num filtro mais estreito ela não tem todos, e
+  // as que faltam receber do mês vêm à parte.
+  const listHasAll = status === "all" || status === "pending";
   const [list, summary, pending, preview, withoutPlan] = await Promise.all([
     listInvoices(academy.id, { competence: view.competence, filter: status, q }),
     loadSection(getFinanceSummary(academy.id, view.competence)),
@@ -122,7 +121,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
   ]);
   const previewValue = preview?.ok ? preview.value : null;
   const today = list.today;
-  const owing = pending === null ? list : pending.ok ? pending.value : null;
+  const stopped = list.stopped ?? (pending?.ok ? pending.value.stopped : null);
   const found = plural(list.items.length, "mensalidade", "mensalidades");
 
   // Lista vazia sem filtro: confere se há plano ativo para o texto dizer o próximo passo certo.
@@ -294,21 +293,21 @@ export default async function FinancePage({ params, searchParams }: Props) {
         </Card>
       )}
 
-      {owing ? (
+      {stopped ? (
         <ReviewGroup
           slug={slug}
           title="Quem parou e ainda deve"
           icon={CircleX}
           tone="warning"
           text={stoppedOwingText(monthLabel, canManage)}
-          students={stoppedOwing(owing.items)}
+          students={stopped}
           note={stoppedOwingNote}
         />
-      ) : (
+      ) : pending && !pending.ok ? (
         <p className="text-muted-foreground text-sm">
           Não foi possível conferir agora quem parou e ainda deve. Recarregue a página em instantes.
         </p>
-      )}
+      ) : null}
 
       {canGenerate ? (
         <GenerateInvoices

@@ -662,14 +662,20 @@ describe("Quem parou e ainda deve", () => {
     expect(read).toContain("Nada é cancelado sozinho. Se ele não vai pagar, cancele a mensalidade");
   });
 
-  it("sai da lista que a tela já leu; com busca ou outro filtro, as que faltam receber vêm à parte", async () => {
+  it("sai da lista que a tela já leu; com busca também; num filtro mais estreito, as que faltam receber vêm à parte", async () => {
     const reads = () =>
       db.calls.filter((c) =>
         c.ops.some(([op, columns]) => op === "select" && /due_on/.test(`${columns}`)),
       );
-    await open();
-    expect(reads()).toHaveLength(1);
-    for (const query of [{ q: "ana" }, { status: "paid" }] as Record<string, string>[]) {
+    for (const query of [{}, { q: "ana" }, { status: "pending" }] as Record<string, string>[]) {
+      db.calls = [];
+      expect(names(box(await open({ query }))!), JSON.stringify(query)).toHaveLength(3);
+      expect(reads()).toHaveLength(1);
+    }
+    for (const query of [{ status: "paid" }, { status: "overdue", q: "ana" }] as Record<
+      string,
+      string
+    >[]) {
       db.calls = [];
       expect(names(box(await open({ query }))!), JSON.stringify(query)).toHaveLength(3);
       expect(reads()).toHaveLength(2);
@@ -690,6 +696,12 @@ describe("Quem parou e ainda deve", () => {
     const suspended = text(box(await open({ kind: "suspended" }))!);
     expect(suspended).toContain("Nada é cancelado sozinho.");
     expect(suspended).not.toContain("Se ele não vai pagar");
+  });
+
+  it("busca de uma letra não lê nada: nem o cartão, nem aviso de falha", async () => {
+    const html = await open({ query: { q: "a" } });
+    expect(box(html)).toBeNull();
+    expect(html).not.toContain("quem parou e ainda deve");
   });
 
   it("ninguém: o cartão não aparece", async () => {

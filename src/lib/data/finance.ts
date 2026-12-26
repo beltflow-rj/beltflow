@@ -211,6 +211,8 @@ export type InvoiceList = {
   competence: string;
   today: string;
   items: InvoiceListItem[];
+  /** Quem parou e ainda deve no mês (stoppedOwing), sem depender da busca; null se o filtro deixou alguém de fora. */
+  stopped: StoppedOwing[] | null;
 };
 
 const INVOICE_COLUMNS =
@@ -297,12 +299,12 @@ export async function listInvoices(
 ): Promise<InvoiceList> {
   const { today, currentCompetence } = await getFinanceSettings(academyId);
   const competence = query.competence ?? currentCompetence;
-  if (!isCompetence(competence)) return { competence, today, items: [] };
+  if (!isCompetence(competence)) return { competence, today, items: [], stopped: null };
   const filter = query.filter ?? "all";
   const search = query.q ? payerMatcher(query.q) : null;
   // Busca de uma letra só (ou só símbolos) não filtra nada: devolve vazio em vez de tudo.
   if (query.q && query.q.trim() !== "" && !studentSearchTerm(query.q))
-    return { competence, today, items: [] };
+    return { competence, today, items: [], stopped: null };
 
   const supabase = await createClient();
   const rows = await fetchAllRows<InvoiceDbRow>((from, to) => {
@@ -335,9 +337,9 @@ export async function listInvoices(
     }>;
   }, INVOICES_ERROR);
 
-  const items = rows
-    .flatMap((r): InvoiceListItem[] => {
-      const item = mapInvoiceRow(r, today);
+  const all = rows.map((r) => ({ r, item: mapInvoiceRow(r, today) }));
+  const items = all
+    .flatMap(({ r, item }): InvoiceListItem[] => {
       if (!search) return [item];
       const guardians = legalFirst(r.students.student_guardians ?? []);
       const found = search({
@@ -354,12 +356,14 @@ export async function listInvoices(
         byPtName(a.studentName, b.studentName) ||
         a.registrationNumber - b.registrationNumber,
     );
-  return { competence, today, items };
+  const complete = filter === "all" || filter === "pending";
+  const stopped = complete ? stoppedOwing(all.map(({ item }) => item)) : null;
+  return { competence, today, items, stopped };
 }
 
 /**
  * Quem parou (afastado, inativo, cancelado ou arquivado) e ainda deve a mensalidade do mês, por nome, das linhas que a
- * lista já leu. Pedir ao banco só estes levava segundos numa academia recém-importada.
+ * lista já leu, antes da busca. Outra leitura ao mesmo tempo levava segundos numa academia recém-importada.
  */
 export function stoppedOwing(items: readonly InvoiceListItem[]): StoppedOwing[] {
   return items

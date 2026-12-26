@@ -31,7 +31,8 @@ function SignUpRound({ next, description, onRestart }: Props & { onRestart: () =
 
   return sent ? (
     <CheckEmail state={state} onRestart={onRestart}>
-      {signIn} ou {/* Quem descobre aqui que já tem conta pode não lembrar a senha. */}
+      {signIn}
+      {/* Quem descobre aqui que já tem conta pode não lembrar a senha. */}
       <Link className={authLinkClass} href={`/forgot-password?next=${encodeURIComponent(next)}`}>
         Esqueci minha senha
       </Link>
