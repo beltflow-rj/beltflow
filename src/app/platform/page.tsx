@@ -280,7 +280,7 @@ export default async function PlatformPage() {
                               href={`/platform/academies/${a.slug}/site`}
                               className="text-action-ink focus-visible:ring-ring/50 inline-flex min-h-11 items-center rounded-full font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3"
                             >
-                              Editar site<span className="sr-only"> de {a.name}</span>
+                              Editar<span className="sr-only"> site de {a.name}</span>
                             </Link>
                           </TableCell>
                           <TableCell>
@@ -298,7 +298,7 @@ export default async function PlatformPage() {
                               href={platformSubscriptionPath(a.slug)}
                               className="text-action-ink focus-visible:ring-ring/50 inline-flex min-h-11 items-center rounded-full font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3"
                             >
-                              Ver assinatura<span className="sr-only"> de {a.name}</span>
+                              Ver<span className="sr-only"> assinatura de {a.name}</span>
                             </Link>
                           </TableCell>
                           <TableCell className="text-right tabular-nums">

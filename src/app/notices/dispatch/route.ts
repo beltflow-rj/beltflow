@@ -46,6 +46,9 @@ export async function POST(request: NextRequest) {
             siteUrl(`/notices/unsubscribe?t=${unsubscribeToken(d.academy_id, d.user_id, link)}`),
         }
       : null;
+  // Chave posta e recusada (o e-mail de exemplo do script, por exemplo): sem isto, ficaria desligado calado.
+  if (!vapid && process.env.VAPID_PRIVATE_KEY?.trim())
+    console.error("notices: VAPID keys set but not accepted");
   // Sem nenhuma das duas chaves, o recurso está desligado, e isso não é erro.
   if (!vapid && !email) return answer({ status: "off" }, 200);
   const gateway = noticeGateway();

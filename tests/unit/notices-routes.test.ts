@@ -86,6 +86,15 @@ describe("o disparo", () => {
     expect(gateway.claim).not.toHaveBeenCalled();
   });
 
+  it("chave posta e recusada: desligado também, e o registro diz, sem mostrar a chave", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.stubEnv("RESEND_API_KEY", "");
+    vi.stubEnv("VAPID_PRIVATE_KEY", "chave-errada");
+    expect(await (await call(`Bearer ${SECRET}`)).json()).toEqual({ status: "off" });
+    expect(log.mock.calls).toEqual([["notices: VAPID keys set but not accepted"]]);
+    log.mockRestore();
+  });
+
   it("banco fora do ar: 503, sem dizer o motivo", async () => {
     gateway.claim.mockRejectedValueOnce(new Error("detalhe interno"));
     const response = await call(`Bearer ${SECRET}`);

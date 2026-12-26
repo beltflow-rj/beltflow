@@ -78,6 +78,7 @@ jobs:
       - name: Throwaway keys for the phone notices
         run: |
           node scripts/generate-vapid-keys.mjs >> "$GITHUB_ENV"
+          echo "VAPID_SUBJECT=mailto:avisos@beltflow.test" >> "$GITHUB_ENV"
           echo "NOTICE_FAKE_PORT=3161" >> "$GITHUB_ENV"
       - run: npm run build
       - run: npx playwright install --with-deps ${{ matrix.engine }}

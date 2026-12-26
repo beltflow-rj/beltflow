@@ -261,7 +261,8 @@ test("o aviso chega cifrado, aparece sem nome nem texto, e leva ao recado", asyn
     await page.goto(shown.url!);
     await expect(page.getByText(text)).toBeInViewport();
     // Aberto pelo aviso, sem passar pelo Início: ainda é novo.
-    await expect(page.locator("#para-voce").getByText("Novo", { exact: true })).toBeVisible();
+    const item = page.locator("#para-voce").getByRole("listitem").filter({ hasText: text });
+    await expect(item.getByText("Novo", { exact: true })).toBeVisible();
 
     // Saiu da conta: nada mais chega.
     await signOut(page);
