@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
+import { after } from "next/server";
 
 import {
   SUPPORT_FIELDS,
@@ -10,6 +11,7 @@ import {
   supportMessageSchema,
   supportStatusSchema,
 } from "@/features/support/schemas";
+import { alertSupportMessage } from "@/lib/alerts/support-message";
 import { checkPlatformAdmin, requireUser } from "@/lib/auth/session";
 import { requireAcademy } from "@/lib/data/academies";
 import { sendSupportMessage, setSupportMessageStatus } from "@/lib/data/support";
@@ -44,6 +46,8 @@ export async function sendSupportMessageAction(
   const pagePath = sanitizePagePath((await headers()).get(PATHNAME_HEADER));
   const result = await sendSupportMessage(academy.id, parsed.data.kind, parsed.data.body, pagePath);
   if (!result.ok) return { status: "error", message: result.message, values };
+  // Gravou: o e-mail à equipe sai depois da resposta. Se falhar, a mensagem continua na Plataforma.
+  after(() => alertSupportMessage(academy.slug));
   revalidatePath(`/app/${slug}`, "layout");
   return {
     status: "success",

@@ -38,19 +38,38 @@ export function academySlugOf(path: string): string {
 const pick = (value: string | undefined, pattern: RegExp) =>
   value !== undefined && pattern.test(value) ? value : "-";
 
+/**
+ * O que qualquer pessoa de fora provoca, ou que sai a cada publicação: um formulário torto, de outro site, ou de uma página de
+ * versão antiga. Fica no log; não vira e-mail, senão um robô gastaria as vagas dos erros de verdade.
+ */
+const OUTSIDE_NOISE =
+  /^(Failed to find Server Action|Invalid Server Actions request|Failed to parse body as FormData|Unexpected end of form|Malformed part header)/;
+export function isOutsideNoise(error: unknown): boolean {
+  return error instanceof Error && OUTSIDE_NOISE.test(error.message);
+}
+
+/** O que o log e o aviso por e-mail podem levar, já conferido campo a campo. */
+export function requestErrorFields(
+  error: unknown,
+  request: RequestErrorInfo,
+  context: RequestErrorContext,
+) {
+  return {
+    digest: digestOf(error),
+    method: pick(request.method, METHOD),
+    route: pick(context.routePath, ROUTE_PATH),
+    type: pick(context.routeType, ROUTE_TYPE),
+    error: nameOf(error),
+    academy: academySlugOf(request.path),
+  };
+}
+
 /** A linha do log, sem dado pessoal. */
 export function formatRequestError(
   error: unknown,
   request: RequestErrorInfo,
   context: RequestErrorContext,
 ): string {
-  return [
-    "[request-error]",
-    `digest=${digestOf(error)}`,
-    `method=${pick(request.method, METHOD)}`,
-    `route=${pick(context.routePath, ROUTE_PATH)}`,
-    `type=${pick(context.routeType, ROUTE_TYPE)}`,
-    `error=${nameOf(error)}`,
-    `academy=${academySlugOf(request.path)}`,
-  ].join(" ");
+  const fields = Object.entries(requestErrorFields(error, request, context));
+  return ["[request-error]", ...fields.map(([name, value]) => `${name}=${value}`)].join(" ");
 }

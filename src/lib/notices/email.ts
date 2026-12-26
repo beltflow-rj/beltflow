@@ -1,3 +1,4 @@
+import { escapeHtml } from "@/lib/html";
 import { connectionFailure, retryAfterSeconds, type SendResult } from "@/lib/push/send";
 
 // O e-mail de reserva. O provedor fica atrás desta interface: em uso, o Resend; nos testes, um de mentira.
@@ -13,16 +14,6 @@ export type NoticeEmail = {
   unsubscribeUrl: string;
 };
 export type EmailProvider = { send(email: NoticeEmail): Promise<SendResult> };
-
-const ESCAPES: Record<string, string> = {
-  "&": "&amp;",
-  "<": "&lt;",
-  ">": "&gt;",
-  '"': "&quot;",
-  "'": "&#39;",
-};
-export const escapeHtml = (text: string) =>
-  text.replace(/[&<>"']/g, (char) => ESCAPES[char] ?? char);
 
 /** O nome no remetente e no assunto: sem quebra de linha nem os sinais que mudariam o cabeçalho. */
 const headerText = (text: string) =>

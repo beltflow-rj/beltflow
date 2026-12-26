@@ -1,5 +1,6 @@
 // Tradução das mensagens-chave lançadas pelas funções do banco (RAISE EXCEPTION '...').
 // Nunca exibimos a mensagem bruta do banco ao usuário.
+import { reportFailure } from "@/lib/alerts/hook";
 
 const DB_ERROR_MESSAGES: Record<string, string> = {
   not_authenticated: "Sua sessão expirou. Entre de novo.",
@@ -476,9 +477,11 @@ function logUnexpected({ message = "", code = "" }: { message?: string; code?: s
     code === "P0001"
       ? /^[a-z][a-z0-9_]{2,60}$/.exec(message)?.[0]
       : /constraint "([a-z0-9_]{1,63})"/.exec(message)?.[1];
-  console.error(
-    ["[db]", /^[A-Z0-9]{5,8}$/.test(code) ? code : "sem código", name].join(" ").trim(),
-  );
+  const what = [/^[A-Z0-9]{5,8}$/.test(code) ? code : "sem código", name].join(" ").trim();
+  console.error(`[db] ${what}`);
+  // Dado repetido ou fora da regra: a pessoa corrige na tela. O resto é defeito ou banco fora, e a equipe precisa saber.
+  if (code !== "23505" && code !== "23514")
+    reportFailure({ where: "gravação no banco", what: `erro do banco ${what}` });
 }
 
 export function translateDbError(error: { message?: string; code?: string } | null): string {
