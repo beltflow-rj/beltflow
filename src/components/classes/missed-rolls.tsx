@@ -112,19 +112,6 @@ export function MissedRolls({
                   ) : null}
                 </p>
               ) : null}
-              {canRegisterOff && items.length > 1 ? (
-                <WritableOnly>
-                  <p className="mt-1 text-sm text-pretty">
-                    Foi feriado ou recesso?{" "}
-                    <Link
-                      href={noClassPath(slug)}
-                      className="text-action-ink focus-visible:ring-ring/50 -my-3 inline-flex min-h-11 items-center rounded-full font-bold underline underline-offset-4 outline-none focus-visible:ring-3"
-                    >
-                      Registre os dias sem aula de uma vez
-                    </Link>
-                  </p>
-                </WritableOnly>
-              ) : null}
             </div>
             {result.ok ? (
               <MissedRollList
@@ -142,6 +129,19 @@ export function MissedRolls({
                 </span>
               </p>
             )}
+            {canRegisterOff && items.length > 1 ? (
+              <WritableOnly>
+                <p className="mt-1 text-sm text-pretty">
+                  Foi feriado ou recesso?{" "}
+                  <Link
+                    href={noClassPath(slug)}
+                    className="text-action-ink focus-visible:ring-ring/50 -my-3 inline-flex min-h-11 items-center rounded-full font-bold underline underline-offset-4 outline-none focus-visible:ring-3"
+                  >
+                    Registre os dias sem aula de uma vez
+                  </Link>
+                </p>
+              </WritableOnly>
+            ) : null}
           </section>
         ) : null}
       </RowResults>

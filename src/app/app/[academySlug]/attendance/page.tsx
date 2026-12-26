@@ -227,8 +227,6 @@ export default async function AttendancePage({
         }
       />
 
-      <NoClassLink slug={slug} canManage={can.manageNoClassDays(role)} className="-mt-3" />
-
       {/* Celular: a faixa dos dias vem antes, fora do cartão (os 7 dias cabem com 44 px cada).
           Computador largo: o dia à esquerda e o destaque à direita. */}
       <div
@@ -349,6 +347,10 @@ export default async function AttendancePage({
           )}
         </RowResults>
         <OffDay slug={slug} day={day} />
+        {/* Depois das aulas: no alto, empurrava o botão da chamada para fora da primeira tela do celular. */}
+        {day.off.length > 0 ? null : (
+          <NoClassLink slug={slug} canManage={can.manageNoClassDays(role)} />
+        )}
       </section>
 
       {/* A aula de hoje vem primeiro: na hora do treino, é ela que o professor procura. O destaque e a Visão geral
