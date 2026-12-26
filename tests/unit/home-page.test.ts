@@ -378,6 +378,13 @@ describe("na hora da aula (Sprint 18)", () => {
       "A aula de Feminino das 10:30 de sábado, 13/02, ficou sem chamada. Você pode fazer até segunda-feira, 15 de fevereiro às 11:30.",
     );
     expect(html).not.toMatch(/De outro|Vencida/);
+    // A que pode já ter chamada em outra hora fica só na Frequência, com o aviso.
+    mocks.missed.mockResolvedValue([{ ...saturday, maybeDoneAt: "09:00" }]);
+    expect(await render()).not.toContain("ficou sem chamada");
+    // Na academia suspensa o banco recusa abrir: a tela não pede.
+    mocks.missed.mockResolvedValue([saturday]);
+    mocks.readOnly = true;
+    expect(await render()).not.toContain("ficou sem chamada");
   });
 
   it("de madrugada, a aula de ontem que ainda acontece; de dia, ontem nem é lido", async () => {

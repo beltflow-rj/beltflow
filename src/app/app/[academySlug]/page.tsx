@@ -32,14 +32,13 @@ import { alertPath } from "@/lib/actions/domain";
 import { dismissOnboardingAction } from "@/features/onboarding/actions";
 import {
   addDaysIso,
-  formatInTimeZone,
   formatTimeInZone,
   minutesOfDay,
   sessionEndsAt,
   sessionWindowEndsAt,
   todayIn,
 } from "@/lib/classes/domain";
-import { formatDateLong, formatTimeRange } from "@/lib/classes/format";
+import { formatDateLong, formatTimeRange, formatWeekdayDate } from "@/lib/classes/format";
 import { attendancePath, classesPath, missedRollsPath, rollPath } from "@/lib/classes/paths";
 import { pickHomeSlots, zonedInstant } from "@/lib/classes/slots";
 import { getTeam, requireAcademy } from "@/lib/data/academies";
@@ -76,9 +75,6 @@ const LONGEST_CLASS_MINUTES = 300;
 /** Quantos dias para trás cabem no prazo do professor: 48 h depois do fim de uma aula que pode virar a noite. */
 const MISSED_WINDOW_DAYS = 3;
 
-/** "sábado, 26/12". */
-const WEEKDAY_AND_DATE = { weekday: "long", day: "2-digit", month: "2-digit" } as const;
-
 /**
  * As aulas do professor, de outros dias, sem chamada e ainda no prazo dele (48 h), a de prazo mais curto antes. As de
  * dono e administrador, que não têm prazo, ficam na "Agenda de hoje". Falha sozinha: sem elas, o destaque segue.
@@ -94,23 +90,25 @@ async function missedInWindow(
     now,
     days: MISSED_WINDOW_DAYS,
   });
-  return (
-    missed
-      .filter((item) => item.action === "open" && item.instructor?.id === instructorId)
-      .map((item) => {
-        const startsAt = zonedInstant(item.sessionDate, item.startTime, timezone);
-        return { item, startsAt, until: sessionWindowEndsAt(startsAt, item.durationMinutes) };
-      })
-      // A de ontem à noite que ainda não acabou não foi esquecida.
-      .filter(({ item, startsAt }) => sessionEndsAt(startsAt, item.durationMinutes) <= now)
-      .sort((a, b) => a.until.getTime() - b.until.getTime())
-      .map(({ item, startsAt, until }) => ({
-        className: item.className,
-        startTime: item.startTime,
-        day: formatInTimeZone(startsAt, timezone, WEEKDAY_AND_DATE),
-        until: formatWindowDeadline(until.toISOString(), timezone),
-      }))
-  );
+  const inWindow = missed
+    // A que pode já ter chamada em outra hora fica só em "Aulas sem chamada", que diz a dúvida.
+    .filter(
+      (item) => item.action === "open" && item.instructor?.id === instructorId && !item.maybeDoneAt,
+    )
+    .map((item) => {
+      const startsAt = zonedInstant(item.sessionDate, item.startTime, timezone);
+      return { item, startsAt, until: sessionWindowEndsAt(startsAt, item.durationMinutes) };
+    })
+    // A de ontem à noite que ainda não acabou não foi esquecida.
+    .filter(({ item, startsAt }) => sessionEndsAt(startsAt, item.durationMinutes) <= now)
+    .sort((a, b) => a.until.getTime() - b.until.getTime());
+  if (inWindow.length === 0 || (await isAcademyReadOnly(academyId))) return [];
+  return inWindow.map(({ item, until }) => ({
+    className: item.className,
+    startTime: item.startTime,
+    day: formatWeekdayDate(item.sessionDate),
+    until: formatWindowDeadline(until.toISOString(), timezone),
+  }));
 }
 
 /**
@@ -459,8 +457,8 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
         }
       />
 
-      {/* Na hora da aula, e quando uma ficou sem chamada, ela vem antes dos avisos: no celular pequeno, o botão cabe na primeira tela. Com aula
-          hoje, o dia vem antes dos "Primeiros passos"; sem aula, a lista é o mais útil. A ordem é a do documento, a
+      {/* Na hora da aula, e quando uma ficou sem chamada, ela vem antes dos avisos: no celular pequeno, o botão cabe na
+          primeira tela. Com aula hoje, o dia vem antes dos "Primeiros passos"; sem aula, a lista é o mais útil. A ordem é a do documento, a
           mesma do teclado e do leitor de tela, e a chave guarda o que está na tela quando ela muda. */}
       {highlight.classTime || highlight.missedRoll
         ? [momentCards, notices, firstSteps]
