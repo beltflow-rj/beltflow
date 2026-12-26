@@ -11,7 +11,7 @@
 ## iPhone (iOS 16.4 ou mais novo, no Safari)
 1. Mande o link da academia **A** para você no WhatsApp e toque nele. Anote onde abriu: no Safari ou dentro do WhatsApp.
 2. A página já veio com **iPhone** escolhido? Siga os passos dela, sem ajuda. Marque o tempo.
-3. O nome e o ícone na tela do celular são os da academia? O ícone ficou cortado ou borrado? **Tire uma foto da tela.**
+3. O nome e o ícone na tela do celular são os da academia? O ícone ficou cortado ou borrado? **Tire uma foto da tela.** Repita instalando a partir do portal, e não da página do aplicativo: o ícone é o mesmo?
 4. Abra pelo ícone. Tem barra de endereço? Ele pediu e-mail e senha, ou já entrou?
 5. Entre com a conta do aluno. Passeie por Horários, Mensalidades e Recados. Apareceu barra de endereço em algum lugar?
 6. Toque em **Sair**. Continuou dentro do aplicativo? Entre de novo.
@@ -31,6 +31,7 @@
 8. Instale a academia **B**. O Chrome ofereceu? São dois ícones, cada um na sua academia? Toque no link da B no WhatsApp: abriu na B?
 9. Copie o link da equipe em Alunos, Convidar para o portal, Aplicativo da academia, e instale por ele com a conta do professor. Abriu no painel, sem barra?
 10. A chamada com o **modo avião**, como no passo 10 do iPhone.
+11. **Se for um Samsung,** abra o link também no navegador da Samsung. Os nomes dos botões são os que a página diz ("Adicionar página a", "Tela inicial")?
 
 ## O que anotar
 | | iPhone | Android |

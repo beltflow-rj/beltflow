@@ -13,6 +13,12 @@
 ### Mudou
 - O navegador não oferece mais instalar a BeltFlow geral, só o aplicativo de uma academia.
 - A política de segurança das páginas diz de onde vêm o manifest e o service worker: só do próprio site.
+### Corrigido na revisão (26/12/2026)
+- **Dentro do Instagram ou do WhatsApp no iPhone,** a página mostra os passos do iPhone e manda abrir no Safari. O aviso continua ao trocar de aba. iPad e navegador da Samsung têm os textos deles.
+- **Abrir Alunos** voltou a fazer 5 consultas ao banco; o ícone e o nome da academia tinham levado a 25.
+- **O ícone de uma academia, com a conta de outra pessoa aberta,** diz "Esta conta não é da…", com Sair e Continuar.
+- **Voltar ao ícone da BeltFlow** apaga também os arquivos do ícone da academia.
+- **Logo pequeno no meio de uma imagem grande** é recusado, em vez de sair borrado.
 
 ## Não lançado — Sprint 19a: o dinheiro do dia
 > 26/12/2026. Relatório: `docs/sprints/SPRINT_19.md`. Escolhas T7 a T16 em `docs/DECISIONS.md`. Sem migration.

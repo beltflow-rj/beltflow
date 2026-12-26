@@ -37,6 +37,24 @@ Em 26/12/2026, num Supabase só desta frente (portas 573xx) e em cópias do banc
 
 A página pública é sempre Clara, como o site. O Escuro foi visto nas telas do dono.
 
+## Depois da revisão independente (26/12/2026)
+**Consultas ao banco por toque,** contadas entre o app e o Supabase local, com a conta do dono:
+
+| Toque | Antes | Agora | No iPhone, agora |
+|---|---|---|---|
+| Abrir o painel | 59 | 41 | 42 |
+| Ir para Alunos | 25 | **5** | **5** |
+| Ir para Financeiro | 17 | 10 | 10 |
+| Ir para Turmas | 11 | 4 | 4 |
+
+O Next monta os metadados a cada link que aparece na tela. Agora eles só têm endereços fixos: `/a/<slug>/aplicativo/manifest` e `/a/<slug>/aplicativo/icone` perguntam ao banco quando o celular os pede. O nome debaixo do ícone é lido uma vez por página aberta, e só no navegador da Apple.
+
+- **Dentro de outro aplicativo,** a página distingue iPhone, iPad e Android, também sem JavaScript.
+- **Conta que não é da academia do ícone:** tela própria, só com o nome público.
+- **Voltar ao ícone da BeltFlow** apaga os arquivos. Para voltar atrás, o logo é enviado de novo.
+- **Desligar o service worker:** `docs/OPERATIONS.md`, seção 12, com `scripts/sw-off.js` pronto.
+- **A tela "Sem internet"** também aparece nas abas comuns do Android e do computador de quem instalou (A14).
+
 ## Só o aparelho de verdade prova
 `docs/sprints/sprint-20/PHONE_TEST.md`: instalar de fato, o ícone na tela, duas academias lado a lado, a barra de endereço do Android, o link de e-mail no iPhone e a chamada em modo avião.
 
