@@ -8,7 +8,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // pergunta quem deu a aula, com um toque para trocar para si, e nunca troca sozinha. No navegador:
 // tests/e2e/pilot-week.spec.ts.
 
-const server = vi.hoisted(() => ({ answer: {} as object, sent: [] as unknown[][] }));
+const server = vi.hoisted(() => ({ answer: {} as object, sent: [] as unknown[][], closed: 0 }));
+vi.mock("next/image", () => ({ default: () => null }));
+vi.mock("next/link", () => ({ default: (all: object) => createElement("a", all) }));
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh() {} }),
+}));
+vi.mock("@/components/classes/roll-send", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/classes/roll-send")>()),
+  closeRoll: async () => {
+    server.closed += 1;
+    return { status: "error", message: "Não fechou." };
+  },
+}));
 vi.mock("@/features/attendance/actions", () => ({
   setSessionInstructorAction: async (...args: unknown[]) => {
     server.sent.push(args);
@@ -17,6 +30,7 @@ vi.mock("@/features/attendance/actions", () => ({
 }));
 
 const { OpenedByProvider } = await import("@/components/app/opened-by");
+const { RollWorkspace } = await import("@/components/classes/roll-workspace");
 const { RollCloseTeacher } = await import("@/components/classes/roll-close-teacher");
 
 const RAUL = { id: "raul", fullName: "Raul Andrade" };
@@ -38,6 +52,7 @@ const button = () => box.all().find((el: El) => el.localName === "button");
 
 beforeEach(() => {
   server.sent = [];
+  server.closed = 0;
   server.answer = { status: "success", message: "Professor da aula atualizado." };
   box = doc.createElement("div");
   doc.body.appendChild(box);
@@ -72,5 +87,72 @@ describe("quem deu a aula, ao fechar a chamada", () => {
     await act(async () => props(button()!).onClick());
     expect(box.textContent).toContain("Recusado.");
     expect(button()!.textContent).toBe("Fui eu, Caio Ferraz");
+  });
+});
+
+describe("a troca ainda no ar, na chamada de verdade", () => {
+  const question = createElement(RollCloseTeacher, {
+    ...{ slug: "a", sessionId: "s1", instructor: RAUL, self: CAIO },
+  });
+  const roll = {
+    ...{ slug: "a", sessionId: "s1", title: "Adulto, 22/12", startTime: "19:00", endTime: "20:00" },
+    ...{ endsAt: "2026-12-22T23:00:00Z", renderedAt: 1_000, status: "open", canEdit: true },
+    ...{ changedAt: "2026-12-22T21:55:00.000000+00:00", canClose: true, canCancel: true },
+    ...{ canReopen: false, main: [], onLeave: [], dropIns: [], others: [] },
+    ...{ enrollHref: null, registerHref: null, closeQuestion: question },
+  } as unknown as Parameters<typeof RollWorkspace>[0];
+  const find = (label: string) =>
+    box.all().find((el: El) => el.localName === "button" && el.textContent.startsWith(label));
+  const click = (label: string) => act(async () => props(find(label)!).onClick({}));
+  /** Abre a confirmação e toca em "Fui eu": a troca fica no ar até `answer`. */
+  async function swapping(): Promise<(answer: object) => Promise<void>> {
+    let answer!: (value: object) => void;
+    server.answer = new Promise<object>((resolve) => (answer = resolve));
+    await act(async () =>
+      root.render(
+        createElement(
+          OpenedByProvider,
+          { userId: "conta-caio" } as Parameters<typeof OpenedByProvider>[0],
+          createElement(RollWorkspace, roll),
+        ),
+      ),
+    );
+    await click("Fechar chamada");
+    expect(props(find("Confirmar e fechar")!).disabled).toBeFalsy();
+    await click("Fui eu, Caio Ferraz");
+    return (value) => act(async () => answer(value));
+  }
+  const WAITING = "Trocando o professor da aula. Já dá para fechar quando terminar.";
+
+  it("Confirmar e fechar espera a troca; recusada, a pessoa vê e escolhe", async () => {
+    const answer = await swapping();
+    expect(props(find("Confirmar e fechar")!).disabled).toBe(true);
+    expect(box.textContent).toContain(WAITING);
+    await answer({ status: "error", message: "Recusado." });
+    expect(box.textContent).not.toContain(WAITING);
+    expect(box.textContent).toContain(
+      "Recusado.Tente de novo ou feche assim mesmo. Fechando, a aula fica no nome de Raul Andrade.",
+    );
+    expect(props(find("Fui eu, Caio Ferraz")!).disabled).toBeFalsy();
+    expect(props(find("Confirmar e fechar")!).disabled).toBeFalsy();
+    expect(server.closed).toBe(0);
+  });
+
+  it("Voltar no meio não esconde a falha: abrindo de novo, ela continua à vista", async () => {
+    const answer = await swapping();
+    await click("Voltar");
+    await click("Fechar chamada");
+    expect(props(find("Confirmar e fechar")!).disabled).toBe(true);
+    await click("Voltar");
+    await answer({ status: "error", message: "Recusado." });
+    await click("Fechar chamada");
+    expect(box.textContent).toContain("Recusado.");
+  });
+
+  it("deu certo: fecha como sempre, com a aula no nome dele", async () => {
+    const answer = await swapping();
+    await answer({ status: "success", message: "Professor da aula atualizado." });
+    expect(box.textContent).toContain("A aula ficou no nome de Caio Ferraz.");
+    expect(props(find("Confirmar e fechar")!).disabled).toBeFalsy();
   });
 });
