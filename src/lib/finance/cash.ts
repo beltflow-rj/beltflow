@@ -86,13 +86,27 @@ export type CashPayment = {
   reversal: { on: string; byName: string | null } | null;
 };
 
-export type Cash = {
+export type Cash<T = CashPayment> = {
   /** Os que somam, do dia mais novo ao mais antigo. */
-  payments: CashPayment[];
+  payments: T[];
   /** Entraram no período e foram estornados: não somam. */
-  reversed: CashPayment[];
+  reversed: T[];
   /** Estornados neste período, de um dia antes dele: mudaram o total daquele dia, e não o deste período. */
-  reversedFromBefore: CashPayment[];
+  reversedFromBefore: T[];
+};
+
+/** Quantas linhas de cada lista a tela mostra. Os totais são do período inteiro, e a planilha traz todas. */
+export const CASH_LIST_MAX = 200;
+
+/** Uma lista da tela: as mais recentes, e quantas são ao todo. */
+export type CashListed = { shown: CashPayment[]; count: number };
+
+/** O Caixa da tela. */
+export type CashView = {
+  totals: CashTotals;
+  payments: CashListed;
+  reversed: CashListed;
+  reversedFromBefore: CashListed;
 };
 
 /** A ordem das formas na tela, no papel e na planilha. */
@@ -105,7 +119,9 @@ export type CashTotals = {
 };
 
 /** O total do período e o de cada forma, também as que não tiveram nada. */
-export function cashTotals(payments: readonly CashPayment[]): CashTotals {
+export function cashTotals(
+  payments: readonly Pick<CashPayment, "method" | "amountCents">[],
+): CashTotals {
   const byMethod = CASH_METHODS.map((method) => {
     const own = payments.filter((p) => p.method === method);
     return { method, cents: own.reduce((sum, p) => sum + p.amountCents, 0), count: own.length };
@@ -118,10 +134,10 @@ export function cashTotals(payments: readonly CashPayment[]): CashTotals {
 }
 
 /** Separa os pagamentos lidos (os do período e os estornados nele) nos três grupos da tela. */
-export function groupCash(
-  all: readonly CashPayment[],
+export function groupCash<T extends { paidOn: string; reversal: { on: string } | null }>(
+  all: readonly T[],
   { from, to }: Pick<CashPeriod, "from" | "to">,
-): Cash {
+): Cash<T> {
   const inside = (day: string) => day >= from && day <= to;
   const paid = all.filter((p) => inside(p.paidOn));
   return {

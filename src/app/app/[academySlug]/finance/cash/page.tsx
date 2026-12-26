@@ -15,13 +15,13 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { requireAcademy } from "@/lib/data/academies";
-import { getCash } from "@/lib/data/cash";
+import { getCashView } from "@/lib/data/cash";
 import { getFinanceSettings } from "@/lib/data/finance";
 import {
   CASH_MAX_DAYS,
   CASH_PERIOD_LABELS,
+  type CashListed,
   cashPeriodText,
-  cashTotals,
   parseCashPeriod,
 } from "@/lib/finance/cash";
 import { PAYMENT_METHOD_LABELS } from "@/lib/finance/domain";
@@ -35,6 +35,29 @@ export const metadata: Metadata = { title: "Caixa" };
 
 const SECTION =
   "bg-card shadow-card ring-foreground/[0.06] grid min-w-0 overflow-hidden rounded-(--radius-card) ring-1 print:rounded-none print:shadow-none print:ring-0";
+
+/** Uma lista e, quando não cabe inteira, quantas linhas faltam e onde estão. */
+function Listed({
+  slug,
+  list: { shown, count },
+  labelledBy,
+}: {
+  slug: string;
+  list: CashListed;
+  labelledBy: string;
+}) {
+  return (
+    <>
+      <CashList slug={slug} payments={shown} labelledBy={labelledBy} />
+      {count > shown.length ? (
+        <p className="text-muted-foreground border-t px-4 py-4 text-sm text-pretty sm:px-6 print:px-0">
+          Aqui estão os {shown.length} mais recentes, de {count}. O total conta todos, e a lista
+          completa está na planilha.
+        </p>
+      ) : null}
+    </>
+  );
+}
 
 export default async function CashPage({
   params,
@@ -50,8 +73,8 @@ export default async function CashPage({
   const slug = academy.slug;
   const { today, timezone } = await getFinanceSettings(academy.id);
   const period = parseCashPeriod(await searchParams, today);
-  const cash = await getCash(academy.id, period, timezone);
-  const totals = cashTotals(cash.payments);
+  const cash = await getCashView(academy.id, period, timezone);
+  const { totals } = cash;
   const when = cashPeriodText(period);
   const custom = period.key === "custom";
   const typed = period.asked ?? period;
@@ -172,8 +195,8 @@ export default async function CashPage({
             </p>
             <p className="text-muted-foreground text-sm">
               {plural(totals.count, "pagamento", "pagamentos")}
-              {cash.reversed.length > 0
-                ? `. ${plural(cash.reversed.length, "estornado não entra", "estornados não entram")} na soma.`
+              {cash.reversed.count > 0
+                ? `. ${plural(cash.reversed.count, "estornado não entra", "estornados não entram")} na soma.`
                 : ""}
             </p>
           </div>
@@ -215,8 +238,8 @@ export default async function CashPage({
         >
           Quem pagou
         </h2>
-        {cash.payments.length > 0 ? (
-          <CashList slug={slug} payments={cash.payments} labelledBy="cash-payments" />
+        {cash.payments.count > 0 ? (
+          <Listed slug={slug} list={cash.payments} labelledBy="cash-payments" />
         ) : (
           <div className="grid justify-items-center gap-1 border-t px-6 py-6 text-center">
             <Beltinho
@@ -235,7 +258,7 @@ export default async function CashPage({
         )}
       </section>
 
-      {cash.reversed.length > 0 ? (
+      {cash.reversed.count > 0 ? (
         <section aria-labelledby="cash-reversed" className={SECTION}>
           <div className="grid gap-1 px-4 py-5 sm:px-6 print:px-0 print:py-2">
             <h2 id="cash-reversed" className="text-xl font-extrabold tracking-[-0.02em]">
@@ -245,11 +268,11 @@ export default async function CashPage({
               O estorno sai do total do dia do pagamento, mesmo quando é feito depois.
             </p>
           </div>
-          <CashList slug={slug} payments={cash.reversed} labelledBy="cash-reversed" />
+          <Listed slug={slug} list={cash.reversed} labelledBy="cash-reversed" />
         </section>
       ) : null}
 
-      {cash.reversedFromBefore.length > 0 ? (
+      {cash.reversedFromBefore.count > 0 ? (
         <section aria-labelledby="cash-reversed-before" className={SECTION}>
           <div className="grid gap-1 px-4 py-5 sm:px-6 print:px-0 print:py-2">
             <h2 id="cash-reversed-before" className="text-xl font-extrabold tracking-[-0.02em]">
@@ -261,11 +284,7 @@ export default async function CashPage({
               devolveu em dinheiro, conte essa saída ao conferir a gaveta.
             </p>
           </div>
-          <CashList
-            slug={slug}
-            payments={cash.reversedFromBefore}
-            labelledBy="cash-reversed-before"
-          />
+          <Listed slug={slug} list={cash.reversedFromBefore} labelledBy="cash-reversed-before" />
         </section>
       ) : null}
     </div>

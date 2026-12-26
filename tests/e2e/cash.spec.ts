@@ -315,7 +315,9 @@ test("o Caixa é de quem vê o Financeiro: o administrador vê, o professor não
   expect(await file.text()).toBe("");
 });
 
-test("mais de 1.000 pagamentos no período: o total e a lista vêm inteiros", async ({ page }) => {
+test("mais de 1.000 pagamentos no período: o total conta todos, e a lista mostra os 200 mais recentes", async ({
+  page,
+}) => {
   test.setTimeout(150_000);
   const id = uniqueSuffix();
   const academy = await createEnrollAcademy(id);
@@ -336,8 +338,25 @@ test("mais de 1.000 pagamentos no período: o total e a lista vêm inteiros", as
   await expect(total(page)).toHaveText("R$ 9.068,75");
   await expect(page.getByText("1250 pagamentos", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("list", { name: "Quem pagou" }).getByRole("listitem")).toHaveCount(
-    1250,
+    200,
   );
+  await expect(
+    page.getByText(
+      "Aqui estão os 200 mais recentes, de 1250. O total conta todos, e a lista completa está na planilha.",
+    ),
+  ).toBeVisible();
+  // A planilha traz as 1.250, e a soma é a da tela.
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Baixar em planilha" }).click(),
+  ]);
+  const lines = readFileSync(await download.path(), "utf8")
+    .trimEnd()
+    .split("\r\n")
+    .slice(1);
+  expect(lines).toHaveLength(1250);
+  const cents = lines.map((line) => /;"(\d+),(\d\d)";;/.exec(line)!);
+  expect(cents.reduce((sum, m) => sum + Number(m[1]! + m[2]!), 0)).toBe(906875);
 });
 
 test("Vence em breve: quem vence em 7 dias, de qualquer mês, com a conversa pronta para cada um", async ({

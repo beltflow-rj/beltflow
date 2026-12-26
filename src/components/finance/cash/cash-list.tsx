@@ -1,3 +1,5 @@
+"use client";
+
 import { Undo2 } from "lucide-react";
 import Link from "next/link";
 
@@ -69,7 +71,10 @@ function CashRow({ slug, payment }: { slug: string; payment: CashPayment }) {
   );
 }
 
-/** Os pagamentos, um por linha. No papel, sem os botões. */
+/**
+ * Os pagamentos, um por linha. No papel, sem os botões. No navegador: cada linha vai uma vez, como dado, e não também
+ * como a tela pronta.
+ */
 export function CashList({
   slug,
   payments,
