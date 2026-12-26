@@ -1293,16 +1293,36 @@ describe("pickHomeSlots (card Chamadas de hoje)", () => {
     expect(keys(pickHomeSlots(day, morning, 5))).toEqual(["k7", "k10", "k12", "k15", "k19"]);
   });
 
-  it("à tarde: aberta primeiro, depois o que está por vir; o que já passou sai do card", () => {
+  it("à tarde: a aberta e a esquecida primeiro, depois o que está por vir; o que já foi feito sai do card", () => {
     const afternoon = new Date("2026-12-18T17:00:00Z"); // 14:00 em São Paulo
-    // Escolhidas: a aberta (12:00), as de 15:00 e 19:00, e a mais cedo das que passaram (07:00).
-    expect(keys(pickHomeSlots(day, afternoon, 4))).toEqual(["k7", "k12", "k15", "k19"]);
-    expect(keys(pickHomeSlots(day, afternoon, 3))).toEqual(["k12", "k15", "k19"]);
+    // Escolhidas: a esquecida (10:00), a aberta (12:00) e as de 15:00 e 19:00. A das 07:00 já foi feita.
+    expect(keys(pickHomeSlots(day, afternoon, 4))).toEqual(["k10", "k12", "k15", "k19"]);
+    expect(keys(pickHomeSlots(day, afternoon, 3))).toEqual(["k10", "k12", "k15"]);
   });
 
   it("aula acontecendo agora conta como por vir", () => {
     const duringTen = new Date("2026-12-18T13:30:00Z"); // 10:30 em São Paulo
     expect(keys(pickHomeSlots(day, duringTen, 2))).toEqual(["k10", "k12"]);
+  });
+
+  it("mais de 4 no dia: a cancelada cede o lugar primeiro, e a esquecida e a de agora ficam", () => {
+    const halfPastTen = new Date("2026-12-18T13:30:00Z"); // 10:30 em São Paulo
+    const full = [
+      ...[at(6, "cancelled"), at(7, "cancelled"), at(8, null), at(9, "closed"), at(10, null)],
+      ...[at(11, "cancelled"), at(18, null), at(19, null), at(20, null)],
+    ];
+    expect(keys(pickHomeSlots(full, halfPastTen, 4))).toEqual(["k8", "k10", "k18", "k19"]);
+    // Com lugar, a feita entra antes das canceladas.
+    expect(keys(pickHomeSlots(full.slice(0, 6), halfPastTen, 4))).toEqual([
+      "k6",
+      "k8",
+      "k9",
+      "k10",
+    ]);
+    // Cinco esquecidas não cabem em 4, e nenhuma some.
+    const night = new Date("2026-12-19T01:00:00Z"); // 22:00 em São Paulo
+    const forgotten = [7, 8, 9, 10, 11].map((hour) => at(hour, null));
+    expect(pickHomeSlots([at(6, "closed"), ...forgotten], night, 4)).toEqual(forgotten);
   });
 
   it("a hora nova de uma aula já respondida só entra se sobra lugar", () => {

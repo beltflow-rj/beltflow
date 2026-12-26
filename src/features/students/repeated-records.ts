@@ -17,6 +17,8 @@ export type RepeatedRecords = {
     details: string;
     /** Outro nome, com o mesmo nascimento e o mesmo responsável. */
     sameGuardian?: true;
+    /** Outro nome, com o mesmo nascimento e o mesmo telefone ou e-mail do próprio aluno. */
+    sameContact?: true;
   }[];
   /** De quem já é o e-mail do responsável, quando algo digitado nele vai se perder. */
   guardian: string | null;
@@ -32,7 +34,7 @@ export function confirmedRecords(formData: FormData): string[] {
 
 /**
  * O aviso de cadastro repetido, das duas telas que cadastram aluno à mão ("Novo aluno" e "Virou
- * aluno"): mesmo nascimento com o mesmo nome ou o mesmo responsável, inclusive arquivado. Avisa e não
+ * aluno"): mesmo nascimento com o mesmo nome, o mesmo responsável ou o mesmo contato do aluno, inclusive arquivado. Avisa e não
  * bloqueia: null quando não há nada parecido ou a pessoa já confirmou estas fichas. Confirmar por ficha, e
  * não com um "sim": a que apareceu depois ainda não foi vista, e o aviso volta.
  *
@@ -45,14 +47,16 @@ export async function repeatedRecordWarning(
   academy: { id: string; slug: string },
   formData: FormData,
   values: Record<string, string>,
-  student: { fullName: string; birthDate: string } | null,
+  student: { fullName: string; birthDate: string; email: string; phone: string } | null,
   guardian:
     { id: string } | { id?: null; fullName: string; email: string; phone: string } | null = null,
 ): Promise<ActionState<RepeatedRecords> | null> {
   const typed = guardian?.id == null ? guardian : null;
   const found = await loadSection(
     Promise.all([
-      student ? findSameStudents(academy.id, student.fullName, student.birthDate, guardian) : [],
+      student
+        ? findSameStudents(academy.id, student.fullName, student.birthDate, guardian, student)
+        : [],
       typed?.email ? findGuardianByEmail(academy.id, typed.email) : null,
     ]),
   );
@@ -82,6 +86,7 @@ export async function repeatedRecordWarning(
         name: s.fullName,
         details: `matrícula ${formatRegistration(s.registrationNumber)}, ${s.archived ? "arquivado" : STUDENT_STATUS_LABELS[s.status].toLowerCase()}`,
         ...(s.sameGuardian ? { sameGuardian: true as const } : {}),
+        ...(s.sameContact ? { sameContact: true as const } : {}),
       })),
       guardian:
         owner && lost.length > 0

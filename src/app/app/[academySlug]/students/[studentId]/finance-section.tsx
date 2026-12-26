@@ -15,12 +15,15 @@ import {
   discountText,
   dueDayText,
   endingPlanText,
+  lastCancelReason,
   lastDayLimits,
   lastEndedPlan,
+  linkToRedo,
   openPlanWarning,
   periodText,
   planLabel,
   type PlanOption,
+  stopShortcut,
   voidNotice,
 } from "@/components/finance/student/view";
 import { VoidPastSubscription } from "@/components/finance/student/void-subscription";
@@ -298,6 +301,7 @@ export function FinanceSection({
   plans,
   timeZone,
   canManage,
+  stopping = false,
 }: {
   slug: string;
   studentId: string;
@@ -307,6 +311,8 @@ export function FinanceSection({
   timeZone: string;
   /** Dono e financeiro (can.manageFinance). O admin só consulta. */
   canManage: boolean;
+  /** Veio de cancelar a mensalidade de quem parou (STOP_PARAM). */
+  stopping?: boolean;
 }) {
   const { current, history, invoices, today } = finance;
   const canSubscribe = canSubscribeStudent(finance.studentStatus, finance.studentArchived);
@@ -330,6 +336,11 @@ export function FinanceSection({
             {warning.fact}
             <WritableOnly>
               {" "}
+              {warning.owed ? (
+                <>
+                  <PlanNotice slug={slug} text={warning.owed} />{" "}
+                </>
+              ) : null}
               <PlanNotice slug={slug} text={warning.next} />
             </WritableOnly>
           </p>
@@ -398,12 +409,15 @@ export function FinanceSection({
                   }
                 : null
             }
+            redo={linkToRedo(finance, plans, timeZone)}
             lastEnded={lastEnded && { endsOn: lastEnded.endsOn, canCorrect: lastDay !== null }}
             plans={plans}
             today={today}
             defaultDueDay={finance.defaultDueDay}
             canSubscribe={canSubscribe}
             plansHref={financePlansPath(slug)}
+            arrival={stopping ? stopShortcut(finance) : null}
+            cancelReason={lastCancelReason(finance, current?.id)}
           />
         ) : (
           <p className="text-muted-foreground text-sm">
@@ -475,6 +489,7 @@ export function FinanceSection({
                           notice={voidNotice(plan, finance)}
                           billedCompetences={plan.billedCompetences}
                           voided={plan.voidedAt !== null}
+                          cancelReason={lastCancelReason(finance, plan.id)}
                         />
                       </>
                     ) : null

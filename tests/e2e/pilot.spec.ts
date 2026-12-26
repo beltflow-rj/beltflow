@@ -319,11 +319,11 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
     const note = (line: number) => importRow(preview, line).locator("[data-import-row-note]");
     await expect(note(2)).toHaveCount(0);
     await expect(note(3)).toHaveText(
-      "Jorge Rocha, (20) 98888-0002, não entra: este e-mail é de Carla Prado, na linha 2.",
+      "Jorge Rocha, (20) 98888-0002, não entra: este e-mail é de Carla Prado, na linha 2. O parentesco que fica, pai, é o de Jorge Rocha: confira o de Carla Prado.",
     );
     await expect(note(4)).toHaveText("O telefone (20) 97777-0003 não entra: vale o da linha 2.");
     await expect(note(5)).toHaveText(
-      "Outra Pessoa, (20) 96666-0004, não entra: este e-mail é de Ficha Menor, que já tem ficha na academia.",
+      "Outra Pessoa, (20) 96666-0004, não entra: este e-mail é de Ficha Menor, que já tem ficha na academia. O parentesco que fica, avó ou avô, é o de Outra Pessoa: confira o de Ficha Menor.",
     );
     await expect(importRow(preview, 6)).toContainText(
       "Telefone do responsável com ramal ou texto junto: deixe só o número, com DDD.",
@@ -345,7 +345,7 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
       Igor: await shownGuardian(importRow(preview, 10)),
     };
     expect(shown.Davi).toBe(`Carla Prado (pai), (20) 99999-0001, ${family}`);
-    expect(shown.Neto).toBe(`Ficha Menor (avó ou avô), +55 (20) 91111-0002, ${record}`);
+    expect(shown.Neto).toBe(`Ficha Menor (avó ou avô), (20) 91111-0002, ${record}`);
     expect(shown.Igor).toBe("Ivo Nunes (pai), (20) 99999-0006");
 
     // O arquivo diz o motivo com a linha, e nada do responsável.
@@ -361,7 +361,7 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
     const result = page.locator("[data-import-result]");
     await expect(result).toBeVisible({ timeout: 30_000 });
     await expect(importRow(result, 3)).toContainText(
-      "Jorge Rocha, (20) 98888-0002, não entrou: este e-mail era de Carla Prado, na linha 2.",
+      "Jorge Rocha, (20) 98888-0002, não entrou: este e-mail era de Carla Prado, na linha 2. O parentesco que ficou, pai, é o de Jorge Rocha: confira o de Carla Prado.",
     );
     const nextStep = result.locator("[data-import-next-step]").first();
     await expect(nextStep).toContainText(
@@ -628,6 +628,46 @@ async function newClass(owner: SupabaseClient<Database>, academyId: string, name
   });
   expect(saved.error, saved.error?.message).toBeNull();
 }
+
+test("nomes todos em maiúsculas entram com as iniciais, e a mesma planilha não cria ninguém em dobro", async ({
+  page,
+}) => {
+  const academy = await createPilotAcademy(uniqueSuffix());
+  const owner = await supabaseAs(academy.ownerEmail, PASSWORD);
+  // Um deles já está na academia, em maiúsculas, de antes desta mudança.
+  psql(`insert into public.students (academy_id, full_name, birth_date, registration_number, data_notice_version, data_notice_confirmed_at)
+    values ('${academy.academyId}', 'CECÍLIA D''ÁVILA', '1991-06-11', 900, '2026-12-provisorio-2', now())`);
+  const sheet = familySheet([
+    ["ARTHUR DA CONCEIÇÃO", KID_BIRTH, "", "MARIA DA CONCEIÇÃO", "Mãe", "(20) 99999-0001", ""],
+    ["bruno e silva", "10/05/1990", "", "", "", "", ""],
+    ["CECÍLIA D'ÁVILA", "11/06/1991", "", "", "", "", ""],
+  ]);
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  await page.goto(importUrl(academy.slug));
+  await uploadSpreadsheet(page, sheet);
+  const preview = previewSection(page);
+  await expect(preview.locator("[data-import-cased-names]")).toContainText(
+    "2 nomes de alunos e 1 de responsável estão todos em maiúsculas ou em minúsculas na planilha.",
+  );
+  await expect(importRow(preview, 2)).toContainText("Arthur da Conceição");
+  await expect(importRow(preview, 2)).toContainText("Responsável: Maria da Conceição (mãe)");
+  await expect(importRow(preview, 4)).toContainText("Já cadastrado (pulado)");
+  await preview.getByRole("button", { name: "Importar 2 alunos" }).click();
+  await expect(page.locator("[data-import-result]")).toBeVisible({ timeout: 30_000 });
+  const names = async (table: "students" | "guardians") =>
+    (await owner.from(table).select("full_name").eq("academy_id", academy.academyId))
+      .data!.map((r) => r.full_name)
+      .toSorted();
+  const students = ["Arthur da Conceição", "Bruno e Silva", "CECÍLIA D'ÁVILA"];
+  expect(await names("students")).toEqual(students);
+  expect(await names("guardians")).toEqual(["Maria da Conceição"]);
+
+  await page.goto(importUrl(academy.slug));
+  await uploadSpreadsheet(page, sheet);
+  for (const line of [2, 3, 4])
+    await expect(importRow(preview, line)).toContainText("Já cadastrado (pulado)");
+  expect(await names("students")).toEqual(students);
+});
 
 // O que apareceu usando o app nas cenas do piloto: a planilha do jeito que o mestre tem.
 test.describe("Sprint 16 — a planilha do jeito que vem", () => {
@@ -1002,7 +1042,7 @@ test.describe("Sprint 16 — a planilha do jeito que vem", () => {
       "O e-mail saiu da ficha de Bruna e foi para Sandra Lima. Confira se não é de Bruna.";
     await expect(note(preview, 4)).toHaveText(teen);
     await expect(note(preview, 6)).toHaveText(
-      "Carlos Nunes, (20) 99999-3014, não entra: este e-mail é de Ficha Antiga, que já tem ficha na academia.",
+      "Carlos Nunes, (20) 99999-3014, não entra: este e-mail é de Ficha Antiga, que já tem ficha na academia. O parentesco que fica, mãe, é o de Carlos Nunes: confira o de Ficha Antiga.",
     );
     await filters.getByRole("button", { name: "Com aviso 4" }).click();
     await expect(importRow(preview, 5)).toHaveCount(0);
@@ -1020,7 +1060,7 @@ test.describe("Sprint 16 — a planilha do jeito que vem", () => {
       `Carlos Nunes (mãe), (20) 99999-3014, ${mail("antiga")}`,
     );
     await expect(note(result, 5)).toHaveText(
-      "Rosa Areiúna, (20) 99999-3010, não entrou: este e-mail era de Jorge Rocha, que já tinha ficha na academia.",
+      "Rosa Areiúna, (20) 99999-3010, não entrou: este e-mail era de Jorge Rocha, que já tinha ficha na academia. O parentesco que ficou, mãe, é o de Rosa Areiúna: confira o de Jorge Rocha.",
     );
     await expect(result.locator('[data-import-next-step="guardians"]')).toContainText(
       `1 aluno ficou com um responsável de outro nome, porque o e-mail era o mesmo: ${name("Ana")}.`,

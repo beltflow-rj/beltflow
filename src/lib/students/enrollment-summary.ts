@@ -48,7 +48,7 @@ export type EnrollmentSummary = {
   entered: string[];
   /** O pedido que não entrou. */
   failed: SummaryLine[];
-  /** Só de quem se matriculou, sem repetir o de cima. */
+  /** De quem se matriculou, sem repetir o de cima, e o contato da criança que o professor cadastrou sem responsável. */
   missing: SummaryLine[];
   /** O que não deu para ler, e com quem é a mensalidade. */
   notes: SummaryLine[];
@@ -232,6 +232,21 @@ export function enrollmentSummary(
     if (readClasses && withoutClass(student) && lost <= 0) missing.push(MISSING_CLASS);
     if (needsPlan && !planLost) missing.push(MISSING_PLAN);
   }
+
+  // O professor não cadastra o responsável, e a ficha ficava sem ninguém para quem ligar.
+  else if (
+    !can.linkGuardians(role) &&
+    guardians.length === 0 &&
+    isMinor(student.birthDate, student.today)
+  )
+    missing.push(
+      step(
+        [
+          "Responsável. Passe ao mestre o nome e o telefone dele, para a academia ter a quem ligar.",
+        ],
+        "Está sem responsável.",
+      ),
+    );
 
   const notes = readClasses ? [] : [UNREAD_CLASSES];
   // Quem veio experimentar lê da mensalidade no outro cartão.

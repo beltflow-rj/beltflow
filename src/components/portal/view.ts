@@ -4,6 +4,7 @@ import {
   type InvoiceDisplayStatus,
   type InvoiceStatus,
 } from "@/lib/finance/domain";
+import { formatBRL } from "@/lib/finance/money";
 import { todayIn } from "@/lib/students/domain";
 
 // Textos e caminhos do portal do aluno e do responsável (Sprint 07a), sem dependência de servidor.
@@ -174,6 +175,29 @@ export function invoiceDisplayStatus(
   overdue: boolean,
 ): InvoiceDisplayStatus {
   return overdue && (status === "open" || status === "partial") ? "overdue" : status;
+}
+
+/** Uma linha para quem tem mais de um filho: o total em aberto e quanto dele já venceu. */
+export function familyOpenText({
+  openCents,
+  overdueCents,
+}: {
+  openCents: number;
+  overdueCents: number;
+}): { total: string; overdue: string | null } {
+  // No celular estreito, o "R$" ficava numa linha e o número na outra.
+  const money = (cents: number) => formatBRL(cents).replace(/\s/, "\u00a0");
+  if (openCents === 0)
+    return { total: "Nenhuma mensalidade em aberto dos seus filhos.", overdue: null };
+  return {
+    total: `Em aberto dos seus filhos: ${money(openCents)}.`,
+    overdue:
+      overdueCents === 0
+        ? "Nada venceu ainda."
+        : overdueCents === openCents
+          ? "Tudo isso já venceu."
+          : `Já venceu: ${money(overdueCents)}.`,
+  };
 }
 
 /** O vencimento ao lado da situação: "Vence em 10/12/2026" ou, já vencida, "Venceu em 10/12/2026". */

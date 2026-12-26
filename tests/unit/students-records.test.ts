@@ -1,5 +1,8 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { RepeatedNotice } from "@/components/students/repeated-notice";
 import type { GuardianLinks, GuardianRecord, SameStudent } from "@/lib/data/students";
 import type { AcademyRole } from "@/lib/permissions/roles";
 
@@ -55,7 +58,7 @@ vi.mock("@/lib/data/students", () => {
     return value;
   };
   return {
-    getAcademySettings: async () => ({ timezone: "America/Sao_Paulo" }),
+    getAcademySettings: async () => ({ timezone: "America/Sao_Paulo", phone: "552133334444" }),
     findSameStudents: () => read(mocks.same),
     findGuardianByEmail: (_academy: string, email: string) => {
       mocks.ownerAskedFor.push(email);
@@ -80,6 +83,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 const actions = await import("@/features/students/actions");
+const { updateSettingsAction } = await import("@/features/academy/actions");
 const { repeatedRecordWarning } = await import("@/features/students/repeated-records");
 const { GENERIC_ERROR, translateDbError } = await import("@/lib/errors");
 const { initialActionState } = await import("@/lib/forms");
@@ -135,6 +139,7 @@ const same = (id: string, changes: Partial<SameStudent> = {}): SameStudent => ({
   status: "active",
   archived: false,
   sameGuardian: false,
+  sameContact: false,
   ...changes,
 });
 
@@ -177,6 +182,21 @@ describe("cadastrar aluno: a ficha repetida avisa e não bloqueia", () => {
       ],
     });
     expect(rpcs()).toEqual([]);
+  });
+
+  it("mesmo nascimento e mesmo telefone, com outro nome: avisa, e deixa seguir", async () => {
+    mocks.same = [same("a", { fullName: "Carlos Eduardo Pacheco", sameContact: true })];
+    const state = await create({ phone: "21988887777" });
+    expect(state.data?.students).toMatchObject([
+      { name: "Carlos Eduardo Pacheco", sameContact: true },
+    ]);
+    const html = renderToStaticMarkup(createElement(RepeatedNotice, { records: state.data! }));
+    expect(html.replace(/<[^>]*>/g, "")).toContain(
+      "Já existe Carlos Eduardo Pacheco, com o mesmo nascimento e o mesmo telefone ou e-mail. Se forem gêmeos, confirme.",
+    );
+    await expect(create({ phone: "21988887777", confirmedSame: "a" })).rejects.toThrow(
+      "NEXT_REDIRECT",
+    );
   });
 
   it("confirmada a ficha mostrada, cadastra; confirmação de outra ficha não vale", async () => {
@@ -262,6 +282,16 @@ describe("editar aluno", () => {
   it("a ficha não mudou: grava", async () => {
     await expect(update(READ_AT)).rejects.toThrow(`NEXT_REDIRECT ${FILE}`);
     expect(rpcs()).toEqual(["update_student"]);
+  });
+
+  it("o telefone gravado com o 55 aparece sem ele, e salvar não muda o gravado", async () => {
+    mocks.version = { updatedAt: READ_AT, belt: null, degree: null, phone: "5521988887777" };
+    await expect(update(READ_AT, { phone: "(21) 98888-7777" })).rejects.toThrow("NEXT_REDIRECT");
+    await expect(update(READ_AT, { phone: "(21) 97777-6666" })).rejects.toThrow("NEXT_REDIRECT");
+    expect(mocks.rpcCalls.map(([, args]) => args.p_phone)).toEqual([
+      "5521988887777",
+      "21977776666",
+    ]);
   });
 
   it.each([
@@ -369,6 +399,9 @@ describe("cadastrar e vincular responsável: a resposta diz quem ficou vinculado
     expect(both).toContain("já era de Rui Lima (fictício)");
     expect(both).toContain("O nome e o telefone digitados não foram salvos.");
     expect(both).toContain("Se for outra pessoa, desvincule");
+    // O mesmo número, gravado com o 55: nada se perdeu.
+    const same = await create(links([]), links([linked({ phone: "5521999990000" })]));
+    expect(same.message).not.toContain("não foi salvo");
     const phone = (await create(links([]), links([linked({ phone: "21888880000" })]))).message!;
     expect(phone).toContain("O telefone digitado não foi salvo.");
     expect(phone).toContain("A ficha continua com (21) 88888-0000");
@@ -477,6 +510,15 @@ describe("cadastrar e vincular responsável: a resposta diz quem ficou vinculado
   });
 });
 
+describe("configurações da academia", () => {
+  it("o telefone gravado com o 55 aparece sem ele, e salvar não muda o gravado", async () => {
+    const values = { name: "Demo", timezone: "America/Sao_Paulo", city: "", state: "" };
+    for (const phone of ["(21) 3333-4444", "(21) 3333-5555"])
+      await updateSettingsAction(ACADEMY.slug, initialActionState, form({ ...values, phone }));
+    expect(mocks.rpcCalls.map(([, args]) => args.p_phone)).toEqual(["552133334444", "2133335555"]);
+  });
+});
+
 describe("editar responsável", () => {
   const FIELDS = { fullName: "Paula Lima (fictícia)", email: "paula@beltflow.test", phone: "" };
   /** A ficha que a tela mostrou ao abrir. */
@@ -516,6 +558,20 @@ describe("editar responsável", () => {
     await expect(save(`${back}&next=//evil.example.com`)).rejects.toThrow(
       new RegExp(`NEXT_REDIRECT /app/${ACADEMY.slug}/students$`),
     );
+  });
+
+  it("o telefone gravado com o 55 aparece sem ele, e salvar não muda o gravado", async () => {
+    const opened = record({ id: GUARDIAN, phone: "5521988887777" });
+    mocks.guardian = opened;
+    const typed = { phone: "(21) 98888-7777" };
+    await expect(update(typed, guardianVersion(opened))).rejects.toThrow("NEXT_REDIRECT");
+    // A resposta se perdeu, e a pessoa mandou de novo: a ficha já está como foi digitada.
+    mocks.guardian = { ...opened, fullName: FIELDS.fullName };
+    await expect(update(typed, guardianVersion(opened))).rejects.toThrow("NEXT_REDIRECT");
+    expect(mocks.rpcCalls.map(([, args]) => args.p_phone)).toEqual([
+      "5521988887777",
+      "5521988887777",
+    ]);
   });
 
   // "Não quer mensagens" e o acesso ao portal ficam na mesma tela e mudam só a data da ficha.
@@ -597,5 +653,17 @@ it("menor sem responsável legal: o passo a passo é só para quem vincula", () 
   // O professor e o financeiro leem quem resolve, e não um passo que a tela não oferece.
   expect(noLegalGuardianMessage(false)).toBe(
     "Menor de 18 anos sem responsável legal. Ele só fica ativo depois que o dono ou um administrador vincular o responsável legal.",
+  );
+});
+
+it("menor com alguém na ficha, mas sem a marca: o aviso diz quem é e onde marcar", () => {
+  expect(noLegalGuardianMessage(true, ["Luciana Prado"])).toBe(
+    "Menor de 18 anos: Luciana Prado já está na ficha, mas sem a marca de responsável legal. Se é quem decide pelo aluno, toque em Mudar parentesco, marque “É responsável legal pelo aluno” e salve. Depois, mude o status para Ativo.",
+  );
+  expect(noLegalGuardianMessage(true, ["Luciana Prado", "Rui Lima"])).toBe(
+    "Menor de 18 anos: Luciana Prado e Rui Lima já estão na ficha, mas sem a marca de responsável legal. Em quem decide pelo aluno, toque em Mudar parentesco, marque “É responsável legal pelo aluno” e salve. Depois, mude o status para Ativo.",
+  );
+  expect(noLegalGuardianMessage(false, ["Luciana Prado"])).toBe(
+    "Menor de 18 anos: Luciana Prado já está na ficha, mas sem a marca de responsável legal. O aluno só fica ativo depois que o dono ou um administrador puser a marca.",
   );
 });

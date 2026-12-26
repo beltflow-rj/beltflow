@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  formatWhatsapp,
   normalizeInstagram,
   normalizeWhatsapp,
   whatsappField,
@@ -78,6 +77,23 @@ describe("normalização do editor", () => {
     expect(normalizeWhatsapp("+56 9 1234 5678")).toBe("56912345678");
     expect(normalizeWhatsapp(whatsappField("56912345678"))).toBe("56912345678");
     expect(whatsappField("21 9")).toBe("21 9");
+    // O daqui aparece como em todas as telas, e salvar de novo devolve o mesmo número.
+    for (const [stored, shown] of [
+      ["5521999990000", "(21) 99999-0000"],
+      ["552133334444", "(21) 3333-4444"],
+      ["5555999990000", "(55) 99999-0000"],
+      // Com um dígito a mais, sem o + o 55 se perderia.
+      ["5521333344442", "+5521333344442"],
+      // De fora, com o tamanho de um número daqui: sem o + parecia o DDD 12.
+      ["12125551234", "+12125551234"],
+      ["34912345678", "+34912345678"],
+      ["4930123456", "+4930123456"],
+      // Tem o 55 e não é número daqui: o celular começa com 9.
+      ["5512125551234", "+5512125551234"],
+    ] as const) {
+      expect(whatsappField(stored)).toBe(shown);
+      expect(normalizeWhatsapp(shown)).toBe(stored);
+    }
     expect(whatsappField(null)).toBe("");
     expect(normalizeWhatsapp("999990000")).toBe("999990000");
   });
@@ -87,12 +103,6 @@ describe("normalização do editor", () => {
       "academia_demo",
     );
     expect(normalizeInstagram("  academia ")).toBe("academia");
-  });
-  it("WhatsApp formatado para leitura", () => {
-    expect(formatWhatsapp("5521999990000")).toBe("+55 21 99999-0000");
-    expect(formatWhatsapp("552133334444")).toBe("+55 21 3333-4444");
-    expect(formatWhatsapp("14155550100")).toBe("+14155550100");
-    expect(formatWhatsapp(null)).toBeNull();
   });
   it("caminho público", () => {
     expect(publicSitePath("academia-demo")).toBe("/a/academia-demo");

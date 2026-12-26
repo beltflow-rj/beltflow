@@ -23,6 +23,8 @@ export const rollPath = (slug: string, sessionId: string) => `/app/${slug}/atten
 /** Na leitura da chamada aberta (GET <chamada>/marks), quem abriu a tela. Fora do endereço, que vai para os registros. */
 export const ROLL_USER_HEADER = "x-roll-user";
 
+/** Novo aluno, já com "Veio experimentar" marcado. */
+export const newTrialStudentPath = (slug: string) => `/app/${slug}/students/new?situation=trial`;
 export const studentPath = (slug: string, studentId: string) =>
   `/app/${slug}/students/${studentId}`;
 

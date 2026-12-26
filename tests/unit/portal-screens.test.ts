@@ -37,6 +37,7 @@ vi.mock("@/lib/auth/portal", () => ({
 vi.mock("@/lib/data/portal", () => ({
   getPortalOverview: async () => ({}),
   listPortalAnnouncements: async () => [],
+  getFamilyOpen: async () => null,
 }));
 vi.mock("@/components/portal/home", async () => {
   const { portalGreeting } = await import("@/components/portal/view");
@@ -47,6 +48,7 @@ vi.mock("@/components/portal/home", async () => {
 
 const { default: PortalHomePage } = await import("@/app/portal/[academySlug]/page");
 const { default: PortalAcademyNotFound } = await import("@/app/portal/[academySlug]/not-found");
+const { FamilyOpenLine } = await import("@/components/portal/family-open");
 const { PortalInvoices } = await import("@/components/portal/invoice-list");
 
 beforeEach(() => {
@@ -75,6 +77,28 @@ describe("página não encontrada dentro do portal", () => {
     const html = renderToStaticMarkup(createElement(PortalAcademyNotFound));
     expect(html).toMatch(/<a href="\/portal"[^>]*>.*Voltar ao portal<\/a>/);
     expect(html).not.toContain('href="/portal/demo"');
+  });
+});
+
+describe("o total em aberto de quem tem mais de um filho", () => {
+  const line = (value: { openCents: number; overdueCents: number } | null) =>
+    renderToStaticMarkup(createElement(FamilyOpenLine, { family: { ok: true, value } })).replace(
+      /<[^>]+>/g,
+      "",
+    );
+  it.each([
+    ["nada vencido", 36000, 0, "Em aberto dos seus filhos: R$ 360,00. Nada venceu ainda."],
+    ["parte", 36000, 12000, "Em aberto dos seus filhos: R$ 360,00. Já venceu: R$ 120,00."],
+    ["tudo", 36000, 36000, "Em aberto dos seus filhos: R$ 360,00. Tudo isso já venceu."],
+    ["zero", 0, 0, "Nenhuma mensalidade em aberto dos seus filhos."],
+  ])("%s", (_, openCents, overdueCents, text) => {
+    expect(line({ openCents, overdueCents }).replaceAll("\u00a0", " ")).toBe(text);
+  });
+  it("um filho só: sem a linha; soma que falhou: diz, e não some", () => {
+    expect(line(null)).toBe("");
+    expect(
+      renderToStaticMarkup(createElement(FamilyOpenLine, { family: { ok: false } })),
+    ).toContain("Não foi possível somar agora");
   });
 });
 

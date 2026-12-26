@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   permissions: [] as string[],
   linked: false,
   alerts: [] as unknown[],
+  missed: new Map<string, unknown[]>(),
   /** De quem a página perguntou a ficha: [academia, vínculo]. */
   asked: [] as unknown[][],
 }));
@@ -45,10 +46,19 @@ vi.mock("@/lib/data/academies", () => ({
 vi.mock("@/lib/data/students", () => ({
   getAcademySettings: async () => ({ timezone: "America/Sao_Paulo" }),
 }));
+vi.mock("@/lib/data/alert-missed-rolls", () => ({
+  missedRollsOfAlerts: async () => mocks.missed,
+}));
 vi.mock("@/lib/data/actions", () => ({
   refreshAlerts: async () => null,
   refreshGraduationAlerts: async () => null,
   listAlerts: async () => mocks.alerts,
+  alertCounts: async () => {
+    const open = mocks.alerts as { kind: string; status: string }[];
+    const of = (ready: boolean) =>
+      open.filter((a) => a.status === "open" && (a.kind === "graduation_ready") === ready).length;
+    return { byKind: { graduation_ready: of(true) }, total: open.length, pressing: of(false) };
+  },
   getMessageTemplates: async () => ({}),
   hasInstructorProfile: async (...args: unknown[]) => {
     mocks.asked.push(args);
@@ -100,6 +110,7 @@ beforeEach(() => {
   mocks.permissions = [];
   mocks.linked = false;
   mocks.alerts = [];
+  mocks.missed = new Map();
   mocks.asked = [];
 });
 
@@ -115,7 +126,7 @@ describe("professor sem a ficha ligada ao acesso", () => {
   it("com aviso de outro tipo: conta o que há e continua dizendo o que falta", async () => {
     mocks.alerts = [certificate];
     const seen = await open();
-    expect(seen).toContain("1 aviso pedindo ação.");
+    expect(seen).toContain("1 aviso pede ação.");
     expect(seen).toContain("Ana (fictícia)");
     expect(seen).toContain(MISSING);
   });
@@ -169,5 +180,76 @@ describe("quem vê tudo o que lhe cabe", () => {
     expect(await open()).toContain(
       `Tudo em dia por aqui O app olha ${watched}. Quando algo pedir ação, aparece aqui.`,
     );
+  });
+});
+
+describe("prontos para avaliação", () => {
+  const ready = (n: number, adult = false) => ({
+    ...certificate,
+    id: `aaaaaaaa-0000-4000-8000-0000000001${n}`,
+    kind: "graduation_ready",
+    subjectName: `Aluno ${n}`,
+    details: { adultTransition: adult },
+  });
+
+  it("em Todos, uma linha só, com a quantidade e o link; no filtro, um por um", async () => {
+    Object.assign(mocks, { role: "owner", alerts: [certificate, ready(10), ready(11, true)] });
+    const html = async (search: Record<string, string> = {}) =>
+      renderToStaticMarkup(
+        await ActionsPage({
+          params: Promise.resolve({ academySlug: ACADEMY.slug }),
+          searchParams: Promise.resolve(search),
+        }),
+      );
+    const all = await html();
+    expect(all).toContain("1 aviso pede ação. 2 alunos prontos para avaliação.");
+    expect(all).toContain("2 alunos cumprem os critérios de graduação. A avaliação é do mestre.");
+    expect(all).toMatch(/<a[^>]*href="\/app\/academia-a\/graduation"[^>]*>Ver em Graduações/);
+    expect(all).not.toMatch(/Aluno 1[01]/);
+    expect(all).toContain("Ana (fictícia)");
+    const one = await html({ kind: "graduation_ready" });
+    expect(one).toContain("Aluno 10");
+    expect(one).toContain("Aluno 11");
+  });
+});
+
+describe("aviso de sumiço com aula da turma sem chamada", () => {
+  const roll = { className: "Feminino", sessionDate: "2026-12-26", action: "open" };
+  const absence = {
+    ...certificate,
+    kind: "absence_short",
+    subjectName: "Mônica Prestes (fictícia)",
+    details: { days: 7, lastPresentOn: "2026-12-21" },
+  };
+  const card = async (rolls: object[]) => {
+    Object.assign(mocks, {
+      ...{ role: "owner", alerts: [absence], missed: new Map([[absence.id, rolls]]) },
+    });
+    return renderToStaticMarkup(
+      await ActionsPage({
+        params: Promise.resolve({ academySlug: ACADEMY.slug }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+  };
+
+  it("diz qual aula, com o caminho para fazer a chamada, antes de oferecer a mensagem", async () => {
+    const html = await card([roll]);
+    const text =
+      "A aula de Feminino de sábado, 26/12, ficou sem chamada. Antes de escrever, confira se Mônica treinou.";
+    expect(html).toContain(text);
+    expect(html).toMatch(
+      /<a[^>]*href="\/app\/academia-a\/attendance\?date=2026-12-26"[^>]*>Fazer a chamada<\/a>/,
+    );
+    expect(html.indexOf(text)).toBeLessThan(html.indexOf("Registrar contato"));
+    expect(await card([roll, roll])).toContain(
+      "2 aulas da turma ficaram sem chamada desde então. A mais recente é a de Feminino de sábado, 26/12.",
+    );
+  });
+
+  it("o professor fora do prazo não recebe o caminho, e sim a quem pedir", async () => {
+    const html = await card([{ ...roll, action: "expired" }]);
+    expect(html).toContain("Peça ao dono ou a um administrador para abrir.");
+    expect(html).not.toContain("Fazer a chamada");
   });
 });

@@ -159,7 +159,7 @@ A revisão em 4 lentes, com verificação adversarial, confirmou 1 achado médio
 | E-mail | `CHECK` mais estrito, que fecha injeção de parâmetros em links `mailto:` (`?bcc=`), com até 254 caracteres |
 | Versão do texto de ciência | Formato curto e controlado, sem texto livre |
 | Grau sem faixa; matrícula antes do nascimento | Recusados pelo banco. A matrícula no futuro é recusada na ação, no fuso da academia; na importação, também no banco (revisão geral, 22/12/2026) |
-| "Responsável legal" ao vincular | Começa desmarcado: a pessoa precisa afirmar que quem está vinculando é responsável legal |
+| "Responsável legal" ao vincular | Começa desmarcado: a pessoa precisa afirmar que quem está vinculando é responsável legal. *(Mudou em 25/12/2026: Y2)* |
 | Lista de responsáveis enviada à ficha | Só `id` e um rótulo (nome e telefone), não o diretório com e-mails |
 | Página da lista além da última | Redireciona para a última página válida, sem erro |
 | Telefones sintéticos | DDD 20 (não atribuído no Brasil) no seed e nos testes |
@@ -844,6 +844,40 @@ Escolhas de detalhe do contrato, tomadas sem ele; **a confirmar**:
 | S12 | Com aula hoje, o destaque e a agenda vêm **antes de Primeiros passos** na Visão geral. Sem aula hoje, a lista continua na frente | No celular, a lista empurrava o dia para fora da primeira tela, bem no primeiro mês |
 | S13 | A marcação recusada **só porque a academia estava suspensa** fica guardada na aba por até 12 horas, e sai quando a academia volta e a chamada é aberta de novo, se ninguém mudou aquele aluno | Antes ela se perdia, e a tela mandava tentar de novo sem adiantar |
 
+## Ensaio do cadastro com 90 alunos (25/12/2026, tomadas sem o fundador; **a confirmar**)
+| # | Decisão | Por quê |
+|---|---|---|
+| Y1 | Depois de **Anular ligação**, "Ligar a um plano" traz o plano, a data de início e o vencimento da ligação anulada, e diz que vieram dela. Só da última, por até **7 dias** e sem outra ligação feita depois. O desconto não vem | Em branco, a cobrança começava no dia do cadastro, e o vencimento mudava sem aviso. Depois de uma semana, a data antiga cobraria os meses do meio |
+| Y2 | Com **Mãe, Pai ou Responsável legal**, a caixa "É responsável legal" vem marcada, à vista e desmarcável, na ficha e no aluno novo. Quem mexeu nela não vê a escolha mudar. Muda a Sprint 02, em que ela começava sempre desmarcada. Virou aluno fica como estava (P5) | A mãe cadastrada pela ficha não liberava o "Ativo", e a tela não dizia por quê. É a conta que a planilha já fazia |
+| Y3 | E-mail de duas pessoas na planilha: a linha diz de quem é o parentesco que fica. Só aviso | Quem fica na ficha é uma pessoa, e o parentesco gravado é o da outra |
+| Y4 | Nome **todo** em maiúsculas, ou todo em minúsculas, entra na importação com as iniciais maiúsculas. Nome misto não muda, nem o de quem já está cadastrado | Ele vai para a chamada e para o certificado. **Custo:** sigla e nome estrangeiro podem pedir acerto na ficha |
+| Y5 | Turma de todas as idades com idade marcada mostra só a idade | "Todas as idades, 5 a 12 anos" se contradiz |
+| Y6 | "Mestre", na saudação, só para o dono. Muda o design v2 | No Jiu-Jitsu, professor nem sempre é mestre |
+| Y7 | Telefone daqui aparece sem o +55 em todas as telas. O número gravado não muda, nem ao salvar a ficha, e os links também não | A mesma lista misturava os dois formatos |
+
+## Ensaio da primeira semana: mestre e professores (25/12/2026, tomadas sem o fundador; **a confirmar**)
+| # | Decisão | Por quê |
+|---|---|---|
+| W1 | "Pronto para avaliação" nunca é o aviso do destaque nem entra em "mais N avisos": tem uma frase própria na Visão geral e uma linha só em Ações. O contador do menu também não soma; o de Todos, em Ações, soma | Eram 56 no primeiro dia, e o mestre deixava de olhar os outros |
+| W2 | Aviso desligado em Prazos e mensagens some na hora, também o já aberto, e volta ao religar | O banco só deixava de abrir novos. O corte é na leitura, e nada é apagado |
+| W3 | Aula de hoje que acabou sem chamada vem antes de qualquer aviso e da próxima aula. O professor vê só as dele, e também as de outro dia ainda no prazo de 48 horas, com a data. A regra S2 continua na frente. Muda a ordem da Sprint 08 | A frase só aparecia para quem não tinha aviso nenhum |
+| W4 | A aula de quem vê vem antes das outras, também para o dono e o administrador que dão aula. A de outro professor leva o nome dele | O botão do dono abria a chamada de outro, sem dizer de quem era |
+| W5 | O aviso de sumiço diz quando a turma do aluno tem aula sem chamada no período, por até 30 dias | Quem treinou recebeu "sentimos sua falta" |
+| W6 | A busca de Alunos acha pelo nome e pelo telefone do responsável, para os quatro papéis, que já o veem na ficha. Telefone, só com 8 dígitos ou mais | Número curto pode ser a matrícula |
+| W7 | **Para completar** inclui o menor sem responsável legal, em qualquer status menos cancelado. O administrador também vê. Muda a S9, que era só o Ativo | Uma criança treinou sem a academia ter para quem ligar. **Custo:** a experimental que não voltou fica na lista até ser arquivada ou cancelada |
+| W8 | Novo aluno avisa também com o mesmo nascimento e o mesmo telefone ou e-mail do aluno. Avisa e deixa seguir | O adulto não tem responsável, e só o nome contava |
+| W9 | Ao fechar, se quem fecha tem ficha de professor e a aula está no nome de outro, a tela pergunta quem deu a aula. Vale também para o dono. Nunca troca sozinha | A aula do substituto ficava no nome errado |
+| W10 | A opção de certificado de grau continua desligada, e a tela diz com quem pedir | É a D-S6-2. Só faltava dizer |
+| W11 | **Quem parou e ainda deve:** no mês, um cartão lista afastado, inativo, cancelado e arquivado com mensalidade em aberto. O administrador também vê. Nada é cancelado sozinho | Três pessoas saíram no ensaio, e a cobrança só apareceu para quem abriu a ficha |
+| W12 | Trocar um plano que ainda não começou são dois passos guiados: anular e ligar o novo, com o mesmo início e vencimento. O desconto se escolhe de novo | A tela sugeria uma data que ela mesma recusava. **Custo:** quem para no meio deixa o aluno sem plano, e a tela avisa |
+| W13 | A prévia de gerar mensalidades mostra os nomes: até 10 à vista, e mais que isso em "Ver nomes" | "1 mensalidade será gerada", sem dizer de quem |
+| W14 | No portal, a mensalidade cancelada some quando há outra valendo no mês, e quem tem mais de um filho vê o total em aberto deles | A mãe lia o mesmo mês duas vezes, e somava de cabeça |
+| W15 | Depois de criar a conta: "Agora, abra o seu e-mail", igual para quem já tinha conta | A tela não dizia o próximo passo, e não pode revelar quem tem conta |
+| W16 | Criar conta e Esqueci minha senha levam **2 segundos ou pouco mais** para todos | O tempo dizia quem tem conta. **Custo:** a espera. Se o e-mail demorar mais que isso, a resposta sai aos 4 segundos |
+| W17 | Link de confirmar o e-mail já usado, com uma conta aberta no aparelho: uma tela diz qual é ela, com Continuar e Sair | Seguir calado deixava a pessoa na conta de outra da casa |
+| W18 | Ligação anulada com o motivo "Troca de plano…" não traz o plano de volta. Muda a Y1 | Quem parava a troca no meio a desfazia sem ver. Quem escreve outro motivo continua com o plano escolhido: o banco só guarda o motivo |
+| W19 | A chamada esquecida de hoje, quando é uma só e sem dúvida, abre direto do destaque | Eram dois passos, e a lista abria em outra aula |
+
 ## Quem pede para ver os próprios dados (25/12/2026, tomadas sem o fundador; **a confirmar**)
 | # | Decisão | Por quê |
 |---|---|---|
@@ -887,3 +921,10 @@ O teto de gasto é dele: `docs/FOUNDER_CHECKLIST.md`, item 8c.
 | V2 | Mudança que quebra a versão antiga sai em duas publicações, com 7 dias entre elas: primeiro acrescenta, depois tira o velho | Sete dias é a idade máxima da Skew Protection (passo 4.2b do roteiro), contada da criação da versão, e não da troca. **Custo:** na primeira correção do piloto (subida em 05/02, aula em 15/02) ela já terá vencido, e a tela aberta pode falhar até recarregar. **Alternativa:** aumentar a idade na Vercel, e esta espera junto |
 | V3 | Valor novo numa lista e segundo vínculo entre duas tabelas não barram: o teste manda conferir. Vínculo que some, troca de nome ou vira um para um **barra** | Os dois primeiros só quebram se a versão antiga ler aquilo, e o arquivo de tipos não diz se lê. O vínculo perdido é como a coluna perdida: quebra quem o usa |
 | V4 | A migration da correção urgente leva um número entre o da última da produção e o da primeira pendente do `develop`, e sai com um teste pgTAP. No mesmo dia, a correção vai também para dentro da pendente que refaz a mesma função. Na produção, `--include-all` nunca | Ensaiado em 25/12/2026: com o número depois, o CLI recusa a do `develop`, e o `--include-all` roda a antiga por cima da correção, sem o CI perceber. E a pendente que refaz a função apaga a correção na publicação seguinte: só o teste pgTAP acusa |
+
+## Pagamentos (26/12/2026, **decisão do fundador**)
+| # | Decisão | O que muda |
+|---|---|---|
+| PG1 | **A BeltFlow não é meio de pagamento dos alunos.** O dinheiro vai direto para a academia, e a equipe dela dá baixa no app | Sai de cogitação o pagamento de aluno pelo portal. O app não guarda chave Pix para cobrar nem repassa dinheiro |
+| PG2 | **A assinatura das academias será cobrada pela Stripe** (Sprint 09b, depois do piloto). Fecha a D-S9-10 | Conta da Stripe só da BeltFlow, criada pelo fundador. A Stripe entra na lista de suboperadores do contrato. **Conferido em 26/12/2026 na documentação dela:** conta brasileira aceita Pix só avulso, e o Pix Automático não está disponível. Assinatura que se renova sozinha é no cartão; no Pix, a academia paga cada mês. Taxas a conferir na contratação |
+| PG3 | **Quem dá baixa:** o dono, o financeiro **e os professores que o dono liberar** | Muda a regra da Sprint 05 só para o professor liberado. Entra na Sprint 19c: ele registra e vê o que ele mesmo recebeu, sem totais, caixa nem estorno |

@@ -332,14 +332,15 @@ test("cadastro feito pela BeltFlow: do convite à remoção do acesso", async ({
         await undoForm.getByRole("button", { name: "Confirmar anulação" }).click();
         await expect(section.getByRole("status")).toHaveText("Ligação anulada.");
         await section.getByRole("button", { name: "Ligar a um plano" }).click();
+        // Só falta o desconto: o plano, a data e o vencimento vieram da ligação anulada.
         const link = section.getByRole("form", { name: "Ligar a um plano" });
-        await link
-          .getByLabel("Plano", { exact: true })
-          .selectOption({ label: "Adulto mensal (R$ 180,00)" });
-        await link.getByLabel("Começa em").fill(next);
+        await expect(
+          link.getByLabel("Plano", { exact: true }).locator("option:checked"),
+        ).toHaveText("Adulto mensal (R$ 180,00)");
+        await expect(link.getByLabel("Começa em")).toHaveValue(next);
+        await expect(link.getByLabel("Dia de vencimento (opcional)")).toHaveValue("10");
         await link.getByLabel("Desconto", { exact: true }).selectOption(discount);
         if (discount === "fixed") await link.getByLabel("Desconto em reais").fill("30,00");
-        await link.getByLabel("Dia de vencimento (opcional)").fill("10");
         await expect(link).toContainText(`Valor previsto da mensalidade: ${price}`);
         await link.getByRole("button", { name: "Ligar ao plano" }).click();
         await expect(section.getByRole("status")).toHaveText("Plano do aluno salvo.");

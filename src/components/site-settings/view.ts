@@ -1,4 +1,4 @@
-import { onlyDigits, withBrazilCode } from "@/lib/students/domain";
+import { formatPhoneBR, withBrazilCode } from "@/lib/students/domain";
 
 // Apresentação do site da academia do lado da equipe (Sprint 07b): estado da publicação, o que
 // falta para o site ficar bom e os limites do editor da equipe BeltFlow. Quem decide é o banco
@@ -84,9 +84,16 @@ export function normalizeWhatsapp(value: string): string {
   return withBrazilCode(value);
 }
 
-/** O número guardado, no campo de edição: com o "+", para salvar de novo não mexer no DDI. */
+/**
+ * O número guardado, no campo de edição: o daqui como nas outras telas, porque o 55 volta sozinho ao salvar. O resto
+ * vai com o "+", para salvar de novo não mexer no DDI. Daqui é só o que tem o 55 gravado: 12125551234 é de Nova York, e
+ * tem os 11 dígitos de um celular do DDD 12.
+ */
 export function whatsappField(value: string | null | undefined): string {
-  return /^\d+$/.test(value ?? "") ? `+${value}` : (value ?? "");
+  if (!value || !/^\d+$/.test(value)) return value ?? "";
+  const local = formatPhoneBR(value);
+  const ours = /^55\d{10,11}$/.test(value) && normalizeWhatsapp(local) === value;
+  return ours ? local : `+${value}`;
 }
 
 /** Instagram: só o usuário, sem @ nem endereço (aceita colar o link do perfil). */
@@ -96,14 +103,6 @@ export function normalizeInstagram(value: string): string {
     .replace(/^https?:\/\/(www\.)?instagram\.com\//i, "")
     .replace(/^@/, "");
   return user.split(/[/?#]/, 1)[0]!;
-}
-
-/** "+55 21 99999-0000" a partir dos dígitos com DDI, para mostrar; o resto aparece como veio. */
-export function formatWhatsapp(value: string | null | undefined): string | null {
-  const digits = onlyDigits(value);
-  if (!digits) return null;
-  const m = /^55(\d{2})(\d{4,5})(\d{4})$/.exec(digits);
-  return m ? `+55 ${m[1]} ${m[2]}-${m[3]}` : `+${digits}`;
 }
 
 /** Tela do site na área da equipe (Configurações). */

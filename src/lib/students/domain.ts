@@ -24,6 +24,18 @@ export const RELATIONSHIP_LABELS: Record<GuardianRelationship, string> = {
   other: "Outro",
 };
 
+/** Só mãe, pai e responsável legal contam como responsável legal (decisão da rodada de correções). */
+export const LEGAL_RELATIONSHIPS: readonly string[] = ["mother", "father", "legal_guardian"];
+
+/**
+ * A caixa "É responsável legal" depois de escolher o parentesco, com a mesma conta da planilha. Quando a pessoa já
+ * marcou ou desmarcou por conta própria (`chosen`), fica como ela deixou.
+ */
+export const legalMark = (
+  relationship: string,
+  { marked, chosen }: { marked: boolean; chosen: boolean },
+): boolean => (chosen ? marked : LEGAL_RELATIONSHIPS.includes(relationship));
+
 /** Faixas na ordem de exibição, com o hex do sistema de graduação (brand/tokens). */
 export const BELTS: {
   value: BeltColor;
@@ -177,16 +189,22 @@ function splitCountryCode(digits: string): { country: boolean; local: string } {
   return { country, local: country ? digits.slice(2) : digits };
 }
 
-/** Formata telefone BR para exibição: (21) 99999-0000, (21) 3333-4444 ou +55 (21) 99999-0000. */
+/** Telefone BR para exibição, com ou sem o 55 gravado: (21) 99999-0000 ou (21) 3333-4444. */
 export function formatPhoneBR(value: string | null | undefined): string {
   const d = phoneDigits(value);
-  const { country, local } = splitCountryCode(d);
-  const prefix = country ? "+55 " : "";
-  if (local.length === 11)
-    return `${prefix}(${local.slice(0, 2)}) ${local.slice(2, 7)}-${local.slice(7)}`;
-  if (local.length === 10)
-    return `${prefix}(${local.slice(0, 2)}) ${local.slice(2, 6)}-${local.slice(6)}`;
+  const { local } = splitCountryCode(d);
+  if (local.length === 11) return `(${local.slice(0, 2)}) ${local.slice(2, 7)}-${local.slice(7)}`;
+  if (local.length === 10) return `(${local.slice(0, 2)}) ${local.slice(2, 6)}-${local.slice(6)}`;
   return d;
+}
+
+/**
+ * O número a gravar por uma tela que mostrou o que já existe: o mesmo número continua como está gravado, com o 55 que
+ * a tela não mostra (formatPhoneBR). Outro número vai como foi digitado.
+ */
+export function keepBrazilCode(typed: string, stored: string | null | undefined): string {
+  const { country, local } = splitCountryCode(stored ?? "");
+  return stored && country && local === typed ? stored : typed;
 }
 
 /**

@@ -1,4 +1,4 @@
-import { formatPhoneBR, nameKey } from "./domain";
+import { formatPhoneBR, nameKey, withBrazilCode } from "./domain";
 
 // Quem ficou vinculado, na resposta de "Cadastrar e vincular". O banco usa a ficha que a academia já
 // tem com o mesmo e-mail e não repete o responsável que o aluno já tem com o mesmo nome. Nos dois
@@ -13,9 +13,16 @@ export const EMAIL_ALREADY_LINKED_MESSAGE =
 
 /**
  * Menor que não pode ficar ativo. O professor e o financeiro não vinculam: para eles, o texto diz quem
- * vincula, e não um passo que a tela não oferece.
+ * vincula, e não um passo que a tela não oferece. `linked`: quem já está na ficha, sem a marca de responsável legal.
  */
-export function noLegalGuardianMessage(canLink: boolean): string {
+export function noLegalGuardianMessage(canLink: boolean, linked: readonly string[] = []): string {
+  if (linked.length > 0) {
+    const one = linked.length === 1;
+    const who = `Menor de 18 anos: ${new Intl.ListFormat("pt-BR").format(linked)} já ${one ? "está" : "estão"} na ficha, mas sem a marca de responsável legal.`;
+    return canLink
+      ? `${who} ${one ? "Se é quem" : "Em quem"} decide pelo aluno, toque em Mudar parentesco, marque “É responsável legal pelo aluno” e salve. Depois, mude o status para Ativo.`
+      : `${who} O aluno só fica ativo depois que o dono ou um administrador puser a marca.`;
+  }
   const next = canLink
     ? "Para ele ficar ativo, vincule o responsável legal e depois mude o status para Ativo."
     : "Ele só fica ativo depois que o dono ou um administrador vincular o responsável legal.";
@@ -37,7 +44,11 @@ export function lostFields(
 ): ("nome" | "telefone")[] {
   const lost: ("nome" | "telefone")[] = [];
   if (nameKey(typed.fullName) !== nameKey(record.fullName)) lost.push("nome");
-  if (typed.phone !== "" && record.phone !== null && typed.phone !== record.phone)
+  if (
+    typed.phone !== "" &&
+    record.phone !== null &&
+    withBrazilCode(typed.phone) !== withBrazilCode(record.phone)
+  )
     lost.push("telefone");
   return lost;
 }

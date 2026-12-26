@@ -6,6 +6,13 @@
 export const financePath = (slug: string, month?: string) =>
   month ? `/app/${slug}/finance?month=${month}` : `/app/${slug}/finance`;
 
+/** O parâmetro da ficha que abre o formulário que para a cobrança (stopShortcut). Não leva nada do aluno. */
+export const STOP_PARAM = "parar";
+
+/** A ligação do plano, na ficha de quem parou e teve a mensalidade cancelada. */
+export const stopChargingPath = (slug: string, studentId: string) =>
+  `/app/${slug}/students/${studentId}?${STOP_PARAM}=1#plano-atual`;
+
 /** Vários pagamentos de uma vez. */
 export const batchPaymentsPath = (slug: string) => `/app/${slug}/finance/payments`;
 

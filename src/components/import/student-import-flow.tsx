@@ -1134,6 +1134,22 @@ function UnusedColumnsNotice({ data }: { data: ImportPreviewData }) {
   );
 }
 
+/** "5 nomes de alunos e 2 de responsáveis estão todos em maiúsculas ou em minúsculas na planilha. ..." */
+function RecasedNotice({ recased: { students, guardians } }: Pick<SheetChecks, "recased">) {
+  const total = students + guardians;
+  if (total === 0) return null;
+  const student = `${n(students)} ${students === 1 ? "nome de aluno" : "nomes de alunos"}`;
+  const guardian = `${n(guardians)} ${students > 0 ? "" : guardians === 1 ? "nome " : "nomes "}de ${guardians === 1 ? "responsável" : "responsáveis"}`;
+  const who = listText([...(students > 0 ? [student] : []), ...(guardians > 0 ? [guardian] : [])]);
+  return (
+    <ImportNote data-import-cased-names>
+      {who} {total === 1 ? "está todo" : "estão todos"} em maiúsculas ou em minúsculas na planilha.{" "}
+      {total === 1 ? "Ele entra" : "Eles entram"} só com as iniciais maiúsculas, como na lista
+      abaixo.
+    </ImportNote>
+  );
+}
+
 /** "12 linhas estão sem data de matrícula. Os alunos entram com a data de hoje e contam como..." */
 function MissingEnrollmentNotice({ data }: { data: ImportPreviewData }) {
   const notice = missingEnrollmentNotice(
@@ -1289,6 +1305,7 @@ export function PreviewStep({
         <RepeatedEmailsNotice emails={checks.emails} lineOf={lineIn(data)} />
         <ExampleNotice line={data.exampleLine} />
         <UnusedColumnsNotice data={data} />
+        <RecasedNotice recased={checks.recased} />
         <MissingEnrollmentNotice data={data} />
 
         {empty ? null : (
@@ -1444,7 +1461,7 @@ function discountItems(data: ImportPreviewData, { rows, preview }: ImportCommitD
       text: `A planilha diz ${listText(listed)}, e o plano ligou sem desconto${one ? "" : ` em ${n(free.length)} alunos`}: ${namesSentence(
         rows,
         free.map(([rowNumber]) => rowNumber),
-      )} Antes de gerar, dê o desconto Bolsa na ficha ${one ? "dele" : "de cada um"}: anule a ligação e ligue de novo com o desconto e a mesma data de início.`,
+      )} Antes de gerar, dê o desconto Bolsa na ficha ${one ? "dele" : "de cada um"}: anule a ligação e ligue de novo com o desconto, a mesma data de início e o mesmo vencimento, que já vêm preenchidos.`,
     });
   }
   if (other.length > 0) {
@@ -1454,7 +1471,7 @@ function discountItems(data: ImportPreviewData, { rows, preview }: ImportCommitD
       text: `${one ? "1 aluno tem" : `${n(other.length)} alunos têm`} na planilha um valor diferente do preço do plano: ${namesSentence(
         rows,
         other.map(([rowNumber]) => rowNumber),
-      )} Se há desconto, antes de gerar as mensalidades, anule a ligação na ficha ${one ? "dele" : "de cada um"} e ligue de novo com o desconto e a mesma data de início.`,
+      )} Se há desconto, antes de gerar as mensalidades, anule a ligação na ficha ${one ? "dele" : "de cada um"} e ligue de novo com o desconto, a mesma data de início e o mesmo vencimento, que já vêm preenchidos.`,
     });
   }
   return items;

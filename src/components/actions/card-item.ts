@@ -12,6 +12,7 @@ import {
   type TemplateKind,
 } from "@/lib/actions/domain";
 import { contactOffer } from "@/lib/actions/messages";
+import type { MissedRoll } from "@/lib/data/attendance";
 import { todayIn } from "@/lib/students/domain";
 
 import type { AlertCardItem } from "./alerts-panel";
@@ -20,6 +21,7 @@ import {
   factText,
   isContactKind,
   lastContactText,
+  missedRollWarning,
   snoozeOptions,
   snoozeRange,
 } from "./view";
@@ -38,6 +40,7 @@ export function alertCardItem({
   timeZone,
   withLink = true,
   withHistory = true,
+  missedRolls = [],
 }: {
   slug: string;
   alert: AlertItem;
@@ -49,6 +52,8 @@ export function alertCardItem({
   withLink?: boolean;
   /** Na própria página do aviso, o "Histórico" do menu seria um link para ela mesma. */
   withHistory?: boolean;
+  /** As aulas da turma do aluno sem chamada no período do aviso (missedRollsOfAlerts). */
+  missedRolls?: readonly MissedRoll[];
 }): AlertCardItem {
   const contactKind = isContactKind(alert.kind);
   const link = alertLink(slug, alert);
@@ -69,6 +74,7 @@ export function alertCardItem({
       today,
       requestedOn,
     }),
+    missedRoll: missedRollWarning(slug, alert, missedRolls),
     lastContactText: last
       ? lastContactText(last, todayIn(timeZone, new Date(last.at)), today)
       : null,

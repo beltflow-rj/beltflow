@@ -53,8 +53,8 @@ describe("contatos do site", () => {
   });
 
   it("formata o número brasileiro e deixa os outros com +", () => {
-    expect(formatWhatsapp("5511912345678")).toBe("+55 (11) 91234-5678");
-    expect(formatWhatsapp("551133334444")).toBe("+55 (11) 3333-4444");
+    expect(formatWhatsapp("5511912345678")).toBe("(11) 91234-5678");
+    expect(formatWhatsapp("551133334444")).toBe("(11) 3333-4444");
     expect(formatWhatsapp("14155550100")).toBe("+14155550100");
   });
 
@@ -149,6 +149,14 @@ describe("classOptions", () => {
       "Adulto (fictício) (Adultos, a partir de 16 anos)",
       "Kids (fictício) (Kids, 6 a 11 anos)",
     ]);
+  });
+
+  it("turma de todas as idades com idade marcada diz só a idade", () => {
+    const juvenil: SiteClass = { ...kids, name: "Juvenil", audience: "all", minAge: 5, maxAge: 12 };
+    expect(classOptions([juvenil])[0]?.label).toBe("Juvenil (5 a 12 anos)");
+    expect(groupSiteSchedule([juvenil])[0]?.items[0]?.audience).toBe("5 a 12 anos");
+    const open: SiteClass = { ...juvenil, minAge: null, maxAge: null };
+    expect(classOptions([open])[0]?.label).toBe("Juvenil (Todas as idades)");
   });
 });
 

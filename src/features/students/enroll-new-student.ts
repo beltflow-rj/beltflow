@@ -20,7 +20,7 @@ import { dbErrorKey, GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import { financePath, financePlansPath } from "@/lib/finance/paths";
 import { type ActionState, formValues, sqlNullable } from "@/lib/forms";
 import { loadSection } from "@/lib/sections";
-import { DATA_NOTICE_VERSION, nameKey, todayIn } from "@/lib/students/domain";
+import { DATA_NOTICE_VERSION, keepBrazilCode, nameKey, todayIn } from "@/lib/students/domain";
 import {
   checkEnrollment,
   type Enrollment,
@@ -79,6 +79,10 @@ export async function enrollNewStudent(
   if (!checked.ok)
     return refuse(checked.message ?? "Revise os campos destacados.", checked.fieldErrors);
   const { data } = checked;
+  // O telefone de quem pediu a aula já veio preenchido, sem o 55 que pode estar gravado.
+  data.student.phone = keepBrazilCode(data.student.phone, lead?.phone);
+  if (data.guardian?.id === null)
+    data.guardian.phone = keepBrazilCode(data.guardian.phone, lead?.phone);
 
   // Id de outra academia, ou que não existe: nada é gravado, e a frase não diz qual dos dois.
   const scope = await loadSection(

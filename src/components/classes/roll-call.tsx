@@ -33,6 +33,7 @@ import { flushSync, useFormStatus } from "react-dom";
 
 import { ReadOnlyNotice, useAcademyReadOnly } from "@/components/app/academy-read-only";
 import { HighlightCard } from "@/components/app/highlight-card";
+import { TeacherSwapContext, useTeacherSwap } from "@/components/classes/roll-close-swap";
 import { RollCountsBar } from "@/components/classes/roll-counts";
 import { RollDropInSearch } from "@/components/classes/roll-drop-in-search";
 import { rollHighlight } from "@/components/classes/roll-highlight";
@@ -186,11 +187,15 @@ export type RollCallProps = {
   others: RollStudent[];
   /** Página da turma, para matricular alunos (quem pode); null esconde o link. */
   enrollHref: string | null;
+  /** Novo aluno, já como experimental (RollDropInSearch); null para quem não cadastra. */
+  registerHref: string | null;
   close: SessionFormAction<{ absences: number }>;
   cancel: SessionFormAction<undefined>;
   reopen: SessionFormAction<undefined>;
   /** Aviso de quem pode mexer (prazo do professor, chamada fechada): vai depois da lista. */
   notice?: ReactNode;
+  /** Pergunta dentro da confirmação de fechar: quem deu a aula (RollCloseTeacher). */
+  closeQuestion?: ReactNode;
   /**
    * Dados da aula (turma, dia, status, professor), vindos da página. No celular ficam acima da
    * lista; no computador largo, numa coluna à esquerda, com o cartão de destaque embaixo.
@@ -251,10 +256,12 @@ export function RollCall({
   dropIns,
   others,
   enrollHref,
+  registerHref,
   close,
   cancel,
   reopen,
   notice,
+  closeQuestion,
   aside,
 }: RollCallProps) {
   const router = useRouter();
@@ -1068,6 +1075,7 @@ export function RollCall({
                 sessionId={sessionId}
                 exclude={new Set(Object.keys(state.rows))}
                 disabled={locked}
+                registerHref={registerHref}
                 onAdd={addDropIn}
               />
             ) : null}
@@ -1113,6 +1121,7 @@ export function RollCall({
             {cancelResult || cancelRefused ? <ResultMessage state={cancelState} /> : null}
             {canClose && !closeResult ? (
               <CloseRollControl
+                question={closeQuestion}
                 action={close.action}
                 state={close.state}
                 disabled={locked}
@@ -1287,6 +1296,7 @@ function UnsavedText({ ref, children }: { ref?: Ref<HTMLParagraphElement>; child
 }
 
 function CloseRollControl({
+  question,
   action,
   state,
   disabled,
@@ -1301,6 +1311,8 @@ function CloseRollControl({
   onOpen,
   onConfirm,
 }: {
+  /** Quem deu a aula, quando quem fecha é outro professor. */
+  question: ReactNode;
   action: (formData: FormData) => void;
   /** Resultado do último envio: o erro aparece no formulário (o sucesso, no rodapé). */
   state: ActionState<{ absences: number }>;
@@ -1339,6 +1351,11 @@ function CloseRollControl({
   const [held, setHeld] = useState<{ why: CloseHeld } | null>(null);
   const descriptionId = useId();
   const { message, dismiss } = useFormError(state);
+  const swap = useTeacherSwap();
+  const swapping = useRef(false);
+  useEffect(() => {
+    swapping.current = swap.pending;
+  }, [swap.pending]);
 
   // O botão parou enquanto a tela salvava, e perdeu o foco: ele vai para o que ainda falta.
   useEffect(() => {
@@ -1355,8 +1372,8 @@ function CloseRollControl({
     // A resposta pode vir antes de o navegador terminar este envio, e ele ignoraria o seguinte, calado: o botão
     // parecia morto, e o próximo toque fechava sem tentar salvar.
     await new Promise((resolve) => setTimeout(resolve));
-    // "Voltar" no meio: a confirmação saiu da tela, e nada é fechado.
-    if (!form.isConnected) return;
+    // "Voltar" no meio: a confirmação saiu da tela, e nada é fechado. Nem com a troca de professor pedida no meio.
+    if (!form.isConnected || swapping.current) return;
     if (why) {
       setHeld({ why });
       return;
@@ -1441,18 +1458,24 @@ function CloseRollControl({
               <LoaderCircle className="mt-0.5 size-4 shrink-0 animate-spin" aria-hidden />
               Salvando as últimas marcações. Já dá para fechar quando terminar.
             </p>
+          ) : swap.pending ? (
+            <p className="text-muted-foreground flex items-start gap-1.5">
+              <LoaderCircle className="mt-0.5 size-4 shrink-0 animate-spin" aria-hidden />
+              Trocando o professor da aula. Já dá para fechar quando terminar.
+            </p>
           ) : unsavedText ? (
             <UnsavedText ref={failureRef}>{unsavedText}</UnsavedText>
           ) : null}
         </div>
       </div>
       {!saving && asksToSignIn(why) ? <SignInAgain /> : null}
+      <TeacherSwapContext value={swap}>{question}</TeacherSwapContext>
       <div className="flex flex-wrap gap-2">
         <SubmitButton
           ref={confirmRef}
           pendingLabel="Fechando…"
           aria-describedby={descriptionId}
-          disabled={saving || disabled}
+          disabled={saving || swap.pending || disabled}
         >
           <ClipboardCheck aria-hidden />
           Confirmar e fechar

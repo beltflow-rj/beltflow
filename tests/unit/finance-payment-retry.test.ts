@@ -20,6 +20,8 @@ const server = vi.hoisted(() => ({
   generated: [] as string[][],
   /** A geração é recusada porque a lista ou a conta mudou. */
   stale: false,
+  /** Cancelar dá certo, e o aluno parou com plano aberto. */
+  stopStudentId: "",
 }));
 const nav = vi.hoisted(() => ({ refresh: vi.fn() }));
 
@@ -62,6 +64,12 @@ vi.mock("@/features/finance/actions", () => ({
   correctSubscriptionEndAction: lost,
   cancelInvoiceAction: async () => {
     if (server.script[0] === "hang-lose") return lost();
+    if (server.stopStudentId)
+      return {
+        status: "success",
+        message: "Mensalidade cancelada. As próximas ainda saem.",
+        data: { stopStudentId: server.stopStudentId },
+      };
     return { status: "error", message: "Já está paga." };
   },
   generateInvoicesAction: async (_slug: string, _by: string, _prev: unknown, fd: FormData) => {
@@ -93,6 +101,7 @@ vi.mock("@/components/ui/sheet", () => {
 const { RecordPayment, ReversePayment } =
   await import("@/components/finance/student/payment-controls");
 const { InvoiceActions } = await import("@/components/finance/invoices/invoice-actions");
+const { InvoiceRows } = await import("@/components/finance/invoices/invoice-rows");
 const { GenerateInvoices } = await import("@/components/finance/invoices/generate-invoices");
 const { BillingSheet } = await import("@/components/billing/billing-sheet");
 const { CorrectLastDay } = await import("@/components/finance/student/correct-last-day");
@@ -350,6 +359,42 @@ it("estornar e cancelar com a tela velha: ao fechar, a tela se atualiza", async 
   expect(nav.refresh).toHaveBeenCalledTimes(2);
 });
 
+it("cancelar a de quem parou oferece a ficha, também quando a linha sai da lista", async () => {
+  server.stopStudentId = "a1";
+  const list = (rows: ReactNode, present: string[]) =>
+    createElement<Partial<Parameters<typeof InvoiceRows>[0]>>(
+      InvoiceRows as never,
+      { slug: "academia-demo", present },
+      rows,
+    );
+  const offers = () =>
+    box
+      .all()
+      .filter((e) => e.localName === "a" && e.textContent.startsWith("Parar as próximas"))
+      .map((e) => props(e).href);
+  const href = "/app/academia-demo/students/a1?parar=1#plano-atual";
+  const id = "inv-1";
+  const row = createElement(InvoiceActions, {
+    slug: "academia-demo",
+    today: "2026-12-22",
+    actions: { pay: true, cancel: true, cancelNeedsReversal: false },
+    invoice: {
+      ...{ id, studentName: "Ana", studentArchived: false, monthLabel: "janeiro de 2027" },
+      ...{ amountCents: 18000, paidCents: 0, balanceCents: 18000 },
+    },
+  });
+  await mount(list(row, [id]));
+  await click("Cancelar mensalidade");
+  await send({ reason: "Trancou" });
+  const dialog = box.all().find((e) => e.localName === "dialog");
+  await act(async () => props(dialog).onClose?.());
+  expect(offers()).toEqual([href]);
+  await act(async () => root.render(list(null, [])));
+  expect(reads("As próximas ainda saem.")).toBe(true);
+  expect(offers()).toEqual([href]);
+  server.stopStudentId = "";
+});
+
 const plan = (current: boolean) =>
   createElement(SubscriptionControls, {
     slug: "academia-demo",
@@ -368,6 +413,7 @@ const plan = (current: boolean) =>
         }
       : null,
     lastEnded: null,
+    redo: null,
     plans: [{ id: "p1", name: "Adulto", amountCents: 15000 }],
     today: "2026-12-22",
     defaultDueDay: 10,
@@ -459,6 +505,7 @@ describe("Gerar mensalidades", () => {
       canChangeStatus: true,
       preview: {
         toCreate: 0,
+        students: [],
         totalCents: 0,
         dueDates: [],
         moved: 0,

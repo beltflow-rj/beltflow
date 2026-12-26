@@ -146,7 +146,7 @@ describe("siteContactItems", () => {
     });
     expect(items.map((i) => [i.key, i.value, i.href])).toEqual([
       ["address", "Rua Fictícia, 100, Campinas/SP", undefined],
-      ["whatsapp", "+55 (11) 91234-5678", "https://wa.me/5511912345678"],
+      ["whatsapp", "(11) 91234-5678", "https://wa.me/5511912345678"],
       ["instagram", "@demo", "https://www.instagram.com/demo/"],
       ["email", "contato@beltflow.test", "mailto:contato@beltflow.test"],
     ]);

@@ -3,6 +3,7 @@
 import { isAuthSessionMissingError, isAuthWeakPasswordError } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
 
+import { evenTime } from "@/lib/auth/even-time";
 import { isServiceDown, isServiceFailure, logServiceFailure } from "@/lib/auth/service-failure";
 import { requireUser } from "@/lib/auth/session";
 import { updatePasswordPath } from "@/lib/auth/update-password-path";
@@ -60,14 +61,16 @@ export async function signUpAction(_prev: ActionState, formData: FormData): Prom
 
   const next = safeNextPath(formData.get("next"));
   const supabase = await createClient();
-  const { error } = await supabase.auth.signUp({
-    email: parsed.data.email,
-    password: parsed.data.password,
-    options: {
-      data: { full_name: parsed.data.fullName },
-      emailRedirectTo: siteUrl(`/auth/confirm?next=${encodeURIComponent(next)}`),
-    },
-  });
+  const { error } = await evenTime(() =>
+    supabase.auth.signUp({
+      email: parsed.data.email,
+      password: parsed.data.password,
+      options: {
+        data: { full_name: parsed.data.fullName },
+        emailRedirectTo: siteUrl(`/auth/confirm?next=${encodeURIComponent(next)}`),
+      },
+    }),
+  );
 
   // Dois erros caem na resposta de sucesso, que é a mesma para todo mundo, porque só um dos lados
   // passa por eles: `user_already_exists` diria que a conta existe; `over_email_send_rate_limit` (o
@@ -96,11 +99,11 @@ export async function signUpAction(_prev: ActionState, formData: FormData): Prom
   }
 
   // Quem já tem conta não recebe e-mail nenhum do Supabase, e dizer qual dos dois é o caso contaria
-  // a qualquer um quem tem conta. Por isso a frase é a mesma, traz a saída de cada um e não promete o
-  // e-mail. O endereço digitado vai junto, para um erro de digitação aparecer.
+  // a qualquer um quem tem conta. Por isso a frase é a mesma e não promete o e-mail, e a tela traz a
+  // saída de cada um. O endereço digitado vai junto, para um erro de digitação aparecer.
   return {
     status: "success",
-    message: `Se ${parsed.data.email} ainda não tem conta, o link de confirmação deve chegar em alguns minutos. Se não chegar, veja o spam e tente de novo mais tarde. Se você já tem conta, use Entrar ou Esqueci minha senha.`,
+    message: `Se ${parsed.data.email} ainda não tem conta, o link de confirmação deve chegar nesse endereço em alguns minutos. Toque nele para entrar: ele vale 1 hora.`,
   };
 }
 
@@ -116,9 +119,11 @@ export async function requestPasswordResetAction(
 
   const next = updatePasswordPath(formData.get("next"));
   const supabase = await createClient();
-  const { error } = await supabase.auth.resetPasswordForEmail(parsed.data, {
-    redirectTo: siteUrl(`/auth/confirm?next=${encodeURIComponent(next)}`),
-  });
+  const { error } = await evenTime(() =>
+    supabase.auth.resetPasswordForEmail(parsed.data, {
+      redirectTo: siteUrl(`/auth/confirm?next=${encodeURIComponent(next)}`),
+    }),
+  );
 
   if (error) {
     logServiceFailure("mandar o link da senha nova", error);

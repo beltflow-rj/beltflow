@@ -54,6 +54,24 @@
 | 52 | **Cadastro igual repetido em menos de 30 minutos conta como um só** (S11) | Evita professor, interessado ou recado em dobro |
 | 53 | **Com aula hoje, o dia vem antes de Primeiros passos** na Visão geral (S12) | No celular, a lista empurrava a aula para fora da tela |
 | 54 | **Marcação recusada pela suspensão da academia fica guardada** na aba por até 12 horas (S13) | Ela se perdia |
+| 55 | **Refazer um plano anulado** já traz o plano, a data e o vencimento de antes, por até 7 dias. O desconto se escolhe de novo (Y1 e W18) | A cobrança começava no dia errado, e o vencimento mudava sem aviso |
+| 56 | **Mãe, pai e responsável legal** já vêm com a caixa "É responsável legal" marcada, e dá para desmarcar (Y2) | A mãe estava na ficha, e a criança continuava bloqueada |
+| 57 | **Nome todo em maiúsculas na planilha** entra só com as iniciais maiúsculas (Y4) | Ele vai para a chamada e para o certificado |
+| 58 | **"Mestre" na saudação só para o dono** (Y6) | Professor nem sempre é mestre |
+| 59 | **Três detalhes do cadastro:** de quem é o parentesco quando um e-mail serve a dois, idade da turma sem repetição e telefone sem o +55 (Y3, Y5 e Y7) | Confundiam quem lia |
+| 60 | **Prontos para avaliação numa linha só,** fora do destaque e do número do menu. Aviso desligado some na hora (W1 e W2) | Eram 56 no primeiro dia, e escondiam os outros |
+| 61 | **A chamada esquecida vem antes dos avisos,** e a aula de quem olha, antes das outras (W3, W4 e W19) | O botão do mestre abria a chamada de outro professor |
+| 62 | **O aviso de sumiço diz se faltou fazer uma chamada** (W5) | Quem tinha treinado recebeu "sentimos sua falta" |
+| 63 | **A busca de Alunos acha pelo responsável,** por nome ou telefone, para toda a equipe (W6) | Quem liga é a mãe |
+| 64 | **Para completar inclui o menor sem responsável legal** (W7) | Uma criança treinou sem a academia ter para quem ligar |
+| 65 | **Aluno novo com o nascimento e o telefone de outro** gera aviso, e dá para seguir (W8) | O repetido passava com o nome um pouco diferente |
+| 66 | **Ao fechar a chamada de outro professor,** a tela pergunta quem deu a aula (W9) | A aula ficava no nome errado |
+| 67 | **Certificado de grau continua desligado,** e a tela diz com quem pedir (W10). Pergunte ao mestre se ele dá | Só o de troca de faixa sai hoje |
+| 68 | **Quem parou e ainda deve** aparece num cartão do mês. Nada é cancelado sozinho (W11) | A cobrança de quem saiu ficava escondida na ficha |
+| 69 | **Trocar um plano que ainda não começou** são dois passos guiados (W12) | A tela sugeria uma data que ela mesma recusava |
+| 70 | **Nomes na hora de gerar, total dos filhos no portal e "abra o seu e-mail"** depois de criar a conta (W13 a W15) | Eram as dúvidas da Bete e das famílias |
+| 71 | **Criar conta e Esqueci minha senha levam uns 2 segundos** para todos (W16) | O tempo de resposta mostrava quem já tem conta |
+| 72 | **Link de e-mail já usado, com outra conta aberta:** a tela diz de quem é a conta, com Continuar e Sair (W17) | A pessoa caía na conta de outra da casa sem perceber |
 
 ## Como os dados reais são cuidados
 

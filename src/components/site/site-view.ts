@@ -2,14 +2,14 @@ import {
   AUDIENCE_LABELS,
   type ClassAudience,
   endTimeHHMM,
-  formatAgeRange,
   formatTimeHHMM,
   isWeekday,
   WEEKDAY_LABELS,
   WEEKDAY_SHORT_LABELS,
   type Weekday,
 } from "@/lib/classes/domain";
-import { onlyDigits } from "@/lib/students/domain";
+import { formatClassAudience } from "@/lib/classes/format";
+import { formatPhoneBR, onlyDigits } from "@/lib/students/domain";
 
 // Dados e textos de exibição do site público da academia (/a/[slug]). Sem dependência de servidor;
 // testado em tests/unit/site-view.test.ts. Nada aqui fala de professor, número de alunos ou preço
@@ -68,12 +68,11 @@ export function whatsappHref(raw: string | null | undefined): string | null {
   return digits ? `https://wa.me/${digits}` : null;
 }
 
-/** "5511912345678" → "+55 (11) 91234-5678"; fora do padrão brasileiro, "+<dígitos>". */
+/** "5511912345678" → "(11) 91234-5678"; fora do padrão brasileiro, "+<dígitos>". */
 export function formatWhatsapp(raw: string | null | undefined): string | null {
   const digits = phoneDigits(raw);
   if (!digits) return null;
-  const br = /^55(\d{2})(\d{4,5})(\d{4})$/.exec(digits);
-  return br ? `+55 (${br[1]}) ${br[2]}-${br[3]}` : `+${digits}`;
+  return /^55\d{10,11}$/.test(digits) ? formatPhoneBR(digits) : `+${digits}`;
 }
 
 /** Usuário do Instagram sem "@" e sem URL; nulo quando não é um usuário válido. */
@@ -153,7 +152,7 @@ export type SiteScheduleItem = {
   className: string;
   start: string;
   end: string;
-  /** "Kids, 6 a 11 anos", "Adultos, a partir de 16 anos" ou "Todas as idades". */
+  /** "Kids, 6 a 11 anos", "Adultos, a partir de 16 anos", "5 a 12 anos" ou "Todas as idades". */
   audience: string;
 };
 
@@ -165,10 +164,8 @@ export type SiteScheduleDay = {
 };
 
 function audienceLine(cls: SiteClass): string {
-  const label = AUDIENCE_LABELS[cls.audience] ?? "Todas as idades";
-  const ages = formatAgeRange(cls.minAge, cls.maxAge);
-  if (!ages) return label;
-  return `${label}, ${ages.charAt(0).toLocaleLowerCase("pt-BR")}${ages.slice(1)}`;
+  const audience = cls.audience in AUDIENCE_LABELS ? cls.audience : "all";
+  return formatClassAudience(audience, cls.minAge, cls.maxAge);
 }
 
 /**

@@ -31,6 +31,7 @@ import {
   DATA_NOTICE_TEXT,
   type GuardianOption,
   isMinor,
+  legalMark,
   maxDegree,
   type BeltColor,
 } from "@/lib/students/domain";
@@ -165,6 +166,8 @@ export function StudentForm({
   const formRef = useRef<HTMLFormElement>(null);
   /** O último envio, guardado só aqui: sem resposta, é ele que vai de novo. */
   const lastSent = useRef<FormData | null>(null);
+  /** A pessoa mexeu na caixa de responsável legal: o parentesco não a muda mais. */
+  const legalChosen = useRef(false);
   /** A ação já mandou a tela para outro lugar: sair não perde mais nada. */
   const left = useRef(false);
   // `isPending` (e não useFormStatus): o envio passa pela validação assíncrona do React Hook Form
@@ -242,7 +245,10 @@ export function StudentForm({
     if (!early || !lastSent.current) return;
     for (const [name, value] of Object.entries(sentValues(lastSent.current)))
       setValue(name as keyof Values, value);
-  }, [mode, state, setValue]);
+    const relationship = getValues("guardianRelationship");
+    const marked = Boolean(getValues("guardianIsLegal"));
+    legalChosen.current = marked !== legalMark(relationship, { marked, chosen: false });
+  }, [mode, state, setValue, getValues]);
 
   // useWatch (e não watch) para o React Compiler conseguir memoizar o componente.
   const watched = useWatch({ control, name: WATCHED });
@@ -489,6 +495,17 @@ export function StudentForm({
           existing={guardianMode === "existing"}
           optional={situation === "trial"}
           register={register}
+          onRelationship={(relationship) => {
+            // Em Virou aluno, a marca da criança já vem posta (P5).
+            if (setup.lead === "child") return;
+            const marked = Boolean(getValues("guardianIsLegal"));
+            change({
+              guardianIsLegal: legalMark(relationship, { marked, chosen: legalChosen.current }),
+            });
+          }}
+          onLegalChosen={() => {
+            legalChosen.current = true;
+          }}
           err={err}
         />
       ) : null}

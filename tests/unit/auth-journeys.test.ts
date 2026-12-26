@@ -27,6 +27,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
+// O tempo igual para todo mundo tem o teste dele: auth-even-time.test.ts.
+vi.mock("@/lib/auth/even-time", () => ({ evenTime: (run: () => unknown) => run() }));
 vi.mock("next/headers", () => ({
   headers: async () => new Headers(),
   cookies: async () => ({
@@ -53,6 +55,7 @@ vi.mock("react", async (importOriginal) => {
 });
 
 import EmailLinkPage from "@/app/(auth)/email-link/page";
+import UsedLinkPage from "@/app/(auth)/email-link/used/page";
 import ForgotPasswordPage from "@/app/(auth)/forgot-password/page";
 import LoginPage from "@/app/(auth)/login/page";
 import SignUpPage from "@/app/(auth)/signup/page";
@@ -206,6 +209,7 @@ async function fakeAuth(input: string | URL, init: RequestInit = {}): Promise<Re
 type Screen = { path: string; html: string };
 const PAGES: Record<string, (props: never) => unknown> = {
   "/email-link": EmailLinkPage,
+  "/email-link/used": UsedLinkPage,
   "/forgot-password": ForgotPasswordPage,
   "/login": LoginPage,
   "/signup": SignUpPage,
@@ -564,5 +568,62 @@ describe("tocar de novo em Criar conta", () => {
     const LONG = "mariaeduarda.oliveira.santos@academiadeexemplo.test";
     const { html } = await signUp(MINE, INVITE, LONG);
     expect(html).toContain(`<p class="min-w-0 wrap-anywhere">Se ${LONG} ainda não tem conta`);
+  });
+});
+
+describe("depois de Criar conta: Agora, abra o seu e-mail", () => {
+  const read = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+  it("o título muda, e a tela diz o endereço, o prazo e o que fazer se não chegar", async () => {
+    expect((await visit(at("/signup", INVITE))).html).toMatch(/<h1[^>]*>Criar conta<\/h1>/);
+    const screen = await signUp(MINE);
+    expect(screen.html).toMatch(/<h1[^>]*>Agora, abra o seu e-mail<\/h1>/);
+    expect(screen.html).not.toMatch(/<form|<h1[^>]*>Criar conta/);
+    const text = read(screen.html);
+    expect(text).toContain(`Se ${EMAIL} ainda não tem conta, o link de confirmação deve chegar`);
+    expect(text).toContain("ele vale 1 hora.");
+    expect(text).toContain("Veja também no spam e confira se o endereço está certo.");
+    expect(text).toContain("Corrigir o e-mail");
+    // O convite segue nas duas saídas de quem já tinha conta.
+    expect(link(screen, "Entrar")).toBe(at("/login", INVITE));
+    expect(link(screen, "Esqueci minha senha")).toBe(at("/forgot-password", INVITE));
+  });
+});
+
+describe("o link de confirmar aberto de novo", () => {
+  /** Cria a conta, confirma e devolve o link que ficou no e-mail. */
+  async function confirmed(next = INVITE): Promise<string> {
+    await signUp(MINE, next);
+    const used = emailLink("email");
+    expect((await press(await visit(used))).path).toBe(next);
+    return used;
+  }
+
+  it("quem continua conectado lê em que conta está, e Continuar leva ao app ou ao portal, e não para Entrar", async () => {
+    for (const next of ["/portal", "/app", INVITE]) {
+      auth.accounts.clear();
+      mocks.cookies.clear();
+      const used = await confirmed(next);
+      const screen = await press(await visit(used));
+      expect(new URL(screen.path, SITE).pathname).toBe("/email-link/used");
+      expect(screen.html).toContain(EMAIL);
+      expect(link(screen, "Continuar")).toBe(next);
+    }
+  });
+
+  it("sem sessão, tudo como antes: o login explica", async () => {
+    const used = await confirmed();
+    mocks.cookies.clear();
+    const screen = await press(await visit(used));
+    expect(new URL(screen.path, SITE).pathname).toBe("/login");
+    expect(screen.html).toContain("Este link já foi usado ou venceu.");
+  });
+
+  it("o link da senha nova que já não vale não finge que deu certo a quem está conectado", async () => {
+    await confirmed();
+    await submit(await visit("/forgot-password"), requestPasswordResetAction, { email: EMAIL });
+    const button = await visit(emailLink("recovery"));
+    auth.mail = [];
+    expect(new URL((await press(button)).path, SITE).pathname).toBe("/login");
   });
 });

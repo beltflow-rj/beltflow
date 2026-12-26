@@ -116,6 +116,55 @@ const notice = (html: string) => {
   return match ? text(match[1]!) : null;
 };
 
+describe("nome todo em maiúsculas ou em minúsculas", () => {
+  const cased = (html: string) => {
+    const match = /<p[^>]*data-import-cased-names[^>]*>([\s\S]*?)<\/p>/.exec(html);
+    return match ? text(match[1]!) : null;
+  };
+  const sheet = (lines: string[], results: [ImportOutcome][]) =>
+    previewOf(
+      [
+        "Nome completo;Data de nascimento;Nome do responsável;Parentesco;Telefone do responsável",
+        ...lines,
+      ].join("\n"),
+      results,
+    );
+  const ARTHUR = "ARTHUR CARDOSO PINTO;10/05/2018;MARIA DA GRAÇA PINTO;Mãe;(21) 99999-0001";
+
+  it("a prévia mostra o nome como vai entrar e diz quantos mudaram, sem contar o irmão duas vezes", () => {
+    const data = sheet(
+      [
+        ARTHUR,
+        "bruna cardoso pinto;10/05/2016;MARIA DA GRAÇA PINTO;Mãe;(21) 99999-0001",
+        "Caio Lima;10/05/2016;Rosa Lima;Mãe;(21) 99999-0002",
+      ],
+      [["create"], ["create"], ["create"]],
+    );
+    expect(data.rows[0]).toMatchObject({
+      full_name: "Arthur Cardoso Pinto",
+      guardian_full_name: "Maria da Graça Pinto",
+    });
+    const html = render(data);
+    expect(text(html)).toContain("Bruna Cardoso Pinto");
+    expect(text(html)).toContain("Responsável: Maria da Graça Pinto (mãe)");
+    expect(text(html)).not.toContain("ARTHUR");
+    expect(cased(html)).toBe(
+      "2 nomes de alunos e 1 de responsável estão todos em maiúsculas ou em minúsculas na planilha. Eles entram só com as iniciais maiúsculas, como na lista abaixo.",
+    );
+  });
+
+  it("um só, e só quem entra conta", () => {
+    expect(cased(render(sheet(["ANA LIMA;10/05/1990;;;"], [["create"]])))).toBe(
+      "1 nome de aluno está todo em maiúsculas ou em minúsculas na planilha. Ele entra só com as iniciais maiúsculas, como na lista abaixo.",
+    );
+    expect(
+      cased(render(sheet(["Ana Lima;10/05/2018;ROSA LIMA;Mãe;(21) 99999-0001"], [["create"]]))),
+    ).toContain("1 nome de responsável está todo em maiúsculas");
+    expect(cased(render(sheet([ARTHUR], [["duplicate"]])))).toBeNull();
+    expect(cased(render(sheet(["Ana Lima;10/05/1990;;;"], [["create"]])))).toBeNull();
+  });
+});
+
 describe("a primeira etapa", () => {
   const first = (linksPlans = true) =>
     text(
@@ -553,7 +602,7 @@ describe("depois de importar: o que ficou pronto e o próximo passo", () => {
       );
     const { step, html } = steps(priced(["R$ 150,00", "R$ 130,00", "R$ 130,00"]));
     expect(step("discounts")).toBe(
-      "2 alunos têm na planilha um valor diferente do preço do plano: Aluno 2 e Aluno 3. Se há desconto, antes de gerar as mensalidades, anule a ligação na ficha de cada um e ligue de novo com o desconto e a mesma data de início.",
+      "2 alunos têm na planilha um valor diferente do preço do plano: Aluno 2 e Aluno 3. Se há desconto, antes de gerar as mensalidades, anule a ligação na ficha de cada um e ligue de novo com o desconto, a mesma data de início e o mesmo vencimento, que já vêm preenchidos.",
     );
     expect(html.indexOf('data-import-next-step="discounts"')).toBeLessThan(
       html.indexOf("Gerar mensalidades"),
@@ -588,7 +637,7 @@ describe("depois de importar: o que ficou pronto e o próximo passo", () => {
     it("vai para a lista com o texto da planilha, antes de gerar, e não como valor diferente", () => {
       const { step, html } = steps(priced(["Mensal", "BOLSA", "R$ 130,00"]));
       expect(step("scholarships")).toBe(
-        "A planilha diz “BOLSA”, e o plano ligou sem desconto: Aluno 2. Antes de gerar, dê o desconto Bolsa na ficha dele: anule a ligação e ligue de novo com o desconto e a mesma data de início.",
+        "A planilha diz “BOLSA”, e o plano ligou sem desconto: Aluno 2. Antes de gerar, dê o desconto Bolsa na ficha dele: anule a ligação e ligue de novo com o desconto, a mesma data de início e o mesmo vencimento, que já vêm preenchidos.",
       );
       expect(step("discounts")).toContain("1 aluno tem na planilha um valor diferente");
       expect(step("discounts")).toContain(": Aluno 3. Se há desconto");
@@ -600,7 +649,7 @@ describe("depois de importar: o que ficou pronto e o próximo passo", () => {
     it("vários, com cada texto uma vez; quem paga uma parte fica no outro item", () => {
       const { step } = steps(priced(["BOLSA", "Isento", "BOLSA", "Bolsa 50%"]));
       expect(step("scholarships")).toBe(
-        "A planilha diz “BOLSA” e “Isento”, e o plano ligou sem desconto em 3 alunos: Aluno 1, Aluno 2 e Aluno 3. Antes de gerar, dê o desconto Bolsa na ficha de cada um: anule a ligação e ligue de novo com o desconto e a mesma data de início.",
+        "A planilha diz “BOLSA” e “Isento”, e o plano ligou sem desconto em 3 alunos: Aluno 1, Aluno 2 e Aluno 3. Antes de gerar, dê o desconto Bolsa na ficha de cada um: anule a ligação e ligue de novo com o desconto, a mesma data de início e o mesmo vencimento, que já vêm preenchidos.",
       );
       expect(step("discounts")).toContain(": Aluno 4. Se há desconto");
     });
@@ -780,7 +829,7 @@ describe("e-mail repetido na planilha", () => {
     );
     expect(marks(html, 2)).toEqual([]);
     expect(rowText(html, 3)).toContain(
-      "Responsável: Carla Prado (pai), (21) 99999-0001, familia@exemplo.test Jorge Rocha, (21) 98888-0002, não entra: este e-mail é de Carla Prado, na linha 2.",
+      "Responsável: Carla Prado (pai), (21) 99999-0001, familia@exemplo.test Jorge Rocha, (21) 98888-0002, não entra: este e-mail é de Carla Prado, na linha 2. O parentesco que fica, pai, é o de Jorge Rocha: confira o de Carla Prado.",
     );
     expect(marks(html, 3)).toHaveLength(1);
     // Os dois números que a pessoa compara não quebram no meio.
@@ -811,7 +860,7 @@ describe("e-mail repetido na planilha", () => {
       "Estes responsáveis da planilha usam o e-mail de outro e não entram:",
     );
     for (const line of [2, 3])
-      expect(rowText(html, line)).toContain("+55 (21) 97777-0003, familia@exemplo.test");
+      expect(rowText(html, line)).toContain("(21) 97777-0003, familia@exemplo.test");
   });
 
   it("a mesma pessoa com outro telefone: só a linha avisa", () => {
@@ -852,7 +901,9 @@ describe("e-mail repetido na planilha", () => {
     expect(items[5]).toBe("E mais 2 e-mails, marcados nas linhas: veja em Com aviso.");
     // E o filtro tem mesmo os sete.
     expect(filters(seven)["Com aviso"]).toBe(7);
-    expect(marks(seven, 15)).toEqual(["Bia 6 não entra: este e-mail é de Ana 6, na linha 14."]);
+    expect(marks(seven, 15)).toEqual([
+      "Bia 6 não entra: este e-mail é de Ana 6, na linha 14. O parentesco que fica, mãe, é o de Bia 6: confira o de Ana 6.",
+    ]);
     const six = render(sheet(Array.from({ length: 6 }, (_, i) => pair(i)).flat()));
     expect(repeated(six)!.items[5]).toBe("E mais 1 e-mail, marcado nas linhas: veja em Com aviso.");
   });
@@ -953,7 +1004,7 @@ describe("e-mail repetido na planilha", () => {
       const html = result(sheet([LIA, DAVI]));
       expect(rowText(html, 3)).toContain("Responsável: Carla Prado (pai), (21) 99999-0001");
       expect(marks(html, 3)).toEqual([
-        "Jorge Rocha, (21) 98888-0002, não entrou: este e-mail era de Carla Prado, na linha 2.",
+        "Jorge Rocha, (21) 98888-0002, não entrou: este e-mail era de Carla Prado, na linha 2. O parentesco que ficou, pai, é o de Jorge Rocha: confira o de Carla Prado.",
       ]);
       expect(step(html)).toBe(
         "1 aluno ficou com um responsável de outro nome, porque o e-mail era o mesmo: Davi Rocha. Se não for a mesma pessoa, na ficha do aluno abra Cadastrar novo responsável, ponha o certo, com outro e-mail ou só o telefone, e marque “É responsável legal pelo aluno”: só então o outro ganha o botão Desvincular. No irmão, use “Vincular responsável já cadastrado”. Não troque o nome em Editar: ele vale para todos os alunos desse responsável.",
@@ -1019,7 +1070,7 @@ describe("e-mail repetido na planilha", () => {
           "Responsável: Jorge Rocha (mãe), (21) 98888-0002, familia@exemplo.test",
         );
         expect(marks(html, 2)).toEqual([
-          "Carla Prado, (21) 99999-0001, não entrou: este e-mail era de Jorge Rocha, que já tinha ficha na academia.",
+          "Carla Prado, (21) 99999-0001, não entrou: este e-mail era de Jorge Rocha, que já tinha ficha na academia. O parentesco que ficou, mãe, é o de Carla Prado: confira o de Jorge Rocha.",
         ]);
         expect(step(html)).toContain(
           "1 aluno ficou com um responsável de outro nome, porque o e-mail era o mesmo: Lia Prado.",
@@ -1036,7 +1087,7 @@ describe("e-mail repetido na planilha", () => {
         expect(text(html)).not.toContain("Adelia");
         expect(rowText(html, 2)).toContain("Responsável: Carla Prado (mãe), (21) 99999-0001");
         expect(marks(html, 3)).toEqual([
-          "Jorge Rocha, (21) 98888-0002, não entrou: este e-mail era de Carla Prado, na linha 2.",
+          "Jorge Rocha, (21) 98888-0002, não entrou: este e-mail era de Carla Prado, na linha 2. O parentesco que ficou, pai, é o de Jorge Rocha: confira o de Carla Prado.",
         ]);
       });
 
@@ -1060,7 +1111,7 @@ describe("e-mail repetido na planilha", () => {
         expect(rowText(html, 2)).toContain("Responsável: Rosa Reis (avó ou avô), (21) 97777-0003");
         expect(marks(html, 2)).toEqual([]);
         expect(marks(html, 3)).toEqual([
-          "Zilda Nunes não entrou: este e-mail era de Rosa Reis, na linha 2.",
+          "Zilda Nunes não entrou: este e-mail era de Rosa Reis, na linha 2. O parentesco que ficou, avó ou avô, é o de Zilda Nunes: confira o de Rosa Reis.",
         ]);
         // Na prévia, quem foi lido já tinha ficha.
         expect(repeated(render(sheet(lines, [rosa])))!.items).toEqual([

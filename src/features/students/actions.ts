@@ -24,6 +24,7 @@ import { loadSection } from "@/lib/sections";
 import {
   detectImageType,
   guardianVersion,
+  keepBrazilCode,
   minorCanActivate,
   PHOTO_UNREADABLE_MESSAGE,
   photoTooLargeMessage,
@@ -175,7 +176,7 @@ export async function updateStudentAction(
     p_full_name: d.fullName,
     p_birth_date: d.birthDate,
     p_email: d.email,
-    p_phone: d.phone,
+    p_phone: keepBrazilCode(d.phone, saved.value?.phone),
     p_enrolled_on: sqlNullable(d.enrolledOn),
     p_declared_belt: sqlNullable(d.declaredBelt),
     p_declared_degree: sqlNullable(d.declaredDegree),
@@ -629,10 +630,11 @@ export async function updateGuardianAction(
   );
   if (!checked.ok) return { status: "error", message: GENERIC_ERROR, values };
   const [current, owner] = checked.value;
+  const typed = { ...g.data, phone: keepBrazilCode(g.data.phone, current?.phone) };
   // A ficha mudou depois que a tela abriu: gravar agora desfaria a mudança da outra pessoa. A que já
   // está igual ao enviado passa: a primeira resposta se perdeu, e a pessoa tentou de novo.
   const version = current && guardianVersion(current);
-  if (version && version !== formData.get("seenVersion") && version !== guardianVersion(g.data))
+  if (version && version !== formData.get("seenVersion") && version !== guardianVersion(typed))
     return { status: "error", message: translateDbError({ message: "stale_record" }), values };
   // Uma ficha por e-mail, como no cadastro. As repetidas de antes continuam editáveis.
   if (current && owner && owner.id !== current.id && g.data.email !== current.email)
@@ -647,9 +649,9 @@ export async function updateGuardianAction(
   const supabase = await createClient();
   const { error } = await supabase.rpc("update_guardian", {
     p_guardian_id: gid.data,
-    p_full_name: g.data.fullName,
-    p_email: g.data.email,
-    p_phone: g.data.phone,
+    p_full_name: typed.fullName,
+    p_email: typed.email,
+    p_phone: typed.phone,
   });
   if (error) return { status: "error", message: translateDbError(error), values };
   // Mesma regra estrita da página: só a ficha de um aluno ou Convidar para o portal, desta academia;

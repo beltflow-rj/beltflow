@@ -2,6 +2,7 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  CircleX,
   HandCoins,
   Info,
   ListChecks,
@@ -24,6 +25,8 @@ import {
   InvoiceListSection,
 } from "@/components/finance/invoices/invoice-list-section";
 import { InvoiceCard } from "@/components/finance/invoices/invoice-card";
+import { InvoiceRows } from "@/components/finance/invoices/invoice-rows";
+import { ReviewGroup } from "@/components/finance/invoices/review-group";
 import {
   emptyInvoicesState,
   FILTER_ORDER,
@@ -34,6 +37,8 @@ import {
   parseFinanceSearch,
   parseInvoiceFilter,
   plural,
+  stoppedOwingNote,
+  stoppedOwingText,
 } from "@/components/finance/invoices/view";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
@@ -46,6 +51,8 @@ import {
   getFinanceSummary,
   listInvoices,
   listPlans,
+  listReadsStopped,
+  listStoppedOwing,
   listWithoutPlan,
   previewInvoiceGeneration,
 } from "@/lib/data/finance";
@@ -98,9 +105,14 @@ export default async function FinancePage({ params, searchParams }: Props) {
 
   // A lista é o conteúdo da página: se falhar, a página mostra o erro (error.tsx). O resumo, a
   // prévia da geração e quem está sem plano falham sozinhos (a seção avisa, a lista fica).
-  const [list, summary, preview, withoutPlan] = await Promise.all([
+  // Quem parou e ainda deve sai da própria lista. Num filtro mais estreito, ou na busca curta, ela não tem todos, e só
+  // eles vêm à parte.
+  const [list, summary, stoppedOnly, preview, withoutPlan] = await Promise.all([
     listInvoices(academy.id, { competence: view.competence, filter: status, q }),
     loadSection(getFinanceSummary(academy.id, view.competence)),
+    listReadsStopped({ filter: status, q })
+      ? Promise.resolve(null)
+      : loadSection(listStoppedOwing(academy.id, view.competence)),
     canGenerate
       ? loadSection(previewInvoiceGeneration(academy.id, view.competence))
       : Promise.resolve(null),
@@ -110,6 +122,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
   ]);
   const previewValue = preview?.ok ? preview.value : null;
   const today = list.today;
+  const stopped = list.stopped ?? (stoppedOnly?.ok ? stoppedOnly.value : null);
   const found = plural(list.items.length, "mensalidade", "mensalidades");
 
   // Lista vazia sem filtro: confere se há plano ativo para o texto dizer o próximo passo certo.
@@ -281,6 +294,22 @@ export default async function FinancePage({ params, searchParams }: Props) {
         </Card>
       )}
 
+      {stopped ? (
+        <ReviewGroup
+          slug={slug}
+          title="Quem parou e ainda deve"
+          icon={CircleX}
+          tone="warning"
+          text={stoppedOwingText(monthLabel, canManage)}
+          students={stopped}
+          note={stoppedOwingNote}
+        />
+      ) : stoppedOnly && !stoppedOnly.ok ? (
+        <p className="text-muted-foreground text-sm">
+          Não foi possível conferir agora quem parou e ainda deve. Recarregue a página em instantes.
+        </p>
+      ) : null}
+
       {canGenerate ? (
         <GenerateInvoices
           key={view.month}
@@ -394,45 +423,51 @@ export default async function FinancePage({ params, searchParams }: Props) {
           ) : null}
         </div>
 
-        {empty ? (
-          <div className="grid justify-items-center gap-1 border-t px-6 py-6 text-center sm:py-10">
-            <Beltinho pose="duvida" decorative small className="[--beltinho-size:7rem]" />
-            <p data-list-result className="mt-2 font-bold">
-              {empty.title}
-            </p>
-            {/* Para quem gera, o texto manda gerar ou ligar plano: na academia suspensa, não dá. */}
-            {canManage && !filtered ? <WritableOnly>{emptyText}</WritableOnly> : emptyText}
-            {empty.link === "plans" ? (
-              <Button asChild variant="outline" className="mt-3 h-11 rounded-full px-5">
-                <Link href={financePlansPath(slug)}>
-                  <ListChecks aria-hidden />
-                  Ver planos
-                </Link>
-              </Button>
-            ) : empty.link ? (
-              <Button asChild variant="outline" className="mt-3 h-11 rounded-full px-5">
-                <Link href={href(empty.link)}>
-                  <CalendarDays aria-hidden />
-                  Ver {formatCompetence(`${empty.link.month}-01`)}
-                  <LinkPending />
-                </Link>
-              </Button>
-            ) : null}
-          </div>
-        ) : (
-          <ul data-list-result className="grid min-w-0 divide-y border-t">
-            {list.items.map((invoice) => (
-              <InvoiceCard
-                key={invoice.id}
-                slug={slug}
-                invoice={invoice}
-                monthLabel={monthLabel}
-                canManage={canManage}
-                today={today}
-              />
-            ))}
-          </ul>
-        )}
+        <InvoiceRows
+          key={`${view.month} ${status} ${q}`}
+          slug={slug}
+          present={list.items.map((i) => i.id)}
+        >
+          {empty ? (
+            <div className="grid justify-items-center gap-1 border-t px-6 py-6 text-center sm:py-10">
+              <Beltinho pose="duvida" decorative small className="[--beltinho-size:7rem]" />
+              <p data-list-result className="mt-2 font-bold">
+                {empty.title}
+              </p>
+              {/* Para quem gera, o texto manda gerar ou ligar plano: na academia suspensa, não dá. */}
+              {canManage && !filtered ? <WritableOnly>{emptyText}</WritableOnly> : emptyText}
+              {empty.link === "plans" ? (
+                <Button asChild variant="outline" className="mt-3 h-11 rounded-full px-5">
+                  <Link href={financePlansPath(slug)}>
+                    <ListChecks aria-hidden />
+                    Ver planos
+                  </Link>
+                </Button>
+              ) : empty.link ? (
+                <Button asChild variant="outline" className="mt-3 h-11 rounded-full px-5">
+                  <Link href={href(empty.link)}>
+                    <CalendarDays aria-hidden />
+                    Ver {formatCompetence(`${empty.link.month}-01`)}
+                    <LinkPending />
+                  </Link>
+                </Button>
+              ) : null}
+            </div>
+          ) : (
+            <ul data-list-result className="grid min-w-0 divide-y border-t">
+              {list.items.map((invoice) => (
+                <InvoiceCard
+                  key={invoice.id}
+                  slug={slug}
+                  invoice={invoice}
+                  monthLabel={monthLabel}
+                  canManage={canManage}
+                  today={today}
+                />
+              ))}
+            </ul>
+          )}
+        </InvoiceRows>
       </InvoiceListSection>
     </div>
   );

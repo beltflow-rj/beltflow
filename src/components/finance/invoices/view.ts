@@ -14,6 +14,7 @@ import {
   isCompetence,
   isInvoiceFilter,
   isPending,
+  type StoppedOwing,
 } from "@/lib/finance/domain";
 import { formatBRL } from "@/lib/finance/money";
 import { formatDateBR, type StudentStatus } from "@/lib/students/domain";
@@ -144,6 +145,10 @@ export function delinquencyPeriod(monthLabel: string, today: string): string {
   return `Mensalidades de ${monthLabel} com vencimento antes de ${formatDateBR(today)}.`;
 }
 
+/** Junto do Recebido: o que se paga adiantado em dezembro entra em janeiro. */
+export const RECEIVED_BY_MONTH =
+  "Conta pelo mês da mensalidade, e não pelo dia em que o dinheiro entrou.";
+
 export const DELINQUENCY_FORMULA = "Valor vencido em aberto ÷ valor vencido no período.";
 
 /** O que cada linha da lista oferece a quem grava (dono e financeiro). */
@@ -189,9 +194,10 @@ export function billAgainText(archived: boolean): string {
     : "Para cobrar este mês depois, use “Gerar de novo”, em Gerar mensalidades.";
 }
 
-/** "aluno inativo", "aluno arquivado"... para quem saiu; null para os outros. */
+/** "aluno afastado", "aluno arquivado"... para quem parou; null para os outros. */
 export function studentSituation(status: StudentStatus, archived: boolean): string | null {
   if (archived) return "aluno arquivado";
+  if (status === "on_leave") return "aluno afastado";
   if (status === "inactive") return "aluno inativo";
   if (status === "cancelled") return "aluno cancelado";
   return null;
@@ -218,6 +224,9 @@ export function dueDatesText(dueDates: readonly GenerationDueDate[]): string {
   if (dueDates.length > DUE_DATES_LISTED) return `de ${day(first.dueOn)} a ${day(last.dueOn)}`;
   return new Intl.ListFormat("pt-BR").format(dueDates.map((d) => `${d.count} em ${day(d.dueOn)}`));
 }
+
+/** Quantos nomes aparecem de saída; os demais abrem no toque. */
+export const NAMES_LISTED = 10;
 
 /** O que um grupo de nomes diz: o porquê e, só na academia que grava, a saída. */
 export type ReviewGroupText = { reason: string; next: string };
@@ -307,6 +316,21 @@ export function reviewTexts(
   };
 }
 
+/** Quem parou e tem a mensalidade do mês em aberto (listStoppedOwing). Nada é cancelado sozinho: a saída é da pessoa. */
+export function stoppedOwingText(monthLabel: string, canManage: boolean): ReviewGroupText {
+  return {
+    reason: `A mensalidade de ${monthLabel} continua em aberto. Nada é cancelado sozinho.`,
+    next: canManage
+      ? `Se ele não vai pagar, cancele a mensalidade dele em “Mensalidades de ${monthLabel}”, abaixo. Na ficha, em Mensalidades, veja como parar as próximas.`
+      : "Se ele não vai pagar, avise o dono ou o financeiro.",
+  };
+}
+
+/** Depois do nome: "aluno afastado, falta R$ 180,00". */
+export function stoppedOwingNote(student: StoppedOwing): string {
+  return `${studentSituation(student.status, student.archived)}, falta ${formatBRL(student.balanceCents)}`;
+}
+
 /** Depois do nome: "entrou há 14 dias". */
 export function trialDaysText(days: number): string {
   return days === 0 ? "entrou hoje" : `entrou há ${plural(days, "dia", "dias")}`;
@@ -343,6 +367,18 @@ export function regenerateConfirmLines(preview: GenerationPreview): string[] {
     `Total: ${formatBRL(total.cents)} em ${plural(total.count, "mensalidade", "mensalidades")}. ${total.dueDates.length === 1 ? "Vencimento" : "Vencimentos"}: ${dueDatesText(total.dueDates)}.`,
     movedDueLine(moved, preview.movedDueOn),
   ].filter((line) => line !== null);
+}
+
+/** Antes dos nomes de quem recebe. Com o mês já gerado, diz que são só os que faltavam. */
+export function generationStudentsLine({
+  students,
+  alreadyGenerated,
+}: Pick<GenerationPreview, "students" | "alreadyGenerated">): string {
+  if (alreadyGenerated > 0)
+    return students.length > NAMES_LISTED
+      ? "São só os alunos que ainda não têm a mensalidade deste mês."
+      : "Só quem ainda não tem a mensalidade deste mês:";
+  return "De quem:";
 }
 
 /** Linhas da prévia de "Gerar mensalidades" (só as que têm número). */

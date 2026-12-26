@@ -1008,7 +1008,7 @@ test.describe("Sprint 05 — Mensalidades na ficha do aluno", () => {
     await form.getByRole("button", { name: "Salvar troca de plano" }).click();
     await expect(
       form.getByText(
-        "Este plano já tem mensalidade gerada depois dessa data. Escolha uma data dentro do último mês cobrado ou cancele a mensalidade antes.",
+        "O plano atual já tem mensalidade gerada depois dessa data. Para o plano novo valer nesse mês, cancele antes a mensalidade dele. Se esse mês fica no plano atual, escolha o mês seguinte.",
       ),
     ).toBeVisible();
     form = section.getByRole("form", { name: "Trocar de plano" });
@@ -1216,9 +1216,18 @@ test.describe("Sprint 05 — Mensalidades na ficha do aluno", () => {
     await expect(section.getByRole("status")).toHaveText("Ligação anulada.");
     await expect(section.getByText("Sem plano: o aluno não recebe mensalidade.")).toBeVisible();
 
-    // No mesmo dia, que antes era recusado.
-    await section.getByRole("button", { name: "Ligar a um plano" }).click();
+    // No mesmo dia, que antes era recusado. O formulário traz o que era da ligação anulada, também depois de recarregar.
+    await page.reload();
+    const again = section.getByRole("button", { name: "Ligar a um plano" });
+    await waitForHydration(again);
+    await again.click();
     const link = section.getByRole("form", { name: "Ligar a um plano" });
+    await expect(link).toContainText("vieram da ligação anulada. Mude o que precisar.");
+    await expect(link).toContainText("Ela tinha bolsa integral: escolha o desconto de novo.");
+    await expect(link.getByLabel("Plano", { exact: true }).locator("option:checked")).toContainText(
+      SEED_PLAN.adult.name,
+    );
+    await expect(link.getByLabel("Desconto", { exact: true })).toHaveValue("none");
     await link.getByLabel("Plano", { exact: true }).selectOption({
       label: `${SEED_PLAN.twice.name} (R$ 140,00)`,
     });
@@ -1340,9 +1349,11 @@ test.describe("Sprint 05 — Mensalidades na ficha do aluno", () => {
     await expect(
       section.getByRole("status").filter({
         hasText:
-          "Aluno inativo com plano aberto. O plano não se encerra sozinho e as mensalidades continuam sendo geradas. Se ele não vai mais pagar, encerre o plano abaixo.",
+          "Aluno inativo com plano aberto. O plano não se encerra sozinho e as mensalidades continuam sendo geradas. A mensalidade de ",
       }),
-    ).toBeVisible();
+    ).toContainText(
+      " está em aberto: se ele não vai pagar nem essa, cancele-a antes. Se ele não vai mais pagar, encerre o plano abaixo.",
+    );
     await expect(
       section.getByText("Aluno arquivado, inativo ou cancelado não recebe plano novo."),
     ).toBeVisible();

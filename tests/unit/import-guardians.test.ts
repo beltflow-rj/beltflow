@@ -129,7 +129,7 @@ describe("quem fica com o e-mail", () => {
     ]);
     expect(notes(1)).toEqual([]);
     expect(notes(2)).toEqual([
-      "Jorge Rocha, (21) 98888-0002, não entra: este e-mail é de Carla Prado, na linha 2.",
+      "Jorge Rocha, (21) 98888-0002, não entra: este e-mail é de Carla Prado, na linha 2. O parentesco que fica, pai, é o de Jorge Rocha: confira o de Carla Prado.",
     ]);
   });
 
@@ -149,7 +149,7 @@ describe("quem fica com o e-mail", () => {
       "familia@exemplo.test: fica Carla Prado Lima (já tem ficha na academia), e não entram Carla Prado (linha 2) e Jorge Rocha (linhas 3 e 4).",
     ]);
     expect(notes(3)).toEqual([
-      "Jorge Rocha não entra: este e-mail é de Carla Prado Lima, que já tem ficha na academia.",
+      "Jorge Rocha não entra: este e-mail é de Carla Prado Lima, que já tem ficha na academia. O parentesco que fica, outro, é o de Jorge Rocha: confira o de Carla Prado Lima.",
     ]);
   });
 
@@ -271,6 +271,15 @@ describe("a mesma pessoa escrita de outro jeito", () => {
 
   it("outro nome com o mesmo telefone: só o nome não entra", () => {
     expect(check([LIA, kid("Davi", "Jorge Rocha", "5521999990001")]).notes(2)).toEqual([
+      "Jorge Rocha não entra: este e-mail é de Carla Prado, na linha 2. O parentesco que fica, mãe, é o de Jorge Rocha: confira o de Carla Prado.",
+    ]);
+  });
+});
+
+describe("de quem é o parentesco que fica", () => {
+  it("sem parentesco na planilha, não há o que conferir", () => {
+    const rows = [LIA, kid("Davi", "Jorge Rocha", "", { guardian_relationship: "" })];
+    expect(check(rows).notes(2)).toEqual([
       "Jorge Rocha não entra: este e-mail é de Carla Prado, na linha 2.",
     ]);
   });
@@ -438,7 +447,7 @@ describe("telefone com dígito a mais, que o banco aceita", () => {
     ["20999990001,00", "2099999000100"],
     ["Tel. 1: (20) 99999-0001", "120999990001"],
     ["(20) 89999-0001", "(20) 89999-0001"],
-    ["+55 (20) 3333-4444 (2)", "+55 (20) 33334-4442"],
+    ["+55 (20) 3333-4444 (2)", "(20) 33334-4442"],
     ["351 912 345 678", "351912345678"],
   ])("%s: a linha mostra o número que vai para a ficha", (cell, shown) => {
     const phone = normalizeImportPhone(cell);
@@ -683,11 +692,11 @@ describe("e-mail de alguém da equipe", () => {
     const { conflicts, notes } = check([LIA, DAVI], { team: [RAUL] });
     expect(conflicts).toHaveLength(1);
     expect(notes(2)).toEqual([
-      "Jorge Rocha, (21) 98888-0002, não entra: este e-mail já está com Carla Prado, na linha 2.",
+      "Jorge Rocha, (21) 98888-0002, não entra: este e-mail já está com Carla Prado, na linha 2. O parentesco que fica, pai, é o de Jorge Rocha: confira o de Carla Prado.",
       "O e-mail do responsável é de Raul Fontes, da equipe. Se for outra pessoa, apague o e-mail na planilha.",
     ]);
     expect(notes(2, { done: true })[0]).toBe(
-      "Jorge Rocha, (21) 98888-0002, não entrou: este e-mail já estava com Carla Prado, na linha 2.",
+      "Jorge Rocha, (21) 98888-0002, não entrou: este e-mail já estava com Carla Prado, na linha 2. O parentesco que ficou, pai, é o de Jorge Rocha: confira o de Carla Prado.",
     );
   });
 
@@ -976,7 +985,7 @@ describe("o banco diz que o responsável já estava cadastrado, e não deu para 
     const { kept, notes } = check([LIA, DAVI], { errorKeys, known: [CARLA] });
     expect(kept(2)).toBe("Carla Prado, 5521999990001");
     expect(notes(2, { done: true })).toEqual([
-      "Jorge Rocha, (21) 98888-0002, não entrou: este e-mail era de Carla Prado, que já tinha ficha na academia.",
+      "Jorge Rocha, (21) 98888-0002, não entrou: este e-mail era de Carla Prado, que já tinha ficha na academia. O parentesco que ficou, pai, é o de Jorge Rocha: confira o de Carla Prado.",
     ]);
   });
 
@@ -1056,7 +1065,7 @@ describe("depois de gravar e nos arquivos baixados", () => {
       "outro nome",
       [LIA, DAVI],
       [],
-      "Jorge Rocha, (21) 98888-0002, não entrou: este e-mail era de Carla Prado, na linha 2.",
+      "Jorge Rocha, (21) 98888-0002, não entrou: este e-mail era de Carla Prado, na linha 2. O parentesco que ficou, pai, é o de Jorge Rocha: confira o de Carla Prado.",
       "O e-mail do responsável é o mesmo da linha 2, e vale o responsável da linha 2.",
       "O e-mail do responsável é o mesmo da linha 2, e vale o responsável da linha 2.",
     ],
@@ -1064,7 +1073,7 @@ describe("depois de gravar e nos arquivos baixados", () => {
       "outro nome, com ficha na academia",
       [LIA, DAVI],
       [CARLA],
-      "Jorge Rocha, (21) 98888-0002, não entrou: este e-mail era de Carla Prado, que já tinha ficha na academia.",
+      "Jorge Rocha, (21) 98888-0002, não entrou: este e-mail era de Carla Prado, que já tinha ficha na academia. O parentesco que ficou, pai, é o de Jorge Rocha: confira o de Carla Prado.",
       "O e-mail do responsável já é de outra ficha da academia, e vale essa ficha.",
       "O e-mail do responsável já é de outra ficha da academia, e vale essa ficha.",
     ],

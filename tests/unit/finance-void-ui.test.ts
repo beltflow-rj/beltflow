@@ -117,7 +117,11 @@ type ProviderProps = Parameters<typeof AcademyReadOnlyProvider>[0];
 
 function render(
   finance: Partial<StudentFinance>,
-  { canManage = true, kind = null }: Partial<SectionProps> & Partial<ProviderProps> = {},
+  {
+    canManage = true,
+    kind = null,
+    stopping = false,
+  }: Partial<SectionProps> & Partial<ProviderProps> = {},
 ): string {
   const section = createElement(FinanceSection, {
     slug: "academia-demo",
@@ -137,6 +141,7 @@ function render(
     plans: canManage ? [{ id: "p1", name: "Adulto livre", amountCents: 18000 }] : [],
     timeZone: "America/Sao_Paulo",
     canManage,
+    stopping,
   });
   return renderToStaticMarkup(
     createElement(AcademyReadOnlyProvider, { kind } as ProviderProps, section),
@@ -634,7 +639,7 @@ describe("formulário de anulação", () => {
     expect(text(html)).toContain("Confirmar anulação");
     expect(text(html)).toContain("Voltar");
     expect(noticeOf(html)).toBe(
-      "Anular desfaz a ligação com o plano Adulto livre desde o início, em 01/12/2026. Ela fica em Planos anteriores como anulada, com o motivo. O plano anterior, Kids, terminou em 30/11/2026 e continua encerrado. Depois de anular, ligue o aluno de novo a partir de 01/12/2026. Para uma data anterior, corrija primeiro o último dia do plano Kids, em Planos anteriores.",
+      "Anular desfaz a ligação com o plano Adulto livre desde o início, em 01/12/2026. Ela fica em Planos anteriores como anulada, com o motivo. O plano anterior, Kids, terminou em 30/11/2026 e continua encerrado. Depois de anular, ligue o aluno de novo a partir de 01/12/2026. O vencimento já vem preenchido. Para uma data anterior, corrija primeiro o último dia do plano Kids, em Planos anteriores.",
     );
   });
 
@@ -646,7 +651,7 @@ describe("formulário de anulação", () => {
         /com o motivo\. O aluno fica sem plano e não recebe mensalidade\. Se ele voltar, dá para ligar um plano quando o status for Ativo\.$/,
       );
     expect(noticeOf(render({ studentStatus: "active", current }))).toMatch(
-      /Depois de anular, ligue o aluno de novo\.$/,
+      /Depois de anular, ligue o aluno de novo\. A data de início e o vencimento já vêm preenchidos\.$/,
     );
   });
 
@@ -691,6 +696,22 @@ describe("formulário de anulação", () => {
     const html = render({ current: plan() }, { kind: "suspended" });
     expect(html).not.toContain("Confirmar anulação");
     expect(html).toContain(readOnlyNoticeText("suspended"));
+  });
+});
+
+describe("ligar de novo depois de anular", () => {
+  it("o plano, a data e o vencimento da ligação anulada já vêm no formulário, com o porquê", () => {
+    opened.current = "subscribe";
+    const history = [voided({ planId: "p1", startsOn: "2027-01-01", dueDay: 15 })];
+    const form = formOf(render({ history }), "Ligar a um plano");
+    expect(form).toMatch(/<option(?=[^>]*selected)[^>]*value="p1"/);
+    expect(form).toMatch(/<input(?=[^>]*name="startsOn")(?=[^>]*value="2027-01-01")/);
+    expect(form).toMatch(/<input(?=[^>]*name="dueDay")(?=[^>]*value="15")/);
+    expect(text(form)).toContain("vieram da ligação anulada. Mude o que precisar.");
+    // Sem ligação anulada, nada vem de lugar nenhum.
+    const fresh = formOf(render({ history: [past()] }), "Ligar a um plano");
+    expect(text(fresh)).not.toContain("vieram da ligação anulada");
+    expect(fresh).toMatch(/<input(?=[^>]*name="startsOn")(?=[^>]*value="2026-12-10")/);
   });
 });
 
@@ -754,5 +775,88 @@ describe("erro no formulário: o foco vai para o campo", () => {
     opened.inline = true;
     expect(render(finance)).toContain('aria-label="Registrar pagamento de dezembro de 2026"');
     expect(calls(finance)).toBe(closed);
+  });
+});
+
+describe("vindo de cancelar a mensalidade de quem parou", () => {
+  const JANUARY = "2027-01-01";
+  const cancelled = (over: Partial<StudentInvoice> = {}): StudentInvoice => ({
+    ...partialInvoice,
+    ...{ competence: JANUARY, status: "cancelled", displayStatus: "cancelled", payments: [] },
+    ...{ paidCents: 0, balanceCents: 0, cancelReason: "Mudou de cidade" },
+    cancelledAt: "2026-12-10T12:00:00Z",
+    ...over,
+  });
+  const stopped = (over: Partial<StudentFinance> = {}): Partial<StudentFinance> => ({
+    studentStatus: "on_leave",
+    current: plan({ startsOn: JANUARY, cancelledCompetences: [JANUARY] }),
+    invoices: [
+      cancelled({ id: "old", cancelReason: "Valor errado", cancelledAt: "2026-12-09T12:00:00Z" }),
+      cancelled(),
+    ],
+    ...over,
+  });
+  const reason = (html: string) => /<textarea[^>]*name="reason"[^>]*>([^<]*)</.exec(html)?.[1];
+
+  it("a anulação já vem aberta, com o motivo do cancelamento escrito e editável", () => {
+    const html = render(stopped(), { stopping: true });
+    const form = formOf(html, "Anular ligação");
+    expect(reason(form)?.trim()).toBe("Mudou de cidade");
+    expect(form).not.toMatch(/ (readOnly|disabled)=""/);
+    expect(text(form)).toContain("É o motivo do cancelamento da mensalidade: mude se precisar.");
+  });
+
+  it("sem o parâmetro, nada abre sozinho; quem abre a anulação encontra o mesmo motivo", () => {
+    expect(render(stopped())).not.toContain("<textarea");
+    opened.current = "void";
+    expect(reason(render(stopped()))?.trim()).toBe("Mudou de cidade");
+    // Quem ainda treina: o motivo de um cancelamento não é o de anular.
+    expect(reason(render(stopped({ studentStatus: "active" })))?.trim()).toBe("");
+  });
+
+  it("pela ficha, com o plano já encerrado: a anulação em Planos anteriores também traz o motivo", () => {
+    opened.inline = true;
+    const ended = { current: null, history: [plan({ endsOn: "2026-12-31" })] };
+    expect(reason(render(stopped(ended)))?.trim()).toBe("Mudou de cidade");
+    expect(reason(render(stopped({ ...ended, studentStatus: "active" })))?.trim()).toBe("");
+    // O cancelamento era de outra ligação.
+    const other = [plan({ id: "66666666-0000-4000-8000-000000000009", endsOn: "2026-12-31" })];
+    expect(reason(render(stopped({ ...ended, history: other })))?.trim()).toBe("");
+  });
+
+  it("a ficha de quem parou diz a mensalidade em aberto, com o link do mês, antes de encerrar o plano", () => {
+    const html = render({
+      studentStatus: "cancelled",
+      current: plan({ billedCompetences: ["2026-12-01"] }),
+      invoices: [{ ...partialInvoice, status: "open", payments: [], paidCents: 0 }],
+    });
+    const warning = /<div role="status"[^>]*>.*?<p[^>]*>(.*?)<\/p>/.exec(html)![1]!;
+    expect(text(warning).trim()).toBe(
+      "Aluno cancelado com plano aberto. O plano não se encerra sozinho e as mensalidades continuam sendo geradas. A mensalidade de dezembro de 2026 está em aberto: se ele não vai pagar nem essa, cancele-a antes. Se ele não vai mais pagar, encerre o plano abaixo.",
+    );
+    expect(warning).toContain('href="/app/academia-demo/finance?month=2026-12"');
+  });
+
+  it("com mensalidade que fica, abre Encerrar plano, com o último dia que para a cobrança", () => {
+    const current = plan({
+      startsOn: "2026-10-01",
+      billedCompetences: ["2026-10-01", "2026-11-01"],
+      cancelledCompetences: ["2026-12-01"],
+    });
+    const html = render(stopped({ current }), { stopping: true });
+    expect(formOf(html, "Encerrar plano")).toMatch(
+      /<input(?=[^>]*name="endsOn")(?=[^>]*value="2026-11-30")/,
+    );
+  });
+
+  it("mais de um jeito de parar, quem voltou a treinar e quem só consulta: nenhum formulário aberto", () => {
+    // Dezembro ainda sai: a pessoa escolhe se ele paga ou não, pelo aviso.
+    const current = plan({ cancelledCompetences: [JANUARY] });
+    for (const [finance, props] of [
+      [stopped({ current }), {}],
+      [stopped({ studentStatus: "active" }), {}],
+      [stopped(), { canManage: false }],
+    ] as const)
+      expect(render(finance, { stopping: true, ...props })).not.toMatch(/<form/);
   });
 });

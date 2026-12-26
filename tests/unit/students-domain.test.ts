@@ -15,6 +15,8 @@ import {
   formatDateBR,
   formatDateTimeBR,
   formatPhoneBR,
+  keepBrazilCode,
+  legalMark,
   formatRegistration,
   guardianOptionLabel,
   maskEmail,
@@ -285,9 +287,12 @@ describe("onlyDigits e formatPhoneBR", () => {
   });
 
   it.each([
-    ["552133334444", "+55 (21) 3333-4444"],
-    ["+55 21 99999-0000", "+55 (21) 99999-0000"],
-  ])("com DDI do Brasil: %j vira %j", (input, expected) => {
+    ["552133334444", "(21) 3333-4444"],
+    ["+55 21 99999-0000", "(21) 99999-0000"],
+    // O DDD 55 (Santa Maria) não é o código do Brasil.
+    ["55999990000", "(55) 99999-0000"],
+    ["5555999990000", "(55) 99999-0000"],
+  ])("com DDI do Brasil, o mesmo formato de sem ele: %j vira %j", (input, expected) => {
     expect(formatPhoneBR(input)).toBe(expected);
   });
 
@@ -298,6 +303,34 @@ describe("onlyDigits e formatPhoneBR", () => {
     ["5521999990000123", "5521999990000123"],
   ])("comprimento ou DDI fora do padrão: %j mostra só os dígitos", (input, expected) => {
     expect(formatPhoneBR(input)).toBe(expected);
+  });
+});
+
+describe("legalMark (a caixa de responsável legal acompanha o parentesco)", () => {
+  it.each(["mother", "father", "legal_guardian"])("%s: vem marcada", (relationship) => {
+    expect(legalMark(relationship, { marked: false, chosen: false })).toBe(true);
+  });
+  it.each(["grandparent", "other", ""])("%j: vem desmarcada", (relationship) => {
+    expect(legalMark(relationship, { marked: true, chosen: false })).toBe(false);
+  });
+  it("a escolha da pessoa não muda com o parentesco", () => {
+    expect(legalMark("mother", { marked: false, chosen: true })).toBe(false);
+    expect(legalMark("other", { marked: true, chosen: true })).toBe(true);
+  });
+});
+
+describe("keepBrazilCode (salvar a tela não mexe no número gravado)", () => {
+  it.each([
+    ["21988887777", "5521988887777", "5521988887777"],
+    ["2133334444", "552133334444", "552133334444"],
+    ["21988887777", "21988887777", "21988887777"],
+    ["21977776666", "5521988887777", "21977776666"],
+    ["", "5521988887777", ""],
+    ["21988887777", null, "21988887777"],
+    // O começo igual não basta: é outro número.
+    ["912345678", "55912345678", "912345678"],
+  ])("digitado %j, gravado %j: fica %j", (typed, stored, kept) => {
+    expect(keepBrazilCode(typed, stored)).toBe(kept);
   });
 });
 

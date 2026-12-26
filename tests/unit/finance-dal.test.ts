@@ -309,6 +309,32 @@ describe("listInvoices", () => {
   });
 });
 
+describe("listStoppedOwing", () => {
+  it("lê todas as páginas, e o mês inválido nem consulta", async () => {
+    const row = (n: number) => ({
+      ...{ id: `i${n}`, status: "open", amount_cents: 18000, paid_cents: 0 },
+      students: {
+        ...{ id: `s${n}`, full_name: `Aluno ${String(n).padStart(4, "0")}` },
+        ...{ status: "inactive", archived_at: null },
+      },
+    });
+    const all = Array.from({ length: 1003 }, (_, n) => row(n));
+    mocks.results.invoices = (sent) => {
+      const [, from, to] = sent.find(([op]) => op === "range") as [string, number, number];
+      return { data: all.slice(from, to + 1), error: null, count: all.length };
+    };
+    const stopped = await dal.listStoppedOwing(ACADEMY, thisMonth);
+    expect(stopped).toHaveLength(1003);
+    expect(stopped.at(-1)).toEqual({
+      ...{ id: "s1002", name: "Aluno 1002", status: "inactive", archived: false },
+      balanceCents: 18000,
+    });
+    expect(calls("invoices")).toHaveLength(2);
+    expect(await dal.listStoppedOwing(ACADEMY, "2026-12-15")).toEqual([]);
+    expect(calls("invoices")).toHaveLength(2);
+  });
+});
+
 describe("listPlans", () => {
   it("separa ativos e arquivados e conta os alunos ligados", async () => {
     mocks.results.membership_plans = {
@@ -1092,6 +1118,29 @@ describe("escopo para as Server Actions", () => {
     await expect(dal.invoiceForPayment(ACADEMY, id)).rejects.toThrow(
       "Falha ao conferir o registro.",
     );
+  });
+  it("quem parou com plano aberto: só dentro da academia, e só a ligação aberta e não anulada conta", async () => {
+    const answer = (status: string, archived_at: string | null, links: number) => {
+      mocks.results.students = {
+        data: { status, archived_at, student_subscriptions: Array(links).fill({ id: "s1" }) },
+        error: null,
+      };
+      return dal.stoppedWithOpenPlan(ACADEMY, STUDENT);
+    };
+    for (const status of ["on_leave", "inactive", "cancelled"])
+      expect(await answer(status, null, 1), status).toBe(true);
+    expect(await answer("active", "2026-12-01T12:00:00Z", 1)).toBe(true);
+    expect(await answer("active", null, 1)).toBe(false);
+    expect(await answer("on_leave", null, 0)).toBe(false);
+    for (const call of [
+      ["eq", "academy_id", ACADEMY],
+      ["eq", "id", STUDENT],
+      ["is", "student_subscriptions.ends_on", null],
+      ["is", "student_subscriptions.voided_at", null],
+    ])
+      expect(calls("students")[0]?.calls).toContainEqual(call);
+    mocks.results.students = { data: null, error: null };
+    expect(await dal.stoppedWithOpenPlan(ACADEMY, STUDENT)).toBe(false);
   });
   it("pagamento: aluno pela mensalidade", async () => {
     mocks.results.payments = { data: [{ invoices: { student_id: STUDENT } }], error: null };

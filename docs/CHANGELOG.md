@@ -1,5 +1,63 @@
 # Changelog
 
+## Não lançado — Revisão dos consertos do ensaio
+> 26/12/2026. Escolhas W16 a W19 em `docs/DECISIONS.md`. Sem migration.
+### Mudou
+- **Link do e-mail já usado, com uma conta aberta no aparelho:** a tela diz qual é a conta, com Continuar e Sair.
+- **O destaque da Visão geral** abre a chamada esquecida, ou a única do dia, em vez da lista.
+- **Ações:** o título conta só o que pede ação, o mesmo número do menu, e diz os prontos para avaliação à parte.
+- **Ficha de quem parou** diz a mensalidade em aberto antes de mandar encerrar o plano.
+### Corrigido
+- **Ligar de novo depois de anular um plano antigo** não sugere mais uma data que já passou.
+- **Troca de plano parada no meio:** o plano antigo não vem mais escolhido.
+- **Fechar a chamada** espera a troca de professor, e a falha dela fica à vista.
+- **Criar conta e Esqueci minha senha** respondem no mesmo tempo para quem tem conta e para quem não tem.
+- **Agenda de hoje** não esconde mais a aula esquecida nem a que está acontecendo.
+- **WhatsApp de fora do Brasil,** no site, não aparece mais como número daqui.
+- **Quem parou e ainda deve** aparece também com a busca de uma letra.
+
+## Não lançado — Consertos do ensaio da primeira semana
+> 25/12/2026. Relatório: `docs/sprints/PILOT_WEEK_REHEARSAL.md`. Escolhas W1 a W15 em `docs/DECISIONS.md`. Sem migration.
+### Adicionado
+- **A busca de Alunos** acha pelo nome e pelo telefone do responsável, e diz por quem achou.
+- **Ao fechar a chamada de outro professor,** a tela pergunta quem deu a aula, com um toque para trocar.
+- **Busca de avulso sem resultado:** "Primeira vez? Cadastrar como experimental".
+- **Quem parou e ainda deve,** no Financeiro do mês.
+- **Os nomes** em Gerar mensalidades.
+- **O total em aberto dos filhos,** no portal.
+- **Parar as próximas mensalidades,** logo depois de cancelar a de quem saiu.
+### Mudou
+- **A aula de hoje sem chamada** vem antes dos avisos na Visão geral. O professor vê também as de outro dia, com o prazo.
+- **O dono que dá aula** vê a aula dele primeiro, e a dos outros com o nome do professor.
+- **Prontos para avaliação** numa linha só, fora do destaque.
+- **Para completar** inclui o menor sem responsável legal.
+- **Novo aluno** avisa também quando o nascimento e o telefone ou e-mail são os de outro aluno.
+### Corrigido
+- **Aviso desligado** em Prazos e mensagens some na hora, e volta ao religar.
+- **Aviso de sumiço** diz quando a turma tem aula sem chamada.
+- **Remover da turma** não manda mais marcar Justificada em quem já está presente.
+- **Trocar de plano** antes do primeiro mês não sugere mais uma data que a tela recusa.
+- **Portal:** a mensalidade cancelada some se há outra valendo no mês.
+- **Criar conta** diz para abrir o e-mail, e o link reaberto não manda entrar de novo.
+- **Certificados** diz que grau não gera certificado, e com quem pedir.
+### Documentos
+- Guias do mestre e do professor: a chamada, Justificada, troca de turma, substituto e aluno que ninguém conhece. Guia do financeiro: pagamento adiantado e o de antes do primeiro mês.
+
+## Não lançado — Consertos do ensaio do cadastro
+> 25/12/2026. Escolhas Y1 a Y7 em `docs/DECISIONS.md`. Sem migration.
+### Mudou
+- **Ligar a um plano depois de anular** já vem com o plano, a data de início e o vencimento da ligação anulada.
+- **Mãe, pai e responsável legal** já vêm com a caixa "É responsável legal" marcada, na ficha e no aluno novo.
+- **Nome todo em maiúsculas ou em minúsculas** na planilha entra com as iniciais maiúsculas, e a prévia diz quantos mudaram.
+- **"Mestre"** na saudação só para o dono.
+- **Telefone daqui** sempre como "(21) 98888-7777".
+### Corrigido
+- **Aviso do menor** diz quem já está na ficha sem a marca de responsável legal, e onde marcar.
+- **E-mail de duas pessoas na planilha:** a linha diz de quem é o parentesco que fica.
+- **Turma com idade marcada** não diz mais "Todas as idades".
+### Documentos
+- `docs/ASSISTED_SETUP.md`, `docs/PILOT_TRAINING.md`, a folha da conversa e o guia do mestre, com o que o ensaio mostrou.
+
 ## Não lançado — Sprint 18: o primeiro mês sem atrito
 > 25/12/2026. Relatório: `docs/sprints/SPRINT_18.md`. Migration `20270101002100`.
 ### Adicionado

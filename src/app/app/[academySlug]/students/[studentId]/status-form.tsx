@@ -63,7 +63,7 @@ function StatusSelect({
         </option>
         {targets.map((t) => (
           <option key={t} value={t} disabled={isBlocked(t)}>
-            {isBlocked(t) ? "Ativo (vincule um responsável legal antes)" : STUDENT_STATUS_LABELS[t]}
+            {isBlocked(t) ? "Ativo (falta o responsável legal)" : STUDENT_STATUS_LABELS[t]}
           </option>
         ))}
       </SelectField>

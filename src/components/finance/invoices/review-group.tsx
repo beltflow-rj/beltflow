@@ -1,16 +1,13 @@
 import { ChevronDown, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 
 import { WritableOnly } from "@/components/app/academy-read-only";
 import { studentPath } from "@/lib/classes/paths";
 import type { GenerationStudent } from "@/lib/finance/domain";
 import { cn } from "@/lib/utils";
 
-import type { ReviewGroupText } from "./view";
-
-/** Quantos nomes aparecem de saída; os demais abrem no toque. */
-const NAMES_SHOWN = 10;
+import { NAMES_LISTED, type ReviewGroupText } from "./view";
 
 const TONES = {
   warning: { box: "bg-warning-soft", icon: "text-warning" },
@@ -27,7 +24,7 @@ type NamesProps<T extends GenerationStudent> = {
 };
 
 /** Um link de 44 px por aluno, para a ficha: aqui a pessoa abre um por um. */
-function Names<T extends GenerationStudent>({
+export function Names<T extends GenerationStudent>({
   slug,
   students,
   note,
@@ -44,10 +41,31 @@ function Names<T extends GenerationStudent>({
           >
             {s.name}
           </Link>
-          {note ? <span className="whitespace-nowrap"> {note(s)}</span> : null}
+          {note ? (
+            <>
+              {" "}
+              <span className="inline-block max-w-full">{note(s)}</span>
+            </>
+          ) : null}
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Os nomes que só abrem no toque. */
+export function MoreNames({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <details className="group/rest">
+      <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-1.5 font-semibold [&::-webkit-details-marker]:hidden">
+        <ChevronDown
+          aria-hidden
+          className="size-4 shrink-0 transition-transform duration-200 ease-(--ease-brand) group-open/rest:rotate-180 motion-reduce:transition-none"
+        />
+        {label}
+      </summary>
+      {children}
+    </details>
   );
 }
 
@@ -72,7 +90,7 @@ export function ReviewGroup<T extends GenerationStudent>({
 }) {
   const titleId = useId();
   if (students.length === 0) return null;
-  const rest = students.slice(NAMES_SHOWN);
+  const rest = students.slice(NAMES_LISTED);
   return (
     <div
       role="group"
@@ -90,21 +108,14 @@ export function ReviewGroup<T extends GenerationStudent>({
         </p>
         <Names
           slug={slug}
-          students={students.slice(0, NAMES_SHOWN)}
+          students={students.slice(0, NAMES_LISTED)}
           note={note}
           section={section}
         />
         {rest.length > 0 ? (
-          <details className="group/rest">
-            <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-1.5 font-semibold [&::-webkit-details-marker]:hidden">
-              <ChevronDown
-                aria-hidden
-                className="size-4 shrink-0 transition-transform duration-200 ease-(--ease-brand) group-open/rest:rotate-180 motion-reduce:transition-none"
-              />
-              {rest.length === 1 ? "Mais 1 aluno" : `Mais ${rest.length} alunos`}
-            </summary>
+          <MoreNames label={rest.length === 1 ? "Mais 1 aluno" : `Mais ${rest.length} alunos`}>
             <Names slug={slug} students={rest} note={note} section={section} />
-          </details>
+          </MoreNames>
         ) : null}
       </div>
     </div>

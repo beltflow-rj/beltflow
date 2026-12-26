@@ -19,6 +19,8 @@ const db = vi.hoisted(() => ({
   invoices: [] as Record<string, unknown>[],
   /** De quem não está treinando, as mensalidades dos outros meses. */
   nearby: [] as Record<string, unknown>[],
+  /** As mensalidades do mês, como a lista as lê, e como a leitura de quem parou. */
+  listed: [] as Record<string, unknown>[],
   /** Ativos e experimentais sem plano, já filtrados pelo banco. */
   withoutPlan: [] as Record<string, unknown>[],
   failing: [] as string[],
@@ -75,7 +77,11 @@ vi.mock("@/lib/supabase/server", () => ({
                   ? db.invoices
                   : call.ops.some(([op]) => op === "neq")
                     ? db.nearby
-                    : []
+                    : call.ops.some(
+                          ([op, columns]) => op === "select" && /paid_cents/.test(`${columns}`),
+                        )
+                      ? db.listed
+                      : []
                 : table === "students"
                   ? db.withoutPlan
                   : table === "membership_plans"
@@ -145,11 +151,17 @@ async function open({
   role = "owner",
   kind = null,
   month = "2027-03",
-}: { role?: AcademyRole; kind?: AcademyReadOnlyKind; month?: string } = {}): Promise<string> {
+  query = {},
+}: {
+  role?: AcademyRole;
+  kind?: AcademyReadOnlyKind;
+  month?: string;
+  query?: Record<string, string>;
+} = {}): Promise<string> {
   db.role = role;
   const page = await FinancePage({
     params: Promise.resolve({ academySlug: "academia-a" }),
-    searchParams: Promise.resolve(month ? { month } : {}),
+    searchParams: Promise.resolve({ ...(month && { month }), ...query }),
   });
   return renderToStaticMarkup(
     createElement(
@@ -553,5 +565,151 @@ describe("a mensalidade na lista do mês", () => {
   it("paga diz o dia; parcial, não", async () => {
     expect(await card({})).toContain("Paga em 10/12/2026");
     expect(await card({ status: "partial", paid_cents: 5000 })).not.toContain("Paga em");
+  });
+});
+
+describe("De quem são as mensalidades a gerar", () => {
+  const generate = (html: string) => html.slice(html.indexOf('aria-labelledby="generate-title"'));
+  const roster = (n: number) =>
+    Array.from({ length: n }, (_, i) => subscription(20 + i, `Aluno ${"ABCDEFGHIJKLMN"[i]}`));
+
+  it("até 10, os nomes à vista, com o link da ficha; sem o valor zero nem quem não entra", async () => {
+    db.subscriptions = [
+      ...roster(2),
+      subscription(40, "Bolsista", { discount_kind: "scholarship" }),
+      subscription(41, "Só Depois", { starts_on: "2027-04-01" }),
+    ];
+    const html = generate(await open());
+    expect(text(html)).toContain("De quem: Aluno A Aluno B ");
+    expect(html).toContain('href="/app/academia-a/students/s20#mensalidades"');
+    expect(html).not.toMatch(/Bolsista|Só Depois|Ver nomes/);
+    db.subscriptions = roster(10);
+    expect(generate(await open())).not.toContain("Ver nomes");
+  });
+
+  it("mais de 10: a quantidade, e Ver nomes abre a lista", async () => {
+    db.subscriptions = roster(11);
+    const html = generate(await open());
+    expect(text(html)).toContain("11 mensalidades serão geradas.");
+    expect(html).not.toContain("De quem:");
+    const details = html.slice(html.indexOf("<details"), html.indexOf("</details>"));
+    expect(text(details)).toContain("Ver nomes");
+    expect(names(details)).toHaveLength(11);
+  });
+
+  it("com o mês já gerado, diz que são só os que faltavam", async () => {
+    db.invoices = [{ id: "i1", subscription_id: "sub20", student_id: "s20", status: "open" }];
+    db.subscriptions = roster(2);
+    expect(text(generate(await open()))).toContain(
+      "Só quem ainda não tem a mensalidade deste mês: Aluno B ",
+    );
+    db.subscriptions = roster(12);
+    expect(text(generate(await open()))).toContain(
+      "São só os alunos que ainda não têm a mensalidade deste mês. Ver nomes",
+    );
+    db.invoices = [];
+  });
+
+  it("o administrador, que não gera, não recebe os nomes", async () => {
+    db.subscriptions = roster(2);
+    expect(await open({ role: "admin" })).not.toContain("Aluno A");
+  });
+});
+
+describe("Quem parou e ainda deve", () => {
+  const TITLE = "Quem parou e ainda deve";
+  const box = (html: string) => group(html, TITLE)?.split("<section")[0] ?? null;
+  const invoice = (id: string, full_name: string, over: Row = {}, amounts: Row = {}): Row => ({
+    ...{ id: `i-${id}`, student_id: id, plan_id: "p1", competence: "2027-03-01" },
+    ...{ due_on: "2027-03-10", base_amount_cents: 18000, discount_cents: 0, amount_cents: 18000 },
+    ...{ paid_cents: 0, status: "open", cancel_reason: null, cancelled_at: null, payments: [] },
+    membership_plans: { name: "Adulto" },
+    ...amounts,
+    students: {
+      ...{ id, full_name, registration_number: 1, status: "on_leave", archived_at: null },
+      ...over,
+    },
+  });
+  beforeEach(() => {
+    db.listed = [
+      invoice("s9", "Vinícius Parou"),
+      invoice(
+        "s8",
+        "Priscila Saiu",
+        { status: "cancelled" },
+        { status: "partial", paid_cents: 8000 },
+      ),
+      invoice("s7", "Mônica Guardada", { status: "active", archived_at: "2027-02-01T12:00:00Z" }),
+      // Não entram: quem treina, quem parou e já pagou, e quem parou com a dele cancelada.
+      invoice("s1", "Ana Treina", { status: "active" }),
+      invoice("s2", "Beto Pagou", {}, { status: "paid", paid_cents: 18000 }),
+      invoice("s3", "Caio Cancelada", {}, { status: "cancelled" }),
+    ];
+  });
+  afterEach(() => {
+    db.listed = [];
+  });
+
+  it("os nomes com a situação e o que falta, com o link da ficha, sem cancelar nada", async () => {
+    const shown = box(await open())!;
+    expect(names(shown)).toEqual(["Mônica Guardada", "Priscila Saiu", "Vinícius Parou"]);
+    expect(shown).toContain('href="/app/academia-a/students/s9#mensalidades"');
+    const read = text(shown);
+    expect(read).toContain("Quem parou e ainda deve (3)");
+    expect(read).toContain("Mônica Guardada aluno arquivado, falta R$ 180,00");
+    expect(read).toContain("Priscila Saiu aluno cancelado, falta R$ 100,00");
+    expect(read).toContain("Vinícius Parou aluno afastado, falta R$ 180,00");
+    expect(read).toContain("Nada é cancelado sozinho. Se ele não vai pagar, cancele a mensalidade");
+  });
+
+  it("sai da lista que a tela já leu; com busca também; num filtro mais estreito, ou com uma letra só, vêm à parte, e só eles", async () => {
+    const reads = () =>
+      db.calls.filter((c) =>
+        c.ops.some(([op, columns]) => op === "select" && /paid_cents/.test(`${columns}`)),
+      );
+    for (const query of [{}, { q: "ana" }, { status: "pending" }] as Record<string, string>[]) {
+      db.calls = [];
+      expect(names(box(await open({ query }))!), JSON.stringify(query)).toHaveLength(3);
+      expect(reads()).toHaveLength(1);
+    }
+    for (const [query, count] of [
+      [{ status: "paid" }, 2],
+      [{ status: "overdue", q: "ana" }, 2],
+      // Uma letra só não lê a lista.
+      [{ q: "a" }, 1],
+    ] as [Record<string, string>, number][]) {
+      db.calls = [];
+      expect(names(box(await open({ query }))!), JSON.stringify(query)).toHaveLength(3);
+      expect(reads()).toHaveLength(count);
+      const own = reads().find((c) => c.ops.some(([op]) => op === "or"))!.ops;
+      // O mês inteiro não vem de novo: o banco corta em quem parou, e só com o que o cartão mostra.
+      expect(`${own.find(([op]) => op === "select")![1]}`).not.toContain("due_on");
+      expect(own).toEqual(
+        expect.arrayContaining([
+          ["eq", "academy_id", "a"],
+          ["eq", "competence", "2027-03-01"],
+          ["in", "status", ["open", "partial"]],
+          [
+            "or",
+            "status.in.(on_leave,inactive,cancelled),archived_at.not.is.null",
+            { referencedTable: "students" },
+          ],
+        ]),
+      );
+    }
+  });
+
+  it("o administrador vê os nomes e lê com quem falar; suspensa, só o porquê", async () => {
+    const admin = text(box(await open({ role: "admin" }))!);
+    expect(admin).toContain("avise o dono ou o financeiro.");
+    expect(admin).not.toContain("cancele a mensalidade");
+    const suspended = text(box(await open({ kind: "suspended" }))!);
+    expect(suspended).toContain("Nada é cancelado sozinho.");
+    expect(suspended).not.toContain("Se ele não vai pagar");
+  });
+
+  it("ninguém: o cartão não aparece", async () => {
+    db.listed = [invoice("s1", "Ana Treina", { status: "active" })];
+    expect(box(await open())).toBeNull();
   });
 });

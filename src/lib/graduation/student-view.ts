@@ -145,6 +145,26 @@ export function beltBefore(
   return before?.belt ?? null;
 }
 
+/** O certificado de grau vem desligado (D-S6-2), e quem liga é a equipe BeltFlow. */
+export const DEGREE_CERTIFICATE_TEXT =
+  "Esta academia emite certificado só na troca de faixa. Quem quiser o de grau pede em Fale com a BeltFlow.";
+
+/**
+ * O registro é um grau na mesma faixa, e a academia só certifica a troca de faixa? `certifiesDegrees`: a opção da academia
+ * (null: não deu para ler, e a tela não afirma nada).
+ */
+export function isUncertifiedDegree(
+  record: Pick<GraduationRecord, "kind" | "belt" | "approvedAt"> | null,
+  history: readonly Pick<GraduationRecord, "belt" | "approvedAt" | "voidedAt">[],
+  certifiesDegrees: boolean | null,
+): boolean {
+  return (
+    certifiesDegrees === false &&
+    record?.kind === "promotion" &&
+    beltBefore(record, history) === record.belt
+  );
+}
+
 /** Meses completos entre duas datas AAAA-MM-DD (como age() do Postgres). */
 export function fullMonthsBetween(since: string, until: string): number {
   const [sy, sm, sd] = since.split("-").map(Number) as [number, number, number];

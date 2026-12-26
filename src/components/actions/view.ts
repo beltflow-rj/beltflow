@@ -10,6 +10,9 @@ import {
 } from "@/lib/actions/domain";
 import type { ContactOffer } from "@/lib/actions/messages";
 import { addDaysIso } from "@/lib/classes/domain";
+import { formatWeekdayDate, WINDOW_EXPIRED_ASK } from "@/lib/classes/format";
+import { attendancePath } from "@/lib/classes/paths";
+import type { MissedRoll } from "@/lib/data/attendance";
 import { formatBRL } from "@/lib/finance/money";
 import type { AcademyRole } from "@/lib/permissions/roles";
 import { formatDateBR } from "@/lib/students/domain";
@@ -47,6 +50,14 @@ export const GROUP_ORDER: readonly AlertKind[] = [
   "graduation_ready",
   "class_low_attendance",
 ];
+
+/**
+ * "Pronto para avaliação" não é urgente, e vêm dezenas juntos: numa linha só em Ações, e fora do destaque da Visão
+ * geral. A frase vale também para quem está na passagem para o adulto, que a Graduação conta à parte.
+ */
+export function readyText(count: number): string {
+  return `${plural(count, "aluno cumpre", "alunos cumprem")} os critérios de graduação.`;
+}
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const percent = (n: number) => `${String(n).replace(".", ",")}%`;
@@ -163,6 +174,33 @@ export function contactTargetText(
 ): string | null {
   if (!offer || offer.target !== "guardian" || !offer.name) return null;
   return `A mensagem vai para ${offer.name}, responsável legal.`;
+}
+
+/**
+ * O que o aviso de sumiço diz antes da mensagem quando há aula da turma sem chamada no período dele (`rolls`: as de
+ * missedRollsOfAlerts, a mais recente primeiro): a pessoa pode ter treinado. O link leva ao dia da mais recente, onde se
+ * abre a chamada; para o professor fora do prazo, diz a quem pedir.
+ */
+export function missedRollWarning(
+  slug: string,
+  alert: Pick<AlertItem, "subjectName">,
+  rolls: readonly Pick<MissedRoll, "className" | "sessionDate" | "action">[],
+): { text: string; link: AlertLink | null } | null {
+  const [last] = rolls;
+  if (!last) return null;
+  const who = alert.subjectName ? shortName(alert.subjectName) : "o aluno";
+  const lesson = `${last.className} de ${formatWeekdayDate(last.sessionDate)}`;
+  const what =
+    rolls.length === 1
+      ? `A aula de ${lesson}, ficou sem chamada.`
+      : `${rolls.length} aulas da turma ficaram sem chamada desde então. A mais recente é a de ${lesson}.`;
+  const canOpen = last.action === "open";
+  return {
+    text: `${what} Antes de escrever, confira se ${who} treinou.${canOpen ? "" : ` ${WINDOW_EXPIRED_ASK}`}`,
+    link: canOpen
+      ? { href: attendancePath(slug, last.sessionDate), label: "Fazer a chamada" }
+      : null,
+  };
 }
 
 /** Tipos cuja ação é falar com a pessoa (mensagem e registro de contato). */
@@ -285,24 +323,36 @@ export function countAlerts(n: number): string {
 }
 
 /**
- * A frase sob o título. "Nada pedindo ação agora" só quando é verdade: sem aviso, mas com gente em
+ * A frase sob o título. Conta só o que pede ação (`pressing`, o mesmo número do menu), e diz à parte quem está pronto
+ * para avaliação, que não tem pressa. "Nada pedindo ação agora" só quando é verdade: sem aviso, mas com gente em
  * "Ainda não vieram" (Sprint 15), ela diz os dois; se essa lista não carregou (null), fala só dos avisos. Quem não
  * vê a lista entra com 0. `linked`: ver alertScopeText.
  */
 export function actionsHeadline({
-  open,
+  pressing,
+  ready,
   neverCame,
   linked,
 }: {
-  open: number;
+  pressing: number;
+  ready: number;
   neverCame: number | null;
   linked: boolean;
 }): string | null {
-  if (open > 0) return `${countAlerts(open)} pedindo ação. Os mais antigos primeiro.`;
-  if (neverCame === null) return "Nenhum aviso agora.";
-  if (neverCame > 0)
-    return `Nenhum aviso agora. ${plural(neverCame, "aluno ainda não veio", "alunos ainda não vieram")}.`;
-  return linked ? "Nada pedindo ação agora." : null;
+  const waiting =
+    ready > 0 ? `${plural(ready, "aluno pronto", "alunos prontos")} para avaliação.` : null;
+  if (pressing > 0)
+    return `${plural(pressing, "aviso pede", "avisos pedem")} ação. ${waiting ?? "Os mais antigos primeiro."}`;
+  const none = waiting ? "Nenhum aviso pede ação agora." : "Nenhum aviso agora.";
+  const quiet =
+    neverCame === null
+      ? none
+      : neverCame > 0
+        ? `${none} ${plural(neverCame, "aluno ainda não veio", "alunos ainda não vieram")}.`
+        : linked
+          ? "Nada pedindo ação agora."
+          : null;
+  return [quiet, waiting].filter(Boolean).join(" ") || null;
 }
 
 /** O que cada tipo de aviso olha, na ordem da frase. */

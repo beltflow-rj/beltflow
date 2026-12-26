@@ -36,6 +36,8 @@ export type SheetChecks = {
    * que só explica (quem fica sem plano por estar afastado, a matrícula de hoje) não conta.
    */
   flagged: ReadonlySet<number>;
+  /** Quantos nomes entram com as iniciais maiúsculas, e não como estão na planilha (tidyNameCase). */
+  recased: { students: number; guardians: number };
 };
 
 /** `personal: false` nos arquivos baixados, sem dado de responsável. `done`: depois de gravar. */
@@ -45,7 +47,7 @@ export function sheetChecks(
   { done, personal = true }: { done: boolean; personal?: boolean },
 ): SheetChecks {
   const { today } = data;
-  const { rows: sheetRows, names } = prepareImportRows(data.table, data.mapping);
+  const { rows: sheetRows, names, recased } = prepareImportRows(data.table, data.mapping);
   // No resultado, quem o banco tinha ao gravar: com a prévia aberta, alguém pode ter cadastrado um responsável ou
   // corrigido a ficha de outro. Se essa leitura falhou, o que a prévia sabia.
   const known =
@@ -84,5 +86,20 @@ export function sheetChecks(
     if (result.outcome !== "error" && people.length + record.length > 0)
       flagged.add(result.rowNumber);
   }
-  return { emails, rows, flagged };
+  const entering = sheet.preview.filter(
+    ({ outcome }) => outcome === "create" || outcome === "create_inactive_minor",
+  );
+  return {
+    emails,
+    rows,
+    flagged,
+    recased: {
+      students: entering.filter(({ rowNumber }) => recased[rowNumber - 1]?.student).length,
+      // Só na linha que cria a ficha dele: a mãe de dois irmãos é uma pessoa.
+      guardians: entering.filter(
+        ({ rowNumber }) =>
+          recased[rowNumber - 1]?.guardian && emails.guardians.get(rowNumber)?.from === rowNumber,
+      ).length,
+    },
+  };
 }

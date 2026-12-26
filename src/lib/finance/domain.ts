@@ -194,6 +194,9 @@ export type NearbyInvoice = Omit<ExistingInvoice, "id" | "billedAway"> & { compe
 /** Aluno citado na prévia, com o link para a ficha. */
 export type GenerationStudent = { id: string; name: string; status: StudentStatus };
 
+/** Quem parou (afastado, inativo, cancelado ou arquivado) com a mensalidade do mês em aberto ou parcial. */
+export type StoppedOwing = GenerationStudent & { archived: boolean; balanceCents: number };
+
 /** Experimental sem plano: `days` conta da data de matrícula até hoje, no dia da academia. */
 export type TrialStudent = GenerationStudent & { days: number };
 
@@ -402,6 +405,8 @@ export type GenerationDueDate = { dueOn: string; count: number };
 export type GenerationPreview = {
   /** Quantas mensalidades generate_invoices criaria agora. */
   toCreate: number;
+  /** De quem elas são, por nome. */
+  students: GenerationStudent[];
   /** A soma delas, em centavos, já com o desconto de cada aluno. */
   totalCents: number;
   /** Quando elas vencem (o dia que seria gravado, já com hoje + 7), do primeiro ao último. */
@@ -540,6 +545,7 @@ export function previewGeneration(
   }
   const preview: GenerationPreview = {
     toCreate: 0,
+    students: [],
     totalCents: 0,
     dueDates: [],
     moved: 0,
@@ -571,6 +577,7 @@ export function previewGeneration(
       preview.cancelled.push({ ...student, amountCents: amount, dueOn, moved, invoiceIds });
     } else {
       preview.toCreate += 1;
+      preview.students.push(student);
       preview.totalCents += amount;
       dueDates.push({ dueOn, count: 1 });
       if (moved) preview.moved += 1;
@@ -583,6 +590,7 @@ export function previewGeneration(
   preview.dueDates = byDueDate(dueDates);
   const byName = (a: GenerationStudent, b: GenerationStudent) =>
     a.name.localeCompare(b.name, "pt-BR") || a.id.localeCompare(b.id);
+  preview.students.sort(byName);
   preview.left.sort(byName);
   preview.onLeave.sort(byName);
   preview.toCancel.sort(byName);

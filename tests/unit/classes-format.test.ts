@@ -98,7 +98,10 @@ describe("grade e turma", () => {
   it("formatClassAudience", () => {
     expect(formatClassAudience("kids", 6, 11)).toBe("Kids, 6 a 11 anos");
     expect(formatClassAudience("adults", 16, null)).toBe("Adultos, a partir de 16 anos");
-    expect(formatClassAudience("all", null, 5)).toBe("Todas as idades, até 5 anos");
+    // Com idade marcada, a turma não é de todas as idades: só a idade.
+    expect(formatClassAudience("all", 5, 12)).toBe("5 a 12 anos");
+    expect(formatClassAudience("all", null, 5)).toBe("Até 5 anos");
+    expect(formatClassAudience("all", 13, null)).toBe("A partir de 13 anos");
     expect(formatClassAudience("all", null, null)).toBe("Todas as idades");
   });
 

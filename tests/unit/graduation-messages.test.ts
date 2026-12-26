@@ -9,7 +9,11 @@ import type { CertificateRecord } from "@/components/certificates/view";
 import { minimal } from "@/lib/certificates/templates/minimal";
 import { OFFICIAL_BELT_RULES } from "@/lib/graduation/official-rules";
 import { levelsToRows } from "@/lib/graduation/rules-form";
-import { graduationNoticeText } from "@/lib/graduation/student-view";
+import {
+  DEGREE_CERTIFICATE_TEXT,
+  graduationNoticeText,
+  isUncertifiedDegree,
+} from "@/lib/graduation/student-view";
 
 // Ensaio do app: o que a tela diz depois de gravar na graduação e nos certificados. Os componentes
 // são os reais, montados sem navegador; só as Server Actions são trocadas.
@@ -122,6 +126,24 @@ describe("aviso depois de aprovar ou de confirmar a faixa", () => {
     expect(graduationNoticeText("confirmada", promotion)).toBeNull();
     expect(graduationNoticeText("outra", promotion)).toBeNull();
     expect(graduationNoticeText(undefined, promotion)).toBeNull();
+  });
+
+  it("grau aprovado, na academia que só certifica faixa: diz isso, e com quem pedir", () => {
+    const at = (belt: "blue" | "white", day: number) => ({
+      ...{ kind: "promotion" as const, belt, voidedAt: null },
+      approvedAt: `2026-12-${day}T12:00:00Z`,
+    });
+    const start = at("white", 10);
+    const degree = [at("white", 22), start];
+    const ASK =
+      "Esta academia emite certificado só na troca de faixa. Quem quiser o de grau pede em Fale com a BeltFlow.";
+    expect(DEGREE_CERTIFICATE_TEXT).toBe(ASK);
+    expect(isUncertifiedDegree(degree[0]!, degree, false)).toBe(true);
+    // Trocou de faixa, a academia já emite nos graus, ou não deu para saber: nada.
+    expect(isUncertifiedDegree(at("blue", 22), [at("blue", 22), start], false)).toBe(false);
+    expect(isUncertifiedDegree(degree[0]!, degree, true)).toBe(false);
+    expect(isUncertifiedDegree(degree[0]!, degree, null)).toBe(false);
+    expect(isUncertifiedDegree(null, [], false)).toBe(false);
   });
 
   it("recebe o foco e sai do endereço, que continua na seção", async () => {

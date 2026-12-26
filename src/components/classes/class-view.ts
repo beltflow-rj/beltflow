@@ -1,4 +1,4 @@
-import { formatAgeRange } from "@/lib/classes/domain";
+import { type AttendanceStatus, formatAgeRange } from "@/lib/classes/domain";
 import { formatStudentCount } from "@/lib/classes/format";
 import type { SlotInstructor } from "@/lib/classes/slots";
 import type { StudentStatus } from "@/lib/students/domain";
@@ -80,13 +80,19 @@ export type EnrollListItem = {
   /** Idade hoje, no fuso da academia. */
   age: number;
   outOfAgeRange: boolean;
+  /** O aluno na chamada aberta de hoje (rollMarkOf), para a confirmação de remover. */
+  rollMark: RollMark | null;
 };
 
 /**
  * Matrículas da turma (ClassEnrollment do DAL) → só os campos que a lista usa. Os props de um
  * componente de cliente vão inteiros para o navegador: o id da matrícula, por exemplo, não vai.
  */
-export function toEnrollListItems(enrollments: readonly EnrollListItem[]): EnrollListItem[] {
+export function toEnrollListItems(
+  classId: string,
+  enrollments: readonly Omit<EnrollListItem, "rollMark">[],
+  rolls: OpenRolls,
+): EnrollListItem[] {
   return enrollments.map((e) => ({
     studentId: e.studentId,
     fullName: e.fullName,
@@ -96,18 +102,39 @@ export function toEnrollListItems(enrollments: readonly EnrollListItem[]): Enrol
     startsOn: e.startsOn,
     age: e.age,
     outOfAgeRange: e.outOfAgeRange,
+    rollMark: e.archived ? null : rollMarkOf(rolls, classId, e.studentId, e.studentStatus),
   }));
 }
 
+/** As marcações das chamadas abertas de um dia, por turma: o aluno e o que está marcado (openRollsOn). */
+export type OpenRolls = ReadonlyMap<string, readonly ReadonlyMap<string, AttendanceStatus>[]>;
+
+/** O aluno na chamada aberta de hoje da turma: a marcação dele, ou "unmarked" se ela fechar com falta para ele. */
+export type RollMark = AttendanceStatus | "unmarked";
+
+/** null: a turma não tem chamada aberta hoje, ou o aluno não leva falta quando ela fechar. */
+export function rollMarkOf(
+  rolls: OpenRolls,
+  classId: string,
+  studentId: string,
+  status: StudentStatus,
+): RollMark | null {
+  const marks = (rolls.get(classId) ?? []).map((roll) => roll.get(studentId));
+  if (marks.includes(undefined)) return takesAbsence(status) ? "unmarked" : null;
+  return marks[0] ?? null;
+}
+
 /**
- * Confirmação de "Remover da turma", pelo nome (sem "ele" ou "ela"): a matrícula termina hoje,
- * então o aluno ainda está na chamada de hoje e, sem marcação, leva falta quando ela fecha.
+ * Confirmação de "Remover da turma", pelo nome (sem "ele" ou "ela"): a matrícula termina hoje, então o aluno ainda está
+ * na chamada de hoje. Só quem está sem marcação na chamada aberta leva falta quando ela fecha; quem já está marcado fica
+ * como está, e mandar marcar Justificada apagaria uma presença.
  */
-export function unenrollDescription(fullName: string, absent: boolean): string {
+export function unenrollDescription(fullName: string, mark: RollMark | null): string {
   const leaves = `${fullName} sai da turma depois de hoje e ainda aparece na chamada de hoje.`;
-  return absent
-    ? `${leaves} Se a chamada fechar assim, conta falta: antes de fechar, marque Justificada.`
-    : leaves;
+  if (mark === null) return leaves;
+  if (mark === "unmarked")
+    return `${leaves} Se a chamada fechar assim, conta falta: antes de fechar, marque Justificada.`;
+  return `${leaves} ${mark === "present" ? "A presença" : "A marcação"} de hoje fica.`;
 }
 
 /** Quem leva falta ao fechar a chamada sem marcação: o afastado e quem parou, não (close_session). */

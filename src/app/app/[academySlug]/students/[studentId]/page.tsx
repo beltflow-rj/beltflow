@@ -29,7 +29,7 @@ import { SectionCard } from "@/components/app/section-card";
 import { PortalAccessSection } from "@/components/portal-access/portal-access-section";
 import { portalInviteBlock } from "@/components/portal-access/view";
 import { toStudentCertificates } from "@/components/certificates/view";
-import { takesAbsence } from "@/components/classes/class-view";
+import { rollMarkOf } from "@/components/classes/class-view";
 import { planBrief, statusNotice } from "@/components/finance/student/view";
 import { BeltChip } from "@/components/students/belt-chip";
 import {
@@ -48,18 +48,21 @@ import { enrollmentStartRange } from "@/lib/classes/domain";
 import { requireAcademy } from "@/lib/data/academies";
 import { studentCompetitions } from "@/lib/data/championships";
 import { getMessageTemplates, studentAlerts } from "@/lib/data/actions";
+import { missedRollsOfAlerts } from "@/lib/data/alert-missed-rolls";
 import { getContactOptOut } from "@/lib/data/contact-opt-out";
 import {
+  certifiesDegrees,
   listCertificatesForGraduations,
   listStudentCertificateSteps,
 } from "@/lib/data/certificates";
-import { getStudentAttendance } from "@/lib/data/attendance";
+import { getStudentAttendance, openRollsOn } from "@/lib/data/attendance";
 import {
   countJoinedClasses,
   listEnrollableClasses,
   listStudentEnrollments,
 } from "@/lib/data/classes";
 import { getStudentFinance, listPlans } from "@/lib/data/finance";
+import { STOP_PARAM } from "@/lib/finance/paths";
 import {
   createPortalInvitationAction,
   revokePortalAccessAction,
@@ -74,7 +77,12 @@ import {
   STUDENT_HISTORY_LIMIT,
 } from "@/lib/data/students";
 import { initials } from "@/lib/people";
-import { graduationNoticeText, latestActiveGraduation } from "@/lib/graduation/student-view";
+import {
+  DEGREE_CERTIFICATE_TEXT,
+  graduationNoticeText,
+  isUncertifiedDegree,
+  latestActiveGraduation,
+} from "@/lib/graduation/student-view";
 import {
   allowedStatusTargets,
   can,
@@ -310,6 +318,22 @@ export default async function StudentPage({
 
   const timeZone = settings.timezone;
   const today = todayIn(timeZone);
+  // Aviso de sumiço com aula da turma sem chamada: o cartão diz. Sem aviso de sumiço, nada é lido.
+  const missedRolls = await loadSection(
+    missedRollsOfAlerts(academy.id, (alerts.ok && alerts.value?.[0]) || [], today, { role }),
+  );
+  // O que já está marcado na chamada aberta de hoje, para a confirmação de "Remover da turma". Falha sozinha.
+  const classIds =
+    can.manageEnrollments(role) && !student.archived && enrollments.ok
+      ? enrollments.value.map((e) => e.classId)
+      : [];
+  const openRolls = await loadSection(openRollsOn(academy.id, today, classIds));
+  const rollMarks = Object.fromEntries(
+    classIds.map((classId) => [
+      classId,
+      openRolls.ok ? rollMarkOf(openRolls.value, classId, student.id, student.status) : null,
+    ]),
+  );
   const age = ageOn(student.birthDate, today);
   const ageLabel = `${age} ${age === 1 ? "ano" : "anos"}`;
   const minor = isMinor(student.birthDate, today);
@@ -353,7 +377,18 @@ export default async function StudentPage({
     graduation.ok && graduation.value ? latestActiveGraduation(graduation.value[1]) : null;
   const query = await searchParams;
   // Só na volta de "Aprovar graduação" e de "Confirmar faixa atual".
-  const graduationNotice = graduationNoticeText(query.graduacao, latest);
+  const approved = graduationNoticeText(query.graduacao, latest);
+  // Aprovado um grau, o mestre procurava o certificado, que esta academia não emite.
+  const degrees =
+    approved && latest?.kind === "promotion"
+      ? await loadSection(certifiesDegrees(academy.id))
+      : null;
+  const graduationNotice =
+    graduation.ok &&
+    graduation.value &&
+    isUncertifiedDegree(latest, graduation.value[1], degrees?.ok ? degrees.value : null)
+      ? `${approved} ${DEGREE_CERTIFICATE_TEXT}`
+      : approved;
   const voidableId =
     latest && canVoidGraduation(role, membership.permissions, latest.approvedBy, user.id)
       ? latest.id
@@ -525,6 +560,7 @@ export default async function StudentPage({
               today,
               timeZone,
               withLink: false,
+              missedRolls: missedRolls.ok ? missedRolls.value.get(alert.id) : undefined,
             }),
           )}
         />
@@ -624,7 +660,12 @@ export default async function StudentPage({
             contentClassName="grid gap-4"
           >
             {activeBlocked ? (
-              <Callout tone="warning">{noLegalGuardianMessage(canLink)}</Callout>
+              <Callout tone="warning">
+                {noLegalGuardianMessage(
+                  canLink,
+                  student.guardians.map((g) => g.fullName),
+                )}
+              </Callout>
             ) : null}
             {suggestActive ? (
               <Callout tone="info">
@@ -698,7 +739,7 @@ export default async function StudentPage({
                 slug={academy.slug}
                 studentId={student.id}
                 studentName={student.fullName}
-                takesAbsence={!student.archived && takesAbsence(student.status)}
+                rollMarks={rollMarks}
                 enrollments={enrollments.value}
                 // Para o navegador vão só as opções que a pessoa pode usar.
                 options={canEnrollNow && enrollOptions.ok ? enrollOptions.value : []}
@@ -796,6 +837,7 @@ export default async function StudentPage({
                   }))}
                   timeZone={timeZone}
                   canManage={can.manageFinance(role)}
+                  stopping={query[STOP_PARAM] === "1"}
                 />
               ) : (
                 <SectionUnavailable>

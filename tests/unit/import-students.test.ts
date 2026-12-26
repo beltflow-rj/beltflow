@@ -1010,7 +1010,7 @@ describe("telefone com ramal ou texto junto (Sprint 16)", () => {
     expect(
       importRowDetails(row({ guardian_phone: "(21) 3333-4444 ramal 2" })).guardianContact,
     ).toBe("(21) 3333-4444 ramal 2");
-    expect(importRowDetails({ phone: "5521999990001" }).phone).toBe("+55 (21) 99999-0001");
+    expect(importRowDetails({ phone: "5521999990001" }).phone).toBe("(21) 99999-0001");
   });
 });
 
