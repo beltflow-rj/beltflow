@@ -4,7 +4,7 @@
 --   K. limpeza, exclusão e Histórico.
 -- O relógio do envio é um parâmetro das funções private: as bordas do dia, do mês e do fuso são datas fixas.
 begin;
-select plan(169);
+select plan(170);
 
 create function pg_temp.u(p integer) returns uuid language sql immutable as $$ select ('00000000-0000-4000-8000-0000000000' || lpad(p::text, 2, '0'))::uuid $$;
 create function pg_temp.a() returns uuid language sql immutable as $$ select 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid $$;
@@ -180,6 +180,9 @@ select is(pg_temp.late(), '|', 'E6: pagou: ninguém recebe');
 rollback to paid;
 update public.students set status = 'cancelled' where id = pg_temp.s(1);
 select is(pg_temp.late(), '|1:push 3:push 4:push', 'E7: saiu: ele não recebe; quem dá baixa, sim, porque ainda deve');
+rollback to paid;
+update public.students set full_name = 'Aluno removido a pedido', birth_date = '1900-01-01', status = 'cancelled' where id = pg_temp.s(1);
+select is(pg_temp.late(), '|', 'E7b: apagado a pedido: não conta para ninguém, como na lista');
 rollback to paid;
 update public.academy_memberships set permissions = '{}' where user_id = pg_temp.u(3);
 update public.academy_memberships set status = 'removed' where user_id = pg_temp.u(4);

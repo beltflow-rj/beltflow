@@ -438,7 +438,7 @@ as $$
     select m.user_id, 'staff_overdue' as kind, l.id::text as ref, l.student_id, l.due_on as on_date, null::date as until_date,
            false as opted_out
     from private.notice_staff(p_academy_id) m cross join late l cross join t
-    where l.days >= 1
+    where l.days >= 1 and not private.is_erased_student(l.student_id)
       -- Um por dia, por pessoa.
       and not exists (select 1 from public.notices n
                       where n.academy_id = p_academy_id and n.user_id = m.user_id and n.kind = 'staff_overdue'
