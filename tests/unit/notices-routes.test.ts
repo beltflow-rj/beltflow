@@ -63,6 +63,7 @@ describe("o disparo", () => {
       retry: 0,
       failed: 0,
       unreported: 0,
+      unsent: 0,
       finished: true,
     });
     expect(gateway.claim).toHaveBeenCalledWith(

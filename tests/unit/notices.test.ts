@@ -220,6 +220,7 @@ describe("a rodada", () => {
       retry: 0,
       failed: 0,
       unreported: 0,
+      unsent: 0,
       finished: true,
     });
     expect(JSON.parse(phone.open(service.received[0]?.body ?? Buffer.alloc(0)))).toEqual({
@@ -306,6 +307,46 @@ describe("a rodada", () => {
       [false, 0],
       [false, 0],
     ]);
+  });
+
+  it("e-mail lento: para no tempo, para no primeiro sem resposta, e o que não saiu volta sem gastar o limite", async () => {
+    const mail = () =>
+      delivery({
+        channel: "email",
+        kind: "no_class",
+        on_date: "2027-01-20",
+        email: "p@beltflow.test",
+      });
+    for (const [outcome, step, expected] of [
+      ["sent", 16_000, ["sent", "sent", "sent", "unsent", "unsent"]],
+      ["unknown", 6000, ["unknown", "unsent", "unsent", "unsent", "unsent"]],
+      ["retry", 100, ["retry", "unsent", "unsent", "unsent", "unsent"]],
+    ] as const) {
+      let clock = 0;
+      const { fake, claims, reports } = gateway([Array.from({ length: 5 }, mail), []]);
+      const provider = {
+        send: () => {
+          clock += step;
+          return Promise.resolve({ outcome, status: null, retryAfter: null });
+        },
+      };
+      const summary = await dispatchNotices({
+        ...base,
+        vapid: null,
+        gateway: fake,
+        now: () => clock,
+        email: { provider, dailyLimit: 40, unsubscribeUrl: () => "https://x.test/" },
+      });
+      expect(
+        reports.map((r) => r.outcome),
+        outcome,
+      ).toEqual(expected);
+      expect(summary.unsent, outcome).toBe(expected.filter((e) => e === "unsent").length);
+      expect(clock, "nada começa depois de 45 s: 48 s no pior caso daqui").toBeLessThanOrEqual(
+        48_000,
+      );
+      if (outcome !== "sent") expect(claims[1]?.emailLimit, outcome).toBe(0);
+    }
   });
 
   it("não começa outro lote depois do tempo", async () => {

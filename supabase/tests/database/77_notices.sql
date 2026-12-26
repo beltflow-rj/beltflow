@@ -4,7 +4,7 @@
 --   K. limpeza, exclusão e Histórico.
 -- O relógio do envio é um parâmetro das funções private: as bordas do dia, do mês e do fuso são datas fixas.
 begin;
-select plan(166);
+select plan(169);
 
 create function pg_temp.u(p integer) returns uuid language sql immutable as $$ select ('00000000-0000-4000-8000-0000000000' || lpad(p::text, 2, '0'))::uuid $$;
 create function pg_temp.a() returns uuid language sql immutable as $$ select 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid $$;
@@ -380,9 +380,31 @@ reset role;
 select is(pg_temp.share(20), null, 'H15: com o limite do dia gasto, nenhum e-mail sai');
 select results_eq($$ select d ->> 'email', d -> 'devices' from out, jsonb_array_elements(r -> 'deliveries') d where n = 21 and d ->> 'academy_slug' = 'aviso-b' $$, $$ values ('aviso15@beltflow.test', '[]'::jsonb) $$, 'H16: com um de folga, sai um, para o e-mail da conta');
 
+-- No máximo 5 e-mails por lote, e a reserva não usada volta sem gastar o limite.
+delete from public.notices;
+insert into public.students (academy_id, full_name, birth_date, status, registration_number, data_notice_version, profile_id)
+select pg_temp.b(), 'Só E-mail', '1990-01-01', 'active', 200 + n, 'v1', tests.create_user(gen_random_uuid(), 'mail' || n || '@beltflow.test') from generate_series(1, 7) n;
+insert into public.student_subscriptions (academy_id, student_id, plan_id, starts_on) select s.academy_id, s.id, pg_temp.i(91), '2026-01-01' from public.students s where s.full_name = 'Só E-mail';
+insert into public.invoices (academy_id, student_id, subscription_id, plan_id, competence, due_on, base_amount_cents, discount_cents, amount_cents, paid_cents, status)
+select b.academy_id, b.student_id, b.id, b.plan_id, date_trunc('month', pg_temp.today() + 2)::date, pg_temp.today() + 2, 10000, 0, 10000, 0, 'open'
+from public.student_subscriptions b join public.students s on s.id = b.student_id where s.full_name = 'Só E-mail';
+update public.academies set status = 'suspended' where id = pg_temp.a();
+truncate since; insert into since values (clock_timestamp());
+set local role service_role;
+insert into out select 30, public.claim_notices((select at from since), false, 40, 20);
+reset role;
+select is(pg_temp.share(30), 'aviso-b=5', 'H17: no máximo 5 e-mails por lote');
+select lives_ok($$ select public.report_notice((d ->> 'id')::uuid, 'unsent') from out, jsonb_array_elements(r -> 'deliveries') d where n = 30 $$, 'H18: a reserva que não foi usada volta');
+truncate since; insert into since values (clock_timestamp());
+set local role service_role;
+insert into out select 31, public.claim_notices((select at from since), false, 5, 20);
+reset role;
+select is(pg_temp.share(31), 'aviso-b=5', 'H19: sem gastar o limite do dia: com 5 de limite, ainda saem os 5');
+update public.academies set status = 'active' where id = pg_temp.a();
+
 -- I. A lista de quem atrasou --------------------------------------------------------------------------------------------------
 alter table public.invoices disable trigger user;
-delete from public.invoices where academy_id = pg_temp.a();
+delete from public.invoices where academy_id = pg_temp.a() or due_on = pg_temp.today() + 2;
 alter table public.invoices enable trigger user;
 select pg_temp.bill(n, n, pg_temp.today() - n) from unnest(array[1, 2, 4]) n;
 select pg_temp.bill(3, 3, pg_temp.today());

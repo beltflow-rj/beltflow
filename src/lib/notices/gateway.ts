@@ -37,7 +37,7 @@ export type ClaimedNotices = z.infer<typeof claimed>;
 
 export type NoticeReport = {
   id: string;
-  outcome: "sent" | "unknown" | "retry" | "failed";
+  outcome: "sent" | "unknown" | "retry" | "failed" | "unsent";
   gone: string[];
   retryAfter: number | null;
 };

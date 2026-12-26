@@ -571,6 +571,7 @@ declare
   v_now timestamptz := clock_timestamp();
   v_per_academy constant integer := 10;
   v_left integer := greatest(least(coalesce(p_limit, 20), 50), 1);
+  -- Os e-mails saem um de cada vez, com até 6 s cada: 5 por lote cabem no tempo da rota.
   v_email_left integer := 0;
   v_seen integer := 0;
   v_n integer;
@@ -581,9 +582,9 @@ begin
   if coalesce(p_email_limit, 0) > 0 then
     -- O limite do dia é um só para todas: conta um de cada vez. O dia é o do Resend, em UTC.
     perform pg_advisory_xact_lock(hashtextextended('notices:email', 0));
-    select greatest(p_email_limit - count(distinct n.delivery_id), 0)::integer into v_email_left
+    select greatest(least(p_email_limit - count(distinct n.delivery_id), 5), 0)::integer into v_email_left
     from public.notices n
-    where n.channel = 'email' and n.claimed_at >= date_trunc('day', v_now, 'UTC');
+    where n.channel = 'email' and n.status <> 'retry' and n.claimed_at >= date_trunc('day', v_now, 'UTC');
   end if;
 
   for v_academy in
@@ -626,7 +627,15 @@ returns void
 language plpgsql volatile security definer set search_path = ''
 as $$
 begin
-  if p_outcome is null or p_outcome not in ('sent', 'unknown', 'retry', 'failed') then raise exception 'invalid_outcome'; end if;
+  if p_outcome is null or p_outcome not in ('sent', 'unknown', 'retry', 'failed', 'unsent') then raise exception 'invalid_outcome'; end if;
+  -- Faltou tempo, ou o provedor parou de responder antes da vez dele: nada foi mandado. A reserva some, e com ela a conta do
+  -- limite do dia; a próxima rodada decide de novo. A que já era nova tentativa continua sendo, com a mesma chave.
+  if p_outcome = 'unsent' then
+    delete from public.notices n where n.delivery_id = p_delivery_id and n.status = 'sending' and n.attempts = 1;
+    update public.notices n set status = 'retry', attempts = n.attempts - 1, next_try_at = clock_timestamp()
+    where n.delivery_id = p_delivery_id and n.status = 'sending';
+    return;
+  end if;
   delete from public.push_devices d
   where d.id = any (p_gone)
     and exists (select 1 from public.notices n where n.delivery_id = p_delivery_id and n.user_id = d.user_id and n.academy_id = d.academy_id);

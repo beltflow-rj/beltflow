@@ -11,8 +11,12 @@ import type { Vapid } from "@/lib/push/vapid";
 
 const BATCH = 20;
 const PARALLEL = 8;
-/** Não começa outro lote depois disto. A rota tem 60 s, e o pior lote leva 18. */
-export const DISPATCH_BUDGET_MS = 35_000;
+/**
+ * A rota tem 60 s. Não começa outro lote depois de 30 s, nem outro envio depois de 45: cada um leva até 6. O que já estava
+ * reservado e não começou volta ao banco como não enviado.
+ */
+export const DISPATCH_BUDGET_MS = 30_000;
+const LAST_START_MS = 45_000;
 
 export type DispatchOptions = {
   gateway: NoticeGateway;
@@ -30,7 +34,7 @@ export type DispatchOptions = {
 };
 /** Só números: vai para a resposta da rota e para o log. */
 export type DispatchSummary = Record<
-  "sent" | "unknown" | "retry" | "failed" | "unreported",
+  "sent" | "unknown" | "retry" | "failed" | "unreported" | "unsent",
   number
 > & {
   finished: boolean;
@@ -102,6 +106,7 @@ export async function dispatchNotices(options: DispatchOptions): Promise<Dispatc
     retry: 0,
     failed: 0,
     unreported: 0,
+    unsent: 0,
     finished: false,
   };
   let emailLimit = options.email?.dailyLimit ?? 0;
@@ -116,8 +121,11 @@ export async function dispatchNotices(options: DispatchOptions): Promise<Dispatc
       summary.finished = true;
       break;
     }
-    const send = async (d: NoticeDelivery) => {
-      const report = await deliver(d, options);
+    const send = async (d: NoticeDelivery, skip = false) => {
+      const report: NoticeReport =
+        skip || now() - started >= LAST_START_MS
+          ? { id: d.id, outcome: "unsent", gone: [], retryAfter: null }
+          : await deliver(d, options);
       // Sem conseguir contar ao banco, ele mesmo dá o envio como sem resposta em 10 minutos.
       const saved = await options.gateway.report(report).catch(() => false);
       summary[saved ? report.outcome : "unreported"] += 1;
@@ -131,9 +139,9 @@ export async function dispatchNotices(options: DispatchOptions): Promise<Dispatc
     const mails = async () => {
       for (const d of deliveries) {
         if (d.channel !== "email") continue;
-        const { outcome } = await send(d);
-        // Provedor recusando: não pega mais e-mail nesta rodada.
-        if (outcome === "retry") emailLimit = 0;
+        const { outcome } = await send(d, emailLimit === 0);
+        // Provedor recusando ou mudo: nenhum outro e-mail nesta rodada, nem os que já estavam reservados.
+        if (outcome === "retry" || outcome === "unknown") emailLimit = 0;
       }
     };
     await Promise.all([mails(), ...Array.from({ length: PARALLEL }, next)]);

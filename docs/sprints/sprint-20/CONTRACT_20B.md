@@ -75,9 +75,9 @@ self.addEventListener("notificationclick", (event) => {
 
 ## 4. Como o envio roda
 1. A cada 5 minutos, o `pg_cron` do Supabase chama `POST /notices/dispatch` pelo `pg_net`, com `Authorization: Bearer <NOTICE_DISPATCH_SECRET>`, que fica no Vault.
-2. A rota chama `claim_notices(p_since, p_push, p_email_limit, p_limit)`. **O banco refaz a conta na hora** e entrega até 20 envios, no máximo 10 por academia, em rodízio.
+2. A rota chama `claim_notices(p_since, p_push, p_email_limit, p_limit)`. **O banco refaz a conta na hora** e entrega até 20 envios, no máximo 10 por academia e 5 e-mails, em rodízio.
 3. O servidor cifra e envia. Depois chama `report_notice(p_delivery_id, p_outcome, p_gone, p_retry_after)`.
-4. Repete até acabar ou até 35 segundos. O resto sai na próxima.
+4. Repete até acabar. Não começa lote depois de 30 segundos nem envio depois de 45. O que estava reservado e não começou volta (`unsent`), sem gastar o limite de e-mails.
 
 As duas funções, e `stop_notice_emails(p_academy_id, p_user_id)`, são só da chave de serviço.
 
@@ -87,6 +87,7 @@ As duas funções, e `stop_notice_emails(p_academy_id, p_user_id)`, são só da 
 | Não respondeu a tempo, ou o servidor caiu no meio | `unknown`. **Não repete:** pode ter chegado |
 | 429, 5xx ou nem conectou | `retry`: 5 e 15 minutos depois, no máximo 3 tentativas, e só se ainda couber |
 | 404 ou 410 | O aparelho é apagado |
+| O e-mail foi recusado por enquanto ou ficou sem resposta | Nenhum outro e-mail sai naquela rodada; os reservados voltam |
 | Outro erro (400, 403, 413) | `failed` |
 
 **Por que o Supabase e não a Vercel:** no plano gratuito a Vercel só roda uma vez por dia, e o agendamento dela não roda nas prévias. O `pg_cron` já é usado aqui e funciona nos dois planos.
