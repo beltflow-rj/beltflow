@@ -178,8 +178,9 @@ test.describe("Sprint 21b — o contrato da assinatura", () => {
     await expectNoHorizontalScroll(page);
 
     // O menu, com o que continua à mão.
+    if (isMobile) await openAppMenu(page);
     const menu = isMobile
-      ? await openAppMenu(page)
+      ? page.getByRole("dialog")
       : page
           .getByRole("complementary")
           .filter({ has: page.getByRole("navigation") })

@@ -41,7 +41,7 @@ export function AcceptContractForm({
           className="accent-primary mt-0.5 size-6 shrink-0"
         />
         <label htmlFor="contract-agree" className="min-h-11 min-w-0 flex-1 text-base break-words">
-          Li o contrato inteiro e aceito em nome da academia {academyName}.
+          Li o contrato inteiro e aceito em nome de {academyName}.
         </label>
       </div>
       <p id="contract-record" className="text-muted-foreground text-sm break-words">

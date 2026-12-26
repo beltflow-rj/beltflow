@@ -72,7 +72,8 @@ export function PublishContractForm({
     if (preview) focusReply(heading.current);
   }, [preview]);
   useEffect(() => {
-    editor.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    const field = editor.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (field) focusReply(null, field);
   }, [errors]);
 
   const change = (key: keyof Draft) => (event: { currentTarget: { value: string } }) => {

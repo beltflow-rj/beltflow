@@ -262,7 +262,8 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
     "A BeltFlow mudou algo depois que você abriu esta tela. Recarregue e confira de novo.",
   // Sprint 21b — o contrato da assinatura (20270101003000_subscription_contract.sql)
   contract_title: "O título do contrato precisa ter de 3 a 120 letras.",
-  contract_body: "O texto do contrato precisa ter de 200 a 100.000 letras, sem caractere invisível.",
+  contract_body:
+    "O texto do contrato precisa ter de 200 a 100.000 letras, sem caractere invisível.",
   contract_change_summary: "Diga o que mudou, em até 1.000 letras.",
   contract_version_taken:
     "Outra pessoa publicou uma versão enquanto você escrevia. Guarde o seu texto, recarregue a página e confira.",

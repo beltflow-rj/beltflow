@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, FileSignature } from "lucide-react";
+import { ArrowRight, ChevronDown, FileSignature } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -32,9 +32,13 @@ export function ContractBanner({
               Nada para de funcionar. Leia e aceite quando puder.
             </span>
           </p>
-          <details>
+          <details className="group">
             <summary className="focus-visible:ring-ring/50 flex min-h-11 w-fit cursor-pointer items-center rounded-full font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3">
               O que mudou
+              <ChevronDown
+                className="ml-1 size-4 transition-transform group-open:rotate-180 motion-reduce:transition-none"
+                aria-hidden
+              />
             </summary>
             <div className="pb-2">
               <ContractChanges changes={changes} />
