@@ -932,3 +932,18 @@ T1 a T6 já estão aprovadas (`docs/sprints/SPRINT_19_PLAN.md`). Estas são as q
 | Z7 | A experimental sem turma escolhida não aparece para o professor | Não dá para saber em qual chamada mostrar. A tela de Interessados deve pedir a turma |
 | Z8 | A experimental aparece de hoje a 3 dias atrás | É o prazo da chamada. O professor não precisa de mais |
 
+## Os dias da academia nas telas (26/12/2026, Sprint 19b, tomadas sem o fundador; **a confirmar**)
+| # | Decisão | Por quê |
+|---|---|---|
+| Z9 | A tela pergunta quando o aluno **volta**, e guarda a véspera como último dia fora | É assim que a pessoa avisa: "volto dia 6" |
+| Z10 | A ausência combinada também se registra no aviso de sumiço, em **Mais → Avisou quando volta** | O aviso costuma ser a hora em que a pessoa responde. **Custo:** está no menu, e não à vista |
+| Z11 | Abrir chamada num dia sem aula pede um segundo toque, **Abrir mesmo assim**, que vale só para aquela turma e aquele dia. Se não der para conferir, a chamada abre | A chamada não pode parar por causa do aviso |
+| Z12 | O recado do Mural vem escrito, sem o motivo, e vale até o último dia sem aula. Nada é publicado sozinho, e o que já passou não oferece recado | O motivo é só da equipe (Z5) |
+| Z13 | **Sua semana** são os últimos 7 dias, com hoje, e os 7 antes deles, e não de segunda a domingo | A conversa pode cair em qualquer dia |
+| Z14 | O professor vê só as aulas que ele deu. Em "Faltaram a todas", quem levou falta numa aula dele. Sem o cadastro ligado ao acesso, a tela diz o que falta | O substituto conta para quem deu a aula |
+| Z15 | Quem tem ausência combinada fica no fim de "Faltaram a todas", marcado e sem o botão do WhatsApp | Ele já avisou |
+| Z16 | Duas mensagens novas do app: "Ainda não vieram" e "Faltaram a todas". Mudam no próprio WhatsApp, antes de enviar, e não entram em Prazos e mensagens | O banco só guarda modelo de aviso. **Custo:** o dono não troca o texto padrão. O advogado ainda não leu as duas |
+| Z17 | Escrever para quem não veio, ou para quem faltou a todas, não fica registrado como contato | Essas listas não são avisos, e o registro é do aviso |
+| Z18 | Com a conta errada, o convite não mostra termos nem **Aceitar convite**, só a saída | O banco recusaria o aceite |
+| Z19 | Aula experimental sem turma não é mais agendada. A turma de interesse já vem escolhida | Sem ela, o professor não vê quem vem (Z7) |
+| Z20 | O telefone da academia aparece no portal só com mensalidade em aberto. O WhatsApp, só se for celular com DDD do Brasil | No fixo, o botão abriria uma conversa que não existe |

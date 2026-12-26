@@ -1,5 +1,20 @@
 # Changelog
 
+## Não lançado — Sprint 19b: os dias da academia (telas)
+> 26/12/2026. Relatório: `docs/sprints/SPRINT_19.md`. Escolhas Z9 a Z20 em `docs/DECISIONS.md`. Sem migration.
+### Adicionado
+- **Dias sem aula:** registrar de um dia a outro, com a conta das aulas que saem, o recado do Mural já escrito e desfazer.
+- **Ausência combinada** na ficha e na resposta do aviso de sumiço. Aparece na turma e na chamada.
+- **Sua semana:** a tela da conversa semanal e o cartão na Visão geral. A do professor não tem dinheiro.
+- **Abrir WhatsApp** em "Ainda não vieram" e em quem faltou a todas.
+- **Experimental hoje**, na chamada, com o nome e a idade.
+- **Portal:** até quando não há aula e o telefone da academia.
+### Mudou
+- **Agenda, Frequência, destaque e Aulas sem chamada** não pedem chamada em dia sem aula. Abrir uma nesse dia avisa antes.
+- **Interessados** pede a turma ao agendar a experimental.
+- **Convite com a conta errada:** a tela diz e oferece sair, antes de a pessoa tentar aceitar.
+- **A mensagem do aviso de sumiço** não conta os dias que não tiveram aula.
+
 ## Não lançado — Sprint 19b: os dias da academia (banco)
 > 26/12/2026. Contrato: `docs/sprints/sprint-19/CONTRACT.md`. Migrations `20270101002200` a `20270101002500`. As telas vêm depois.
 ### Adicionado
