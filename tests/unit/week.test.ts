@@ -139,8 +139,8 @@ it("quanto entrou: pelo dia do pagamento, sem o estornado, o de fora do período
 });
 
 describe("quem faltou a todas", () => {
-  const absent = (student_id: string, away_until: string | null = null) => ({
-    ...{ student_id, full_name: student_id, class_names: ["Kids"], absences: 2, away_until },
+  const absent = (student_id: string, away_until: string | null = null, absences = 2) => ({
+    ...{ student_id, full_name: student_id, class_names: ["Kids"], absences, away_until },
   });
   const ids = (list: { id: string }[]) => list.map((s) => s.id);
 
@@ -150,6 +150,31 @@ describe("quem faltou a todas", () => {
     expect(db.rpc).toEqual([
       ["absent_all_sessions", { p_academy_id: ACADEMY, p_from: WEEK.from, p_to: WEEK.to }],
     ]);
+  });
+
+  it("quem só teve uma aula vem depois, e antes de quem avisou", async () => {
+    db.absent = [absent("beto", "2027-01-05", 3), absent("caio", null, 1), absent("duda")];
+    expect(ids(await listAbsentAll(ACADEMY, WEEK))).toEqual(["duda", "caio", "beto"]);
+  });
+
+  it("todas as aulas dele, ou com uma justificada no meio; sem conferir, não diz que eram todas", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const open = session("aberta", { status: "open" });
+    db.tables.attendance = [
+      mark("caio", "absent", session("a")),
+      ...[mark("caio", "absent", session("cancelada", { status: "cancelled" }))],
+      ...[mark("duda", "absent", session("a")), mark("duda", "excused", session("b"))],
+      ...[mark("eva", "absent", session("a")), mark("eva", "absent", open)],
+      ...[mark("caio", "absent", session("antes", { session_date: "2026-12-19" }))],
+      mark("caio", "absent", session("fora"), OTHER),
+    ];
+    db.absent = ["caio", "duda", "eva"].map((id) => absent(id, null, 1));
+    const list = await listAbsentAll(ACADEMY, WEEK);
+    const every = async () =>
+      (await withContacts(ACADEMY, list, WEEK, WEEK.to)).map((s) => s.everyLesson);
+    expect(await every()).toEqual([true, false, false]);
+    db.fails = "attendance";
+    expect(await every()).toEqual([false, false, false]);
   });
 
   it("para o professor, só quem levou falta numa aula dele", async () => {
@@ -171,12 +196,11 @@ describe("quem faltou a todas", () => {
     });
     db.tables.students = [student("caio"), student("beto")];
     const list = await listAbsentAll(ACADEMY, WEEK);
-    expect((await withContacts(ACADEMY, list, WEEK.to)).map((s) => s.contact?.phone)).toEqual([
-      "21988887777",
-      undefined,
-    ]);
+    expect((await withContacts(ACADEMY, list, WEEK, WEEK.to)).map((s) => s.contact?.phone)).toEqual(
+      ["21988887777", undefined],
+    );
     db.fails = "students";
-    expect((await withContacts(ACADEMY, list, WEEK.to)).map((s) => s.contact)).toEqual([
+    expect((await withContacts(ACADEMY, list, WEEK, WEEK.to)).map((s) => s.contact)).toEqual([
       null,
       null,
     ]);

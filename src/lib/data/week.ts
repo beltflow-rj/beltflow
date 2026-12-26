@@ -70,9 +70,12 @@ export type AbsentStudent = {
   awayUntil: string | null;
 };
 
+/** Quem faltou a mais de uma aula, quem só teve uma, em que uma falta diz pouco, e quem avisou que ia ficar fora. */
+const weight = (s: AbsentStudent) => (s.awayUntil !== null ? 2 : s.absences === 1 ? 1 : 0);
+
 /**
  * Quem levou falta em todas as aulas que teve no período e não treinou em nenhuma turma. Para o professor, só quem levou
- * falta numa aula dele. Quem avisou que ia ficar fora vem por último.
+ * falta numa aula dele. Quem só teve uma aula vem depois, e quem avisou que ia ficar fora, por último.
  */
 export async function listAbsentAll(
   academyId: string,
@@ -111,19 +114,68 @@ export async function listAbsentAll(
       absences: s.absences,
       awayUntil: s.away_until ?? null,
     }))
-    .toSorted((a, b) => Number(a.awayUntil !== null) - Number(b.awayUntil !== null));
+    .toSorted((a, b) => weight(a) - weight(b));
 }
 
-/** A mesma lista com o contato de quem não avisou; sem os contatos, ela continua, sem o botão. */
+/** Os ids vão no endereço da leitura: em blocos, ele não passa do tamanho aceito. */
+const BLOCK = 100;
+
+/** Em quantas aulas do período cada aluno foi marcado, com a justificada, que não é falta. */
+async function markedLessons(academyId: string, { from, to }: WeekRange, ids: readonly string[]) {
+  const supabase = await createClient();
+  const blocks = Array.from({ length: Math.ceil(ids.length / BLOCK) }, (_, i) =>
+    ids.slice(i * BLOCK, (i + 1) * BLOCK),
+  );
+  const pages = await Promise.all(
+    blocks.map((block) =>
+      fetchAllRows(
+        (first, last) =>
+          supabase
+            .from("attendance")
+            .select("id, student_id, class_sessions!inner(id)", { count: "exact" })
+            .eq("academy_id", academyId)
+            .in("student_id", block)
+            .in("class_sessions.status", ["open", "closed"])
+            .gte("class_sessions.session_date", from)
+            .lte("class_sessions.session_date", to)
+            .order("id")
+            .range(first, last),
+        ABSENT_ERROR,
+      ),
+    ),
+  );
+  const total = new Map<string, number>();
+  for (const row of pages.flat()) total.set(row.student_id, (total.get(row.student_id) ?? 0) + 1);
+  return total;
+}
+
+export type AbsentRow = AbsentStudent & {
+  contact: AlertContact | null;
+  /** A falta foi em todas as aulas dele, sem nenhuma justificada no meio; false também se não deu para conferir. */
+  everyLesson: boolean;
+};
+
+/** A mesma lista com o contato de quem não avisou e as aulas de cada um. O que não carregar fica de fora, e ela continua. */
 export async function withContacts(
   academyId: string,
   students: readonly AbsentStudent[],
+  range: WeekRange,
   today: string,
-): Promise<(AbsentStudent & { contact: AlertContact | null })[]> {
+): Promise<AbsentRow[]> {
   const ids = students.flatMap((s) => (s.awayUntil === null ? [s.id] : []));
-  const contacts = await loadSection(studentContacts(academyId, ids, today));
+  const [contacts, lessons] = await Promise.all([
+    loadSection(studentContacts(academyId, ids, today)),
+    loadSection(
+      markedLessons(
+        academyId,
+        range,
+        students.map((s) => s.id),
+      ),
+    ),
+  ]);
   return students.map((s) => ({
     ...s,
     contact: (contacts.ok && contacts.value.get(s.id)) || null,
+    everyLesson: lessons.ok && lessons.value.get(s.id) === s.absences,
   }));
 }

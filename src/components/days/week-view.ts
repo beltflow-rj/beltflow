@@ -13,6 +13,18 @@ export function weekRanges(today: string): { current: WeekRange; previous: WeekR
 /** "71%", ou "Sem dados" quando nenhuma chamada fechada diz quem veio. */
 export const rateText = (rate: number | null): string => (rate === null ? "Sem dados" : `${rate}%`);
 
+/** "Faltou à única aula da semana", "Faltou às 3 aulas da semana"; com uma justificada no meio, só quantas faltas. */
+export function absencesText({
+  absences,
+  everyLesson,
+}: {
+  absences: number;
+  everyLesson: boolean;
+}): string {
+  if (absences === 1) return everyLesson ? "Faltou à única aula da semana" : "Faltou a 1 aula";
+  return everyLesson ? `Faltou às ${absences} aulas da semana` : `Faltou a ${absences} aulas`;
+}
+
 /** "Ninguém faltou a todas as aulas.", "1 aluno faltou a todas as aulas.", e quantos avisaram antes. */
 export function absentAllText(students: readonly { awayUntil: string | null }[]): string {
   const total = students.length;

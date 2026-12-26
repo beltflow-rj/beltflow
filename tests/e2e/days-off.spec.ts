@@ -519,7 +519,7 @@ test.describe("Sua semana", () => {
     await expect(stat("Entrou")).toContainText(/120,00.*anterior:.*70,00/);
     const absent = card(page, "Faltaram a todas");
     const row = (name: string): Locator => absent.getByRole("listitem").filter({ hasText: name });
-    await expect(row("Beto Sumido")).toContainText("2 faltas, Kids tarde");
+    await expect(row("Beto Sumido")).toContainText("Faltou às 2 aulas da semana, Kids tarde");
     const whatsapp = row("Beto Sumido").getByRole("link", { name: /^Abrir WhatsApp/ });
     await expect(whatsapp).toHaveAttribute(
       "href",
@@ -532,6 +532,10 @@ test.describe("Sua semana", () => {
     await expect(row("Caio Viajante").getByRole("link", { name: /WhatsApp/ })).toHaveCount(0);
     await expect(absent.getByRole("listitem").last()).toContainText("Caio Viajante");
     await expect(absent).not.toContainText("Ana Presente");
+    // Quem só teve uma aula vem depois de quem faltou a duas.
+    await expect(absent.getByRole("listitem").nth(1)).toContainText(
+      "Faltou à única aula da semana, Adulto manhã",
+    );
     await look(page, "sua-semana");
 
     // O professor: só as aulas dele, sem dinheiro em lugar nenhum do que o servidor manda.

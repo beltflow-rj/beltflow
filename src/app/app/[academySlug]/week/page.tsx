@@ -11,7 +11,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { SectionCard } from "@/components/app/section-card";
 import { RollNotice } from "@/components/classes/roll-notice";
 import { PlannedAbsenceBadge } from "@/components/days/planned-absence-badge";
-import { absentAllText, rateText, weekRanges } from "@/components/days/week-view";
+import { absencesText, absentAllText, rateText, weekRanges } from "@/components/days/week-view";
 import { Card } from "@/components/ui/card";
 import { actionsPath } from "@/lib/actions/domain";
 import { listOffer } from "@/lib/actions/messages";
@@ -23,7 +23,7 @@ import { listMissedRolls, listOpenSessionsBefore } from "@/lib/data/attendance";
 import { getCashTotals } from "@/lib/data/cash";
 import { listNoClassPeriods } from "@/lib/data/days";
 import { getAcademySettings } from "@/lib/data/students";
-import { type AbsentStudent, getWeekNumbers, listAbsentAll, withContacts } from "@/lib/data/week";
+import { type AbsentRow, getWeekNumbers, listAbsentAll, withContacts } from "@/lib/data/week";
 import { rangeText } from "@/lib/days/domain";
 import { formatBRL } from "@/lib/finance/money";
 import { can } from "@/lib/permissions/roles";
@@ -133,7 +133,7 @@ export default async function WeekPage({ params }: PageProps<"/app/[academySlug]
           : null,
         loadSection(
           listAbsentAll(academy.id, current, scope).then((students) =>
-            withContacts(academy.id, students, today),
+            withContacts(academy.id, students, current, today),
           ),
         ),
         loadSection(listMissedRolls(academy.id, today, { role, now }).then(mine)),
@@ -144,9 +144,7 @@ export default async function WeekPage({ params }: PageProps<"/app/[academySlug]
         loadSection(listNoClassPeriods(academy.id, current)),
       ]);
 
-  const absentRow = (
-    student: AbsentStudent & { contact: Parameters<typeof listOffer>[1]["contact"] },
-  ) => (
+  const absentRow = (student: AbsentRow) => (
     <li key={student.id} className="grid min-w-0 gap-2 py-3.5 first:pt-0 last:pb-0">
       <div className="grid min-w-0 gap-0.5">
         <Link
@@ -156,8 +154,7 @@ export default async function WeekPage({ params }: PageProps<"/app/[academySlug]
           {student.fullName}
         </Link>
         <p className="text-muted-foreground text-sm wrap-anywhere">
-          {student.absences === 1 ? "1 falta" : `${student.absences} faltas`},{" "}
-          {student.classes.join(", ")}
+          {absencesText(student)}, {student.classes.join(", ")}
         </p>
       </div>
       {student.awayUntil ? (
