@@ -1,15 +1,21 @@
-import { Download, FileSignature } from "lucide-react";
+import { Download, FileSignature, ListChecks } from "lucide-react";
 
 import { PageHeader } from "@/components/app/page-header";
 import { SectionCard } from "@/components/app/section-card";
 import { Button } from "@/components/ui/button";
 import { acceptContractAction } from "@/features/contract/actions";
 import type { CurrentUser } from "@/lib/auth/session";
-import { type ContractCopy, contractCopyPath, formatContractMoment } from "@/lib/contract/domain";
+import {
+  type ContractCopy,
+  contractCopyPath,
+  formatContractMoment,
+  PLAN_CHANGE_NOTE,
+} from "@/lib/contract/domain";
 import type { ContractChange } from "@/lib/data/contract";
 
 import { AcceptContractForm } from "./accept-form";
 import { ContractChanges } from "./contract-changes";
+import { ContractTermsList } from "./contract-terms";
 import { ContractText } from "./contract-text";
 
 /**
@@ -48,6 +54,21 @@ export function ContractScreen({
       <SectionCard
         roomy
         className="max-w-4xl"
+        icon={<ListChecks />}
+        tone="green"
+        title={
+          contract.acceptedAt ? "As condições no dia do aceite" : "As condições da sua academia"
+        }
+        description="Valem junto com o contrato abaixo e ficam gravadas no aceite."
+      >
+        <div className="grid gap-3">
+          <ContractTermsList terms={contract.terms} />
+          <p className="text-muted-foreground text-sm text-pretty">{PLAN_CHANGE_NOTE}</p>
+        </div>
+      </SectionCard>
+      <SectionCard
+        roomy
+        className="max-w-4xl"
         icon={<FileSignature />}
         title={contract.title}
         description={`Versão ${contract.version}, publicada em ${formatContractMoment(contract.publishedAt)}.`}
@@ -77,6 +98,7 @@ export function ContractScreen({
                 )}
                 version={contract.version}
                 sha256={contract.sha256}
+                termsSha256={contract.termsSha256}
                 academyName={academy.name}
                 person={{ name: user.fullName, email: user.email }}
               />

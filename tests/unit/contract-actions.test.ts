@@ -61,7 +61,8 @@ const form = (fields: Record<string, string>) => {
   return data;
 };
 const PUBLISH = { version: "1", title: "Contrato", body: BODY, changeSummary: "", confirm: "on" };
-const ACCEPT = { version: "1", sha256: SHA, agree: "on" };
+const TERMS_SHA = "b".repeat(64);
+const ACCEPT = { version: "1", sha256: SHA, termsSha256: TERMS_SHA, agree: "on" };
 const accept = (fields: Record<string, string>, next: "home" | "subscription" = "home") =>
   acceptContractAction("time-a", next, IDLE, form(fields));
 
@@ -110,6 +111,21 @@ describe("publicar", () => {
     ]);
   });
 
+  it("rascunho não chega ao banco; formatação, só com a confirmação", async () => {
+    const send = (fields: Record<string, string>) =>
+      publishContractAction(IDLE, form({ ...PUBLISH, ...fields }));
+    expect((await send({ body: `${BODY} [prazo]`, confirmMarks: "on" })).message).toMatch(
+      /rascunho/,
+    );
+    expect((await send({ body: `${BODY} (planejado)` })).message).toMatch(/rascunho/);
+    expect((await send({ body: `${BODY} **negrito**` })).message).toMatch(/de propósito/);
+    expect((await send({ body: `${BODY}\u200B` })).message).toMatch(/invisível/);
+    expect(state.rpcs).toEqual([]);
+    await expect(send({ body: `${BODY} **negrito**`, confirmMarks: "on" })).rejects.toThrow(
+      "redirect",
+    );
+  });
+
   it("a recusa do banco chega em português", async () => {
     state.result = { data: null, error: { message: "contract_version_taken" } };
     expect((await publishContractAction(IDLE, form(PUBLISH))).message).toMatch(/Outra pessoa/);
@@ -131,8 +147,22 @@ describe("aceitar", () => {
     expect(state.rpcs).toEqual([]);
   });
 
-  it("sem o código do texto, pede para recarregar", async () => {
-    expect((await accept({ ...ACCEPT, sha256: "x" })).message).toMatch(/Recarregue/);
+  it.each(["contract_changed", "contract_terms_changed"])(
+    "%s: a página é refeita com o novo, e a mensagem diz",
+    async (message) => {
+      state.result = { data: null, error: { message } };
+      expect((await accept(ACCEPT)).message).toMatch(/já est(á|ão) na tela/);
+      expect(state.revalidated).toEqual([["/app/time-a", "layout"]]);
+    },
+  );
+
+  it("sem o código das condições, não chega ao banco", async () => {
+    expect((await accept({ ...ACCEPT, termsSha256: "" })).status).toBe("error");
+    expect(state.rpcs).toEqual([]);
+  });
+
+  it("sem o código do texto, mostra o de agora", async () => {
+    expect((await accept({ ...ACCEPT, sha256: "x" })).message).toMatch(/já está na tela/);
     expect(state.rpcs).toEqual([]);
   });
 
@@ -141,7 +171,10 @@ describe("aceitar", () => {
       "redirect /app/time-a?contrato=aceito",
     );
     expect(state.rpcs).toEqual([
-      ["accept_platform_contract", { p_academy_id: "academia", p_version: 1, p_sha256: SHA }],
+      [
+        "accept_platform_contract",
+        { p_academy_id: "academia", p_version: 1, p_sha256: SHA, p_terms_sha256: TERMS_SHA },
+      ],
     ]);
     expect(state.revalidated).toEqual([["/app/time-a", "layout"]]);
   });
@@ -193,6 +226,20 @@ describe("baixar a cópia", () => {
     accepted_at: "2027-02-11T12:00:00Z",
     accepted_name: "Dona",
     accepted_email: "dona@beltflow.test",
+    terms: {
+      plan_code: "start",
+      plan_name: "Belt Start",
+      plan_version: 1,
+      student_limit: 50,
+      price_cents: 7990,
+      discount_cents: null,
+      discount_percent: null,
+      discount_until: null,
+      trial_ends_on: null,
+      due_day: 10,
+      first_due_on: null,
+    },
+    terms_sha256: TERMS_SHA,
   };
 
   it("um arquivo de texto, sem guardar em cache", async () => {
@@ -202,7 +249,9 @@ describe("baixar a cópia", () => {
       'attachment; filename="contrato-beltflow-time-a-versao-1.txt"',
     );
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(await response.text()).toContain(BODY);
+    const text = await response.text();
+    expect(text).toContain(BODY);
+    expect(text).toContain("- Plano: Belt Start, versão 1");
   });
 
   it("quem não é dono, versão inválida ou que não é dela: 404", async () => {

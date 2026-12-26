@@ -15,6 +15,7 @@ import { notFound } from "next/navigation";
 import { DoneNotice } from "@/components/app/done-notice";
 import { PageHeader } from "@/components/app/page-header";
 import { SectionCard } from "@/components/app/section-card";
+import { ContractTermsList } from "@/components/contract/contract-terms";
 import { InvoiceCard } from "@/components/billing/invoice-card";
 import { SubscriptionStatusPill } from "@/components/billing/pills";
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,7 @@ import {
   contractCopyPath,
   contractPath,
   formatContractMoment,
+  PLAN_CHANGE_NOTE,
 } from "@/lib/contract/domain";
 import { requireAcademy } from "@/lib/data/academies";
 import {
@@ -100,33 +102,40 @@ function ContractCard({
       }
     >
       {acceptances.ok ? (
-        <ul className="divide-border/70 grid divide-y" data-contract-acceptances>
-          {acceptances.value.map((a) => (
-            <li key={a.version} className="grid min-w-0 gap-2 py-4 first:pt-0 last:pb-0">
-              <p className="grid min-w-0 gap-0.5 text-sm">
-                <strong className="font-bold">Versão {a.version}</strong>
-                <span className="break-words">
-                  Aceita por {a.acceptedName ?? "quem era o dono"}
-                  {a.acceptedEmail ? ` (${a.acceptedEmail})` : ""} em{" "}
-                  {formatContractMoment(a.acceptedAt)}
-                </span>
-                <span className="text-muted-foreground text-xs break-all">
-                  Código do texto: <span className="font-mono">{a.sha256}</span>
-                </span>
-              </p>
-              <Button asChild variant="outline" className="bg-card h-11 w-fit rounded-full px-4">
-                <a
-                  href={contractCopyPath(slug, a.version)}
-                  download
-                  aria-label={`Baixar a cópia da versão ${a.version}`}
-                >
-                  <Download aria-hidden />
-                  Baixar a cópia
-                </a>
-              </Button>
-            </li>
-          ))}
-        </ul>
+        <div className="grid gap-4">
+          <ul className="divide-border/70 grid divide-y" data-contract-acceptances>
+            {acceptances.value.map((a) => (
+              <li key={a.version} className="grid min-w-0 gap-2 py-4 first:pt-0 last:pb-0">
+                <p className="grid min-w-0 gap-0.5 text-sm">
+                  <strong className="font-bold">Versão {a.version}</strong>
+                  <span className="break-words">
+                    Aceita por {a.acceptedName ?? "quem era o dono"}
+                    {a.acceptedEmail ? ` (${a.acceptedEmail})` : ""} em{" "}
+                    {formatContractMoment(a.acceptedAt)}
+                  </span>
+                  <span className="text-muted-foreground text-xs break-all">
+                    Código do texto: <span className="font-mono">{a.sha256}</span>
+                  </span>
+                </p>
+                <div className="grid gap-1">
+                  <h3 className="text-sm font-bold">Condições no dia do aceite</h3>
+                  <ContractTermsList terms={a.terms} />
+                </div>
+                <Button asChild variant="outline" className="bg-card h-11 w-fit rounded-full px-4">
+                  <a
+                    href={contractCopyPath(slug, a.version)}
+                    download
+                    aria-label={`Baixar a cópia da versão ${a.version}`}
+                  >
+                    <Download aria-hidden />
+                    Baixar a cópia
+                  </a>
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <p className="text-muted-foreground text-sm text-pretty">{PLAN_CHANGE_NOTE}</p>
+        </div>
       ) : (
         <p className="text-muted-foreground text-sm">
           Não foi possível carregar o contrato agora. Atualize a página.
@@ -219,6 +228,10 @@ export default async function SubscriptionSettingsPage({
                       {formatBRL(discountedPriceCents(s.priceCents, s.discount))} por mês
                     </Row>
                   </>
+                ) : null}
+                {/* No piloto não há fatura, e na encerrada também não haverá outra. */}
+                {s.dueDay !== null && !["pilot", "cancelled"].includes(s.effectiveStatus) ? (
+                  <Row label="Vencimento">Todo dia {s.dueDay}</Row>
                 ) : null}
                 {s.effectiveStatus === "trial" && s.trialDaysLeft !== null ? (
                   <Row label="Teste">

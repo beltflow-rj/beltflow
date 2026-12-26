@@ -14,6 +14,7 @@ import { checkPlatformAdmin, requireUser } from "@/lib/auth/session";
 import { isSubscriptionStatus, SUBSCRIPTION_STATUS_LABELS } from "@/lib/billing/domain";
 import {
   CONTRACT_PUBLISHED_PARAM,
+  contractTermsRows,
   type ContractState,
   formatContractMoment,
   PLATFORM_CONTRACT_PATH,
@@ -95,6 +96,12 @@ function AcademyItem({ academy }: { academy: PlatformContractAcademy }) {
               <li key={a.version} className="break-words">
                 Versão {a.version}, em {formatContractMoment(a.acceptedAt)}
                 {a.acceptedName ? `, por ${a.acceptedName} (${a.acceptedEmail})` : ""}
+                <span className="block text-xs" data-accepted-terms>
+                  {contractTermsRows(a.terms)
+                    .map(([label, value]) => `${label}: ${value}`)
+                    .join(". ")}
+                  .
+                </span>
               </li>
             ))}
           </ul>

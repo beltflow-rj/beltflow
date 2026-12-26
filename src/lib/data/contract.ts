@@ -2,14 +2,50 @@ import "server-only";
 
 import { z } from "zod";
 
-import { dbTimestamp, parseRows } from "@/lib/actions/db";
-import { CONTRACT_STATES, type ContractCopy, type ContractState } from "@/lib/contract/domain";
+import { dbDate, dbTimestamp, parseRows } from "@/lib/actions/db";
+import { reportFailure } from "@/lib/alerts/hook";
+import {
+  CONTRACT_STATES,
+  type ContractCopy,
+  type ContractState,
+  type ContractTerms,
+} from "@/lib/contract/domain";
 import { createClient } from "@/lib/supabase/server";
 
 // Sprint 21b — a leitura do contrato da assinatura. Do lado da academia, só o dono: a academia vem de requireAcademy(slug),
 // e o banco confere o papel de novo. Do lado da Plataforma, só a equipe BeltFlow.
 
 const CONTRACT_ERROR = "Falha ao carregar o contrato.";
+
+const termsSchema = z
+  .object({
+    plan_name: z.string(),
+    plan_version: z.number().int(),
+    student_limit: z.number().int(),
+    price_cents: z.number().int(),
+    discount_cents: z.number().int().nullable(),
+    discount_percent: z.number().int().nullable(),
+    discount_until: dbDate.nullable(),
+    trial_ends_on: dbDate.nullable(),
+    due_day: z.number().int(),
+    first_due_on: dbDate.nullable(),
+  })
+  .transform((t): ContractTerms => ({
+    planName: t.plan_name,
+    planVersion: t.plan_version,
+    studentLimit: t.student_limit,
+    priceCents: t.price_cents,
+    discount: { cents: t.discount_cents, percent: t.discount_percent, until: t.discount_until },
+    trialEndsOn: t.trial_ends_on,
+    dueDay: t.due_day,
+    firstDueOn: t.first_due_on,
+  }));
+
+function readTerms(value: unknown): ContractTerms {
+  const parsed = termsSchema.safeParse(value);
+  if (!parsed.success) throw new Error(CONTRACT_ERROR);
+  return parsed.data;
+}
 
 export type ContractChange = { version: number; summary: string };
 export type ContractStatus = {
@@ -41,6 +77,10 @@ export async function contractStatus(academyId: string): Promise<ContractStatus>
     return status ?? NOT_APPLICABLE;
   } catch (error) {
     console.error("[contract] Situação não lida:", error instanceof Error ? error.message : error);
+    reportFailure({
+      where: "contrato",
+      what: "situação do contrato não lida: o app abriu sem a tela",
+    });
     return NOT_APPLICABLE;
   }
 }
@@ -67,6 +107,8 @@ export async function academyContract(
     acceptedAt: row.accepted_at,
     acceptedName: row.accepted_name,
     acceptedEmail: row.accepted_email,
+    terms: readTerms(row.terms),
+    termsSha256: row.terms_sha256,
   };
 }
 
@@ -76,6 +118,7 @@ export type ContractAcceptance = {
   acceptedAt: string;
   acceptedName: string | null;
   acceptedEmail: string | null;
+  terms: ContractTerms;
 };
 
 /** O que a academia já aceitou, da versão mais nova para a mais antiga. Vale também na suspensa e na encerrada. */
@@ -91,6 +134,7 @@ export async function academyContractAcceptances(academyId: string): Promise<Con
     acceptedAt: row.accepted_at,
     acceptedName: row.accepted_name,
     acceptedEmail: row.accepted_email,
+    terms: readTerms(row.terms),
   }));
 }
 
@@ -134,6 +178,7 @@ const overviewSchema = z
         accepted_at: dbTimestamp,
         accepted_name: z.string().nullable(),
         accepted_email: z.string().nullable(),
+        terms: termsSchema,
       }),
     ),
   })
@@ -147,6 +192,7 @@ const overviewSchema = z
       acceptedAt: a.accepted_at,
       acceptedName: a.accepted_name,
       acceptedEmail: a.accepted_email,
+      terms: a.terms,
     })),
   }));
 export type PlatformContractAcademy = z.output<typeof overviewSchema>;

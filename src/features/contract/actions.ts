@@ -9,6 +9,8 @@ import {
   AGREE_REQUIRED,
   CONFIRM_REQUIRED,
   contractTextSchema,
+  MARKS_REQUIRED,
+  marksOf,
   PUBLISH_FIELDS,
 } from "@/features/contract/schemas";
 import { checkPlatformAdmin, requireUser } from "@/lib/auth/session";
@@ -42,6 +44,11 @@ export async function publishContractAction(
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0]!.message };
   if (values.confirm !== "on") return { status: "error", message: CONFIRM_REQUIRED };
   const { version, title, body, changeSummary } = parsed.data;
+  const marks = marksOf(parsed.data);
+  if (marks.some((m) => m.never))
+    return { status: "error", message: translateDbError({ message: "contract_draft_marks" }) };
+  if (marks.length > 0 && values.confirmMarks !== "on")
+    return { status: "error", message: MARKS_REQUIRED };
   const supabase = await createClient();
   const { error } = await supabase.rpc("publish_platform_contract", {
     p_version: version,
@@ -52,6 +59,12 @@ export async function publishContractAction(
   if (error) return { status: "error", message: translateDbError(error) };
   revalidatePath(PLATFORM_CONTRACT_PATH);
   redirect(`${PLATFORM_CONTRACT_PATH}?${CONTRACT_PUBLISHED_PARAM}=1`);
+}
+
+/** O texto ou as condições mudaram no meio: a página é refeita com os novos, e a mensagem diz o que olhar. */
+function changedMeanwhile(slug: string, message: string): ActionState {
+  revalidatePath(`/app/${slug}`, "layout");
+  return { status: "error", message: translateDbError({ message }) };
 }
 
 /** O dono aceita o texto que está na tela dele. No primeiro aceite, o painel abre; depois, volta para a Assinatura. */
@@ -65,8 +78,7 @@ export async function acceptContractAction(
   if (!can.seeAcademySubscription(membership.role)) return { status: "error", message: FORBIDDEN };
   const values = formValues(formData, [...ACCEPT_FIELDS]);
   const parsed = acceptContractSchema.safeParse(values);
-  if (!parsed.success)
-    return { status: "error", message: translateDbError({ message: "contract_changed" }) };
+  if (!parsed.success) return changedMeanwhile(academy.slug, "contract_changed");
   if (values.agree !== "on")
     return { status: "error", message: AGREE_REQUIRED, fieldErrors: { agree: [AGREE_REQUIRED] } };
   const supabase = await createClient();
@@ -74,7 +86,10 @@ export async function acceptContractAction(
     p_academy_id: academy.id,
     p_version: parsed.data.version,
     p_sha256: parsed.data.sha256,
+    p_terms_sha256: parsed.data.termsSha256,
   });
+  if (error?.message === "contract_changed" || error?.message === "contract_terms_changed")
+    return changedMeanwhile(academy.slug, error.message);
   if (error) return { status: "error", message: translateDbError(error) };
   // A tela do contrato e a faixa moram no layout.
   revalidatePath(`/app/${academy.slug}`, "layout");

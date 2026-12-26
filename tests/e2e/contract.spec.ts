@@ -74,6 +74,9 @@ test.describe("Sprint 21b — o contrato da assinatura", () => {
       "o banco local já tem um contrato publicado: este spec precisa começar sem nenhum",
     ).toBe("0");
     academy = await createBillingAcademy(uniqueSuffix());
+    // Faltam 3 dias de teste: a faixa de cobrança aparece junto com a tela do contrato.
+    psql(`update public.platform_subscriptions set trial_ends_on = (now() at time zone 'America/Sao_Paulo')::date + 3
+      where academy_id = '${academy.academyId}'`);
   });
   test.afterAll(removeContracts);
 
@@ -116,6 +119,25 @@ test.describe("Sprint 21b — o contrato da assinatura", () => {
     });
     await expect(page.getByText("Publicou, não dá para editar nem apagar.")).toBeVisible();
     await expect(page.getByText(/sem nenhum aceite: o dono vê o contrato no lugar/)).toBeVisible();
+
+    // Rascunho: a prévia aponta, tira o que não aparece na tela e não deixa publicar.
+    const back = page.getByRole("button", { name: "Voltar e corrigir" });
+    await back.click();
+    await text.fill(`${body(1)}\nAviso de [prazo] dias.\u200B\u00AD`);
+    await preview.click();
+    await expect(page.locator("[data-draft-marks]")).toContainText("Aviso de [prazo] dias.");
+    await expect(page.locator("[data-invisible-removed]")).toContainText("2 caracteres invisíveis");
+    await expect(page.getByRole("button", { name: "Publicar a versão 1" })).toHaveCount(0);
+    await back.click();
+    await text.fill(`${body(1)}\n**Negrito**`);
+    await preview.click();
+    await expect(page.locator("[data-format-marks]")).toContainText("**Negrito**");
+    await page.getByRole("checkbox", { name: /Conferi o texto inteiro/ }).check();
+    await page.getByRole("button", { name: "Publicar a versão 1" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "de propósito" })).toBeVisible();
+    await back.click();
+    await text.fill(body(1));
+    await preview.click();
 
     // Voltar guarda o que foi escrito.
     await page.getByRole("button", { name: "Voltar e corrigir" }).click();
@@ -188,6 +210,13 @@ test.describe("Sprint 21b — o contrato da assinatura", () => {
     await expect(menu.getByRole("link", { name: "Alunos" })).toHaveCount(0);
     await expect(menu.getByRole("button", { name: "Sair" })).toBeVisible();
     await expect(menu.getByRole("button", { name: /Fale com a BeltFlow/ })).toBeVisible();
+    // A faixa de cobrança e a Assinatura continuam à mão.
+    await expect(page.locator('[data-banner-kind="trial_ending"]')).toBeAttached();
+    await menu.getByRole("link", { name: "Assinatura", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Assinatura", level: 1 })).toBeVisible();
+    await expect(page.locator("main")).toContainText("Todo dia");
+    await expect(screen(page)).toHaveCount(0);
+    if (isMobile) await openAppMenu(page);
     await menu.getByRole("link", { name: "Exportar dados" }).click();
     await expect(page.getByRole("heading", { name: "Exportar dados", level: 1 })).toBeVisible();
     // De lá, qualquer outra página volta para o contrato.
@@ -200,6 +229,27 @@ test.describe("Sprint 21b — o contrato da assinatura", () => {
     await acceptButton(page).click();
     await expect(page.getByText("Marque que você leu e aceita o contrato.")).toBeVisible();
     await expect(agree(page)).toBeFocused();
+
+    // As condições mudam enquanto ele lê: nada é aceito, e as novas aparecem sem recarregar.
+    const terms = page.locator("[data-contract-terms]");
+    await expect(terms).toContainText("Belt Start");
+    await expect(terms).toContainText("Primeira fatura");
+    await expect(terms).toContainText("nenhum");
+    await agree(page).check();
+    const platform = await supabaseAs(SUPER_ADMIN.email, SUPER_ADMIN.password);
+    const discount = await platform.rpc("set_subscription_discount", {
+      p_academy_id: academy.academyId,
+      p_discount_cents: null as unknown as number,
+      p_discount_percent: 50,
+      p_until: "2030-12-31",
+      p_reason: "Cliente fundador (E2E)",
+    });
+    expect(discount.error, discount.error?.message).toBeNull();
+    await acceptButton(page).click();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "As condições da sua academia mudaram" }),
+    ).toBeVisible();
+    await expect(terms).toContainText("50% até 31/12/2030");
     await agree(page).check();
     await acceptButton(page).click();
 
@@ -220,6 +270,7 @@ test.describe("Sprint 21b — o contrato da assinatura", () => {
     await expect(list).toContainText("Versão 1");
     await expect(list).toContainText(academy.ownerEmail);
     await expect(list).toContainText(sha(body(1)));
+    await expect(list.locator("[data-contract-terms]")).toContainText("50% até 31/12/2030");
     const link = page.getByRole("link", { name: "Baixar a cópia da versão 1" });
     await expectTapTarget(link);
     await expectNoHorizontalScroll(page);
@@ -229,6 +280,14 @@ test.describe("Sprint 21b — o contrato da assinatura", () => {
     expect(file).toContain(body(1));
     expect(file).toContain(sha(body(1)));
     expect(file).toContain(academy.ownerEmail);
+    expect(file).toContain("- Plano: Belt Start, versão 1");
+    expect(file).toContain("50% até 31/12/2030");
+
+    await loginAs(page, SUPER_ADMIN.email, SUPER_ADMIN.password);
+    await page.goto(PLATFORM);
+    const row = page.locator(`[data-contract-academy="${academy.slug}"]`);
+    await expect(row).toContainText("Aceito");
+    await expect(row.locator("[data-accepted-terms]")).toContainText("50% até 31/12/2030");
   });
 
   test("a versão nova avisa e não trava; mudou no meio, o aceite é recusado", async ({ page }) => {
@@ -252,12 +311,10 @@ test.describe("Sprint 21b — o contrato da assinatura", () => {
     await agree(page).check();
     await acceptButton(page).click();
     await expect(page.getByRole("alert").filter({ hasText: "O contrato mudou" })).toBeVisible();
-
-    await page.reload();
+    // A versão nova já está na tela.
     await expect(page.locator("[data-contract-text]")).toHaveText(body(3), { useInnerText: true });
     await expect(screen(page)).toContainText("Mudou a cláusula 1.");
     await expect(screen(page)).toContainText("Mudou a cláusula 2.");
-    await waitForHydration(acceptButton(page));
     await agree(page).check();
     await acceptButton(page).click();
     await expect(page.getByText("Contrato aceito.")).toBeVisible();

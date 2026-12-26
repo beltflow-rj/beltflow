@@ -270,7 +270,13 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
     "Outra pessoa publicou uma versão enquanto você escrevia. Guarde o seu texto, recarregue a página e confira.",
   contract_unchanged: "O texto é igual ao da versão em vigor. Nada foi publicado.",
   contract_changed:
-    "O contrato mudou enquanto você lia. Nada foi aceito. Recarregue a página e leia a versão nova.",
+    "O contrato mudou enquanto você lia. Nada foi aceito. A versão nova já está na tela: leia e aceite de novo.",
+  contract_terms_changed:
+    "As condições da sua academia mudaram enquanto você lia. Nada foi aceito. As novas já estão na tela, acima do texto: confira e aceite de novo.",
+  contract_draft_marks:
+    'O texto ainda tem marca de rascunho: colchete ou "(planejado)". Volte e corrija.',
+  contract_invisible_chars:
+    "O texto tem caractere invisível. Volte e peça a prévia de novo: ela tira sozinha.",
   contract_not_applicable: "Não há contrato para aceitar agora. Recarregue a página.",
   contract_name_required:
     "Falta o seu nome. Escreva em Minha conta e volte: ele fica registrado no aceite.",

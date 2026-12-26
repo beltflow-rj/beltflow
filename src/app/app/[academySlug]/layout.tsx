@@ -300,6 +300,15 @@ export default async function AcademyLayout({
     contract?.state === "required" ? await loadSection(academyContract(academy.id)) : null;
   const contractText = pending?.ok ? pending.value : null;
 
+  // Faixa da assinatura (09a): suspensa e encerrada para todos; o resto só para o dono.
+  const billingStrip = (
+    <BillingBannerStrip
+      banners={banners}
+      slug={academy.slug}
+      canSeeSubscription={can.seeAcademySubscription(role)}
+      onSubscriptionPage={pathname === subscription || pathname.startsWith(`${subscription}/`)}
+    />
+  );
   const shell = contractText ? (
     <AppShell
       navLabel="Seções da academia"
@@ -314,6 +323,7 @@ export default async function AcademyLayout({
               icon: <FileSignature aria-hidden />,
               exact: true,
             },
+            { href: subscription, label: "Assinatura", icon: <Receipt aria-hidden /> },
             { href: dataExport, label: "Exportar dados", icon: <FolderDown aria-hidden /> },
           ],
         },
@@ -323,9 +333,10 @@ export default async function AcademyLayout({
       roleLabel={ROLE_LABELS[role]}
       isPlatformAdmin={admin}
       footerExtra={supportMessages ? <SupportSheetTrigger /> : null}
+      notice={<div className="contents print:hidden">{billingStrip}</div>}
     >
       <ContractGate
-        openPath={dataExport}
+        openPaths={[subscription, dataExport]}
         contract={<ContractScreen academy={academy} user={user} contract={contractText} first />}
       >
         {children}
@@ -351,15 +362,7 @@ export default async function AcademyLayout({
       }
       notice={
         <div className="contents print:hidden">
-          {/* Faixa da assinatura (09a): suspensa e encerrada para todos; o resto só para o dono. */}
-          <BillingBannerStrip
-            banners={banners}
-            slug={academy.slug}
-            canSeeSubscription={can.seeAcademySubscription(role)}
-            onSubscriptionPage={
-              pathname === subscription || pathname.startsWith(`${subscription}/`)
-            }
-          />
+          {billingStrip}
           {contract?.state === "outdated" ? (
             <ContractBanner path={contractPath(academy.slug)} changes={contract.changes} />
           ) : null}
