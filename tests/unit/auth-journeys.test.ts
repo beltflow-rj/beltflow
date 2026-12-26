@@ -27,6 +27,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
+// O tempo igual para todo mundo tem o teste dele: auth-even-time.test.ts.
+vi.mock("@/lib/auth/even-time", () => ({ evenTime: (run: () => unknown) => run() }));
 vi.mock("next/headers", () => ({
   headers: async () => new Headers(),
   cookies: async () => ({
