@@ -186,7 +186,13 @@ test("do logo ao ícone: a BeltFlow prepara, o dono aprova, e o celular vê a ac
   await page.getByRole("button", { name: "Voltar ao ícone da BeltFlow" }).click();
   await page.getByRole("button", { name: "Voltar ao da BeltFlow" }).click();
   await expect(page.getByText("Usa o da BeltFlow")).toBeVisible();
-  expect(await manifestOf(page, `${APP}/manifest`)).toMatchObject({ short_name: "BeltFlow" });
+  const back = await manifestOf(page, `${APP}/manifest`);
+  expect(back).toMatchObject({ short_name: "BeltFlow" });
+  // Os arquivos saíram do ar, e a academia tem os da BeltFlow, também no iPhone.
+  for (const icon of student.icons as { src: string }[])
+    expect((await page.request.get(icon.src)).ok(), icon.src).toBe(false);
+  for (const url of [`${APP}/icone`, ...(back.icons as { src: string }[]).map((i) => i.src)])
+    expect((await page.request.get(url)).ok(), url).toBe(true);
 });
 
 test("duas academias são dois aplicativos, e a sem site também tem o dela", async ({ page }) => {

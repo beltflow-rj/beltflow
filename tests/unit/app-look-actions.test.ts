@@ -175,6 +175,38 @@ describe("preparar (equipe BeltFlow)", () => {
   });
 });
 
+describe("tirar do ar (equipe BeltFlow)", () => {
+  const files = (set: string) => state.files.set(`academia/${set}/192.png`, png);
+  const withdraw = () => platformWithdrawAppLookAction("time-a", IDLE, form({}));
+
+  it("apaga os arquivos do ícone, e deixa o da versão em preparo", async () => {
+    files("publicado");
+    files("esquecido");
+    state.app = { academy: ACADEMY, open: null, published: { iconSet: "publicado" } };
+    expect(await withdraw()).toMatchObject({ status: "success" });
+    expect(state.rpcs).toEqual([["platform_withdraw_academy_app_look", { p_slug: "time-a" }]]);
+    expect(sets()).toEqual([]);
+
+    files("publicado");
+    files("em-preparo");
+    state.app = {
+      academy: ACADEMY,
+      open: { iconSet: "em-preparo" },
+      published: { iconSet: "publicado" },
+    };
+    await withdraw();
+    expect(sets()).toEqual(["em-preparo"]);
+  });
+
+  it("recusado pelo banco, o ícone no ar fica", async () => {
+    files("publicado");
+    state.app = { academy: ACADEMY, open: null, published: { iconSet: "publicado" } };
+    state.rpcError = { message: "platform_status_transition_invalid" };
+    expect((await withdraw()).status).toBe("error");
+    expect(sets()).toEqual(["publicado"]);
+  });
+});
+
 describe("aprovar (dono)", () => {
   const seen = {
     lookId: "e0000000-0000-4000-8000-000000000001",

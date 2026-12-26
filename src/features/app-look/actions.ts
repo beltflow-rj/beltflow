@@ -175,7 +175,7 @@ export async function platformSubmitAppLookAction(
   };
 }
 
-/** A academia volta ao nome e ao ícone da BeltFlow. */
+/** A academia volta ao nome e ao ícone da BeltFlow. Os arquivos do ícone saem junto: o endereço deles é público. */
 export async function platformWithdrawAppLookAction(
   slug: string,
   _prev: ActionState,
@@ -188,6 +188,12 @@ export async function platformWithdrawAppLookAction(
     p_slug: current.academy.slug,
   });
   if (error) return { status: "error", message: translateDbError(error) };
+  // Fica o da versão em preparo, se há uma. Só depois do banco: até ali, os celulares ainda pedem o publicado.
+  await removeUnusedSets(
+    supabase,
+    current.academy.id,
+    current.open?.iconSet ? [current.open.iconSet] : [],
+  );
   revalidateApp(current.academy.slug);
   return { status: "success", message: "A academia voltou ao nome e ao ícone da BeltFlow." };
 }
