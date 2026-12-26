@@ -447,6 +447,7 @@ describe("o que não vem no arquivo", () => {
     "student_ranks", // a faixa atual vai em alunos.csv
     "no_class_period_classes", // as turmas vão em dias-sem-aula.csv
     "notice_turns", // a vez de cada academia no envio dos avisos
+    "student_message_recipients", // quem pode ler cada recado vai em recados para o aluno
   ];
 
   it("o leitor achou as tabelas, inclusive as que só apontam por outra", () => {
