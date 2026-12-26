@@ -59,7 +59,15 @@ vi.mock("next/navigation", () => ({
   },
   unstable_rethrow: () => {},
 }));
-vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ from: query }) }));
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: async () => ({
+    from: query,
+    rpc: async (fn: string, args: unknown) => (
+      mocks.queries.push({ table: `rpc:${fn}`, calls: [["rpc", args]] }),
+      { data: people, error: null }
+    ),
+  }),
+}));
 vi.mock("@/lib/data/academies", () => ({
   requireAcademy: async () => ({ academy: ACADEMY, membership: { role: mocks.role } }),
 }));
@@ -99,13 +107,16 @@ const row = (over: Row = {}): Row => ({
   ...over,
 });
 const day = { from: "2026-12-22", to: "2026-12-22" };
-const profiles = [[{ id: STAFF, full_name: "Bete" }]];
+const people = [
+  { user_id: STAFF, full_name: "Bete", removed: false },
+  { user_id: TEACHER, full_name: "Paulo", removed: true },
+];
 
 beforeEach(() => {
   mocks.role = "financial";
   mocks.queries.length = 0;
   mocks.maxRows = 1000;
-  mocks.answers = { payments: [[row()], []], profiles };
+  mocks.answers = { payments: [[row()], []] };
 });
 
 describe("getCash", () => {
@@ -188,9 +199,9 @@ describe("getCashView: a tela", () => {
       count: 1173,
     });
     // Por pessoa também é o período inteiro, e não as linhas mostradas: 100 + 101 + … + 199.
-    expect(view.people.map((p) => [p.id, p.cents, p.count])).toEqual([
-      [STAFF, 2982840 - 14950, 2245],
-      [TEACHER, 14950, 100],
+    expect(view.people.map((p) => [p.name, p.cents, p.count])).toEqual([
+      ["Bete", 2982840 - 14950, 2245],
+      ["Paulo (saiu da equipe)", 14950, 100],
     ]);
     expect(view.payments.count).toBe(2345);
     expect(view.payments.shown).toHaveLength(200);

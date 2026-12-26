@@ -341,6 +341,27 @@ end;
 $$;
 
 -- -----------------------------------------------------------------------------
+-- Quem registrou, para quem vê o Financeiro
+-- -----------------------------------------------------------------------------
+-- A equipe de agora e a de antes. O RLS de profiles esconde quem saiu, e o Caixa chamava de "conta removida" o professor que
+-- recebeu o dinheiro: o dono não sabia com quem acertar.
+create function public.payment_people(p_academy_id uuid)
+returns table (user_id uuid, full_name text, removed boolean)
+language plpgsql stable security definer set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  perform private.require_read_role(p_academy_id, array['owner', 'admin', 'financial']::public.academy_role[]);
+  return query
+  select m.user_id, btrim(p.full_name), m.status = 'removed'
+  from public.academy_memberships m
+  join public.profiles p on p.id = m.user_id
+  where m.academy_id = p_academy_id
+  order by m.user_id;
+end;
+$$;
+
+-- -----------------------------------------------------------------------------
 -- A própria ficha continua sendo a dele
 -- -----------------------------------------------------------------------------
 -- "O próprio aluno" (private.acts_on_own_student) sai da conta ligada e do e-mail da ficha, e o professor edita fichas. Sem
@@ -407,6 +428,8 @@ revoke all on function public.find_open_invoices(uuid, uuid, text, uuid) from pu
 grant execute on function public.find_open_invoices(uuid, uuid, text, uuid) to authenticated;
 revoke all on function public.my_received_payments(uuid, date) from public, anon, authenticated, service_role;
 grant execute on function public.my_received_payments(uuid, date) to authenticated;
+revoke all on function public.payment_people(uuid) from public, anon, authenticated, service_role;
+grant execute on function public.payment_people(uuid) to authenticated;
 revoke all on function public.my_payment_receipt(uuid) from public, anon, authenticated, service_role;
 grant execute on function public.my_payment_receipt(uuid) to authenticated;
 

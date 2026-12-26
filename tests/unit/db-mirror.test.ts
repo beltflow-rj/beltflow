@@ -1473,6 +1473,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     set_payment_recorder: "grantPaymentRecording",
     reverse_payment: "manageFinance",
     finance_summary: "seeFinance",
+    payment_people: "seeFinance",
     // Frequência média da academia: os quatro papéis; o financeiro só o percentual (D-S3-10).
     academy_attendance_rate: "seeAttendanceRate",
     // Sprint 06a. Emitir e cancelar: o portão do papel é o de aprovar graduação (dono e

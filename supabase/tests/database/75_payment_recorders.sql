@@ -2,9 +2,9 @@
 -- docs/sprints/sprint-19/CONTRACT_19C.md).
 --   A. grants; B. a marca; C. sem a marca, nada; D. achar o que receber; E. registrar; F. o que ele recebeu; G. recibo;
 --   H. o que continua fechado; I. a marca desligada no meio; J. outra academia; K. Histórico; L. academia suspensa;
---   M. a própria ficha não troca de e-mail.
+--   M. a própria ficha não troca de e-mail; N. quem registrou, para o Financeiro.
 begin;
-select plan(160);
+select plan(168);
 
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'receber.dono@beltflow.test');
 select tests.create_user('22222222-2222-4222-8222-222222222222', 'receber.dono.b@beltflow.test');
@@ -84,7 +84,7 @@ from (values (1, 2), (1, 3), (2, 3), (3, 3), (4, 1), (5, 3), (6, 3), (20, 3)) v 
 select ok(has_function_privilege('authenticated', f, 'execute') and not has_function_privilege('anon', f, 'execute')
           and not has_function_privilege('service_role', f, 'execute'), 'A1: só quem entrou executa ' || split_part(f, '(', 1))
 from unnest(array['public.set_payment_recorder(uuid, boolean)', 'public.start_invoice_search(uuid, text, uuid)', 'public.find_open_invoices(uuid, uuid, text, uuid)',
-  'public.my_received_payments(uuid, date)', 'public.my_payment_receipt(uuid)',
+  'public.my_received_payments(uuid, date)', 'public.my_payment_receipt(uuid)', 'public.payment_people(uuid)',
   'public.record_payment(uuid, integer, date, public.payment_method, text, uuid)']) f;
 select ok(not has_function_privilege('authenticated', f, 'execute'), 'A2: ninguém da API executa ' || split_part(f, '(', 1))
 from unnest(array['private.require_payment_mark(uuid, public.academy_role)', 'private.name_has_words(text, text[])',
@@ -402,6 +402,28 @@ select results_eq($$ select private.audit_action_text(l.entity, l.action, l.old_
             ('tirou a marca Aprova graduações', 'nenhuma'), ('mudou o papel de uma pessoa da equipe', 'nenhuma'),
             ('deu a marca Registra pagamentos', 'Registra pagamentos'), ('removeu uma pessoa da equipe', 'nenhuma') $$,
   'K1: cada mudança com a frase dela, e as marcas pelo nome');
+
+-- N. Quem registrou, para quem vê o Financeiro (revisão da 19c) ------------------------------------------------------------
+-- O professor 3 saiu da equipe (I4). Quem registrou por ele continua com nome.
+update public.profiles set full_name = 'Paulo Que Saiu' where id = '33333333-3333-4333-8333-333333333333';
+create function pg_temp.person(p text) returns text language sql stable as $$
+  select f.full_name || case when f.removed then ', saiu' else '' end from public.payment_people(pg_temp.a()) f
+  where f.user_id = (repeat(p, 8) || '-' || repeat(p, 4) || '-4' || repeat(p, 3) || '-8' || repeat(p, 3) || '-' || repeat(p, 12))::uuid $$;
+grant execute on function pg_temp.person(text) to authenticated;
+select pg_temp.as_user('1');
+select is(pg_temp.person('3'), 'Paulo Que Saiu, saiu', 'N1: o dono vê o nome de quem saiu');
+select is((select count(*) from public.payment_people(pg_temp.a())), 5::bigint, 'N2: só a equipe desta academia, a de agora e a de antes');
+select pg_temp.as_user('6');
+select is(pg_temp.person('3'), 'Paulo Que Saiu, saiu', 'N3: o financeiro também');
+select pg_temp.as_user('4');
+select is(pg_temp.person('3'), 'Paulo Que Saiu, saiu', 'N3: e o administrador, que lê o Caixa');
+select pg_temp.as_user('5');
+select throws_ok($$ select * from public.payment_people(pg_temp.a()) $$, 'P0001', 'forbidden', 'N4: o professor com a marca, não');
+select pg_temp.as_user('3');
+select throws_ok($$ select * from public.payment_people(pg_temp.a()) $$, 'P0001', 'forbidden', 'N5: nem quem saiu');
+select pg_temp.as_user('2');
+select throws_ok($$ select * from public.payment_people(pg_temp.a()) $$, 'P0001', 'forbidden', 'N6: nem o dono de outra academia');
+reset role;
 
 -- L. Academia suspensa ------------------------------------------------------------------------------------------------------
 update public.academies set status = 'suspended' where id = pg_temp.a();

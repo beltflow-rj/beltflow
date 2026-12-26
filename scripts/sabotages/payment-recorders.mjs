@@ -1,4 +1,4 @@
-// Sprint 19c: o professor que dá baixa em pagamentos (20270101002600, S1300 a S1351).
+// Sprint 19c: o professor que dá baixa em pagamentos (20270101002600, S1300 a S1354).
 import { replaceInFunction } from "../lib/sabotage.mjs";
 
 export const sprint = "19c-receber";
@@ -21,6 +21,7 @@ const inReceipt = inside("public.my_payment_receipt(uuid)");
 const inWords = inside("private.name_has_words(text, text[])");
 const inOwnEmail = inside("private.forbid_own_record_email_change()");
 const inAccountEmail = inside("private.forbid_account_email_change()");
+const inPeople = inside("public.payment_people(uuid)");
 const inPhrase = inside("private.audit_action_text(text, text, jsonb, jsonb)");
 const TEAM = "array['owner', 'financial', 'instructor']";
 const WITH_ADMIN = "array['owner', 'admin', 'financial', 'instructor']";
@@ -209,6 +210,25 @@ export const sabotages = [
     "a conta ligada também fica presa",
     "and g.profile_id is distinct from old.id",
     "",
+  ),
+  // Quem registrou.
+  inPeople(
+    "S1352",
+    "quem saiu fica sem nome",
+    "where m.academy_id = p_academy_id",
+    "where m.academy_id = p_academy_id and m.status <> 'removed'",
+  ),
+  inPeople(
+    "S1353",
+    "a equipe de todas as academias",
+    "where m.academy_id = p_academy_id",
+    "where true",
+  ),
+  inPeople(
+    "S1354",
+    "o professor vê a equipe de antes",
+    "array['owner', 'admin', 'financial']",
+    "array['owner', 'admin', 'financial', 'instructor']",
   ),
   // O que recebeu e o recibo.
   inDay("S1328", "vê o que os outros receberam", OTHER, "true"),

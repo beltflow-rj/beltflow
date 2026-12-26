@@ -2116,6 +2116,11 @@ isOneToOne: false
 "open_session":
 { Args: { "p_class_id": string,"p_duration_minutes": number,"p_schedule_id": string,"p_session_date": string,"p_start_time": string }; Returns: string
                            },
+"payment_people":
+{ Args: { "p_academy_id": string }; Returns: {
+              "full_name": string,"removed": boolean,"user_id": string
+            }[]
+                           },
 "planned_absences_on":
 { Args: { "p_academy_id": string,"p_on": string,"p_student_id"?: string }; Returns: {
               "away_until": string,"returned_on": string,"student_id": string

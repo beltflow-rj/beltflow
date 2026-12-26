@@ -536,7 +536,10 @@ describe("getStudentFinance", () => {
       ],
       error: null,
     };
-    mocks.results.profiles = { data: [{ id: recorder, full_name: "Fin" }], error: null };
+    mocks.results["rpc:payment_people"] = {
+      data: [{ user_id: recorder, full_name: "Fin", removed: false }],
+      error: null,
+    };
     const f = await dal.getStudentFinance(ACADEMY, STUDENT);
     expect(f?.current?.id).toBe("s2");
     expect(f?.history.map((s) => s.id)).toEqual(["s1"]);
@@ -572,7 +575,10 @@ describe("getStudentFinance", () => {
     };
     mocks.results.students = { data: [studentRow()], error: null };
     mocks.results.invoices = { data: [{ ...invoiceRow(), payments: [payment] }], error: null };
-    mocks.results.profiles = { data: [{ id: unnamed, full_name: "" }], error: null };
+    mocks.results["rpc:payment_people"] = {
+      data: [{ user_id: unnamed, full_name: "", removed: false }],
+      error: null,
+    };
     const f = await dal.getStudentFinance(ACADEMY, STUDENT);
     expect(f?.invoices[0]?.payments[0]).toMatchObject({
       recordedByName: "Pessoa sem nome",
@@ -590,7 +596,10 @@ describe("getStudentFinance", () => {
       void_reason: "Bolsa por engano",
     });
     mocks.results.student_subscriptions = { data: [voided], error: null };
-    mocks.results.profiles = { data: [{ id: voider, full_name: "Dona Ana" }], error: null };
+    mocks.results["rpc:payment_people"] = {
+      data: [{ user_id: voider, full_name: "Dona Ana", removed: false }],
+      error: null,
+    };
     const alone = await dal.getStudentFinance(ACADEMY, STUDENT);
     expect(alone?.current).toBeNull();
     expect(alone?.history).toMatchObject([
