@@ -188,3 +188,44 @@ Corrigido na própria migration `2600`, que ainda não saiu daqui. Escolhas PG20
 - **Recarregar a página com um envio sem resposta** perde a trava. "Recebi hoje" mostra se entrou.
 - **Dinheiro recebido e não registrado** o app não vê. A família confere no portal.
 - **Não provado:** iPhone e Safari, WhatsApp de verdade, leitor de tela, impressora, e um professor de verdade no tatame.
+
+## O segundo ensaio (26/12/2026)
+> A mesma academia fictícia do primeiro, com a 19a, a 19b e a 19c juntas, no dia 01/01/2027. Mestre, professores, financeiro e famílias.
+
+### O que ele conferiu
+- **Dias sem aula:** um recesso de 14 aulas em **5 toques**. No primeiro ensaio, 13 aulas deram 31 toques.
+- **Caixa:** o dia, dezembro e o estorno bateram com a conta à mão e com o banco. Por pessoa também: R$ 400,00 de um professor e R$ 240,00 do financeiro.
+- **Recibo e Receber:** o professor liberado registrou em 6 toques, deu o recibo e só viu o que devia.
+- **Portal:** o próximo treino depois do recesso, certo nas 9 fichas.
+
+### O que ele achou, e como ficou
+| # | O que estava errado | Como ficou |
+|---|---|---|
+| 1 | Em Ainda não vieram, o aluno de 2022 era convidado para "o primeiro treino" | Mais de 30 dias de matrícula, ou vindo da planilha: "Sentimos a sua falta nos treinos". O convite é só para o novo. Para o responsável, igual |
+| 2 | Registrar pagamento em A receber, Vence em breve ou Vencidas fazia a linha sumir sem resposta | "Pagamento registrado", com nome, mês e valor, no lugar da linha, com o foco |
+| 3 | Depois de abrir o WhatsApp, nada mudava na lista | "Aberto hoje às 10:32", por 24 horas, só naquele aparelho. Não diz "enviada", porque o app não sabe. Guarda só códigos e a hora, e "Sair" apaga |
+| 4 | Em Receber, "100.5" dava "Informe um valor maior que zero" | A frase dos outros campos de dinheiro, com o exemplo. O valor nunca virou 1005 |
+| 5 | Não dava para saber como tirar só alguns dias de um recesso | Desfazer explica, e as datas, as turmas e o motivo voltam ao formulário |
+| 6 | Quem teve uma aula só pesava igual a quem faltou a três | "Faltou à única aula da semana" ou "Faltou às 3 aulas da semana". Os de uma aula vêm depois |
+| 7 | Sua semana não explicava a queda com aula cancelada uma a uma | "3 aulas foram canceladas.", junto dos dias sem aula |
+| 8 | Filha paga e irmã em aberto: o total vinha sem telefone | O telefone da academia vem com o total, sem repetir |
+| 9 | O estorno muda um mês já entregue ao contador | O guia do financeiro manda baixar a planilha de novo |
+
+### Regras
+- **Texto de quem já é aluno:** não diz "desta semana", como o de Sua semana. Ele pode estar na lista há semanas, ou num recesso.
+- **Sem saber quem é novo** (a leitura falhou), vai o texto que serve para os dois.
+- **Com uma falta justificada no meio,** Sua semana diz só "Faltou a 2 aulas", sem dizer que eram todas.
+
+### Provas
+- **Cada conserto de código** tem teste que falha sem ele. O do guia foi conferido no PDF: 2 páginas, mesma letra.
+- **App:** 7.808 unitários passaram e 4 são pulados. Tipos, eslint e build sem erro.
+- **Navegador, no computador e no celular,** com o banco do ensaio: 212 passaram, 16 pulados por não serem daquele tamanho de tela, nenhuma falha. São as telas tocadas e as vizinhas: Ações, Financeiro, Caixa, Receber, Vários pagamentos, dias sem aula, Sua semana e portal.
+- **Capturas olhadas,** em 320 px: Ainda não vieram, Vence em breve depois de pagar, Dias sem aula depois de desfazer (no Escuro), Sua semana e o Início do portal.
+- **O banco não mudou:** sem migration, e os pgTAP não foram rodados de novo.
+### Limites
+- **A hora é daquele aparelho:** quem abriu a conversa no computador não vê no celular, nem outra pessoa da equipe.
+- **Sua semana** não marca a hora em que a conversa foi aberta.
+- **Depois de desfazer,** cada pedaço que continua sem aula é um registro.
+- **O texto novo** de Ainda não vieram ainda não passou pelo advogado.
+- **Ficou para o fundador decidir:** ausência combinada continua contando falta, se o professor não marcar Justificada.
+- **Não provado:** iPhone, leitor de tela e o WhatsApp abrindo de verdade.
