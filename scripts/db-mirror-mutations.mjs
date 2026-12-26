@@ -980,8 +980,8 @@ const MUTATIONS = [
   [
     "F01 registrar pagamento aceita o admin",
     SQLRECV,
-    "v_role := private.require_role(v_inv.academy_id, array['owner', 'financial', 'instructor']::public.academy_role[]);",
-    "v_role := private.require_role(v_inv.academy_id, array['owner', 'admin', 'financial', 'instructor']::public.academy_role[]);",
+    "end if;\n  v_role := private.require_role(v_inv.academy_id, array['owner', 'financial', 'instructor']::public.academy_role[]);",
+    "end if;\n  v_role := private.require_role(v_inv.academy_id, array['owner', 'admin', 'financial', 'instructor']::public.academy_role[]);",
   ],
   [
     "F02 gerar mensalidades aceita o professor",
@@ -1984,8 +1984,8 @@ const MUTATIONS = [
   [
     "N20 registrar não confere a marca",
     SQLRECV,
-    "  perform private.require_payment_mark(v_inv.academy_id, v_role);\n  -- Trava a mensalidade",
-    "  -- Trava a mensalidade",
+    "  perform private.require_payment_mark(v_inv.academy_id, v_role);\n  -- Trava a mensalidade: dois registros ao mesmo tempo entram em fila e o segundo vê o saldo novo.\n  select * into v_inv from public.invoices i where i.id = p_invoice_id for no key update;\n  -- A espera na fila pode ser longa: o papel e a marca valem os de agora, e não os de quando ele enviou.\n  v_role := private.require_role(v_inv.academy_id, array['owner', 'financial', 'instructor']::public.academy_role[]);\n  perform private.require_payment_mark(v_inv.academy_id, v_role);\n",
+    "  -- Trava a mensalidade: dois registros ao mesmo tempo entram em fila e o segundo vê o saldo novo.\n  select * into v_inv from public.invoices i where i.id = p_invoice_id for no key update;\n  -- A espera na fila pode ser longa: o papel e a marca valem os de agora, e não os de quando ele enviou.\n  v_role := private.require_role(v_inv.academy_id, array['owner', 'financial', 'instructor']::public.academy_role[]);\n",
   ],
   [
     "N21 a marca errada abre o recebimento",

@@ -32,6 +32,8 @@ const OWN = [
   "own-account",
   "photo-and-signature",
   "portal-invites",
+  "receive-payments",
+  "receive-rules",
   "reported-baseline",
   "roll-offline",
 ].map((name) => `${name}.spec.ts`);

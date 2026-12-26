@@ -1000,6 +1000,19 @@ Pedido do fundador em 26/12/2026: "dono, financeiro e também os professores que
 | PG18 | Pagamento sem resposta trava a busca: só o mesmo envio sai de novo. "Ver em Recebi hoje" fica à mão | Registrar de novo por outro caminho entraria em dobro |
 | PG19 | No Caixa, o total por pessoa separa as formas e só aparece com mais de uma pessoa | É a conta do acerto: quanto cada um entrega em dinheiro |
 
+**Depois da revisão de segurança (26/12/2026), também a confirmar:**
+
+| # | Decisão | Por quê |
+|---|---|---|
+| PG20 | A busca são dois pedidos: o primeiro conta e dá uma senha de 2 minutos; o segundo mostra. Toda busca conta, também a que não acha. A de número 120 vai para o Histórico, sem o que foi procurado | Num pedido só, quem soubesse mexer na API fazia a resposta falhar, via o dado no erro e a busca não contava. **Custo:** uma ida a mais ao servidor |
+| PG21 | O professor não troca o e-mail da própria ficha nem da de filho dele. Nem o e-mail da conta, enquanto a ficha só for reconhecida por ele. O dono e o administrador trocam o da ficha | Ele trocava, dava baixa na própria mensalidade e devolvia o e-mail. Vale também para a faixa e o certificado |
+| PG22 | Quem muda o próprio nome aparece no Histórico, com o nome de antes e o novo, em toda academia em que está ou já esteve na equipe | O Caixa continua mostrando o nome de quem saiu. Na exclusão dos dados da pessoa, essas linhas saem |
+| PG23 | O Financeiro mostra o papel junto do nome. Com dois nomes iguais na equipe, mostra também o e-mail da conta dos dois | O nome cada um escolhe; o papel e o e-mail, não. **Custo:** nesse caso, o financeiro vê o e-mail do colega |
+| PG24 | Quem saiu da equipe continua com nome no Financeiro, com "saiu da equipe" | O dono precisa saber com quem acertar. A PG8 continua: quem saiu não vê mais nada |
+| PG25 | Logo depois de registrar, a tela diz quanto falta pelo banco. A leitura vale por uma hora | Outra pessoa pode ter recebido uma parte com a tela aberta |
+| PG26 | Tela aberta de um dia para o outro: ela se atualiza na volta, e o envio com o dia de ontem é recusado. O envio que ficou sem resposta sai de novo com a data de antes | "Hoje" gravava com a data de ontem. O repetido é o mesmo pagamento, e não um novo |
+| PG27 | O Caixa de hoje avisa o que foi registrado hoje com data de outro dia, com o link para cada dia | Já somava no dia certo, mas quem só olha hoje não via |
+
 ## Pagamentos (26/12/2026, **decisão do fundador**)
 | # | Decisão | O que muda |
 |---|---|---|
