@@ -52,7 +52,7 @@ const LINK = {
 const redo = linkToRedo(
   {
     ...{ today: "2026-12-21", defaultDueDay: 10, current: null },
-    history: [{ ...LINK, voidedAt: "2026-12-21T12:00:00Z" }],
+    history: [{ ...LINK, voidedAt: "2026-12-21T12:00:00Z", voidReason: "Troca" }],
   },
   PLANS,
   "America/Sao_Paulo",

@@ -37,11 +37,11 @@ import { PlanFields, type PlanValues } from "./plan-fields";
 import { useAttemptAction } from "./use-attempt-action";
 import {
   endPlanForm,
-  firstStartDate,
   type LinkToRedo,
   type PlanOption,
   type StopShortcut,
   subscriptionDefaults,
+  suggestedStart,
   SWITCH_REASON,
   switchPlanForm,
   type VoidNotice,
@@ -266,12 +266,7 @@ export function SubscriptionControls({
           sent={voidSent}
           reasonId={FIRST_FIELD.void}
           label={`Anular ligação: ${current.planName}`}
-          reason={cancelReason ?? ""}
-          reasonNote={
-            cancelReason
-              ? "É o motivo do cancelamento da mensalidade: mude se precisar."
-              : undefined
-          }
+          cancelReason={cancelReason}
           notice={current.voidNotice}
           error={formErrors.void.error}
           message={formErrors.void.message}
@@ -381,7 +376,7 @@ function SubscribeForm({
   const initial = subscriptionDefaults(
     change
       ? change.suggested
-      : (redo?.startsOn ?? firstStartDate(today, lastEnded?.endsOn ?? null)),
+      : (redo?.startsOn ?? suggestedStart(today, lastEnded?.endsOn ?? null)),
     current ??
       (redo && {
         planId: secondStep ? "" : redo.planId,
@@ -418,6 +413,11 @@ function SubscribeForm({
           onChange={(changes) => setValues((now) => ({ ...now, ...changes }))}
           errors={errors}
           defaultDueDay={defaultDueDay}
+          firstMonth={
+            current
+              ? undefined
+              : { today, lastEndedOn: lastEnded?.endsOn ?? null, dateOnly: redo !== null }
+          }
           startsHint={
             current ? (
               <>

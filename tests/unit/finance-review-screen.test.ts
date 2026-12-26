@@ -19,7 +19,7 @@ const db = vi.hoisted(() => ({
   invoices: [] as Record<string, unknown>[],
   /** De quem não está treinando, as mensalidades dos outros meses. */
   nearby: [] as Record<string, unknown>[],
-  /** As mensalidades do mês, como a lista as lê. */
+  /** As mensalidades do mês, como a lista as lê, e como a leitura de quem parou. */
   listed: [] as Record<string, unknown>[],
   /** Ativos e experimentais sem plano, já filtrados pelo banco. */
   withoutPlan: [] as Record<string, unknown>[],
@@ -78,7 +78,7 @@ vi.mock("@/lib/supabase/server", () => ({
                   : call.ops.some(([op]) => op === "neq")
                     ? db.nearby
                     : call.ops.some(
-                          ([op, columns]) => op === "select" && /due_on/.test(`${columns}`),
+                          ([op, columns]) => op === "select" && /paid_cents/.test(`${columns}`),
                         )
                       ? db.listed
                       : []
@@ -626,7 +626,7 @@ describe("Quem parou e ainda deve", () => {
     membership_plans: { name: "Adulto" },
     ...amounts,
     students: {
-      ...{ full_name, registration_number: 1, status: "on_leave", archived_at: null },
+      ...{ id, full_name, registration_number: 1, status: "on_leave", archived_at: null },
       ...over,
     },
   });
@@ -662,28 +662,38 @@ describe("Quem parou e ainda deve", () => {
     expect(read).toContain("Nada é cancelado sozinho. Se ele não vai pagar, cancele a mensalidade");
   });
 
-  it("sai da lista que a tela já leu; com busca também; num filtro mais estreito, as que faltam receber vêm à parte", async () => {
+  it("sai da lista que a tela já leu; com busca também; num filtro mais estreito, ou com uma letra só, vêm à parte, e só eles", async () => {
     const reads = () =>
       db.calls.filter((c) =>
-        c.ops.some(([op, columns]) => op === "select" && /due_on/.test(`${columns}`)),
+        c.ops.some(([op, columns]) => op === "select" && /paid_cents/.test(`${columns}`)),
       );
     for (const query of [{}, { q: "ana" }, { status: "pending" }] as Record<string, string>[]) {
       db.calls = [];
       expect(names(box(await open({ query }))!), JSON.stringify(query)).toHaveLength(3);
       expect(reads()).toHaveLength(1);
     }
-    for (const query of [{ status: "paid" }, { status: "overdue", q: "ana" }] as Record<
-      string,
-      string
-    >[]) {
+    for (const [query, count] of [
+      [{ status: "paid" }, 2],
+      [{ status: "overdue", q: "ana" }, 2],
+      // Uma letra só não lê a lista.
+      [{ q: "a" }, 1],
+    ] as [Record<string, string>, number][]) {
       db.calls = [];
       expect(names(box(await open({ query }))!), JSON.stringify(query)).toHaveLength(3);
-      expect(reads()).toHaveLength(2);
-      expect(reads()[1]!.ops).toEqual(
+      expect(reads()).toHaveLength(count);
+      const own = reads().find((c) => c.ops.some(([op]) => op === "or"))!.ops;
+      // O mês inteiro não vem de novo: o banco corta em quem parou, e só com o que o cartão mostra.
+      expect(`${own.find(([op]) => op === "select")![1]}`).not.toContain("due_on");
+      expect(own).toEqual(
         expect.arrayContaining([
           ["eq", "academy_id", "a"],
           ["eq", "competence", "2027-03-01"],
           ["in", "status", ["open", "partial"]],
+          [
+            "or",
+            "status.in.(on_leave,inactive,cancelled),archived_at.not.is.null",
+            { referencedTable: "students" },
+          ],
         ]),
       );
     }
@@ -696,12 +706,6 @@ describe("Quem parou e ainda deve", () => {
     const suspended = text(box(await open({ kind: "suspended" }))!);
     expect(suspended).toContain("Nada é cancelado sozinho.");
     expect(suspended).not.toContain("Se ele não vai pagar");
-  });
-
-  it("busca de uma letra não lê nada: nem o cartão, nem aviso de falha", async () => {
-    const html = await open({ query: { q: "a" } });
-    expect(box(html)).toBeNull();
-    expect(html).not.toContain("quem parou e ainda deve");
   });
 
   it("ninguém: o cartão não aparece", async () => {

@@ -179,18 +179,33 @@ describe("grupos e urgência", () => {
   });
 
   it("a frase sob o título: 'nada pedindo ação' só sem aviso e sem ninguém em 'Ainda não vieram'", () => {
-    const headline = (open: number, neverCame: number | null, linked = true) =>
-      actionsHeadline({ open, neverCame, linked });
+    const headline = (pressing: number, neverCame: number | null, linked = true, ready = 0) =>
+      actionsHeadline({ pressing, ready, neverCame, linked });
     expect(headline(0, 0)).toBe("Nada pedindo ação agora.");
     // Com aviso, a conta é só dos avisos, haja ou não gente na lista.
     for (const neverCame of [0, 4, null])
-      expect(headline(2, neverCame)).toBe("2 avisos pedindo ação. Os mais antigos primeiro.");
+      expect(headline(2, neverCame)).toBe("2 avisos pedem ação. Os mais antigos primeiro.");
     expect(headline(0, 1)).toBe("Nenhum aviso agora. 1 aluno ainda não veio.");
     expect(headline(0, 4)).toBe("Nenhum aviso agora. 4 alunos ainda não vieram.");
     // A lista não carregou: fala só do que sabe.
     expect(headline(0, null)).toBe("Nenhum aviso agora.");
     // Professor sem a ficha ligada: quem explica é alertScopeText.
     expect(headline(0, 0, false)).toBeNull();
+    // Os prontos para avaliação à parte: o número é o do menu.
+    expect(headline(16, 3, true, 53)).toBe(
+      "16 avisos pedem ação. 53 alunos prontos para avaliação.",
+    );
+    expect(headline(1, 0, true, 1)).toBe("1 aviso pede ação. 1 aluno pronto para avaliação.");
+    expect(headline(0, 0, true, 2)).toBe(
+      "Nada pedindo ação agora. 2 alunos prontos para avaliação.",
+    );
+    expect(headline(0, 4, true, 2)).toBe(
+      "Nenhum aviso pede ação agora. 4 alunos ainda não vieram. 2 alunos prontos para avaliação.",
+    );
+    expect(headline(0, null, true, 2)).toBe(
+      "Nenhum aviso pede ação agora. 2 alunos prontos para avaliação.",
+    );
+    expect(headline(0, 0, false, 2)).toBe("2 alunos prontos para avaliação.");
   });
 
   it("professor sem a ficha ligada: o que falta e a quem pedir, no lugar do que ele veria", () => {

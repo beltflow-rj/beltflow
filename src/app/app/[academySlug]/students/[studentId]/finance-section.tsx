@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { WritableOnly } from "@/components/app/academy-read-only";
 import { InvoiceStatusBadge } from "@/components/finance/invoices/invoice-status-badge";
+import { ReceiptButton } from "@/components/finance/receipt-button";
 import { CorrectLastDay } from "@/components/finance/student/correct-last-day";
 import { RecordPayment, ReversePayment } from "@/components/finance/student/payment-controls";
 import { PlanNotice } from "@/components/finance/student/plan-notice";
@@ -210,14 +211,23 @@ function InvoiceItem({
                 payment={p}
                 timeZone={timeZone}
                 control={
-                  canManage ? (
-                    <ReversePayment
-                      slug={slug}
-                      paymentId={p.id}
-                      label={`${formatBRL(p.amountCents)} em ${formatDateBR(p.paidOn)} (${month})`}
-                      reversed={p.reversed}
-                    />
-                  ) : null
+                  <div className="flex min-w-0 flex-wrap items-start gap-2 empty:hidden">
+                    {p.reversed ? null : (
+                      <ReceiptButton
+                        slug={slug}
+                        paymentId={p.id}
+                        label={`${formatBRL(p.amountCents)} em ${formatDateBR(p.paidOn)} (${month})`}
+                      />
+                    )}
+                    {canManage ? (
+                      <ReversePayment
+                        slug={slug}
+                        paymentId={p.id}
+                        label={`${formatBRL(p.amountCents)} em ${formatDateBR(p.paidOn)} (${month})`}
+                        reversed={p.reversed}
+                      />
+                    ) : null}
+                  </div>
                 }
               />
             ))}
@@ -336,6 +346,11 @@ export function FinanceSection({
             {warning.fact}
             <WritableOnly>
               {" "}
+              {warning.owed ? (
+                <>
+                  <PlanNotice slug={slug} text={warning.owed} />{" "}
+                </>
+              ) : null}
               <PlanNotice slug={slug} text={warning.next} />
             </WritableOnly>
           </p>
@@ -412,7 +427,7 @@ export function FinanceSection({
             canSubscribe={canSubscribe}
             plansHref={financePlansPath(slug)}
             arrival={stopping ? stopShortcut(finance) : null}
-            cancelReason={lastCancelReason(finance)}
+            cancelReason={lastCancelReason(finance, current?.id)}
           />
         ) : (
           <p className="text-muted-foreground text-sm">
@@ -484,6 +499,7 @@ export function FinanceSection({
                           notice={voidNotice(plan, finance)}
                           billedCompetences={plan.billedCompetences}
                           voided={plan.voidedAt !== null}
+                          cancelReason={lastCancelReason(finance, plan.id)}
                         />
                       </>
                     ) : null

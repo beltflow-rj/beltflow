@@ -17,6 +17,8 @@ vi.hoisted(() => {
 });
 
 vi.mock("server-only", () => ({}));
+// O tempo igual para todo mundo tem o teste dele: auth-even-time.test.ts.
+vi.mock("@/lib/auth/even-time", () => ({ evenTime: (run: () => unknown) => run() }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ getAll: () => [], set: () => {} }) }));
 
 import { requestPasswordResetAction, signInAction, signUpAction } from "@/features/auth/actions";

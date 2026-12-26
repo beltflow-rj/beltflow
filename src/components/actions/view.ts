@@ -323,24 +323,36 @@ export function countAlerts(n: number): string {
 }
 
 /**
- * A frase sob o título. "Nada pedindo ação agora" só quando é verdade: sem aviso, mas com gente em
+ * A frase sob o título. Conta só o que pede ação (`pressing`, o mesmo número do menu), e diz à parte quem está pronto
+ * para avaliação, que não tem pressa. "Nada pedindo ação agora" só quando é verdade: sem aviso, mas com gente em
  * "Ainda não vieram" (Sprint 15), ela diz os dois; se essa lista não carregou (null), fala só dos avisos. Quem não
  * vê a lista entra com 0. `linked`: ver alertScopeText.
  */
 export function actionsHeadline({
-  open,
+  pressing,
+  ready,
   neverCame,
   linked,
 }: {
-  open: number;
+  pressing: number;
+  ready: number;
   neverCame: number | null;
   linked: boolean;
 }): string | null {
-  if (open > 0) return `${countAlerts(open)} pedindo ação. Os mais antigos primeiro.`;
-  if (neverCame === null) return "Nenhum aviso agora.";
-  if (neverCame > 0)
-    return `Nenhum aviso agora. ${plural(neverCame, "aluno ainda não veio", "alunos ainda não vieram")}.`;
-  return linked ? "Nada pedindo ação agora." : null;
+  const waiting =
+    ready > 0 ? `${plural(ready, "aluno pronto", "alunos prontos")} para avaliação.` : null;
+  if (pressing > 0)
+    return `${plural(pressing, "aviso pede", "avisos pedem")} ação. ${waiting ?? "Os mais antigos primeiro."}`;
+  const none = waiting ? "Nenhum aviso pede ação agora." : "Nenhum aviso agora.";
+  const quiet =
+    neverCame === null
+      ? none
+      : neverCame > 0
+        ? `${none} ${plural(neverCame, "aluno ainda não veio", "alunos ainda não vieram")}.`
+        : linked
+          ? "Nada pedindo ação agora."
+          : null;
+  return [quiet, waiting].filter(Boolean).join(" ") || null;
 }
 
 /** O que cada tipo de aviso olha, na ordem da frase. */

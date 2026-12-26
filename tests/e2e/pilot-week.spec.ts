@@ -102,9 +102,12 @@ test("a chamada esquecida vem antes do aviso, com o nome de quem dá a aula; ao 
     `A aula de Adulto manhã das ${ended} ficou sem chamada. Abra a chamada para registrar quem treinou.`,
   );
   await expectTapTarget(card.getByRole("link", { name: "Ver o aviso mais urgente" }));
-  await card.getByRole("link", { name: "Ver a frequência" }).click();
-  await page.waitForURL(/\/attendance$/);
-  await expect(page.getByRole("button", { name: /^Abrir chamada/ }).first()).toBeVisible();
+  // O botão abre a chamada dela, e não a lista do dia.
+  const openRollButton = card.getByRole("button", { name: /^Abrir chamada/ });
+  await waitForHydration(openRollButton);
+  await openRollButton.click();
+  await page.waitForURL(/\/attendance\/[0-9a-f-]{36}/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Adulto manhã");
 });
 
 test("o professor vê a aula de outro dia que ainda pode fazer, e até quando", async ({ page }) => {
@@ -144,6 +147,7 @@ test("prontos para avaliação: uma linha em Ações, fora do destaque, e somem 
   await page.goto(`/app/${a.slug}/actions`);
   const main = page.locator("main");
   await expect(main).toContainText(`${TEXT} A avaliação é do mestre.`);
+  await expect(main).toContainText("3 alunos prontos para avaliação.");
   await expect(main).not.toContainText(`Mônica ${id}`);
   await expectTapTarget(main.getByRole("link", { name: "Ver em Graduações" }));
   await expectNoHorizontalScroll(page);
@@ -289,12 +293,34 @@ test("o substituto fecha a chamada: a tela pergunta quem deu a aula, e um toque 
   const mine = page.getByRole("button", { name: `Fui eu, ${caio}` });
   await expectTapTarget(mine);
   await expectNoHorizontalScroll(page);
+  // A troca demora e falha: enquanto ela está no ar, fechar espera, e a falha não some.
+  const confirm = page.getByRole("button", { name: "Confirmar e fechar" });
+  let fail = () => {};
+  const failing = new Promise<void>((resolve) => (fail = resolve));
+  await page.route(`**/attendance/${session}`, async (route) => {
+    if (!route.request().headers()["next-action"]) return route.fallback();
+    await failing;
+    await route.abort();
+  });
+  await mine.click();
+  await expect(page.getByText("Trocando o professor da aula.")).toBeVisible();
+  await expect(confirm).toBeDisabled();
+  fail();
+  await expect(
+    page.getByText(
+      `Tente de novo ou feche assim mesmo. Fechando, a aula pode ficar no nome de ${raul}.`,
+    ),
+  ).toBeVisible();
+  await expect(confirm).toBeEnabled();
+  await expectNoHorizontalScroll(page);
+  expect(await teacherOf()).toBe(raul);
+  await page.unroute(`**/attendance/${session}`);
   await mine.click();
   const reply = page.getByText(`A aula ficou no nome de ${caio}.`);
   await expect(reply).toBeVisible();
   expect(await teacherOf()).toBe(caio);
   // A confirmação continua aberta, e a chamada fecha.
-  await page.getByRole("button", { name: "Confirmar e fechar" }).click();
+  await confirm.click();
   await expect(page.getByText(/^Chamada fechada\./).first()).toBeVisible();
   await expect(page.getByText(`Professor: ${caio}`)).toBeVisible();
 });

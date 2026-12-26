@@ -278,7 +278,9 @@ test("na hora da aula, o primeiro botão abre a chamada, e o aviso fica ao lado;
   );
   await page.context().clearCookies();
   await signIn(page, instructor, PASSWORD, { next: `/app/${a.slug}` });
-  await expect(card.getByRole("link", { name: /chamada/i })).toHaveCount(0);
+  await expect(card.getByRole("link", { name: "Ver a chamada" })).toBeVisible();
+  await expect(card.getByRole("link", { name: "Continuar chamada" })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: /^Abrir chamada/ })).toHaveCount(0);
 });
 
 test("alunos para completar: o dono vê turma e plano, o administrador só turma, e a lista esvazia", async ({

@@ -1,0 +1,220 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Sprint 19a: a leitura do Caixa, a planilha e o recibo, com o Supabase simulado. Confere a academia em cada leitura, as
+// páginas (mais de 1.000 pagamentos), o dia do estorno no fuso da academia e quem é recusado antes de ler.
+
+const ACADEMY = { id: "11111111-0000-4000-8000-000000000001", name: "Onda", slug: "onda" };
+const STAFF = "22222222-0000-4000-8000-000000000001";
+const PAYMENT = "88888888-0000-4000-8000-000000000001";
+
+type Row = Record<string, unknown>;
+const mocks = vi.hoisted(() => ({
+  role: "financial" as string,
+  /** Por tabela, na ordem das consultas: as linhas, já como o banco as filtraria. */
+  answers: {} as Record<string, Record<string, unknown>[][]>,
+  queries: [] as { table: string; calls: [string, ...unknown[]][] }[],
+}));
+
+/** Uma consulta. A dos estornos de antes do período é a que usa lt("paid_on"). */
+function query(table: string) {
+  const calls: [string, ...unknown[]][] = [];
+  mocks.queries.push({ table, calls });
+  const rows = (): Row[] => {
+    const before = calls.some(([name, column]) => name === "lt" && column === "paid_on");
+    return mocks.answers[table]?.[before ? 1 : 0] ?? [];
+  };
+  const proxy: Record<string, unknown> = new Proxy(
+    {},
+    {
+      get(_t, prop: string) {
+        if (prop === "then") {
+          const [, from, to] = calls.find(([name]) => name === "range") ?? ["range", 0, 999];
+          const data = rows().slice(from as number, (to as number) + 1);
+          return (resolve: (v: unknown) => void) =>
+            resolve({ data, error: null, count: rows().length });
+        }
+        return (...args: unknown[]) => {
+          calls.push([prop, ...args]);
+          return prop === "maybeSingle"
+            ? Promise.resolve({ data: rows()[0] ?? null, error: null })
+            : proxy;
+        };
+      },
+    },
+  );
+  return proxy;
+}
+
+vi.mock("server-only", () => ({}));
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("NEXT_NOT_FOUND");
+  },
+  unstable_rethrow: () => {},
+}));
+vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ from: query }) }));
+vi.mock("@/lib/data/academies", () => ({
+  requireAcademy: async () => ({ academy: ACADEMY, membership: { role: mocks.role } }),
+}));
+vi.mock("@/lib/data/students", () => ({
+  getAcademySettings: async () => ({ timezone: "America/Sao_Paulo" }),
+}));
+
+const { getCash } = await import("@/lib/data/cash");
+const { paymentReceiptAction } = await import("@/features/finance/receipt");
+const { POST } = await import("@/app/app/[academySlug]/finance/cash/download/route");
+
+const row = (over: Row = {}): Row => ({
+  id: PAYMENT,
+  amount_cents: 18000,
+  paid_on: "2026-12-22",
+  method: "pix",
+  recorded_by: STAFF,
+  recorded_at: "2026-12-22T15:00:00+00:00",
+  reversed_by: null,
+  reversed_at: null,
+  invoices: {
+    student_id: "s1",
+    competence: "2027-01-01",
+    status: "paid",
+    amount_cents: 18000,
+    paid_cents: 18000,
+    students: {
+      full_name: "Ana Fictícia",
+      registration_number: 7,
+      birth_date: "1990-01-01",
+      phone: "+5521988887777",
+      contact_opt_out: false,
+      student_guardians: [],
+    },
+  },
+  ...over,
+});
+const day = { from: "2026-12-22", to: "2026-12-22" };
+const profiles = [[{ id: STAFF, full_name: "Bete" }]];
+
+beforeEach(() => {
+  mocks.role = "financial";
+  mocks.queries.length = 0;
+  mocks.answers = { payments: [[row()], []], profiles };
+});
+
+describe("getCash", () => {
+  it("lê todas as páginas de mais de 1.000 pagamentos, sempre com a academia", async () => {
+    const many = Array.from({ length: 2345 }, (_, i) =>
+      row({ id: `p${i}`, amount_cents: 100 + i }),
+    );
+    mocks.answers.payments = [many, []];
+    const cash = await getCash(ACADEMY.id, day, "America/Sao_Paulo");
+    expect(new Set(cash.payments.map((p) => p.id)).size).toBe(2345);
+    // 100 + 101 + … + 2444, a soma da progressão: 2345 × (100 + 2444) ÷ 2.
+    expect(cash.payments.reduce((sum, p) => sum + p.amountCents, 0)).toBe(2982840);
+    const reads = mocks.queries.filter((q) => q.table === "payments");
+    // Três páginas dos do período e uma dos estornados de antes.
+    expect(reads).toHaveLength(4);
+    for (const { calls } of reads) expect(calls).toContainEqual(["eq", "academy_id", ACADEMY.id]);
+  });
+
+  it("o dia do registro e o do estorno são os da academia, e não os de Londres", async () => {
+    // 01h30 de 23/12 em UTC ainda é 22h30 de 22/12 em São Paulo.
+    const instant = "2026-12-23T01:30:00+00:00";
+    mocks.answers.payments = [
+      [row({ recorded_at: instant, reversed_at: instant, reversed_by: "gone" })],
+      [
+        row({ id: "dentro", paid_on: "2026-12-20", reversed_at: instant, reversed_by: STAFF }),
+        row({
+          id: "fora",
+          paid_on: "2026-12-20",
+          reversed_at: "2026-12-23T03:30:00+00:00",
+          reversed_by: STAFF,
+        }),
+      ],
+    ];
+    const cash = await getCash(ACADEMY.id, day, "America/Sao_Paulo");
+    expect(cash.payments).toEqual([]);
+    expect(cash.reversed).toMatchObject([
+      { recordedOn: "2026-12-22", recordedByName: "Bete", reversal: { on: "2026-12-22" } },
+    ]);
+    expect(cash.reversed[0]!.reversal!.byName).toBeNull();
+    expect(cash.reversedFromBefore.map((p) => p.id)).toEqual(["dentro"]);
+  });
+});
+
+describe("recibo", () => {
+  it("traz o texto e a conversa, só da academia do endereço", async () => {
+    const state = await paymentReceiptAction("onda", PAYMENT);
+    expect(state.data?.text).toContain("Aluno: Ana Fictícia\nMensalidade: janeiro de 2027");
+    expect(state.data?.text).toContain("Recebido por: Bete");
+    expect(state.data?.whatsapp).toMatchObject({ to: "Ana Fictícia" });
+    const [read] = mocks.queries;
+    expect(read!.calls).toContainEqual(["eq", "academy_id", ACADEMY.id]);
+    expect(read!.calls).toContainEqual(["eq", "id", PAYMENT]);
+  });
+
+  it("estornado, de outra academia ou id torto: sem recibo", async () => {
+    mocks.answers.payments = [[row({ reversed_at: "2026-12-22T16:00:00Z", reversed_by: STAFF })]];
+    expect(await paymentReceiptAction("onda", PAYMENT)).toMatchObject({
+      status: "error",
+      message: "Este pagamento foi estornado e não tem recibo. Recarregue a página.",
+    });
+    mocks.answers.payments = [[]];
+    const missing = await paymentReceiptAction("onda", PAYMENT);
+    expect(missing).toEqual({ status: "error", message: "Registro não encontrado." });
+    mocks.queries.length = 0;
+    expect(await paymentReceiptAction("onda", "1 or 1=1")).toEqual(missing);
+    expect(mocks.queries).toEqual([]);
+  });
+
+  it("o professor é recusado antes de qualquer leitura", async () => {
+    mocks.role = "instructor";
+    expect((await paymentReceiptAction("onda", PAYMENT)).message).toBe(
+      "Você não tem permissão para esta ação.",
+    );
+    expect(mocks.queries).toEqual([]);
+  });
+});
+
+describe("baixar em planilha", () => {
+  const send = (
+    fields: Record<string, string>,
+    headers: Record<string, string> = { origin: "http://app.test" },
+  ) =>
+    POST(
+      new (class extends Request {
+        nextUrl = new URL("http://app.test/app/onda/finance/cash/download");
+      })("http://app.test/app/onda/finance/cash/download", {
+        method: "POST",
+        headers: { host: "app.test", ...headers },
+        body: new URLSearchParams(fields),
+      }) as never,
+      { params: Promise.resolve({ academySlug: "onda" }) },
+    );
+
+  it("entrega o arquivo do período, sem guardar", async () => {
+    const response = await send(day);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(response.headers.get("Content-Disposition")).toBe(
+      'attachment; filename="caixa-2026-12-22.csv"',
+    );
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    expect(new TextDecoder().decode(bytes)).toContain(
+      '22/12/2026;Ana Fictícia;7;01/2027;Pix;"180,00"',
+    );
+  });
+
+  it("recusa o professor e o pedido de outro site, sem ler nada", async () => {
+    expect((await send(day, { origin: "http://outro.test" })).status).toBe(403);
+    mocks.role = "instructor";
+    expect((await send(day)).status).toBe(403);
+    expect(mocks.queries).toEqual([]);
+  });
+
+  it("período que não vale volta para a tela", async () => {
+    const response = await send({ from: "2026-12-22", to: "2020-01-01" });
+    expect(response.status).toBe(303);
+    expect(response.headers.get("Location")).toContain("/app/onda/finance/cash?period=custom");
+    expect(mocks.queries.filter((q) => q.table === "payments")).toEqual([]);
+  });
+});

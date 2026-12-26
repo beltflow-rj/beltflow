@@ -90,11 +90,15 @@ function whenText(slot: DaySlot, nowMs: number, instructorId: string | null): st
     : `${lesson} começa às ${slot.startTime}`;
 }
 
-/** "A chamada de Kids das 19:00 está aberta." */
-function openText(slot: DaySlot, instructorId: string | null): string {
+/** "Kids das 19:00", ou "Kids das 19:00, com Raul Andrade,": a aula no meio de uma frase. */
+function lessonText(slot: DaySlot, instructorId: string | null): string {
   const whose = withWhom(slot, instructorId);
-  return `A chamada de ${slot.className} das ${slot.startTime}${whose}${whose && ","} está aberta.`;
+  return `${slot.className} das ${slot.startTime}${whose}${whose && ","}`;
 }
+
+/** "A chamada de Kids das 19:00 está aberta." */
+const openText = (slot: DaySlot, instructorId: string | null) =>
+  `A chamada de ${lessonText(slot, instructorId)} está aberta.`;
 
 /** Uma aula do professor, de outro dia, sem chamada e ainda no prazo dele. As datas já vêm escritas. */
 export type MissedBefore = {
@@ -122,7 +126,7 @@ function missedBeforeText(missed: readonly MissedBefore[]): string | null {
 function missedToday(
   missed: readonly DaySlot[],
   instructorId: string | null,
-): { what: string; ask: string } | null {
+): { what: string; ask: string; only: DaySlot | null } | null {
   const own = missed.filter((slot) => isMine(slot, instructorId));
   const named = own.length > 0 ? own : missed;
   const [first] = named;
@@ -145,6 +149,8 @@ function missedToday(
       : null,
   ];
   return {
+    // Uma só, sem dúvida: o botão abre a chamada dela, sem a pessoa ter de achá-la na lista do dia.
+    only: named.length === 1 && !doubt ? first : null,
     what: what.filter(Boolean).join(" "),
     ask: doubt
       ? `Confira${doubt.check} antes de abrir.`
@@ -179,6 +185,14 @@ const note = (parts: readonly (string | null | undefined)[]) => {
   const text = parts.filter(Boolean).join(" ");
   return text ? { note: text } : undefined;
 };
+
+/** A lista do dia ou, com uma aula só, a chamada dela, se ela tem e quem vê pode abri-la. */
+function seeDay(slots: readonly DaySlot[], paths: Paths): HomeHighlightAction {
+  const [first] = slots;
+  return slots.length === 1 && first?.session && first.action !== "none"
+    ? { kind: "link", href: paths.roll(first.session.id), label: "Ver a chamada" }
+    : { kind: "link", href: paths.attendance, label: "Ver a frequência" };
+}
 
 /** Nenhuma chamada por abrir hoje. Só diz que as aulas já passaram quando todas terminaram. */
 function dayDoneText(slots: readonly DaySlot[], nowMs: number): string {
@@ -299,14 +313,14 @@ export function homeHighlight({
     if (other)
       text.push(
         others.length === 1
-          ? `A de ${other.className} das ${other.startTime} está na Agenda de hoje.`
+          ? `A de ${lessonText(other, instructorId)} está na Agenda de hoje.`
           : `Mais ${others.length} aulas deste horário estão na Agenda de hoje.`,
       );
     // A chamada da aula que acabou agora há pouco: ninguém pode esquecer de fechar.
     const left = slots.find(
       (slot) => slot.action === "continue" && endOf(slot) <= nowMs && notOthers(slot),
     );
-    if (left) text.push(`A chamada de ${left.className} das ${left.startTime} continua aberta.`);
+    if (left) text.push(`A chamada de ${lessonText(left, instructorId)} continua aberta.`);
     if (missed) text.push(missed.what);
     if (before) text.push(before);
     // A de ontem que ainda acontece já é a do cartão.
@@ -373,7 +387,9 @@ export function homeHighlight({
       title,
       description: `${missed.what} ${missed.ask}`,
       ...note([before, openBefore > 0 ? openSessionsText(openBefore) : null]),
-      action: { kind: "link", href: paths.attendance, label: "Ver a frequência" },
+      action: missed.only
+        ? { kind: "open", slot: missed.only }
+        : { kind: "link", href: paths.attendance, label: "Ver a frequência" },
       ...(seeUrgent ? { secondary: seeUrgent } : {}),
       missedRoll: true,
       pose: "guarda",
@@ -469,7 +485,7 @@ export function homeHighlight({
       description: slots.some((slot) => slot.action === "open")
         ? "Nenhuma chamada sua por fazer hoje."
         : dayDoneText(slots, nowMs),
-      action: { kind: "link", href: paths.attendance, label: "Ver a frequência" },
+      action: seeDay(slots, paths),
       pose: "oss",
     };
   }

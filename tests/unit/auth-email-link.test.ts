@@ -44,6 +44,7 @@ vi.mock("next/navigation", async (original) => ({
 }));
 
 import EmailLinkPage from "@/app/(auth)/email-link/page";
+import UsedLinkPage from "@/app/(auth)/email-link/used/page";
 import LoginPage from "@/app/(auth)/login/page";
 import { GET, POST } from "@/app/auth/confirm/route";
 import { afterUpdatePassword, updatePasswordPath } from "@/lib/auth/update-password-path";
@@ -58,7 +59,7 @@ function session() {
   const now = Math.floor(Date.now() / 1000);
   const jwt = [
     { alg: "ES256", kid: "teste" },
-    { sub: "1", exp: now + 3600 },
+    { sub: "1", email: "mestre@beltflow.test", exp: now + 3600 },
   ]
     .map((part) => b64url(JSON.stringify(part)))
     .join(".");
@@ -317,6 +318,51 @@ describe("o botão (POST /auth/confirm)", () => {
     );
     expect(jar.sets.filter((s: SetCall) => s.value !== "")).toEqual([]);
     expect(console.error).not.toHaveBeenCalled();
+  });
+
+  describe("link usado ou vencido, com uma conta aberta no aparelho", () => {
+    const used = async (query: Record<string, string>) =>
+      renderToStaticMarkup(
+        await UsedLinkPage({ searchParams: Promise.resolve(query) } as never),
+      ).replace(/<!-- -->/g, "");
+    beforeEach(() => {
+      jar.cookies.set(COOKIE, `base64-${b64url(JSON.stringify(session()))}`);
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: string | URL) => {
+          const url = String(input);
+          if (url.includes("/verify")) return Response.json(USED, { status: 403 });
+          return Response.json(url.includes("/auth/v1/user") ? session().user : []);
+        }),
+      );
+    });
+
+    it("não segue calado: a tela diz a conta, com Continuar e Sair", async () => {
+      const target = location(await press(FIELDS));
+      expect(target.href).toBe(`${SITE}/email-link/used?next=${encodeURIComponent(INVITE)}`);
+      const html = await used(Object.fromEntries(target.searchParams));
+      const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+      expect(text).toContain("Este link já foi usado ou venceu");
+      expect(text).toContain("Você está na conta mestre@beltflow.test .");
+      expect(html).toMatch(new RegExp(`<a [^>]*href="${INVITE}"[^>]*>Continuar</a>`));
+      expect(html).toMatch(/<form [^>]*action="\/auth\/sign-out"/);
+      expect(html).toContain(`name="next" value="${INVITE}"`);
+    });
+
+    it("destino de fora não entra na tela; sem conta aberta, é a de entrar", async () => {
+      const html = await used({ next: "https://evil.test/x" });
+      expect(html).toContain('href="/app"');
+      expect(html).not.toContain("evil.test");
+      jar.cookies.clear();
+      await expect(used({ next: INVITE })).rejects.toMatchObject({
+        digest: expect.stringContaining(`/login?error=link&next=${encodeURIComponent(INVITE)}`),
+      });
+    });
+
+    it("a senha nova e a troca de e-mail continuam no login, que diz o que fazer", async () => {
+      for (const type of ["recovery", "email_change"])
+        expect(location(await press({ ...FIELDS, type })).pathname).toBe("/login");
+    });
   });
 
   it.each([503, 500, 540, 402, 429, "down"] as const)(

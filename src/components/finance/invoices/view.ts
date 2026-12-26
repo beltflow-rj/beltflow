@@ -4,6 +4,7 @@ import {
   addMonths,
   type ChargedStudent,
   competenceMonth,
+  DUE_SOON_DAYS,
   formatCompetence,
   type GenerationDueDate,
   type GenerationPreview,
@@ -144,6 +145,10 @@ export function plural(n: number, singular: string, pluralForm: string): string 
 export function delinquencyPeriod(monthLabel: string, today: string): string {
   return `Mensalidades de ${monthLabel} com vencimento antes de ${formatDateBR(today)}.`;
 }
+
+/** "Vence em breve": o que a lista tem. Só mostra o que já foi gerado, e no fim do mês isso importa. */
+export const dueSoonText = (today: string): string =>
+  `Vencem de ${formatDateBR(today)} a ${formatDateBR(addDaysIso(today, DUE_SOON_DAYS))}, de qualquer mês. Só entram as mensalidades já geradas. O BeltFlow não envia nada sozinho.`;
 
 /** Junto do Recebido: o que se paga adiantado em dezembro entra em janeiro. */
 export const RECEIVED_BY_MONTH =
@@ -421,6 +426,8 @@ export type EmptyInvoicesState = {
  */
 export function emptyInvoicesState(input: {
   filtered: boolean;
+  /** "Vence em breve", sem busca. */
+  dueSoon?: boolean;
   canManage: boolean;
   monthLabel: string;
   /** O último mês que a tela abre. */
@@ -431,6 +438,13 @@ export function emptyInvoicesState(input: {
   preview: GenerationPreview | null;
 }): EmptyInvoicesState {
   const { filtered, canManage, monthLabel, maxCompetence, hasActivePlans, preview } = input;
+  if (input.dueSoon) {
+    return {
+      title: `Nenhuma mensalidade vence nos próximos ${DUE_SOON_DAYS} dias.`,
+      text: "Se o mês que vem ainda não foi gerado, as mensalidades dele não aparecem aqui.",
+      link: null,
+    };
+  }
   if (filtered) {
     return {
       title: "Nenhuma mensalidade com esse filtro.",
