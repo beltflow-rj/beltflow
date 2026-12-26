@@ -283,6 +283,16 @@ const SENSITIVE =
 // Correções da 09a (UX-M1): o dono vê "Motivo da suspensão: Falta de pagamento" no Histórico.
 const CLOSED_LIST_REASONS = new Set(["platform_subscriptions.suspended_reason"]);
 
+// Sprint 19c: o que vai para o Histórico por função própria, e não pelo audit_row, com as únicas chaves que ela grava.
+const ownWriters = new Map([
+  ["profiles", ["full_name"]],
+  ["invoice_searches", ["count"]],
+]);
+
+// O nome da própria conta aparece, antes e depois: o professor que se dá o nome do dono passava por ele no Caixa. É só da
+// equipe, só o dono lê, e a exclusão da conta apaga a linha (private.audit_profile_name).
+const SHOWN_NAMES = new Set(["profiles.full_name"]);
+
 // ------------------------------------------------------------------ testes
 
 describe("mapa do histórico de alterações (private.audit_field_map)", () => {
@@ -299,7 +309,14 @@ describe("mapa do histórico de alterações (private.audit_field_map)", () => {
   });
 
   it("o mapa não tem tabela que não é auditada", () => {
-    for (const entity of entities.keys()) expect(auditedTables, entity).toContain(entity);
+    for (const entity of entities.keys())
+      expect([...auditedTables, ...ownWriters.keys()], entity).toContain(entity);
+    for (const [entity, keys] of ownWriters) {
+      expect(auditedTables, entity).not.toContain(entity);
+      expect([...fieldMap.keys()].filter((key) => key.startsWith(`${entity}.`))).toEqual(
+        keys.map((key) => `${entity}.${key}`),
+      );
+    }
   });
 
   it("os tipos do mapa são os tipos do filtro da tela", () => {
@@ -322,7 +339,9 @@ describe("mapa do histórico de alterações (private.audit_field_map)", () => {
   it("o mapa não tem coluna que não existe", () => {
     for (const key of fieldMap.keys()) {
       const [table, column] = key.split(".") as [string, string];
-      expect(columns.get(table)?.has(column), key).toBe(true);
+      expect(columns.get(table)?.has(column) || ownWriters.get(table)?.includes(column), key).toBe(
+        true,
+      );
     }
   });
 
@@ -333,7 +352,7 @@ describe("mapa do histórico de alterações (private.audit_field_map)", () => {
           SENSITIVE.test(key.split(".")[1]!) && row.showValue && !CLOSED_LIST_REASONS.has(key),
       )
       .map(([key]) => key);
-    expect(leaking, `campos sensíveis liberados: ${leaking.join(", ")}`).toEqual([]);
+    expect(leaking, `campos sensíveis liberados: ${leaking.join(", ")}`).toEqual([...SHOWN_NAMES]);
     // Os do contrato, um por um.
     for (const key of [
       "graduations.notes",

@@ -937,6 +937,7 @@ export default async function StudentPage({
                 slug={academy.slug}
                 today={today}
                 yesterday={addDaysIso(today, -1)}
+                timezone={timeZone}
                 studentId={student.id}
               />
             </SectionCard>

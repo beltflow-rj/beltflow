@@ -1,4 +1,4 @@
-// Sprint 19c: o professor que dá baixa em pagamentos (20270101002600, S1300 a S1351).
+// Sprint 19c: o professor que dá baixa em pagamentos (20270101002600, S1300 a S1365).
 import { replaceInFunction } from "../lib/sabotage.mjs";
 
 export const sprint = "19c-receber";
@@ -21,6 +21,9 @@ const inReceipt = inside("public.my_payment_receipt(uuid)");
 const inWords = inside("private.name_has_words(text, text[])");
 const inOwnEmail = inside("private.forbid_own_record_email_change()");
 const inAccountEmail = inside("private.forbid_account_email_change()");
+const inPeople = inside("public.payment_people(uuid)");
+const inName = inside("private.audit_profile_name()");
+const inBalance = inside("public.my_payment_balance(uuid)");
 const inPhrase = inside("private.audit_action_text(text, text, jsonb, jsonb)");
 const TEAM = "array['owner', 'financial', 'instructor']";
 const WITH_ADMIN = "array['owner', 'admin', 'financial', 'instructor']";
@@ -210,7 +213,73 @@ export const sabotages = [
     "and g.profile_id is distinct from old.id",
     "",
   ),
+  // Quem registrou.
+  inPeople(
+    "S1352",
+    "quem saiu fica sem nome",
+    "where m.academy_id = p_academy_id",
+    "where m.academy_id = p_academy_id and m.status <> 'removed'",
+  ),
+  inPeople(
+    "S1353",
+    "a equipe de todas as academias",
+    "where m.academy_id = p_academy_id",
+    "where true",
+  ),
+  inPeople(
+    "S1354",
+    "o professor vê a equipe de antes",
+    "array['owner', 'admin', 'financial']",
+    "array['owner', 'admin', 'financial', 'instructor']",
+  ),
+  inPeople("S1355", "dois nomes iguais sem nada que separe", "> 1", "> 100"),
+  inPeople("S1356", "o e-mail de toda a equipe", "> 1", "> 0"),
+  inPeople(
+    "S1357",
+    "o acento separa os nomes",
+    "private.normalize_search(p.full_name)",
+    "lower(p.full_name)",
+  ),
+  [
+    "S1358 a troca de nome não vai para o Histórico",
+    "drop trigger profiles_name_audit on public.profiles;",
+  ],
+  inName(
+    "S1359",
+    "apagar o nome apaga o rastro",
+    "((select auth.uid()) is null and btrim(new.full_name) = '')",
+    "btrim(new.full_name) = ''",
+  ),
+  inName(
+    "S1360",
+    "quem saiu troca de nome sem rastro",
+    "where m.user_id = old.id",
+    "where m.user_id = old.id and m.status = 'active'",
+  ),
+  inName(
+    "S1361",
+    "a exclusão dos dados deixa o nome no Histórico",
+    "where l.entity = 'profiles' and l.entity_id = old.id::text",
+    "where false",
+  ),
+  [
+    "S1362 a exclusão da conta deixa o nome no Histórico",
+    "drop trigger profiles_name_erased on public.profiles;",
+  ],
   // O que recebeu e o recibo.
+  inBalance(
+    "S1363",
+    "vê quanto falta do que outro registrou",
+    "v_pay.recorded_by <> (select auth.uid()) or",
+    "",
+  ),
+  inBalance("S1364", "vê quanto falta para sempre", "interval '1 hour'", "interval '10 years'"),
+  inBalance(
+    "S1365",
+    "sem a marca, ainda vê quanto falta",
+    "perform private.require_payment_mark(v_pay.academy_id,",
+    "perform (",
+  ),
   inDay("S1328", "vê o que os outros receberam", OTHER, "true"),
   inDay(
     "S1329",

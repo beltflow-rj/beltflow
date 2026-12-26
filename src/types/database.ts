@@ -2300,6 +2300,9 @@ isOneToOne: false
               "academy_on": boolean,"kind": string,"wanted": boolean
             }[]
                            },
+"my_payment_balance":
+{ Args: { "p_payment_id": string }; Returns: number
+                           },
 "my_payment_receipt":
 { Args: { "p_payment_id": string }; Returns: {
               "academy_name": string,"amount_cents": number,"competence": string,"method": Database["public"]['Enums']["payment_method"],"paid_on": string,"student_name": string
@@ -2346,6 +2349,11 @@ isOneToOne: false
 "overdue_students":
 { Args: { "p_academy_id": string }; Returns: {
               "balance_cents": number,"competence": string,"contact_blocked": string,"contact_name": string,"contact_phone": string,"contact_target": string,"due_on": string,"has_more": boolean,"invoice_id": string,"student_id": string,"student_name": string
+            }[]
+                           },
+"payment_people":
+{ Args: { "p_academy_id": string }; Returns: {
+              "email": string,"full_name": string,"removed": boolean,"role": Database["public"]['Enums']["academy_role"],"user_id": string
             }[]
                            },
 "planned_absences_on":

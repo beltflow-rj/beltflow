@@ -2,9 +2,9 @@
 -- docs/sprints/sprint-19/CONTRACT_19C.md).
 --   A. grants; B. a marca; C. sem a marca, nada; D. achar o que receber; E. registrar; F. o que ele recebeu; G. recibo;
 --   H. o que continua fechado; I. a marca desligada no meio; J. outra academia; K. Histórico; L. academia suspensa;
---   M. a própria ficha não troca de e-mail.
+--   M. a própria ficha não troca de e-mail; N. quem registrou, para o Financeiro.
 begin;
-select plan(160);
+select plan(182);
 
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'receber.dono@beltflow.test');
 select tests.create_user('22222222-2222-4222-8222-222222222222', 'receber.dono.b@beltflow.test');
@@ -84,7 +84,7 @@ from (values (1, 2), (1, 3), (2, 3), (3, 3), (4, 1), (5, 3), (6, 3), (20, 3)) v 
 select ok(has_function_privilege('authenticated', f, 'execute') and not has_function_privilege('anon', f, 'execute')
           and not has_function_privilege('service_role', f, 'execute'), 'A1: só quem entrou executa ' || split_part(f, '(', 1))
 from unnest(array['public.set_payment_recorder(uuid, boolean)', 'public.start_invoice_search(uuid, text, uuid)', 'public.find_open_invoices(uuid, uuid, text, uuid)',
-  'public.my_received_payments(uuid, date)', 'public.my_payment_receipt(uuid)',
+  'public.my_received_payments(uuid, date)', 'public.my_payment_receipt(uuid)', 'public.my_payment_balance(uuid)', 'public.payment_people(uuid)',
   'public.record_payment(uuid, integer, date, public.payment_method, text, uuid)']) f;
 select ok(not has_function_privilege('authenticated', f, 'execute'), 'A2: ninguém da API executa ' || split_part(f, '(', 1))
 from unnest(array['private.require_payment_mark(uuid, public.academy_role)', 'private.name_has_words(text, text[])',
@@ -290,6 +290,17 @@ select throws_ok($$ select * from public.my_payment_receipt(pg_temp.id('p3')) $$
 select throws_ok($$ select * from public.my_payment_receipt(pg_temp.id('p4')) $$, 'P0001', 'not_found', 'G3: nem o do financeiro');
 select throws_ok($$ select * from public.my_payment_receipt(pg_temp.id('p5')) $$, 'P0001', 'payment_reversed', 'G4: o estornado não tem recibo');
 
+-- G5. O que falta, logo depois de registrar. A do mês passado (inv 1 3) tem R$ 70 do outro professor e R$ 10 do financeiro.
+select is(public.my_payment_balance(pg_temp.id('p5')), 15000, 'G5: quanto falta de verdade, com o estorno já descontado');
+select throws_ok($$ select public.my_payment_balance(pg_temp.id('p3')) $$, 'P0001', 'not_found', 'G6: só do pagamento dele');
+select pg_temp.as_user('5');
+select is(public.my_payment_balance(pg_temp.id('p3')), 7000, 'G7: com o que os outros registraram depois');
+reset role;
+insert into public.payments (id, academy_id, invoice_id, amount_cents, paid_on, method, recorded_by, recorded_at) values
+  ('9a000000-0000-4000-8000-000000000001', pg_temp.a(), pg_temp.inv(20, 3), 100, pg_temp.today() - 1, 'cash', '33333333-3333-4333-8333-333333333333', now() - interval '61 minutes');
+select pg_temp.as_user('3');
+select throws_ok($$ select public.my_payment_balance('9a000000-0000-4000-8000-000000000001') $$, 'P0001', 'not_found', 'G8: e só por uma hora');
+
 -- M. A própria ficha não troca de e-mail (revisão da 19c) ------------------------------------------------------------------
 -- O professor 5 é o aluno 7 e o pai do 8, só pelo e-mail; o 3 é o pai do aluno 3, pela conta ligada. A mãe do 8 é outra.
 reset role;
@@ -380,6 +391,7 @@ select public.set_payment_recorder(pg_temp.id('m_prof'), false);
 select pg_temp.as_user('3');
 select throws_ok(command, 'P0001', 'forbidden', 'I1: desligada, na chamada seguinte já não pode ' || label) from closed order by n;
 select throws_ok($$ select * from public.my_payment_receipt(pg_temp.id('p1')) $$, 'P0001', 'forbidden', 'I2: nem o recibo do que ele registrou');
+select throws_ok($$ select public.my_payment_balance(pg_temp.id('p5')) $$, 'P0001', 'forbidden', 'I2: nem quanto falta');
 select pg_temp.as_user('1');
 select public.set_payment_recorder(pg_temp.id('m_prof'), true);
 select public.change_member_role(pg_temp.id('m_prof'), 'admin');
@@ -402,6 +414,64 @@ select results_eq($$ select private.audit_action_text(l.entity, l.action, l.old_
             ('tirou a marca Aprova graduações', 'nenhuma'), ('mudou o papel de uma pessoa da equipe', 'nenhuma'),
             ('deu a marca Registra pagamentos', 'Registra pagamentos'), ('removeu uma pessoa da equipe', 'nenhuma') $$,
   'K1: cada mudança com a frase dela, e as marcas pelo nome');
+
+-- N. Quem registrou, para quem vê o Financeiro (revisão da 19c) ------------------------------------------------------------
+-- O professor 3 saiu da equipe (I4). Quem registrou por ele continua com nome.
+update public.profiles set full_name = 'Paulo Que Saiu' where id = '33333333-3333-4333-8333-333333333333';
+create function pg_temp.person(p text) returns text language sql stable as $$
+  select f.full_name || ' ' || f.role || case when f.removed then ', saiu' else '' end || coalesce(', ' || f.email, '') from public.payment_people(pg_temp.a()) f
+  where f.user_id = (repeat(p, 8) || '-' || repeat(p, 4) || '-4' || repeat(p, 3) || '-8' || repeat(p, 3) || '-' || repeat(p, 12))::uuid $$;
+grant execute on function pg_temp.person(text) to authenticated;
+select pg_temp.as_user('1');
+select is(pg_temp.person('3'), 'Paulo Que Saiu instructor, saiu', 'N1: o dono vê o nome de quem saiu');
+select is((select count(*) from public.payment_people(pg_temp.a())), 5::bigint, 'N2: só a equipe desta academia, a de agora e a de antes');
+select pg_temp.as_user('6');
+select is(pg_temp.person('3'), 'Paulo Que Saiu instructor, saiu', 'N3: o financeiro também');
+select pg_temp.as_user('4');
+select is(pg_temp.person('3'), 'Paulo Que Saiu instructor, saiu', 'N3: e o administrador, que lê o Caixa');
+select pg_temp.as_user('5');
+select throws_ok($$ select * from public.payment_people(pg_temp.a()) $$, 'P0001', 'forbidden', 'N4: o professor com a marca, não');
+select pg_temp.as_user('3');
+select throws_ok($$ select * from public.payment_people(pg_temp.a()) $$, 'P0001', 'forbidden', 'N5: nem quem saiu');
+select pg_temp.as_user('2');
+select throws_ok($$ select * from public.payment_people(pg_temp.a()) $$, 'P0001', 'forbidden', 'N6: nem o dono de outra academia');
+reset role;
+-- O professor passa a ter o nome do dono, com outro acento e maiúscula.
+update public.profiles set full_name = 'José Dono' where id = '11111111-1111-4111-8111-111111111111';
+delete from public.audit_logs where entity = 'profiles';
+insert into public.academy_memberships (academy_id, user_id, role) values (pg_temp.b(), '55555555-5555-4555-8555-555555555555', 'financial');
+select pg_temp.as_user('5');
+update public.profiles set full_name = 'JOSE  dono' where id = '55555555-5555-4555-8555-555555555555';
+update public.profiles set full_name = '' where id = '55555555-5555-4555-8555-555555555555';
+update public.profiles set full_name = 'Jose Dono.' where id = '55555555-5555-4555-8555-555555555555';
+update public.profiles set full_name = 'Jose Dono.' where id = '55555555-5555-4555-8555-555555555555';
+select pg_temp.as_user('6');
+select is(pg_temp.person('5'), 'Jose Dono. instructor, receber.prof2@beltflow.test', 'N7: com o nome do dono, aparece como professor e com o e-mail');
+select is(pg_temp.person('1'), 'José Dono owner, receber.dono@beltflow.test', 'N8: e o dono também, para separar os dois');
+select pg_temp.as_user('1');
+select results_eq($$ select f.title, f.changes -> 0 ->> 'from', f.changes -> 0 ->> 'to', f.actor_id from public.audit_feed(pg_temp.a(), null, null, null, 'team') f
+    where f.entity = 'profiles' order by f.id $$,
+  $$ values ('mudou o próprio nome', 'receber.prof2@beltflow.test', 'JOSE  dono', '55555555-5555-4555-8555-555555555555'::uuid),
+            ('mudou o próprio nome', 'JOSE  dono', '', '55555555-5555-4555-8555-555555555555'),
+            ('mudou o próprio nome', '', 'Jose Dono.', '55555555-5555-4555-8555-555555555555') $$, 'N9: cada troca no Histórico, com o nome de antes e o novo; apagar o nome no meio não esconde');
+select pg_temp.as_user('2');
+select is((select count(*) from public.audit_feed(pg_temp.b(), null, null, null, 'team') f where f.entity = 'profiles'), 3::bigint, 'N10: nas duas academias em que ele está');
+select throws_ok($$ insert into public.audit_logs (academy_id, action, entity) values (pg_temp.b(), 'update', 'profiles') $$, '42501', null, 'N11: ninguém escreve no Histórico pela API');
+select pg_temp.as_user('3');
+update public.profiles set full_name = 'José Dono' where id = '33333333-3333-4333-8333-333333333333';
+reset role;
+select is((select count(*) from public.audit_logs where entity = 'profiles' and entity_id = '33333333-3333-4333-8333-333333333333' and academy_id = pg_temp.a()), 1::bigint,
+  'N12: quem saiu também: o Caixa continua mostrando o nome dele');
+-- Quem apaga dados o faz no painel do Supabase, sem ninguém logado.
+select set_config('request.jwt.claims', '', true);
+update public.profiles set full_name = '' where id = '33333333-3333-4333-8333-333333333333';
+select is((select count(*) from public.audit_logs where entity = 'profiles' and entity_id = '33333333-3333-4333-8333-333333333333'), 0::bigint,
+  'N13: na exclusão dos dados, o nome sai também do Histórico');
+create temporary table gone on commit drop as select tests.create_user('99999999-9999-4999-8999-999999999999', 'receber.some@beltflow.test');
+insert into public.audit_logs (academy_id, action, entity, entity_id, new_data) values (pg_temp.a(), 'update', 'profiles', '99999999-9999-4999-8999-999999999999', '{"full_name": "Some"}');
+delete from auth.users where id = '99999999-9999-4999-8999-999999999999';
+select is((select count(*) from public.audit_logs where entity = 'profiles' and entity_id = '99999999-9999-4999-8999-999999999999'), 0::bigint, 'N14: e na da conta');
+reset role;
 
 -- L. Academia suspensa ------------------------------------------------------------------------------------------------------
 update public.academies set status = 'suspended' where id = pg_temp.a();

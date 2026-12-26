@@ -41,13 +41,18 @@ export const RECEIVE_MESSAGES = {
     "O dono tirou esta permissão. Não sabemos se o último pagamento entrou: peça a ele para conferir no Caixa.",
   unanswered:
     "Não recebemos a resposta do servidor. Toque em Repetir o envio: se o pagamento já entrou, ele não entra em dobro.",
+  dayChanged: "O dia mudou com a tela aberta. Confira quando a pessoa pagou.",
   mistake: "Registrou errado? Peça ao dono ou ao financeiro para estornar.",
 } as const;
 
-/** O que a ação diz além da frase. `removed`: a marca foi desligada. `refused`: o banco recusou este envio. */
-export type ReceiveRefusal = { removed: true } | { refused: true };
+/**
+ * O que a ação diz além da frase. `removed`: a marca foi desligada. `refused`: o banco recusou este envio. `dayChanged`: o
+ * dia da tela não é mais o de hoje, e este envio nem chegou ao banco. Ele não diz se um de antes entrou.
+ */
+export type ReceiveRefusal = { removed: true } | { refused: true } | { dayChanged: true };
 export type ReceiveSearch = { invoices: OpenInvoice[] } | { removed: true };
-export type ReceiveResult = { paymentId: string } | ReceiveRefusal;
+/** `balanceCents`: o que falta da mensalidade, lido do banco depois de gravar. null: não deu para ler. */
+export type ReceiveResult = { paymentId: string; balanceCents: number | null } | ReceiveRefusal;
 
 export const has = <K extends string>(data: unknown, key: K): boolean =>
   typeof data === "object" && data !== null && key in data;

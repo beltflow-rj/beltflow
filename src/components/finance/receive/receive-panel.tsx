@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowLeft, HandCoins, LoaderCircle, Search } from "lucide-react";
+import { useRouter } from "next/navigation";
 import {
   type FormEvent,
   startTransition,
@@ -12,6 +13,7 @@ import {
 import { flushSync } from "react-dom";
 
 import { ReadOnlyNotice, useAcademyReadOnly } from "@/components/app/academy-read-only";
+import { useDayChange } from "@/components/app/day-change";
 import { useOpenedBy } from "@/components/app/opened-by";
 import { focusReply, FormMessage } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
@@ -59,14 +61,18 @@ export function ReceivePanel({
   slug,
   today,
   yesterday,
+  timezone,
   studentId = null,
 }: {
   slug: string;
   /** Hoje e ontem na academia: os únicos dias que o professor registra. */
   today: string;
   yesterday: string;
+  /** O fuso da academia: o dia vira nele, e não no do aparelho. */
+  timezone: string;
   studentId?: string | null;
 }) {
+  const router = useRouter();
   const readOnly = useAcademyReadOnly() !== null;
   const openedBy = useOpenedBy();
   const [query, setQuery] = useState("");
@@ -92,6 +98,9 @@ export function ReceivePanel({
       fields.set("amount", sending.amount);
       fields.set("paidOn", sending.paidOn);
       fields.set("method", sending.method);
+      fields.set("seenToday", today);
+      // O mesmo envio de novo vale com a data de antes, também depois da meia-noite: se já entrou, foi com ela.
+      if (prev.waiting) fields.set("again", "1");
       const state = await settleFormAction(() =>
         receivePaymentAction(slug, sending.invoice.id, openedBy, fields),
       );
@@ -119,12 +128,15 @@ export function ReceivePanel({
     setSeenAnswer(answer);
     const { sent, data } = answer;
     if (answer.status === "success" && sent && data && "paymentId" in data) {
-      const left = sent.invoice.balanceCents - sent.amountCents;
+      // Do banco: com a tela aberta, outra pessoa pode ter recebido uma parte.
+      const left = data.balanceCents;
       setForm(null);
       setInvoices(
         (all) =>
           all?.map((i) =>
-            i.id === sent.invoice.id ? { ...i, balanceCents: left, partial: true } : i,
+            i.id === sent.invoice.id
+              ? { ...i, balanceCents: left ?? i.balanceCents, partial: true }
+              : i,
           ) ?? null,
       );
       setDone((all) => ({
@@ -144,6 +156,11 @@ export function ReceivePanel({
 
   const { waiting } = answer;
   const stopped = pending || waiting !== null;
+  useDayChange(today, timezone, stopped);
+  const dayRefused = has(answer.data, "dayChanged");
+  useEffect(() => {
+    if (dayRefused) router.refresh();
+  }, [answer, dayRefused, router]);
 
   useEffect(() => {
     if (found.status === "success") focusReply(resultsRef.current);

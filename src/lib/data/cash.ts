@@ -1,7 +1,7 @@
 import "server-only";
 
 import { addDaysIso, todayIn } from "@/lib/classes/domain";
-import { profileNames } from "@/lib/data/finance";
+import { getPaymentPeople } from "@/lib/data/payment-people";
 import {
   type Cash,
   cashByPerson,
@@ -13,6 +13,8 @@ import {
   cashTotals,
   type CashView,
   groupCash,
+  type LateDay,
+  lateDays,
 } from "@/lib/finance/cash";
 import type { PaymentMethod } from "@/lib/finance/domain";
 import { fetchAllAfter, PAGE_ROWS, type RowsPage } from "@/lib/paging";
@@ -30,6 +32,7 @@ const CASH_COLUMNS =
 
 type Days = Pick<CashPeriod, "from" | "to">;
 type Client = Awaited<ReturnType<typeof createClient>>;
+type People = Awaited<ReturnType<typeof getPaymentPeople>>;
 type TotalRow = {
   id: string;
   amount_cents: number;
@@ -95,8 +98,7 @@ async function readPeriod<Row extends TotalRow>(
 }
 
 /** As linhas com o aluno, o mês e quem registrou, na mesma ordem. */
-async function toPayments(rows: readonly CashRow[], timezone: string): Promise<CashPayment[]> {
-  const names = await profileNames(rows.flatMap((p) => [p.recorded_by, p.reversed_by]));
+function toPayments(rows: readonly CashRow[], people: People, timezone: string): CashPayment[] {
   const dayOf = (instant: string) => todayIn(timezone, new Date(instant));
   return rows.map((p) => ({
     id: p.id,
@@ -108,12 +110,12 @@ async function toPayments(rows: readonly CashRow[], timezone: string): Promise<C
     method: p.method,
     paidOn: p.paid_on,
     recordedBy: p.recorded_by,
-    recordedByName: names.get(p.recorded_by) ?? null,
+    recordedByName: people.get(p.recorded_by)?.label ?? null,
     recordedOn: dayOf(p.recorded_at),
     reversal: p.reversed_at
       ? {
           on: dayOf(p.reversed_at),
-          byName: p.reversed_by ? (names.get(p.reversed_by) ?? null) : null,
+          byName: p.reversed_by ? (people.get(p.reversed_by)?.label ?? null) : null,
         }
       : null,
   }));
@@ -131,11 +133,47 @@ export async function getCashTotals(academyId: string, days: Days): Promise<Cash
   );
 }
 
+/**
+ * O que foi registrado hoje com a data de outro dia, por dia: já soma no dia do pagamento, e quem só olha o Caixa de hoje não
+ * o vê. O estornado não conta. Só o Caixa de hoje pede.
+ */
+export async function getRecordedLate(
+  academyId: string,
+  today: string,
+  timezone: string,
+): Promise<LateDay[]> {
+  const supabase = await createClient();
+  // O registro guarda o instante, em UTC: lê um dia a mais de cada lado, e fica com o dia da academia.
+  const rows = await fetchAllAfter<
+    Pick<TotalRow, "id" | "amount_cents" | "paid_on" | "recorded_at">
+  >((last) => {
+    const read = supabase
+      .from("payments")
+      .select("id, amount_cents, paid_on, recorded_at", last ? undefined : { count: "exact" })
+      .eq("academy_id", academyId)
+      .is("reversed_at", null)
+      .lt("paid_on", today)
+      .gte("recorded_at", `${addDaysIso(today, -1)}T00:00:00Z`)
+      .lt("recorded_at", `${addDaysIso(today, 2)}T00:00:00Z`)
+      .order("id")
+      .limit(PAGE_ROWS);
+    return last ? read.gt("id", last.id) : read;
+  }, CASH_ERROR);
+  return lateDays(
+    rows
+      .filter((p) => todayIn(timezone, new Date(p.recorded_at)) === today)
+      .map((p) => ({ paidOn: p.paid_on, amountCents: p.amount_cents })),
+  );
+}
+
 /** O período inteiro, linha por linha: a planilha. */
 export async function getCash(academyId: string, days: Days, timezone: string): Promise<Cash> {
   const supabase = await createClient();
-  const rows = await readPeriod<CashRow>(supabase, academyId, days, CASH_COLUMNS);
-  return groupCash(await toPayments(rows, timezone), days);
+  const [rows, people] = await Promise.all([
+    readPeriod<CashRow>(supabase, academyId, days, CASH_COLUMNS),
+    getPaymentPeople(academyId),
+  ]);
+  return groupCash(toPayments(rows, people, timezone), days);
 }
 
 /** Ids por consulta: eles vão no endereço, que tem limite. */
@@ -163,7 +201,8 @@ export async function getCashView(
   const listed = (group: readonly { id: string }[]) =>
     group.slice(0, CASH_LIST_MAX).map((p) => p.id);
   const ids = [groups.payments, groups.reversed, groups.reversedFromBefore].flatMap(listed);
-  const reads = await Promise.all(
+  const team = getPaymentPeople(academyId);
+  const reads = Promise.all(
     Array.from({ length: Math.ceil(ids.length / IDS_PER_READ) }, (_, i) =>
       supabase
         .from("payments")
@@ -172,18 +211,20 @@ export async function getCashView(
         .in("id", ids.slice(i * IDS_PER_READ, (i + 1) * IDS_PER_READ)),
     ),
   );
-  if (reads.some(({ error }) => error)) throw new Error(CASH_ERROR);
-  const rows = reads.flatMap(({ data }) => data ?? []);
-  const byId = new Map((await toPayments(rows, timezone)).map((p) => [p.id, p]));
+  const [people, pages] = await Promise.all([team, reads]);
+  if (pages.some(({ error }) => error)) throw new Error(CASH_ERROR);
+  const rows = pages.flatMap(({ data }) => data ?? []);
+  const byId = new Map(toPayments(rows, people, timezone).map((p) => [p.id, p]));
   const list = (group: readonly { id: string }[]): CashListed => ({
     shown: listed(group).flatMap((id) => byId.get(id) ?? []),
     count: group.length,
   });
-  const totals = cashByPerson(groups.payments);
-  const names = await profileNames(totals.map(({ id }) => id));
   return {
     totals: cashTotals(groups.payments),
-    people: totals.map((person) => ({ ...person, name: names.get(person.id) ?? null })),
+    people: cashByPerson(groups.payments).map((person) => ({
+      ...person,
+      name: people.get(person.id)?.label ?? null,
+    })),
     payments: list(groups.payments),
     reversed: list(groups.reversed),
     reversedFromBefore: list(groups.reversedFromBefore),

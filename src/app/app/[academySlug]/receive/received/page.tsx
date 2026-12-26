@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { DayChange } from "@/components/app/day-change";
 import { LinkPending } from "@/components/app/link-pending";
 import { PageHeader } from "@/components/app/page-header";
 import { plural } from "@/components/finance/invoices/view";
@@ -68,6 +69,7 @@ export default async function ReceivedPage({
         title={title}
         description="Só o que você registrou, pelo dia do pagamento. É por aqui que você acerta com a academia."
       />
+      <DayChange today={today} timezone={timezone} />
       <ReceiveNav slug={slug} current="received" />
 
       <nav aria-label="Escolher o dia" className="flex flex-wrap gap-1.5">

@@ -147,6 +147,20 @@ export function cashByPerson(
     .sort((a, b) => b.cents - a.cents || a.id.localeCompare(b.id));
 }
 
+/** Quanto foi registrado hoje com a data daquele dia. */
+export type LateDay = { day: string; cents: number };
+
+/** Por dia do pagamento, do mais novo ao mais antigo. */
+export function lateDays(
+  payments: readonly Pick<CashPayment, "paidOn" | "amountCents">[],
+): LateDay[] {
+  const cents = new Map<string, number>();
+  for (const p of payments) cents.set(p.paidOn, (cents.get(p.paidOn) ?? 0) + p.amountCents);
+  return [...cents]
+    .map(([day, sum]) => ({ day, cents: sum }))
+    .sort((a, b) => b.day.localeCompare(a.day));
+}
+
 /** Separa os pagamentos lidos (os do período e os estornados nele) nos três grupos da tela. */
 export function groupCash<T extends { paidOn: string; reversal: { on: string } | null }>(
   all: readonly T[],

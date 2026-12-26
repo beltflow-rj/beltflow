@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { refuseOtherAccount } from "@/features/auth/other-account";
 import { todayIn } from "@/lib/classes/domain";
 import { requireAcademy } from "@/lib/data/academies";
-import { findOpenInvoices, getMyReceipt, receiptContact } from "@/lib/data/receive";
+import { findOpenInvoices, getMyBalance, getMyReceipt, receiptContact } from "@/lib/data/receive";
 import { getAcademySettings } from "@/lib/data/students";
 import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import {
@@ -68,8 +68,10 @@ export async function findOpenInvoicesAction(
 }
 
 /**
- * Registra o pagamento que o professor recebeu (record_payment). Bind: (slug, invoiceId, userId). Campos: RECEIVE_FIELDS e
- * requestId, que aqui é obrigatório. `data.refused`: o banco recusou este envio, e nada dele entrou.
+ * Registra o pagamento que o professor recebeu (record_payment). Bind: (slug, invoiceId, userId). Campos: RECEIVE_FIELDS,
+ * requestId, que aqui é obrigatório, e seenToday, o dia que a tela chama de hoje: se ele já virou, nada é gravado, porque
+ * "Hoje" sairia com a data de ontem. `again`: o envio sem resposta, de novo, que vale com a data de antes.
+ * `data.refused`: o banco recusou este envio, e nada dele entrou.
  */
 export async function receivePaymentAction(
   slug: string,
@@ -89,7 +91,15 @@ export async function receivePaymentAction(
   const parsed = paymentSchema.safeParse({ ...values, reference: "" });
   if (!parsed.success) return validationError(parsed.error, values);
   const { timezone } = await getAcademySettings(academy.id);
-  if (parsed.data.paidOn > todayIn(timezone))
+  const today = todayIn(timezone);
+  if (formData.get("again") !== "1" && formData.get("seenToday") !== today)
+    return {
+      status: "error",
+      message: RECEIVE_MESSAGES.dayChanged,
+      data: { dayChanged: true },
+      values,
+    };
+  if (parsed.data.paidOn > today)
     return fieldErrorState("paidOn", FINANCE_MESSAGES.paidOnFuture, values);
 
   const supabase = await createClient();
@@ -113,7 +123,13 @@ export async function receivePaymentAction(
       : state;
   }
   revalidatePath(receivedPath(academy.slug));
-  return { status: "success", message: "Pagamento registrado.", data: { paymentId } };
+  // O pagamento já entrou: a leitura que falhar não vira erro.
+  const balanceCents = await getMyBalance(paymentId).catch(() => null);
+  return {
+    status: "success",
+    message: "Pagamento registrado.",
+    data: { paymentId, balanceCents },
+  };
 }
 
 const SAME_NAME = "Há mais de um aluno com este nome. Copie o recibo e envie na conversa certa.";

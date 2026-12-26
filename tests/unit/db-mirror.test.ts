@@ -1470,6 +1470,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     find_open_invoices: "paymentRecorderRole",
     my_received_payments: "paymentRecorderRole",
     my_payment_receipt: "paymentRecorderRole",
+    my_payment_balance: "paymentRecorderRole",
     set_payment_recorder: "grantPaymentRecording",
     // Sprint 20b e 20c.
     overdue_students: "paymentRecorderRole",
@@ -1481,6 +1482,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     withdraw_student_message: "writeStudentMessages",
     reverse_payment: "manageFinance",
     finance_summary: "seeFinance",
+    payment_people: "seeFinance",
     // Frequência média da academia: os quatro papéis; o financeiro só o percentual (D-S3-10).
     academy_attendance_rate: "seeAttendanceRate",
     // Sprint 06a. Emitir e cancelar: o portão do papel é o de aprovar graduação (dono e

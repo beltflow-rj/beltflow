@@ -23,7 +23,12 @@ export default async function ReceivePage({ params }: PageProps<"/app/[academySl
     <div className="grid max-w-2xl min-w-0 gap-5">
       <PageHeader title="Receber" description="Ache quem está pagando e registre o pagamento." />
       <ReceiveNav slug={academy.slug} current="receive" />
-      <ReceivePanel slug={academy.slug} today={today} yesterday={addDaysIso(today, -1)} />
+      <ReceivePanel
+        slug={academy.slug}
+        today={today}
+        yesterday={addDaysIso(today, -1)}
+        timezone={timezone}
+      />
     </div>
   );
 }

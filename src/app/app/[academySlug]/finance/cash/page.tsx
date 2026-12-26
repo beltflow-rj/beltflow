@@ -5,6 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { Beltinho } from "@/components/app/beltinho";
+import { DayChange } from "@/components/app/day-change";
 import { FormPending, LinkPending } from "@/components/app/link-pending";
 import { PageHeader } from "@/components/app/page-header";
 import { CashList, REMOVED } from "@/components/finance/cash/cash-list";
@@ -15,7 +16,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { requireAcademy } from "@/lib/data/academies";
-import { getCashView } from "@/lib/data/cash";
+import { getCashView, getRecordedLate } from "@/lib/data/cash";
 import { getFinanceSettings } from "@/lib/data/finance";
 import {
   CASH_MAX_DAYS,
@@ -73,7 +74,11 @@ export default async function CashPage({
   const slug = academy.slug;
   const { today, timezone } = await getFinanceSettings(academy.id);
   const period = parseCashPeriod(await searchParams, today);
-  const cash = await getCashView(academy.id, period, timezone);
+  const onlyToday = period.from === today && period.to === today;
+  const [cash, late] = await Promise.all([
+    getCashView(academy.id, period, timezone),
+    onlyToday ? getRecordedLate(academy.id, today, timezone) : [],
+  ]);
   // Com uma pessoa só, o total dela é o do Caixa.
   const { totals, people } = cash;
   const when = cashPeriodText(period);
@@ -82,6 +87,7 @@ export default async function CashPage({
 
   return (
     <div className="grid min-w-0 gap-6 lg:gap-8 print:gap-4">
+      <DayChange today={today} timezone={timezone} />
       <Link
         href={financePath(slug)}
         className="text-muted-foreground hover:text-foreground -mb-2 inline-flex min-h-11 w-fit items-center gap-1.5 text-sm font-semibold transition-colors print:hidden"
@@ -201,6 +207,29 @@ export default async function CashPage({
                 : ""}
             </p>
           </div>
+          {late.length > 0 ? (
+            <div data-cash-late className="grid gap-0.5 text-sm">
+              <p className="font-semibold">
+                Registrados hoje com data de outro dia:{" "}
+                {formatBRL(late.reduce((sum, { cents }) => sum + cents, 0))}
+              </p>
+              <p className="text-muted-foreground">
+                Não entram no total de hoje. Somam no dia do pagamento.
+              </p>
+              <ul className="flex flex-wrap gap-x-5">
+                {late.map(({ day, cents }) => (
+                  <li key={day}>
+                    <Link
+                      href={cashHref(slug, { key: "custom", from: day, to: day })}
+                      className="text-brand inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
+                    >
+                      {formatDateBR(day)}: {formatBRL(cents)}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t pt-4 sm:grid-cols-5 print:grid-cols-5">
             {totals.byMethod.map(({ method, cents, count }) => (
               <div key={method} className="min-w-0">

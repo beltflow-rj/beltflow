@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { cashByPerson, type CashPayment } from "@/lib/finance/cash";
+import { personLabel } from "@/lib/finance/people";
 import {
   byStudent,
   dayText,
@@ -86,6 +87,19 @@ it("o recibo de quem não sabe o que falta não diz que falta nem que quitou", (
   expect(text).toContain("Valor pago: R$ 50,00");
   expect(text).toContain("Recebido por: Paulo");
   expect(text).not.toMatch(/Falta|quitad/);
+});
+
+describe("quem registrou, no Financeiro", () => {
+  const paulo = { name: "Paulo Lima", role: "instructor", removed: false, email: null } as const;
+  it("o papel vem junto do nome, e o e-mail só separa quem tem o mesmo nome", () => {
+    expect(personLabel(paulo)).toBe("Paulo Lima (professor)");
+    expect(personLabel({ ...paulo, role: "owner" })).toBe("Paulo Lima (dono)");
+    expect(personLabel({ ...paulo, email: "paulo@beltflow.test" })).toBe(
+      "Paulo Lima (professor, paulo@beltflow.test)",
+    );
+    expect(personLabel({ ...paulo, removed: true })).toBe("Paulo Lima (professor, saiu da equipe)");
+    expect(personLabel({ ...paulo, name: null })).toBe("Pessoa sem nome (professor)");
+  });
 });
 
 describe("o total de cada pessoa no Caixa", () => {

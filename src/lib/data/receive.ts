@@ -96,6 +96,13 @@ export async function getReceived(academyId: string, day: string): Promise<Recei
   };
 }
 
+/** Quanto falta da mensalidade agora, no banco, logo depois de a pessoa registrar. null: não deu para ler. */
+export async function getMyBalance(paymentId: string): Promise<number | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("my_payment_balance", { p_payment_id: paymentId });
+  return error ? null : data;
+}
+
 /** O recibo de um pagamento que a própria pessoa registrou (my_payment_receipt). */
 export async function getMyReceipt(
   paymentId: string,
