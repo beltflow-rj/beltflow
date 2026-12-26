@@ -1,12 +1,14 @@
 # O que o Security Advisor do Supabase deve mostrar
 
 > **Arquivo gerado**, não edite à mão: `node scripts/security-advisor.mjs --write`, com o banco local em dia. Banco até a migration `20270101002900`.
+
 > **Para que serve:** no dia da subida, o painel lista mais de cem avisos. Quase todos são o desenho do app. O que importa é um nome **fora** desta lista. Como comparar: `docs/CLOUD_RUNBOOK.md`, passo 2.6.
 
-## Função aberta a quem não entrou: 1
+## Função aberta a quem não entrou: 2
 
 Aviso `anon_security_definer_function_executable`. Só o site público da academia. Ela devolve o que o visitante já vê na página, e nada mais.
 
+- `public.public_app(p_slug text)`
 - `public.public_site(p_slug text)`
 
 ## Funções abertas a quem entrou: 184
@@ -27,6 +29,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.add_student_note(p_student_id uuid, p_body text)`
 - `public.alert_counts(p_academy_id uuid)`
 - `public.alert_history(p_academy_id uuid, p_alert_id uuid)`
+- `public.approve_academy_app_look(p_academy_id uuid, p_look_id uuid, p_seen_at timestamp with time zone)`
 - `public.approve_graduation(p_student_id uuid, p_level_id uuid, p_degree smallint, p_graduated_on date, p_official_exceptions text[], p_notes text, p_justification text)`
 - `public.archive_academy_championship(p_academy_id uuid, p_championship_id uuid)`
 - `public.attendance_tab_clock(p_session_id uuid, p_tab_id uuid)`
@@ -105,9 +108,12 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.platform_archive_championship(p_championship_id uuid)`
 - `public.platform_billing_summary(p_today date)`
 - `public.platform_owner_invitations()`
+- `public.platform_save_academy_app_look(p_slug text, p_short_name text, p_app_name text, p_color text, p_icon_set uuid)`
 - `public.platform_save_academy_site(p_slug text, p_headline text, p_about text, p_address_line text, p_whatsapp text, p_instagram text, p_contact_email text, p_logo_path text, p_privacy_text_version text)`
 - `public.platform_save_championship(p_championship_id uuid, p_payload jsonb)`
+- `public.platform_submit_academy_app_look(p_slug text)`
 - `public.platform_support_messages(p_status text)`
+- `public.platform_withdraw_academy_app_look(p_slug text)`
 - `public.portal_announcements(p_academy_slug text, p_student_id uuid)`
 - `public.portal_attendance(p_academy_slug text, p_student_id uuid, p_from date, p_to date)`
 - `public.portal_certificate_snapshot(p_academy_slug text, p_certificate_id uuid)`

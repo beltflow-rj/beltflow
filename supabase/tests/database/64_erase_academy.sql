@@ -99,6 +99,8 @@ begin
   values (v_a, v_camp, v_student, 'blue', 'adult', p_mark || ' leve', 'registered') returning id into v_entry;
   insert into public.competition_results (academy_id, entry_id, placement, notes) values (v_a, v_entry, 'gold', p_mark || ' venceu');
   insert into public.academy_sites (academy_id, headline, privacy_text_version) values (v_a, p_mark || ' site', 'v1');
+  insert into public.academy_app_looks (academy_id, short_name, app_name, color, icon_set, status, submitted_by)
+  values (v_a, left(p_mark, 12), p_mark || ' aplicativo', '#1b3a6b', gen_random_uuid(), 'waiting', v_owner);
   insert into public.student_imports (academy_id, created_count, inactive_minor_count, skipped_count, error_count, notice_version) values (v_a, 1, 0, 0, 0, 'v1');
   insert into public.data_exports (academy_id, exported_by) values (v_a, v_owner);
   insert into public.reported_baselines (academy_id, source, new_enrollments) values (v_a, p_mark || ' caderno', 1);

@@ -76,6 +76,8 @@ const SPRINT_07B: Permission[] = [
   "showOnSite",
   "publishSite",
 ];
+/** Sprint 20a (o aplicativo da academia): testada em app-look-domain.test.ts e no db-mirror. */
+const SPRINT_20A: Permission[] = ["approveAppLook"];
 /** Sprint 08a (ações e resultados): a matriz fica em tests/unit/actions-permissions.test.ts. */
 const SPRINT_08A: Permission[] = [
   "seeActions",
@@ -132,6 +134,7 @@ describe("can.* (matriz da Sprint 04)", () => {
         ...SPRINT_06B,
         ...SPRINT_07A,
         ...SPRINT_07B,
+        ...SPRINT_20A,
         ...SPRINT_08A,
         ...SPRINT_08B,
         ...SPRINT_09A,

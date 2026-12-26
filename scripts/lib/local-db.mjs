@@ -22,6 +22,16 @@ if (!/^bf_(template|tpl_[a-z0-9_]{1,20})$/.test(TEMPLATE)) {
 export const PARALLEL = Math.min(Number(process.env.BF_PARALLEL) || 5, 5, availableParallelism());
 
 /**
+ * O molde das cópias (scripts/db-clones.mjs e scripts/db-clock.mjs) e quantas rodam ao mesmo tempo. Quem trabalha num
+ * branch com migration nova, com mais gente no mesmo contêiner, usa o seu: BF_TEMPLATE=bf_tpl_nome e BF_PARALLEL=3.
+ */
+export const TEMPLATE = process.env.BF_TEMPLATE ?? "bf_template";
+if (!/^bf_(template|tpl_[a-z0-9_]{1,20})$/.test(TEMPLATE)) {
+  throw new Error('BF_TEMPLATE é o nome de um molde local: "bf_tpl_" e até 20 letras.');
+}
+export const PARALLEL = Math.min(Number(process.env.BF_PARALLEL) || 5, 5, availableParallelism());
+
+/**
  * Roda SQL no banco local e devolve a saída sem alinhamento (`-At`). Por padrão como `postgres`; a
  * carga da restauração usa `supabase_admin` (superusuário do container local), porque as tabelas do
  * Storage e do Auth pertencem a outros papéis do Supabase e o `postgres` não pode esvaziá-las. `database` é

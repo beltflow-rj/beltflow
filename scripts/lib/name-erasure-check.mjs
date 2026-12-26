@@ -139,7 +139,7 @@ const LEFT_OUT = [
   /^(students|guardians|portal_invitations)\./, // a ficha da pessoa e a do responsável: passos 2 a 6
   /^announcements\./, // o Mural: passo 7
   /^(instructors|profiles)\./, // a ficha e a conta de quem é da equipe
-  /^(academies|academy_settings|platform_\w+)\./, // a própria academia e o contrato dela com a BeltFlow
+  /^(academies|academy_settings|academy_app_looks|platform_\w+)\./, // a própria academia, o nome dela no celular e o contrato dela com a BeltFlow
   /^audit_logs\./, // as cópias: é onde a lista procura
   /^graduations\.(approver_name|voider_name|criteria_snapshot)$|^certificates\.snapshot$/, // cópias do dia
   /^alerts\.(details|evidence|dedupe_key)$|^alert_events\.evidence$/, // montado pelo sistema

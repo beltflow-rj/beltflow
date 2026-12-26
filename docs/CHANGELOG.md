@@ -53,6 +53,26 @@
 - **Novas matrículas** não conta a ficha repetida, arquivada em até 7 dias depois do cadastro, nem quem saiu e voltou no mesmo dia; a retenção também não conta a repetida como saída.
 - **Scripts do banco:** cada branch pode ter o seu molde (`BF_TEMPLATE`, `node scripts/db-clones.mjs branch-template`).
 
+## Não lançado — Sprint 20a: o aplicativo da academia
+> 26/12/2026. Relatório: `docs/sprints/SPRINT_20.md`. Escolhas A10 a A17 em `docs/DECISIONS.md`. Migration `20270101002700`.
+### Adicionado
+- **Cada academia vira um aplicativo no celular,** sem loja, com o nome, o ícone e a cor dela. Sem aparência própria, vale a da BeltFlow, com tudo igual.
+- **Plataforma, Aplicativo:** pedido de material pronto, nome curto, cor, logo, prévia com o corte de cada celular e o que falta. **O dono aprova** antes de valer.
+- **Página "Baixe o aplicativo"** (`/a/<academia>/aplicativo`): reconhece o aparelho, mostra os passos e o botão Instalar quando o navegador deixa. Folha A4 com QR Code para o mural.
+- **Alunos, Convidar para o portal, Aplicativo da academia:** link, mensagem para o grupo, WhatsApp, QR Code e o link da equipe.
+- **Pelo ícone,** a equipe cai no painel, o aluno e o responsável no portal, e quem é os dois escolhe.
+- **Tela "Sem internet"** no aplicativo instalado. Nada fica guardado no aparelho.
+- **"Feito com BeltFlow"** no rodapé do portal.
+### Mudou
+- O navegador não oferece mais instalar a BeltFlow geral, só o aplicativo de uma academia.
+- A política de segurança das páginas diz de onde vêm o manifest e o service worker: só do próprio site.
+### Corrigido na revisão (26/12/2026)
+- **Dentro do Instagram ou do WhatsApp no iPhone,** a página mostra os passos do iPhone e manda abrir no Safari. O aviso continua ao trocar de aba. iPad e navegador da Samsung têm os textos deles.
+- **Abrir Alunos** voltou a fazer 5 consultas ao banco; o ícone e o nome da academia tinham levado a 25.
+- **O ícone de uma academia, com a conta de outra pessoa aberta,** diz "Esta conta não é da…", com Sair e Continuar.
+- **Voltar ao ícone da BeltFlow** apaga também os arquivos do ícone da academia.
+- **Logo pequeno no meio de uma imagem grande** é recusado, em vez de sair borrado.
+
 ## Não lançado — Sprint 19a: o dinheiro do dia
 > 26/12/2026. Relatório: `docs/sprints/SPRINT_19.md`. Escolhas T7 a T16 em `docs/DECISIONS.md`. Sem migration.
 ### Adicionado

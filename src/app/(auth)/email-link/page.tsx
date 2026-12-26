@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { AuthTitle } from "@/components/auth/auth-frame";
 import { FormMessage } from "@/components/forms/form-parts";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { installDevice } from "@/lib/app-look/domain";
 import { emailLinkNext, emailLinkType } from "@/lib/auth/email-link";
 
 import { EmailLinkForm } from "./email-link-form";
@@ -58,6 +60,13 @@ export default async function EmailLinkPage({ searchParams }: PageProps<"/email-
                 "Não foi possível conferir o link agora. Espere alguns minutos e toque no botão de novo.",
             }}
           />
+        ) : null}
+        {["iphone", "ipad"].includes(installDevice((await headers()).get("user-agent")).device) ? (
+          // No iPhone, o link abre no Safari, e o aplicativo instalado tem a própria sessão (Sprint 20a).
+          <p className="text-muted-foreground text-sm text-pretty">
+            Usa o ícone da academia na tela do celular? Termine aqui, volte a ele e entre com o seu
+            e-mail e a sua senha.
+          </p>
         ) : null}
         <EmailLinkForm tokenHash={params.token_hash} type={type} next={next} label={copy.button} />
       </CardContent>

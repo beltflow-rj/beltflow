@@ -249,6 +249,14 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   site_invalid_email: "E-mail de contato inválido.",
   site_invalid_logo: "Não foi possível usar este logo. Envie o arquivo de novo.",
   site_invalid_privacy_version: "A versão do aviso de privacidade é inválida. Atualize a página.",
+  // Sprint 20a — o aplicativo da academia (20270101002700_academy_app.sql)
+  app_look_short_name: "O nome curto precisa ter de 2 a 12 letras, contando os espaços.",
+  app_look_name: "O nome completo precisa ter de 2 a 60 letras.",
+  app_look_color: "Escolha a cor, ou escreva o código dela. Ex.: #1b3a6b",
+  app_look_icon: "Falta o ícone. Envie o logo e salve antes de mandar para o dono.",
+  app_look_not_found: "Não há aparência em preparo. Recarregue a página.",
+  app_look_changed:
+    "A BeltFlow mudou algo depois que você abriu esta tela. Recarregue e confira de novo.",
   // Sprint 08a — ações da academia e resultados (20261228000100_actions.sql e 000200_results.sql)
   alert_not_found: "Aviso não encontrado. Ele pode ter sido fechado ou não ser da sua área.",
   alert_closed: "Este aviso já foi fechado. Atualize a página para ver a lista de agora.",

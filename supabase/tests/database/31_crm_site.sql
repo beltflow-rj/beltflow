@@ -1,6 +1,6 @@
 -- Sprint 07b: site da academia e CRM de interessados (migration 20261227000100; contrato
 -- docs/sprints/sprint-07/CONTRACT_07B.md; plano, seção 9, S1 a S9).
--- A. Estrutura, grants e RLS (S3, S9): o anon executa SÓ public_site (positivo e negativo); o
+-- A. Estrutura, grants e RLS (S3, S9): o anon executa SÓ public_site e a public_app da 20a (positivo e negativo); o
 --    authenticated não executa public_site, submit_public_lead nem anonymize_stale_leads; a chave
 --    de serviço executa submit_public_lead; public_rate_limits sem acesso nenhum.
 -- B. public_site (S1, S2): chaves exatas, só turmas marcadas e ativas, grade ativa, sem
@@ -100,7 +100,7 @@ select ok((select bool_and(relrowsecurity) from pg_class
 select ok(has_function_privilege('anon', 'public.public_site(text)', 'execute'),
   'A7 (positivo): o anon executa public_site (quebra se uma migration futura tirar o grant)');
 select is_empty($$ select n.nspname || '.' || p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-                   where n.nspname in ('public', 'private') and p.oid <> 'public.public_site(text)'::regprocedure
+                   where n.nspname in ('public', 'private') and p.oid not in ('public.public_site(text)'::regprocedure, 'public.public_app(text)'::regprocedure)
                      and has_function_privilege('anon', p.oid, 'execute') $$,
   'A8 (negativo): o anon não executa nenhuma outra função de public ou private');
 select ok(not has_function_privilege('authenticated', 'public.public_site(text)', 'execute')

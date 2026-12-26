@@ -37,6 +37,8 @@ describe("buildCsp", () => {
     expect(d["script-src"]).toEqual(["'self'", "'nonce-abc123=='", "'strict-dynamic'"]);
     expect(d["img-src"]).toEqual(["'self'", "blob:", "data:", "https://xyz.supabase.co"]);
     expect(d["connect-src"]).toEqual(["'self'"]);
+    expect(d["manifest-src"]).toEqual(["'self'"]);
+    expect(d["worker-src"]).toEqual(["'self'"]);
     expect(d["object-src"]).toEqual(["'none'"]);
     expect(d["base-uri"]).toEqual(["'self'"]);
     expect(d["form-action"]).toEqual(["'self'"]);

@@ -32,6 +32,8 @@ const SESSION_ENDED =
 function loginDescription(next: string): string {
   if (next.startsWith("/invite/portal/"))
     return "Entre com o e-mail que a academia tem no seu cadastro para aceitar o convite.";
+  // A porta do aplicativo serve à equipe e ao aluno: a frase não diz qual dos dois.
+  if (/^\/portal\/[^/?]+\/abrir$/.test(next)) return "Entre com o seu e-mail e a sua senha.";
   if (next === "/portal" || next.startsWith("/portal/") || next.startsWith("/portal?"))
     return "Entre para ver o portal da sua academia.";
   return "Acesse o painel da sua academia.";

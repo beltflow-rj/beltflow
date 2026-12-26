@@ -297,6 +297,14 @@ Nenhum achado alto ou médio. Corrigidos: o nome de um ex-integrante da equipe B
 - **Lista de quem atrasou:** o professor sem a marca, o administrador e outra academia são recusados. Sem totais, plano nem desconto, e as tabelas continuam fechadas ao professor. **Aceito, a pedido do fundador:** o professor liberado vê todos os atrasados, e não mais um aluno por vez.
 - **Recado para o aluno:** o financeiro não lê; não há edição; retirar fica no Histórico. Nenhuma função do recado lê `student_notes`.
 
+## Controles implementados (Sprint 20a — o aplicativo da academia)
+- **Escrita:** só a equipe BeltFlow prepara, manda e tira do ar (`platform_*_academy_app_look`); só o dono da própria academia aprova, e só a versão que viu. Tabela sem escrita direta, auditada. pgTAP `78_academy_app.sql` (66 asserções, com o dono e o administrador de fora recusados) e 28 sabotagens (S1400 a S1427).
+- **Visitante:** `public_app(text)` é a segunda e última função do `anon`, com `public_site(text)`. Devolve o nome da academia ativa e, publicada, os nomes, a cor e a pasta do ícone. Chamada só por `src/lib/public/app.ts`, com o cliente sem sessão. `/a/<slug>/aplicativo` e o manifest seguem as regras do site: sem cookie, `no-store`, fora dos buscadores.
+- **Ícone:** PNG, JPG ou WebP até 2 MB, tipo pelos bytes, sem SVG, teto de pixels, redesenhado sem metadados. Bucket público `app-icons`: só PNG, nomes fechados, escrita só da equipe BeltFlow, e o ícone em uso não é apagado.
+- **`public/sw.js`:** não usa cache nem banco do navegador (teste estático). Só responde a página que se abre e falha; formulários, gravações e arquivos passam direto. Só o aplicativo instalado o liga; no Android e no computador, ele passa a valer também nas abas do mesmo navegador.
+- **CSP:** entraram `manifest-src 'self'` e `worker-src 'self'`. Nada foi afrouxado.
+- **Risco aceito, a confirmar (A13):** o endereço do aplicativo confirma que a academia existe, mesmo sem site publicado.
+
 ## Riscos e pendências de segurança
 - **Repositório público (D11):** nunca commitar segredos, dados reais ou e-mails reais. Tornar privado antes do piloto. Num repositório privado de conta pessoal o "Secret scanning" do GitHub não existe: quem procura segredo é um passo do CI, que só avisa **depois** do push. Por isso, **chave que entrou num commit tem de ser trocada**, mesmo que o commit seguinte a apague (`docs/OPERATIONS.md`, "Se uma chave vazar").
 - CSP: definida na Sprint 10a (ver "Controles implementados (Sprint 10a)"). Pendente para a produção: confirmar no Supabase de produção a origem do Storage em `img-src` (vem de `NEXT_PUBLIC_SUPABASE_URL`) e conferir o cabeçalho na Vercel no primeiro deploy.

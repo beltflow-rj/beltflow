@@ -33,6 +33,8 @@ As 63 primeiras migrations estão no `beltflow-dev`, aplicadas pelo Claude com o
 
 **Depois delas,** cada migration nova é aplicada antes do merge no `develop` (a `20270101001800` e a `20270101001900`, do Mural, entraram em 24/12/2026, a `20270101002000`, da velocidade, e a `20270101002100`, do convite de 30 dias, em 25/12/2026: são 67).
 
+**A ordem.** As da Sprint 19 (`20270101002200` a `20270101002600`) entram antes da `20270101002700`, do aplicativo da academia. O `db push` já aplica pela ordem do número; o cuidado é não rodar de uma branch que tem a 2700 e ainda não tem as outras. Se isso acontecer, o CLI passa a recusar as de número menor ("Found local migration files to be inserted before the last migration on remote database"), e o banco de teste deixa de provar a ordem da produção. Por isso a Sprint 20a só vai ao `beltflow-dev` depois da 19 no `develop`.
+
 **Para as próximas migrations.** Rede sem IPv6, como a do fundador: `db push --remote=<ref>` para com "IPv6 is not supported on your current network". O que funcionou, sem senha: copiar `config.jsonc`, `migrations/` e `templates/` para uma pasta temporária, `npx supabase link --workdir <pasta> --project-ref <ref>` e `db push --workdir <pasta> --remote=<ref> --skip-vault`, primeiro com `--dry-run`. A ligação fica só na cópia. Os passos originais:
 1. `npx supabase login`, com a conta da BeltFlow, e `npx supabase projects list`: só pode aparecer o `beltflow-dev`. Apareceu projeto de outra empresa: `npx supabase logout --yes` e entre com a certa.
 2. `npx supabase db push --remote=<ref> --dry-run`, conferimos a lista, e então `npx supabase db push --remote=<ref>`. **Sem `link`:** a pasta só se liga à produção.
