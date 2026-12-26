@@ -358,40 +358,18 @@ export async function listInvoices(
 }
 
 /**
- * Quem parou (afastado, inativo, cancelado ou arquivado) e ainda deve a mensalidade do mês, por nome. Não depende da
- * busca nem do filtro da lista.
+ * Quem parou (afastado, inativo, cancelado ou arquivado) e ainda deve a mensalidade do mês, por nome, das linhas que a
+ * lista já leu. Pedir ao banco só estes levava segundos numa academia recém-importada.
  */
-export async function listStoppedOwing(
-  academyId: string,
-  competence: string,
-): Promise<StoppedOwing[]> {
-  if (!isCompetence(competence)) throw new Error(INVOICES_ERROR);
-  const supabase = await createClient();
-  const rows = await fetchAllRows(
-    (from, to) =>
-      supabase
-        .from("invoices")
-        .select(
-          "id, status, amount_cents, paid_cents, students!inner(id, status, archived_at, full_name)",
-          { count: "exact" },
-        )
-        .eq("academy_id", academyId)
-        .eq("competence", competence)
-        .in("status", ["open", "partial"])
-        .or(`status.in.(${AWAY_STATUSES.join(",")}),archived_at.not.is.null`, {
-          referencedTable: "students",
-        })
-        .order("id")
-        .range(from, to),
-    INVOICES_ERROR,
-  );
-  return rows
-    .map(({ students: s, ...i }) => ({
-      id: s.id,
-      name: s.full_name,
-      status: s.status,
-      archived: s.archived_at !== null,
-      balanceCents: balanceCents(i.status, i.amount_cents, i.paid_cents),
+export function stoppedOwing(items: readonly InvoiceListItem[]): StoppedOwing[] {
+  return items
+    .filter((i) => i.balanceCents > 0 && (i.studentArchived || isAway(i.studentStatus)))
+    .map((i) => ({
+      id: i.studentId,
+      name: i.studentName,
+      status: i.studentStatus,
+      archived: i.studentArchived,
+      balanceCents: i.balanceCents,
     }))
     .sort((a, b) => byPtName(a.name, b.name) || a.id.localeCompare(b.id));
 }

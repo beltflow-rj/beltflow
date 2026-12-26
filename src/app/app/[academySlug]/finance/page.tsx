@@ -51,9 +51,9 @@ import {
   getFinanceSummary,
   listInvoices,
   listPlans,
-  listStoppedOwing,
   listWithoutPlan,
   previewInvoiceGeneration,
+  stoppedOwing,
 } from "@/lib/data/finance";
 import {
   canGenerateCompetence,
@@ -104,10 +104,15 @@ export default async function FinancePage({ params, searchParams }: Props) {
 
   // A lista é o conteúdo da página: se falhar, a página mostra o erro (error.tsx). O resumo, a
   // prévia da geração e quem está sem plano falham sozinhos (a seção avisa, a lista fica).
-  const [list, summary, stopped, preview, withoutPlan] = await Promise.all([
+  // Quem parou e ainda deve sai da própria lista. Com busca ou outro filtro, ela não tem todos, e as que faltam
+  // receber do mês vêm à parte.
+  const listHasAll = q === "" && (status === "all" || status === "pending");
+  const [list, summary, pending, preview, withoutPlan] = await Promise.all([
     listInvoices(academy.id, { competence: view.competence, filter: status, q }),
     loadSection(getFinanceSummary(academy.id, view.competence)),
-    loadSection(listStoppedOwing(academy.id, view.competence)),
+    listHasAll
+      ? Promise.resolve(null)
+      : loadSection(listInvoices(academy.id, { competence: view.competence, filter: "pending" })),
     canGenerate
       ? loadSection(previewInvoiceGeneration(academy.id, view.competence))
       : Promise.resolve(null),
@@ -117,6 +122,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
   ]);
   const previewValue = preview?.ok ? preview.value : null;
   const today = list.today;
+  const owing = pending === null ? list : pending.ok ? pending.value : null;
   const found = plural(list.items.length, "mensalidade", "mensalidades");
 
   // Lista vazia sem filtro: confere se há plano ativo para o texto dizer o próximo passo certo.
@@ -288,14 +294,14 @@ export default async function FinancePage({ params, searchParams }: Props) {
         </Card>
       )}
 
-      {stopped.ok ? (
+      {owing ? (
         <ReviewGroup
           slug={slug}
           title="Quem parou e ainda deve"
           icon={CircleX}
           tone="warning"
           text={stoppedOwingText(monthLabel, canManage)}
-          students={stopped.value}
+          students={stoppedOwing(owing.items)}
           note={stoppedOwingNote}
         />
       ) : (
