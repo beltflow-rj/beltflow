@@ -108,8 +108,8 @@ const row = (over: Row = {}): Row => ({
 });
 const day = { from: "2026-12-22", to: "2026-12-22" };
 const people = [
-  { user_id: STAFF, full_name: "Bete", removed: false },
-  { user_id: TEACHER, full_name: "Paulo", removed: true },
+  { user_id: STAFF, full_name: "Bete", role: "financial", removed: false, email: null },
+  { user_id: TEACHER, full_name: "Paulo", role: "instructor", removed: true, email: null },
 ];
 
 beforeEach(() => {
@@ -166,7 +166,11 @@ describe("getCash", () => {
     const cash = await getCash(ACADEMY.id, day, "America/Sao_Paulo");
     expect(cash.payments).toEqual([]);
     expect(cash.reversed).toMatchObject([
-      { recordedOn: "2026-12-22", recordedByName: "Bete", reversal: { on: "2026-12-22" } },
+      {
+        recordedOn: "2026-12-22",
+        recordedByName: "Bete (financeiro)",
+        reversal: { on: "2026-12-22" },
+      },
     ]);
     expect(cash.reversed[0]!.reversal!.byName).toBeNull();
     expect(cash.reversedFromBefore.map((p) => p.id)).toEqual(["dentro"]);
@@ -200,8 +204,8 @@ describe("getCashView: a tela", () => {
     });
     // Por pessoa também é o período inteiro, e não as linhas mostradas: 100 + 101 + … + 199.
     expect(view.people.map((p) => [p.name, p.cents, p.count])).toEqual([
-      ["Bete", 2982840 - 14950, 2245],
-      ["Paulo (saiu da equipe)", 14950, 100],
+      ["Bete (financeiro)", 2982840 - 14950, 2245],
+      ["Paulo (professor, saiu da equipe)", 14950, 100],
     ]);
     expect(view.payments.count).toBe(2345);
     expect(view.payments.shown).toHaveLength(200);

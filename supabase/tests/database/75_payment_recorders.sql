@@ -4,7 +4,7 @@
 --   H. o que continua fechado; I. a marca desligada no meio; J. outra academia; K. Histórico; L. academia suspensa;
 --   M. a própria ficha não troca de e-mail; N. quem registrou, para o Financeiro.
 begin;
-select plan(168);
+select plan(176);
 
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'receber.dono@beltflow.test');
 select tests.create_user('22222222-2222-4222-8222-222222222222', 'receber.dono.b@beltflow.test');
@@ -407,22 +407,58 @@ select results_eq($$ select private.audit_action_text(l.entity, l.action, l.old_
 -- O professor 3 saiu da equipe (I4). Quem registrou por ele continua com nome.
 update public.profiles set full_name = 'Paulo Que Saiu' where id = '33333333-3333-4333-8333-333333333333';
 create function pg_temp.person(p text) returns text language sql stable as $$
-  select f.full_name || case when f.removed then ', saiu' else '' end from public.payment_people(pg_temp.a()) f
+  select f.full_name || ' ' || f.role || case when f.removed then ', saiu' else '' end || coalesce(', ' || f.email, '') from public.payment_people(pg_temp.a()) f
   where f.user_id = (repeat(p, 8) || '-' || repeat(p, 4) || '-4' || repeat(p, 3) || '-8' || repeat(p, 3) || '-' || repeat(p, 12))::uuid $$;
 grant execute on function pg_temp.person(text) to authenticated;
 select pg_temp.as_user('1');
-select is(pg_temp.person('3'), 'Paulo Que Saiu, saiu', 'N1: o dono vê o nome de quem saiu');
+select is(pg_temp.person('3'), 'Paulo Que Saiu instructor, saiu', 'N1: o dono vê o nome de quem saiu');
 select is((select count(*) from public.payment_people(pg_temp.a())), 5::bigint, 'N2: só a equipe desta academia, a de agora e a de antes');
 select pg_temp.as_user('6');
-select is(pg_temp.person('3'), 'Paulo Que Saiu, saiu', 'N3: o financeiro também');
+select is(pg_temp.person('3'), 'Paulo Que Saiu instructor, saiu', 'N3: o financeiro também');
 select pg_temp.as_user('4');
-select is(pg_temp.person('3'), 'Paulo Que Saiu, saiu', 'N3: e o administrador, que lê o Caixa');
+select is(pg_temp.person('3'), 'Paulo Que Saiu instructor, saiu', 'N3: e o administrador, que lê o Caixa');
 select pg_temp.as_user('5');
 select throws_ok($$ select * from public.payment_people(pg_temp.a()) $$, 'P0001', 'forbidden', 'N4: o professor com a marca, não');
 select pg_temp.as_user('3');
 select throws_ok($$ select * from public.payment_people(pg_temp.a()) $$, 'P0001', 'forbidden', 'N5: nem quem saiu');
 select pg_temp.as_user('2');
 select throws_ok($$ select * from public.payment_people(pg_temp.a()) $$, 'P0001', 'forbidden', 'N6: nem o dono de outra academia');
+reset role;
+-- O professor passa a ter o nome do dono, com outro acento e maiúscula.
+update public.profiles set full_name = 'José Dono' where id = '11111111-1111-4111-8111-111111111111';
+delete from public.audit_logs where entity = 'profiles';
+insert into public.academy_memberships (academy_id, user_id, role) values (pg_temp.b(), '55555555-5555-4555-8555-555555555555', 'financial');
+select pg_temp.as_user('5');
+update public.profiles set full_name = 'JOSE  dono' where id = '55555555-5555-4555-8555-555555555555';
+update public.profiles set full_name = '' where id = '55555555-5555-4555-8555-555555555555';
+update public.profiles set full_name = 'Jose Dono.' where id = '55555555-5555-4555-8555-555555555555';
+update public.profiles set full_name = 'Jose Dono.' where id = '55555555-5555-4555-8555-555555555555';
+select pg_temp.as_user('6');
+select is(pg_temp.person('5'), 'Jose Dono. instructor, receber.prof2@beltflow.test', 'N7: com o nome do dono, aparece como professor e com o e-mail');
+select is(pg_temp.person('1'), 'José Dono owner, receber.dono@beltflow.test', 'N8: e o dono também, para separar os dois');
+select pg_temp.as_user('1');
+select results_eq($$ select f.title, f.changes -> 0 ->> 'from', f.changes -> 0 ->> 'to', f.actor_id from public.audit_feed(pg_temp.a(), null, null, null, 'team') f
+    where f.entity = 'profiles' order by f.id $$,
+  $$ values ('mudou o próprio nome', 'receber.prof2@beltflow.test', 'JOSE  dono', '55555555-5555-4555-8555-555555555555'::uuid),
+            ('mudou o próprio nome', 'JOSE  dono', '', '55555555-5555-4555-8555-555555555555'),
+            ('mudou o próprio nome', '', 'Jose Dono.', '55555555-5555-4555-8555-555555555555') $$, 'N9: cada troca no Histórico, com o nome de antes e o novo; apagar o nome no meio não esconde');
+select pg_temp.as_user('2');
+select is((select count(*) from public.audit_feed(pg_temp.b(), null, null, null, 'team') f where f.entity = 'profiles'), 3::bigint, 'N10: nas duas academias em que ele está');
+select throws_ok($$ insert into public.audit_logs (academy_id, action, entity) values (pg_temp.b(), 'update', 'profiles') $$, '42501', null, 'N11: ninguém escreve no Histórico pela API');
+select pg_temp.as_user('3');
+update public.profiles set full_name = 'José Dono' where id = '33333333-3333-4333-8333-333333333333';
+reset role;
+select is((select count(*) from public.audit_logs where entity = 'profiles' and entity_id = '33333333-3333-4333-8333-333333333333' and academy_id = pg_temp.a()), 1::bigint,
+  'N12: quem saiu também: o Caixa continua mostrando o nome dele');
+-- Quem apaga dados o faz no painel do Supabase, sem ninguém logado.
+select set_config('request.jwt.claims', '', true);
+update public.profiles set full_name = '' where id = '33333333-3333-4333-8333-333333333333';
+select is((select count(*) from public.audit_logs where entity = 'profiles' and entity_id = '33333333-3333-4333-8333-333333333333'), 0::bigint,
+  'N13: na exclusão dos dados, o nome sai também do Histórico');
+create temporary table gone on commit drop as select tests.create_user('99999999-9999-4999-8999-999999999999', 'receber.some@beltflow.test');
+insert into public.audit_logs (academy_id, action, entity, entity_id, new_data) values (pg_temp.a(), 'update', 'profiles', '99999999-9999-4999-8999-999999999999', '{"full_name": "Some"}');
+delete from auth.users where id = '99999999-9999-4999-8999-999999999999';
+select is((select count(*) from public.audit_logs where entity = 'profiles' and entity_id = '99999999-9999-4999-8999-999999999999'), 0::bigint, 'N14: e na da conta');
 reset role;
 
 -- L. Academia suspensa ------------------------------------------------------------------------------------------------------

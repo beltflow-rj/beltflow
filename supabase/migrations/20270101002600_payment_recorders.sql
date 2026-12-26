@@ -344,20 +344,28 @@ $$;
 -- Quem registrou, para quem vê o Financeiro
 -- -----------------------------------------------------------------------------
 -- A equipe de agora e a de antes. O RLS de profiles esconde quem saiu, e o Caixa chamava de "conta removida" o professor que
--- recebeu o dinheiro: o dono não sabia com quem acertar.
+-- recebeu o dinheiro: o dono não sabia com quem acertar. Cada um muda o próprio nome: o papel vem junto, e quem tem o mesmo
+-- nome de outra pessoa da equipe, sem contar acento, maiúscula e pontuação, vem também com o e-mail da conta.
 create function public.payment_people(p_academy_id uuid)
-returns table (user_id uuid, full_name text, removed boolean)
+returns table (user_id uuid, full_name text, role public.academy_role, removed boolean, email text)
 language plpgsql stable security definer set search_path = ''
 as $$
 #variable_conflict use_column
 begin
   perform private.require_read_role(p_academy_id, array['owner', 'admin', 'financial']::public.academy_role[]);
   return query
-  select m.user_id, btrim(p.full_name), m.status = 'removed'
-  from public.academy_memberships m
-  join public.profiles p on p.id = m.user_id
-  where m.academy_id = p_academy_id
-  order by m.user_id;
+  with team as (
+    select m.user_id, btrim(p.full_name) as full_name, m.role, m.status = 'removed' as removed,
+           regexp_replace(private.normalize_search(p.full_name), '[^a-z0-9]+', '', 'g') as name_key
+    from public.academy_memberships m
+    join public.profiles p on p.id = m.user_id
+    where m.academy_id = p_academy_id
+  )
+  select t.user_id, t.full_name, t.role, t.removed,
+         case when count(*) over (partition by t.name_key) > 1
+              then (select lower(u.email) from auth.users u where u.id = t.user_id) end
+  from team t
+  order by t.user_id;
 end;
 $$;
 
@@ -436,12 +444,39 @@ grant execute on function public.my_payment_receipt(uuid) to authenticated;
 create index payments_recorder_idx on public.payments (academy_id, recorded_by, paid_on);
 
 -- -----------------------------------------------------------------------------
--- Histórico: a marca nova pelo nome dela, e quem chegou ao limite de buscas
+-- Histórico: a marca nova pelo nome dela, quem chegou ao limite de buscas e quem mudou o próprio nome
 -- -----------------------------------------------------------------------------
+-- A troca do próprio nome, em toda academia que mostra esse nome: a equipe de agora e a de antes. Com o nome do dono, o
+-- professor passava por ele no Caixa e no próprio Histórico, sem deixar rastro.
+create function private.audit_profile_name()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  -- Sem ninguém logado, é a exclusão de dados ou da conta: o nome sai também do Histórico.
+  if tg_op = 'DELETE' or ((select auth.uid()) is null and btrim(new.full_name) = '') then
+    delete from public.audit_logs l where l.entity = 'profiles' and l.entity_id = old.id::text;
+    return null;
+  end if;
+  insert into public.audit_logs (academy_id, actor_id, action, entity, entity_id, old_data, new_data)
+  select m.academy_id, (select auth.uid()), 'update', 'profiles', old.id::text,
+         jsonb_build_object('full_name', old.full_name), jsonb_build_object('full_name', new.full_name)
+  from public.academy_memberships m where m.user_id = old.id;
+  return null;
+end;
+$$;
+create trigger profiles_name_audit after update of full_name on public.profiles
+  for each row when (old.full_name is distinct from new.full_name) execute function private.audit_profile_name();
+create trigger profiles_name_erased after delete on public.profiles
+  for each row execute function private.audit_profile_name();
+revoke all on function private.audit_profile_name() from public, anon, authenticated, service_role;
+
 insert into private.audit_entities (entity, kind, label, noun) values
+  ('profiles', 'team', 'Nome na conta', 'o nome de uma conta'),
   ('invoice_searches', 'payments', 'Buscas em Receber', 'uma busca de mensalidade');
-insert into private.audit_field_map (entity, column_name, label, show_value, format) values
-  ('invoice_searches', 'count', 'Buscas em uma hora', true, 'number');
+insert into private.audit_field_map (entity, column_name, label, show_value, listed, format, value_domain) values
+  ('profiles', 'full_name', 'Nome', true, true, 'text', null),
+  ('invoice_searches', 'count', 'Buscas em uma hora', true, true, 'number', null);
 
 create or replace function private.audit_format(p_value jsonb, p_format text, p_domain text, p_tz text)
 returns text
@@ -664,6 +699,8 @@ begin
     when 'data_exports' then
       if p_action = 'insert' then return 'exportou os dados da academia'; end if;
     -- Sprint 19c.
+    when 'profiles' then
+      return 'mudou o próprio nome';
     when 'invoice_searches' then
       return 'chegou ao limite de buscas de mensalidade por hora';
     when 'belt_systems' then

@@ -1,3 +1,5 @@
+import type { AcademyRole } from "@/lib/permissions/roles";
+
 // Quem registrou ou estornou um pagamento, como o Financeiro mostra (Sprint 19c). Sem dependência de servidor.
 
 export type PaymentPerson = {
@@ -7,8 +9,28 @@ export type PaymentPerson = {
   label: string;
 };
 
-/** "Paulo Lima", ou "Paulo Lima (saiu da equipe)". */
-export function personLabel({ name, removed }: { name: string | null; removed: boolean }): string {
-  const notes = [removed ? "saiu da equipe" : null].filter(Boolean);
-  return `${name ?? "Pessoa sem nome"}${notes.length > 0 ? ` (${notes.join(", ")})` : ""}`;
+const ROLES: Record<AcademyRole, string> = {
+  owner: "dono",
+  admin: "administrador",
+  instructor: "professor",
+  financial: "financeiro",
+};
+
+/**
+ * "Paulo Lima (professor)", ou "Paulo Lima (professor, saiu da equipe)". Cada um muda o próprio nome, e o papel não muda com
+ * ele. `email`: só vem quando outra pessoa da equipe tem o mesmo nome.
+ */
+export function personLabel({
+  name,
+  role,
+  removed,
+  email,
+}: {
+  name: string | null;
+  role: AcademyRole;
+  removed: boolean;
+  email: string | null;
+}): string {
+  const notes = [ROLES[role], removed ? "saiu da equipe" : null, email].filter(Boolean);
+  return `${name ?? "Pessoa sem nome"} (${notes.join(", ")})`;
 }

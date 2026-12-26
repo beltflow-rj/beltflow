@@ -15,7 +15,7 @@ export async function getPaymentPeople(academyId: string): Promise<Map<string, P
   return new Map(
     (data ?? []).map((p) => {
       const name = p.full_name || null;
-      return [p.user_id, { name, label: personLabel({ name, removed: p.removed }) }];
+      return [p.user_id, { name, label: personLabel({ ...p, name }) }];
     }),
   );
 }

@@ -2118,7 +2118,7 @@ isOneToOne: false
                            },
 "payment_people":
 { Args: { "p_academy_id": string }; Returns: {
-              "full_name": string,"removed": boolean,"user_id": string
+              "email": string,"full_name": string,"removed": boolean,"role": Database["public"]['Enums']["academy_role"],"user_id": string
             }[]
                            },
 "planned_absences_on":
