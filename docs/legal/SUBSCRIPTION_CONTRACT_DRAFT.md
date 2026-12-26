@@ -3,7 +3,7 @@
 > **Isto é um rascunho, não um contrato.** Foi escrito a partir do que o sistema faz hoje e das decisões registradas em `docs/`. Não é parecer jurídico. O advogado revisa, corrige e completa antes de alguém publicar.
 > **Como ler:** o que está entre colchetes só o advogado ou o fundador decide. O que está marcado com **(planejado)** ainda não existe no app: só entra na versão publicada quando existir. A seção "Para o advogado decidir" junta as dúvidas, e a tabela do fim mostra de onde veio cada ponto.
 > **Este contrato não vale para quem está no piloto:** o piloto tem o próprio termo (`docs/legal/PILOT_TERMS_DRAFT.md`).
-> **Como entra no app:** a equipe BeltFlow cola o texto aprovado em **Plataforma, Contrato**, sem este aviso, sem os colchetes e sem as marcas de formatação. Depois de publicado, não dá para editar nem apagar.
+> **Como entra no app:** a equipe BeltFlow cola o texto aprovado em **Plataforma, Contrato**, sem este aviso, sem os colchetes e sem as marcas de formatação. O app recusa texto com colchete ou "(planejado)". Depois de publicado, não dá para editar nem apagar.
 
 ---
 
@@ -17,7 +17,8 @@
 A Academia assina o direito de usar o BeltFlow, um sistema pela internet para cuidar de alunos, responsáveis, turmas, chamada, graduação, certificados, mensalidades, campeonatos, interessados, site da academia e portal do aluno. É uma assinatura mensal: a Academia usa o sistema, não compra o programa.
 
 ### 2. Planos e preços
-- **Todos os planos têm todos os recursos.** O preço muda pelo número de alunos ativos:
+- **Valem o plano, o preço, o desconto e as datas mostrados na tela na hora do aceite.** Eles ficam gravados com o aceite e saem na cópia. A tabela abaixo é a de hoje.
+- **Todos os planos têm todos os recursos do sistema.** O preço muda pelo número de alunos ativos. A única exceção é a personalização do aplicativo, que no plano de R$ 79,90 é paga à parte (seção 4).
 
 | Plano | Alunos ativos | Por mês |
 |---|---|---|
@@ -25,17 +26,23 @@ A Academia assina o direito de usar o BeltFlow, um sistema pela internet para cu
 | Belt Pro | até 200 | R$ 149,90 |
 | Belt Elite | até 500 | R$ 299,90 |
 
-- [Suporte prioritário no Belt Elite: o app anuncia, mas não está escrito o que é. Definir ou tirar.]
-- **Passou do limite:** ninguém é desativado e o cadastro não trava. O BeltFlow avisa o dono, e a troca de plano é combinada. O preço novo vale a partir da próxima fatura.
+- **Suporte prioritário no Belt Elite:** respondemos primeiro. [Proposta: o fundador confirma.]
+- **Passou do limite:** ninguém é desativado e o cadastro não trava. O BeltFlow avisa o dono, e a troca de plano é combinada.
+- **Troca de plano:** é combinada entre as duas partes e fica registrada no sistema. O preço novo vale a partir da próxima fatura. **Não é preciso aceitar este contrato de novo.**
 - [Mais de 500 alunos: condição combinada à parte.]
 
 ### 3. Teste de 14 dias
-A Academia nova usa o BeltFlow de graça por 14 dias. A BeltFlow pode dar mais dias. **A primeira fatura vence no dia seguinte ao fim do teste.** Quem não quiser continuar avisa antes disso e não paga nada. [Confirmar a forma do aviso.]
+A Academia nova usa o BeltFlow de graça por 14 dias. A BeltFlow pode dar mais dias. O teste não pede cartão.
+
+- **Se não quiser continuar,** a Academia avisa até o fim do teste, por escrito, inclusive pelo "Fale com a BeltFlow", e a BeltFlow encerra sem cobrar nada.
+- **Se não avisar até o fim do teste, a assinatura começa e a primeira fatura vence no dia seguinte.**
+- A data do fim do teste e a da primeira fatura aparecem na tela do aceite. [Confirmar: ver a pergunta 4.]
 
 ### 4. Personalização
 - **(planejado)** No plano de R$ 79,90, pôr o nome e o ícone da Academia no aplicativo custa **R$ 100,00, uma vez só**, numa linha da fatura.
+- Quem personalizar depois de pagar a primeira fatura paga os R$ 100,00 na **próxima** fatura.
 - Se a Academia subir de plano **antes** de pagar, essa linha sai. Se subir **depois** de pagar, os R$ 100,00 não são devolvidos.
-- [Nos outros planos, a personalização está incluída: confirmar.]
+- Nos outros planos, a personalização está incluída. [Confirmar.]
 
 ### 5. Vencimento e pagamento
 - Cada mês tem uma fatura, com o valor do plano e o desconto que estiver valendo. O dia do vencimento é combinado, de 1 a 28, e aparece em **Configurações, Assinatura**.
@@ -64,15 +71,17 @@ A Academia nova usa o BeltFlow de graça por 14 dias. A BeltFlow pode dar mais d
 - **O que o BeltFlow não pede:** CPF, RG, endereço, gênero e dado de saúde de aluno. Menor de 18 anos não tem conta: quem acompanha é o responsável legal.
 - **O que a BeltFlow não faz com os dados:** não vende, não usa em propaganda e não envia a inteligência artificial.
 - **Onde ficam:** no Supabase (banco de dados e arquivos) e na Vercel (site e aplicativo), em servidores de São Paulo. Os e-mails do sistema saem pelo Resend, que guarda registros nos Estados Unidos. Uma cópia de segurança fica no computador da BeltFlow, com o disco cifrado, por até 30 dias. *(Conferir na contratação.)*
+- **Google Drive:** quando a BeltFlow faz o cadastro inicial, as planilhas e fotos que a Academia manda passam por uma pasta do Google Drive da BeltFlow. A lista de quem pede para ver os próprios dados também é entregue por lá. O Google não deixa escolher o país. [Prazo para apagar: o termo do piloto propõe 7 dias.]
+- **Avisos no celular:** só para quem ligar. Passam pela Apple, pelo Google, pela Mozilla ou pela Microsoft, conforme o navegador da pessoa. O conteúdo vai cifrado: esses serviços só ficam sabendo que há um aviso para aquele aparelho e a hora.
 - **(planejado)** **A Stripe** recebe o nome da Academia, o e-mail do dono e o valor da fatura. **Nenhum dado de aluno.**
-- **O registro deste aceite:** ficam gravados o nome e o e-mail de quem aceitou, a data, a hora, a versão e um código que identifica o texto exato.
+- **O registro deste aceite:** ficam gravados o nome e o e-mail de quem aceitou, a data, a hora, a versão, as condições da Academia (plano, preço, desconto e datas) e um código que identifica o texto exato.
 - **A equipe BeltFlow** só vê os dados dos alunos pelo sistema se a Academia a convidar. Se precisar entrar no banco para resolver um problema, avisa antes e registra o que fez.
 - **Vazamento ou acesso indevido:** a BeltFlow avisa a Academia em até **[prazo]**.
 - **Pedido de aluno ou responsável** para ver, corrigir ou apagar dados: a Academia recebe, e a BeltFlow ajuda a atender em até **[prazo]**.
 
 ### 9. Sair e levar os dados
 - O dono baixa os dados a qualquer momento em **Configurações, Exportar dados**, em planilhas, também com a Academia suspensa ou encerrada. O arquivo **não** leva tudo: ficam de fora, por exemplo, as fotos, os PDFs dos certificados, as observações das fichas e os campeonatos. A lista completa aparece na própria tela. O que faltar, a BeltFlow entrega à parte, se a Academia pedir.
-- Depois da saída, a BeltFlow apaga os dados da Academia em até **[prazo]**. **Ficam:** o nome e o endereço da Academia no sistema, o registro da assinatura (faturas, pagamentos e histórico) e o registro de que este contrato foi aceito, com a versão, a data e o código do texto, **sem o nome e o e-mail de quem aceitou**. [Confirmar: ver a pergunta 6.]
+- Depois da saída, a BeltFlow apaga os dados da Academia em até **[prazo]**. **Ficam:** o nome e o endereço da Academia no sistema, o registro da assinatura (faturas, pagamentos e histórico) e o registro de que este contrato foi aceito, com a versão, as condições, a data e o código do texto, **sem nada que leve à pessoa que aceitou**. [Confirmar: ver a pergunta 7.]
 - As cópias de segurança somem em até 30 dias depois disso.
 
 ### 10. O que não está prometido
@@ -106,23 +115,26 @@ O dono da Academia aceita este contrato dentro do sistema, marcando que leu e to
 ## Para o advogado decidir
 
 1. **Quem assina pela BeltFlow** enquanto não houver CNPJ? A pessoa física do fundador pode vender assinatura? (O contador responde a parte fiscal.)
-2. **O aceite no app basta como assinatura?** O sistema guarda quem (conta, nome e e-mail), quando, a versão e o código do texto. Ele **não** guarda o endereço de internet (IP) nem o aparelho, e não confere se a pessoa pode mesmo assinar pela academia. Precisa de algo a mais, como CPF ou CNPJ?
+2. **O aceite no app basta como assinatura?** O sistema guarda quem (conta, nome e e-mail), quando, a versão, as condições da academia e o código do texto. Ele **não** guarda o endereço de internet (IP) nem o aparelho, e não confere se a pessoa pode mesmo assinar pela academia. Precisa de algo a mais, como CPF ou CNPJ?
 3. **Versão nova:** pode valer só para quem aceitar, como está na seção 13? Ou precisa valer depois de um prazo, para a BeltFlow não ficar com contratos diferentes?
-4. **Consumidor ou empresa:** a academia pequena, às vezes de pessoa física, é tratada como consumidora? Muda o arrependimento de 7 dias, a multa e o foro?
-5. **Papéis na LGPD:** a seção 8 basta, ou é preciso um acordo de tratamento de dados à parte? E a transferência internacional (Resend e, no futuro, Stripe)?
-6. **Prova depois da saída:** ao apagar a academia, o sistema tira o nome e o e-mail de quem aceitou e deixa a versão, a data e o código. Isso é o que o termo do piloto promete. Para cobrar uma dívida ou se defender, a BeltFlow precisa guardar o nome por um prazo? Qual?
-7. **Prazos em branco:** aviso antes de suspender, aviso de incidente, atendimento ao titular, exclusão depois da saída, aviso de mudança de preço e encerramento pela BeltFlow.
-8. **Atraso:** multa, juros e reajuste. A suspensão "só leitura" é aceitável, com o prazo de aviso escolhido?
-9. **Personalização de R$ 100,00:** a regra de não devolver está clara e é válida?
-10. **Limite de responsabilidade** num sistema pago.
-11. **Exportação incompleta:** o arquivo não leva tudo. A entrega à parte, a pedido, resolve?
+4. **Do teste para a assinatura:** o app não pede cartão, e quem não avisa até o fim do teste passa a dever a primeira fatura, que vence no dia seguinte. Esse silêncio vale como contratação? É preciso um aviso antes do fim do teste, ou uma confirmação? Hoje o app mostra ao dono uma faixa nos últimos 7 dias; não manda e-mail.
+5. **Consumidor ou empresa:** a academia pequena, às vezes de pessoa física, é tratada como consumidora? Muda o arrependimento de 7 dias, a multa e o foro?
+6. **Papéis na LGPD:** a seção 8 basta, ou é preciso um acordo de tratamento de dados à parte? E a transferência internacional (Resend, Google Drive, os serviços de aviso e, no futuro, a Stripe)?
+7. **Prova depois da saída:** ao apagar a academia, o sistema tira o nome, o e-mail e a ligação com a conta de quem aceitou e deixa a versão, as condições, a data e o código. Isso é o que o termo do piloto promete. Para cobrar uma dívida ou se defender, a BeltFlow precisa guardar o nome por um prazo? Qual?
+8. **Prazos em branco:** aviso antes de suspender, aviso de incidente, atendimento ao titular, exclusão depois da saída, aviso de mudança de preço e encerramento pela BeltFlow.
+9. **Atraso:** multa, juros e reajuste. A suspensão "só leitura" é aceitável, com o prazo de aviso escolhido?
+10. **Personalização de R$ 100,00:** a regra de não devolver está clara e é válida?
+11. **Limite de responsabilidade** num sistema pago.
+12. **Exportação incompleta:** o arquivo não leva tudo. A entrega à parte, a pedido, resolve?
 
 ## De onde veio cada ponto
 
 | Ponto | Origem |
 |---|---|
 | Preços e limites de alunos | `platform_plans` (`20261230000100_platform_billing.sql`); VP1 |
-| Todos os recursos em todos os planos | VP1; tela da Assinatura. O suporte prioritário do Elite está no catálogo, sem definição |
+| Todos os recursos em todos os planos | VP1; tela da Assinatura. O suporte prioritário do Elite está no catálogo; "respondemos primeiro" é proposta |
+| Plano, preço, desconto e datas do aceite | `private.platform_contract_terms`, gravadas em `platform_contract_acceptances.terms` |
+| Google Drive e serviços de aviso | `docs/legal/DATA_INVENTORY.md`, 4.10b, 4.11 e 4.15 |
 | Passar do limite não trava | VP2; `academy_billing_banner` só avisa o dono |
 | Teste de 14 dias, 5 dias de tolerância, vencimento de 1 a 28 | `platform_settings` e `platform_subscriptions`; a equipe BeltFlow pode mudar os dias por academia |
 | Primeira fatura no dia seguinte ao fim do teste | `generate_platform_invoices` |
