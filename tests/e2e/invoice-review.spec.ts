@@ -981,8 +981,13 @@ test("cada caso de quem tranca: o status, a ficha e o cartão dizem a mesma saí
     await student.choose("Afastado");
     await expect(notice).toHaveText(`${fact} ${next.replaceAll("abaixo", "em Mensalidades")}`);
     await student.save();
+    // A da Lia deste mês já saiu, e a ficha a diz antes do resto.
+    const owed =
+      studentId === lia
+        ? `A mensalidade de ${THIS_LABEL} está em aberto: se ele não vai pagar nem essa, cancele-a antes. `
+        : "";
     await expect(warning).toHaveText(
-      `Aluno afastado${open ? " com plano aberto" : ""}. ${fact} ${next}`,
+      `Aluno afastado${open ? " com plano aberto" : ""}. ${fact} ${owed}${next}`,
     );
     await expectNoHorizontalScroll(page);
   }
