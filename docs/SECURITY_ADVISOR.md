@@ -10,7 +10,7 @@ Aviso `anon_security_definer_function_executable`. Só o site público da academ
 - `public.public_app(p_slug text)`
 - `public.public_site(p_slug text)`
 
-## Funções abertas a quem entrou: 192
+## Funções abertas a quem entrou: 195
 
 Aviso `authenticated_security_definer_function_executable`. São as portas do app. Cada uma confere por dentro quem chamou, a academia e o papel, e tem teste negativo no pgTAP.
 
@@ -93,6 +93,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.my_payment_receipt(p_payment_id uuid)`
 - `public.my_platform_invoices(p_academy_id uuid)`
 - `public.my_platform_subscription(p_academy_id uuid)`
+- `public.my_push_devices(p_academy_slug text, p_endpoint text)`
 - `public.my_received_payments(p_academy_id uuid, p_on date)`
 - `public.my_support_messages(p_academy_id uuid)`
 - `public.never_came_students(p_academy_id uuid)`
@@ -135,10 +136,11 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.record_platform_payment(p_invoice_id uuid, p_amount_cents integer, p_paid_on date, p_method text, p_reference text, p_request_id uuid)`
 - `public.refresh_academy_alerts(p_academy_id uuid, p_force boolean)`
 - `public.refresh_graduation_alerts(p_academy_id uuid)`
-- `public.register_push_device(p_academy_slug text, p_endpoint text, p_p256dh text, p_auth text)`
+- `public.register_push_device(p_academy_slug text, p_endpoint text, p_p256dh text, p_auth text, p_device text)`
 - `public.reissue_owner_invitation(p_academy_id uuid, p_email text)`
 - `public.release_spam_lead(p_lead_id uuid)`
 - `public.remove_member(p_membership_id uuid)`
+- `public.remove_my_push_device(p_id uuid)`
 - `public.remove_no_class_days(p_academy_id uuid, p_id uuid)`
 - `public.remove_push_device(p_endpoint text, p_academy_slug text)`
 - `public.reopen_session(p_session_id uuid)`
@@ -180,6 +182,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.set_subscription_discount(p_academy_id uuid, p_discount_cents integer, p_discount_percent integer, p_until date, p_reason text)`
 - `public.set_subscription_terms(p_academy_id uuid, p_due_day integer, p_grace_days integer, p_notes text)`
 - `public.set_support_message_status(p_id uuid, p_status text)`
+- `public.settle_push_device(p_endpoint text)`
 - `public.snooze_alert(p_academy_id uuid, p_alert_id uuid, p_until date)`
 - `public.start_academy_pilot(p_academy_id uuid, p_until date, p_reason text)`
 - `public.start_invoice_search(p_academy_id uuid, p_search text, p_student_id uuid)`
@@ -207,7 +210,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.withdraw_announcement(p_academy_id uuid, p_id uuid, p_seen_at timestamp with time zone)`
 - `public.withdraw_student_message(p_id uuid)`
 
-## Tabelas com RLS e sem policy: 27
+## Tabelas com RLS e sem policy: 28
 
 Aviso `rls_enabled_no_policy`. Fechadas de propósito: ninguém lê nem grava pela API, só as funções do banco.
 
@@ -237,6 +240,7 @@ Aviso `rls_enabled_no_policy`. Fechadas de propósito: ninguém lê nem grava pe
 - `public.platform_subscriptions`
 - `public.public_rate_limits`
 - `public.push_devices`
+- `public.student_message_recipients`
 - `public.support_messages`
 
 ## Funções sem search_path fixo: 0

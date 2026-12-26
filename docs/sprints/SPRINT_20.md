@@ -66,13 +66,13 @@ O Next monta os metadados a cada link que aparece na tela. Agora eles só têm e
 
 # Sprints 20b e 20c: avisos no celular e recado para o aluno
 
-> 26/12/2026. Contrato: `docs/sprints/sprint-20/CONTRACT_20B.md`. O banco e o envio já estavam prontos; aqui entraram as telas, **sem migration nova**. **As escolhas A36 a A44 esperam a confirmação do fundador** (`docs/DECISIONS.md`). Nenhum aviso de verdade foi enviado.
+> 26/12/2026. Contrato: `docs/sprints/sprint-20/CONTRACT_20B.md`. O banco e o envio já estavam prontos; aqui entraram as telas. **As escolhas A20 a A49 esperam a confirmação do fundador** (`docs/DECISIONS.md`). Nenhum aviso de verdade foi enviado.
 
 ## O que existe
 | Tela | Quem | O que faz |
 |---|---|---|
 | Início do portal e Visão geral | Aluno, responsável e quem dá baixa, no aplicativo instalado | Convite **Ligar os avisos**. A pergunta do celular só vem depois do toque. "Agora não" vale para sempre naquele aparelho |
-| **Avisos no celular** (`/portal/<academia>/avisos` e `/app/<academia>/notices`) | A própria pessoa | Este aparelho (ligado, desligado, recusado com os passos do aparelho dela, sem aplicativo, iPhone velho, navegador sem avisos, sem resposta) e quais avisos quer, inclusive o e-mail |
+| **Avisos no celular** (`/portal/<academia>/avisos` e `/app/<academia>/notices`) | A própria pessoa | Este aparelho (ligado, desligado, recusado com os passos do aparelho dela, sem aplicativo, iPhone velho, navegador sem avisos, sem resposta) os outros aparelhos dela, com Desligar, e quais avisos quer, inclusive o e-mail |
 | **Configurações, Avisos no celular** | Dono e administrador | Liga e desliga cada aviso, com o que aparece na tela bloqueada. **Mensalidade em atraso** vem desligada e pede confirmação. Quantos alunos têm alguém que recebe, quem falta e o caminho para o link ou o convite |
 | **Quem atrasou** (`/app/<academia>/finance/overdue`) | Dono, financeiro e professor liberado | Um cartão por aluno: mês, quanto falta, há quantos dias, **Abrir WhatsApp** para a pessoa certa e **Receber** |
 | **Recado para o aluno**, na ficha | Dono, administrador e professor | Quem vai ler, escrever, os enviados e retirar. Separado de **Observações da equipe** |
@@ -85,7 +85,6 @@ O Next monta os metadados a cada link que aparece na tela. Agora eles só têm e
 Do aviso à mensagem pronta no WhatsApp: **2** (o aviso e **Abrir WhatsApp**). O terceiro é o de enviar.
 
 ## O que falta
-- **A lista dos outros aparelhos da pessoa** (pedida no item 2): o banco não a devolve, e fazer isso pede uma função nova. A tela mostra só este aparelho e diz a saída para um celular perdido: trocar a senha. Conferido: a troca encerra as outras sessões.
 - **Saber se o recado foi lido:** o banco não guarda.
 
 ## Quem já aceitou os termos
@@ -111,3 +110,20 @@ Capturas em `docs/sprints/sprint-20/captures-20b/`.
 
 ## Só o aparelho de verdade prova
 Os passos novos de `docs/sprints/sprint-20/PHONE_TEST.md`: a pergunta do iPhone e do Android, o aviso com o celular bloqueado, o ícone e o nome, o som do segundo aviso, onde o toque abre, e o silêncio depois de Sair. No teste do navegador, a permissão e o registro no Google são de mentira.
+
+## Depois da revisão das telas (26/12/2026)
+As migrations 2800 e 2900 foram corrigidas no lugar: ainda não estavam no `develop` nem na nuvem.
+
+| Achado | Como ficou |
+|---|---|
+| Entrar com outra conta sem "Sair" deixava os avisos da anterior chegando | O login encerra a sessão da outra conta naquele navegador, e abrir o app tira dela o aparelho (A45) |
+| "Recebe um aviso no celular" ignorava o que estava desligado | Conta a escolha da academia e a da pessoa |
+| Quem ganhava acesso depois lia os recados antigos | Só lê quem estava em "Quem vai ler" (A46). A exportação ganhou a coluna "Quem pode ler" |
+| Aberto pelo aviso, o recado não trazia a marca **Novo** | Traz |
+| Tabulação colada de uma planilha era recusada | Vira espaço |
+| O convite prometia avisos desligados, e aparecia em academia suspensa | Diz só o que chegaria (A49) |
+| A lista de quem atrasou podia cortar um aluno no meio | O corte é por aluno (A48) |
+| Ligado no aplicativo, a aba comum dizia "Primeiro, o aplicativo" | Mostra ligado e deixa desligar |
+| No iPad, os passos eram os do Mac | Os do iPad |
+| O foco do teclado se perdia depois da pergunta | Volta ao interruptor |
+| Faltava a lista de aparelhos | **Seus aparelhos ligados**, com Desligar (A47) |

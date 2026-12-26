@@ -1,4 +1,4 @@
-// Sprint 20b e 20c: avisos no celular e recado para o aluno (20270101002800 e 20270101002900, S1500 a S1567).
+// Sprint 20b e 20c: avisos no celular e recado para o aluno (20270101002800 e 20270101002900, S1500 a S1577).
 import { replaceInFunction } from "../lib/sabotage.mjs";
 
 export const sprint = "20b-avisos";
@@ -25,6 +25,9 @@ const inStaff = inside("private.notice_staff(uuid)");
 const inEnabled = inside("private.notice_enabled(uuid, text)");
 const inSetting = inside("public.set_notice_setting(uuid, text, boolean)");
 const inReadersOf = inside("public.student_message_readers(uuid)");
+const inSettle = inside("public.settle_push_device(text)");
+const inDevices = inside("public.my_push_devices(text, text)");
+const inRemoveListed = inside("public.remove_my_push_device(uuid)");
 const inReach = inside("public.notice_reach(uuid)");
 const inOverdue = inside("public.overdue_students(uuid)");
 const inWho = inside("private.notice_candidates(uuid, timestamp with time zone, boolean, boolean)");
@@ -273,7 +276,7 @@ export const sabotages = [
     "case when c.channel = 'email' then n.delivery_id end",
     "null::uuid",
   ),
-  inOverdue("S1564", "a lista corta sem avisar", "count(*) over () > 500", "false"),
+  inOverdue("S1564", "a lista corta sem avisar", "sai daqui.\n           v_more\n", "sai daqui.\n           false\n"),
   inSend(
     "S1565",
     "o erro conta que o aluno existe em outra academia",
@@ -290,6 +293,57 @@ export const sabotages = [
     "S1567",
     "ver quem lê conta que o aluno existe em outra academia",
     "or not private.is_academy_member(v_academy)",
+    "",
+  ),
+  // Os achados da revisão das telas.
+  inSettle(
+    "S1568",
+    "abrir com outra conta deixa o aparelho com a anterior",
+    "and d.user_id <> v_uid",
+    "and false",
+  ),
+  inSettle(
+    "S1569",
+    "entrar de novo perde o aparelho",
+    "set session_id = v_session",
+    "set session_id = d.session_id",
+  ),
+  inReadersOf(
+    "S1570",
+    "promete aviso que a academia desligou",
+    "private.notice_enabled(v_academy, 'student_message')",
+    "true",
+  ),
+  inReadersOf(
+    "S1571",
+    "promete aviso que a pessoa desligou",
+    "'student_message' = any (p.muted)",
+    "false",
+  ),
+  inPortal(
+    "S1572",
+    "quem ganhou acesso depois lê os recados antigos",
+    "c.message_id = m.id and c.user_id = (select auth.uid())",
+    "true",
+  ),
+  inWho("S1573", "quem ganhou acesso depois recebe o aviso", "and w.user_id = r.user_id", ""),
+  inOverdue("S1574", "a lista corta um aluno pela metade", "<= 500", "<= 499"),
+  inDevices(
+    "S1575",
+    "a pessoa vê o aparelho dos outros",
+    "where d.user_id = (select auth.uid())",
+    "where true",
+  ),
+  inRemoveListed(
+    "S1576",
+    "desliga o aparelho de outra pessoa, de longe",
+    "and d.user_id = (select auth.uid())",
+    "",
+  ),
+  inEraseAccounts(
+    "S1577",
+    "a exclusão da mãe deixa a lista do que ela podia ler",
+    "delete from public.student_message_recipients c where c.academy_id = p_academy_id and c.user_id = v_id;",
     "",
   ),
 ];

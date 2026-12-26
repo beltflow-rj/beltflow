@@ -69,6 +69,6 @@
 
 Para já deixar espaço na redação. Nada disto está no ar.
 - **Avisos no celular:** quem instalar o sistema pode ligar notificações, como "uma mensalidade vence em 2 dias", "não haverá aula" e "recado novo". Na tela bloqueada não aparece nome de criança nem valor. Para isso, o sistema guarda um código do aparelho, e o aviso passa pelo serviço de notificações do celular, da Apple ou do Google.
-- **Recado para o aluno:** o professor escreve um recado que o aluno, ou o responsável do menor, lê no sistema. É separado das anotações internas da equipe.
-- **Professor que registra pagamento:** o dono da academia pode liberar um professor para ver o que um aluno deve e registrar que ele pagou.
+- **Recado para o aluno:** o professor escreve um recado que o aluno, ou o responsável do menor, lê no sistema. Só lê quem estava na lista na hora do envio: quem ganha acesso depois não vê os antigos. É separado das anotações internas da equipe.
+- **Professor que registra pagamento:** o dono da academia pode liberar um professor para registrar que um aluno pagou. Esse professor passa a ver todos os alunos com mensalidade atrasada: o nome, o mês, quanto falta e o WhatsApp do aluno ou do responsável. Não vê planos, descontos nem totais. Quem não foi liberado não vê nada.
 - **Pagamento da assinatura da BeltFlow** pelas academias, por uma empresa de pagamentos (Stripe). Não passa dado de aluno.

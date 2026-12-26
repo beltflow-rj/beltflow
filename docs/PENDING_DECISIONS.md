@@ -92,6 +92,18 @@
 | 94 | **O recibo dele não diz quanto falta.** A tela diz a ele, na hora (PG13 e PG25) | Ele avisa quem pagou |
 | 95 | **O Caixa separa quanto cada pessoa recebeu,** por forma, e o de hoje avisa o que entrou com data de outro dia (PG7, PG19 e PG27) | É a conta do acerto |
 | 96 | **O administrador continua sem registrar pagamento,** e o selo de quem registra aparece para toda a equipe (PG10 e PG16) | Já era assim, e todos sabem a quem se pode pagar |
+| 97 | **O aplicativo de cada academia:** no iPhone, um só para aluno e equipe; no Android, dois links, porque um só impediria a segunda academia no mesmo celular. Ele se instala sempre pelo link da academia (A10, A11 e A14) | É o limite do celular, e não uma escolha de gosto |
+| 98 | **O dono aprova o nome e o ícone** antes de valer, e o antigo fica até ele aprovar o novo. A BeltFlow pode voltar ao ícone dela sem pedir (A12, A13, A16 e A17) | Trocar depois não muda em todo celular |
+| 99 | **Mensalidade atrasada, para o aluno, vem desligada.** Ligada, avisa uma vez, do 3º ao 7º dia. Para quem dá baixa, vem ligada: um aviso por dia, só com atraso novo (A20, A21 e A40) | Dá dois dias para registrar o pagamento antes de cobrar |
+| 100 | **Os avisos saem das 9h às 19h30,** e o que não chegou até as 20h é descartado (A22 e A23) | Senão, um celular religado de madrugada apitaria. Custo: quem ficou sem internet só vê no aplicativo |
+| 101 | **O professor que você liberou para receber vê, de uma vez, todos os alunos que atrasaram na academia:** nome, mês, quanto falta e WhatsApp. O administrador não recebe esse aviso (A34, A35 e A48) | Foi o seu pedido. Tirar a permissão fecha a lista na hora |
+| 102 | **Em Quem atrasou, com mais de um mês em aberto, a mensagem é do app** e lista todos os meses. Abrir o WhatsApp ali não marca contato em Ações (A38 e A39) | O texto da academia só tem lugar para um valor |
+| 103 | **Recado para o aluno:** até 500 letras e 5 por dia, com o nome de quem escreveu. Não se edita, só se retira, e o professor retira só o dele (A30 a A32) | A família precisa saber quem falou |
+| 104 | **Só lê um recado quem estava na lista na hora do envio.** Quem ganha acesso depois não vê os antigos, nem o aluno que fez 18 anos (A46). A equipe não vê se foi lido (A42) | A lista que aparece antes de enviar tem de valer |
+| 105 | **O convite para ligar os avisos só aparece no aplicativo instalado,** diz só o que chegaria, e "Agora não" vale para sempre naquele aparelho (A36, A43 e A49) | Insistir irrita |
+| 106 | **Cada pessoa vê os aparelhos dela e desliga qualquer um,** até 5. Sair, trocar a senha ou entrar com outra conta também desliga (A24, A25, A45 e A47) | Serve para celular perdido e para o tablet da academia |
+| 107 | **E-mail de reserva:** até 40 por dia, só mensalidade e dia sem aula, para quem não ligou nenhum aparelho, com um botão para parar (A28 e A29). Ele não pede toque nenhum antes: é pergunta para o advogado (A44) | Os 100 gratuitos do dia são também os do cadastro e da senha |
+| 108 | **Bastidor:** quem dispara os avisos é o Supabase, a cada 5 minutos, sem biblioteca nova, e o registro some em 60 dias (A15, A26, A27, A33 e A41) | Funciona também no plano gratuito |
 
 ## Como os dados reais são cuidados
 

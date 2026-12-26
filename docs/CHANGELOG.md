@@ -1,7 +1,7 @@
 # Changelog
 
 ## Não lançado — Sprints 20b e 20c: avisos no celular e recado para o aluno (telas)
-> 26/12/2026. Relatório: `docs/sprints/SPRINT_20.md`. Escolhas A36 a A44 em `docs/DECISIONS.md`. Sem migration nova.
+> 26/12/2026. Relatório: `docs/sprints/SPRINT_20.md`. Escolhas A36 a A49 em `docs/DECISIONS.md`.
 ### Adicionado
 - **Ligar os avisos,** no Início do portal e na Visão geral de quem dá baixa, só no aplicativo instalado. O celular só pergunta depois do toque.
 - **Avisos no celular:** cada pessoa escolhe quais quer, liga e desliga o aparelho em que está e religa o e-mail. No fim do portal e em Minha conta.
@@ -13,7 +13,9 @@
 - **Equipe, Registra pagamentos:** o texto diz que o professor passa a ver quem atrasou na academia inteira.
 - **Termos do portal:** versão provisória 5, com o que os avisos guardam e por onde passam.
 - **Observações** da ficha viraram **Observações da equipe**, com "O aluno nunca vê".
-- **Sair** desliga os avisos daquele aparelho.
+- **Sair** desliga os avisos daquele aparelho. **Entrar com outra conta** também desliga os da anterior.
+- **Recado para o aluno:** só lê quem estava em "Quem vai ler" na hora do envio.
+- **Avisos no celular:** a lista dos aparelhos da pessoa, com Desligar.
 
 ## Não lançado — Sprints 20b e 20c: avisos no celular e recado para o aluno (banco e envio)
 > 26/12/2026. Contrato: `docs/sprints/sprint-20/CONTRACT_20B.md`. Migrations `20270101002800` e `20270101002900`. **Sem as chaves, tudo fica desligado.**

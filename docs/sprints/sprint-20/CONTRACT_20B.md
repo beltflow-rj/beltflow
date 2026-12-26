@@ -23,8 +23,11 @@ O título é o nome da academia. O texto nunca traz nome de pessoa, valor nem o 
 ### Qualquer pessoa ligada à academia (equipe ou portal)
 | Função | Devolve | Erros |
 |---|---|---|
-| `register_push_device(p_academy_slug, p_endpoint, p_p256dh, p_auth)` | nada. Repetir atualiza | `not_found` (sem ligação com a academia), `push_device_invalid`, `rate_limited` |
+| `register_push_device(p_academy_slug, p_endpoint, p_p256dh, p_auth, p_device = 'other')` | nada. Repetir atualiza. `p_device`: `iphone`, `ipad`, `android`, `computer` ou `other` | `not_found` (sem ligação com a academia), `push_device_invalid`, `rate_limited` |
 | `push_device_status(p_academy_slug, p_endpoint)` | verdadeiro se este aparelho está ligado para esta pessoa | `not_found` |
+| `settle_push_device(p_endpoint)` | nada. O aparelho passa a ser só da conta conectada: os de outra conta com este endereço saem, em toda academia. Não liga nada | |
+| `my_push_devices(p_academy_slug, p_endpoint = null)` | os aparelhos ligados dela: `id`, `device`, `created_at`, `is_current`. **Nunca o endereço** | `not_found` |
+| `remove_my_push_device(p_id)` | nada. Só apaga o que é dela | |
 | `remove_push_device(p_endpoint, p_academy_slug = null)` | nada. Sem academia, desliga em todas | |
 | `my_notice_preferences(p_academy_slug)` | `kind`, `academy_on`, `wanted`: só os avisos que servem para ela, e `email` no portal | `not_found` |
 | `set_notice_preference(p_academy_slug, p_kind, p_wanted)` | nada. Vale na hora, também na academia suspensa | `not_found`, `notice_kind_invalid` |
@@ -37,22 +40,24 @@ O título é o nome da academia. O texto nunca traz nome de pessoa, valor nem o 
 | `notice_reach(p_academy_id)` | uma linha por aluno e por quem lê por ele: `student_id`, `student_name`, `reader_name`, `relation` (`self`, `guardian`), `state` (`app`: recebe no celular; `account`: tem conta, sem aparelho; `no_account`) | |
 
 ### Dono, financeiro e professor com a marca
-`overdue_students(p_academy_id)`: até 500 mensalidades vencidas, da mais antiga: `student_id`, `student_name`, `invoice_id`, `competence`, `balance_cents`, `due_on`, `contact_target` (`student`, `guardian`), `contact_name`, `contact_phone`, `contact_blocked` (`opt_out`, `no_phone`, `no_legal_guardian` ou nulo) e `has_more`, igual em todas as linhas: verdadeiro quando há mais de 500. **A tela tem de avisar:** "Há mais mensalidades em atraso. Estas são as 500 mais antigas." Uma linha por mês devido. Sem totais, caixa, planos nem descontos. O contato segue a regra das Ações. O administrador não chama: ele já lê o Financeiro.
+`overdue_students(p_academy_id)`: até 500 mensalidades vencidas, da mais antiga: `student_id`, `student_name`, `invoice_id`, `competence`, `balance_cents`, `due_on`, `contact_target` (`student`, `guardian`), `contact_name`, `contact_phone`, `contact_blocked` (`opt_out`, `no_phone`, `no_legal_guardian` ou nulo) e `has_more`, igual em todas as linhas: verdadeiro quando há mais de 500. **A tela tem de avisar:** "Há mais mensalidades em atraso. Estas são as 500 mais antigas." O corte é por aluno: quem aparece vem com **todas** as mensalidades dele. Uma linha por mês devido. Sem totais, caixa, planos nem descontos. O contato segue a regra das Ações. O administrador não chama: ele já lê o Financeiro.
 
 ### Recado para o aluno (20c)
 Tabela `student_messages`: `id`, `student_id`, `body` (1 a 500), `created_by`, `created_at`, `withdrawn_at`, `withdrawn_by`. Leem: dono, administrador e professor. O financeiro não.
 
+**Quem lê um recado é quem estava em "Quem vai ler" na hora do envio** (tabela fechada `student_message_recipients`), e só enquanto a regra do portal também deixar. O segundo responsável conferido depois, ou o aluno que fez 18 anos, não vê os antigos. O aviso no celular segue a mesma lista.
+
 | Função | Quem | Devolve | Erros |
 |---|---|---|---|
-| `student_message_readers(p_student_id)` | dono, administrador, professor | `reader_name`, `relation`, `has_app` | `not_found` |
+| `student_message_readers(p_student_id)` | dono, administrador, professor | `reader_name`, `relation`, `has_app` (aparelho ligado, a academia usa este aviso e a pessoa não o desligou) | `not_found` |
 | `send_student_message(p_student_id, p_body)` | os mesmos | `uuid`. O mesmo texto de novo em 10 minutos devolve o que já existe | `not_found`, `student_message_invalid`, `student_message_no_reader`, `student_message_limit` (5 por aluno por dia), `rate_limited` (60 por hora por pessoa) |
 | `withdraw_student_message(p_id)` | quem escreveu, dono, administrador | nada | `not_found` |
-| `portal_student_messages(p_academy_slug, p_student_id)` | quem vê o aluno no portal | os 50 últimos: `id`, `body`, `author_name`, `created_at` | `not_found` |
+| `portal_student_messages(p_academy_slug, p_student_id)` | quem vê o aluno no portal | os 50 últimos que esta conta pode ler: `id`, `body`, `author_name`, `created_at` | `not_found` |
 
 ## 3. O que as telas farão
 1. **Permitir avisos** só depois de um toque num botão: o iPhone exige. Sem o aplicativo na tela inicial, o iPhone não oferece avisos: mostrar o "Baixe o aplicativo".
 2. Inscrever com `userVisibleOnly: true` e a chave `NEXT_PUBLIC_VAPID_PUBLIC_KEY`. **Sem a chave, não mostrar o botão.**
-3. Ao abrir o aplicativo, chamar `push_device_status`. Deu falso: o botão aparece desligado. Nunca ligar de novo sem o toque.
+3. Ao abrir o aplicativo, chamar `push_device_status`. Deu falso: o botão aparece desligado. Nunca ligar de novo sem o toque. Antes, `settle_push_device`: outra conta pode ter entrado sem o "Sair" da anterior. O login também encerra a sessão da outra conta, e só ela (`src/lib/auth/previous-session.ts`).
 4. **Sair da conta:** chamar `remove_push_device` e `subscription.unsubscribe()` antes. Se falhar, não faz mal: o aparelho vale só enquanto a sessão que o ligou existir.
 5. `public/sw.js` (da 20a) ganha dois ouvintes. O aviso chega como `{ title, body, url, tag }`:
 ```js
