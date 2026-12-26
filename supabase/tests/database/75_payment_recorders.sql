@@ -3,7 +3,7 @@
 --   A. grants; B. a marca; C. sem a marca, nada; D. achar o que receber; E. registrar; F. o que ele recebeu; G. recibo;
 --   H. o que continua fechado; I. a marca desligada no meio; J. outra academia; K. Histórico; L. academia suspensa.
 begin;
-select plan(113);
+select plan(115);
 
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'receber.dono@beltflow.test');
 select tests.create_user('22222222-2222-4222-8222-222222222222', 'receber.dono.b@beltflow.test');
@@ -43,10 +43,15 @@ from (values (1, 'Mariana Souza', 'active'), (2, 'Ana Beatriz D’Ávila', 'acti
              (5, 'Paga Em Dia', 'active'), (6, 'Mariana Da B', 'active')) v (n, nm, st);
 insert into public.students (id, academy_id, full_name, birth_date, status, registration_number, data_notice_version)
 select pg_temp.student(n), pg_temp.a(), 'Bruno Aluno' || chr(45 + n), '1990-01-01', 'active', n + 100, 'v1' from generate_series(20, 31) n;
+-- Uma Carla na A e dez na B; e a avó da Mariana, com o mesmo sobrenome dela.
+insert into public.students (id, academy_id, full_name, birth_date, status, registration_number, data_notice_version)
+select pg_temp.student(n), case when n = 40 then pg_temp.a() else pg_temp.b() end, 'Carla ' || chr(25 + n), '1990-01-01', 'active', n + 100, 'v1' from generate_series(40, 50) n;
 insert into public.guardians (id, academy_id, full_name, phone, profile_id) values
+  ('6a000000-0000-4000-8000-000000000002', pg_temp.a(), 'Avó Souza', '21911110002', null),
   ('6a000000-0000-4000-8000-000000000001', pg_temp.a(), 'Conceição Lima', '21911110001', null),
   ('6a000000-0000-4000-8000-000000000003', pg_temp.a(), 'Professor Pai', '21911110003', '33333333-3333-4333-8333-333333333333');
 insert into public.student_guardians (academy_id, student_id, guardian_id, relationship, is_legal_guardian) values
+  (pg_temp.a(), pg_temp.student(1), '6a000000-0000-4000-8000-000000000002', 'grandparent', false),
   (pg_temp.a(), pg_temp.student(1), '6a000000-0000-4000-8000-000000000001', 'mother', true),
   (pg_temp.a(), pg_temp.student(3), '6a000000-0000-4000-8000-000000000003', 'father', true);
 insert into public.membership_plans (id, academy_id, name, amount_cents) values
@@ -136,6 +141,8 @@ select is(pg_temp.find(q), e, 'D3: ' || l) from (values
   ('101', 'Mariana Souza', 'pela matrícula'), (' #101 ', 'Mariana Souza', 'com o sinal da matrícula'), ('1', 'nada', 'e só a exata'),
   ('saiu devendo', 'Saiu Devendo', 'quem saiu e ainda deve'), ('paga em dia', 'Paga Em Dia', 'quem está com a do mês em aberto'),
   ('%%% mar_ana', 'nada', 'os sinais da busca do banco não valem'), ('mariana da b', 'nada', 'ninguém de outra academia'),
+  ('souza', 'Mariana Souza', 'achou pelo nome do aluno: não cita a avó, que tem o mesmo sobrenome'),
+  ('carla', 'nada', 'as dez Carlas da outra academia não contam no limite de 10'),
   ('bruno alunoa', 'Bruno AlunoA', 'com mais uma palavra, um só')) v (q, e, l);
 select throws_ok(format('select * from public.find_open_invoices(pg_temp.a(), %L)', q), 'P0001', 'invoice_search_short', 'D4: busca curta demais: ' || coalesce(q, 'vazia'))
 from unnest(array[null, '', 'an', 'a b c', '%%%', '12 an']) q;

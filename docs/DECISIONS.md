@@ -933,7 +933,7 @@ T1 a T6 já estão aprovadas (`docs/sprints/SPRINT_19_PLAN.md`). Estas são as q
 | Z8 | A experimental aparece de hoje a 3 dias atrás | É o prazo da chamada. O professor não precisa de mais |
 
 ## Pagamentos: professor que dá baixa (Sprint 19c)
-Pedido do fundador em 26/12/2026: "dono, financeiro e também os professores que o dono liberar". Muda a D-S5-5, em que o professor não vê dinheiro nenhum. PG1 a PG3 ficam com quem escreveu o plano (`docs/sprints/SPRINT_19_PLAN.md`, 19c). Estas foram tomadas ao construir o banco, sem o fundador; **a confirmar**:
+Pedido do fundador em 26/12/2026: "dono, financeiro e também os professores que o dono liberar". Muda a D-S5-5, em que o professor não vê dinheiro nenhum. Os números PG1 a PG3 ficam reservados para o que ele responder sobre o plano. Estas foram tomadas ao construir o banco, sem o fundador; **a confirmar**:
 
 | # | Decisão | Por quê |
 |---|---|---|
