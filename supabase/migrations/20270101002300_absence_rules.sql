@@ -701,27 +701,43 @@ begin
     end loop;
   end if;
 
-  -- Próximo horário: as próximas duas semanas da grade das turmas com matrícula vigente na data,
-  -- sem as aulas canceladas nem os dias sem aula, a partir de agora (hora local da academia). Numa parada, as duas
-  -- semanas contam do fim dela.
-  select c.name, d.on_date, sch.starts_at, sch.duration_minutes into v_class
-  from public.class_enrollments e
-  join public.classes c on c.id = e.class_id and c.academy_id = e.academy_id and c.archived_at is null
-  join public.class_schedules sch on sch.class_id = c.id and sch.academy_id = c.academy_id and sch.active
-  cross join lateral (select (v_today + k)::date as on_date from generate_series(0, 13 + coalesce(v_off_until - v_today, 0)) k) d
-  where e.student_id = v_s.id and e.academy_id = v_academy
-    and extract(dow from d.on_date)::integer = sch.weekday
-    and e.starts_on <= d.on_date and (e.ends_on is null or e.ends_on >= d.on_date)
-    and d.on_date + sch.starts_at > v_now
-    and not exists (select 1 from public.class_sessions cs
-                    where cs.class_id = c.id and cs.session_date = d.on_date and cs.schedule_id = sch.id
-                      and cs.status = 'cancelled')
-    and not private.class_off_on(v_academy, c.id, d.on_date)
-  order by d.on_date + sch.starts_at, c.name
-  limit 1;
+  -- Próximo horário: a grade das turmas com matrícula vigente na data, sem as aulas canceladas nem os dias sem aula, a
+  -- partir de agora (hora local da academia). Duas semanas de cada vez: passa para as seguintes só se um dia sem aula
+  -- tirou algum horário destas, e até 18 semanas, para dois recessos inteiros caberem.
+  for v_block in 0..8 loop
+    select c.name, d.on_date, sch.starts_at, sch.duration_minutes into v_class
+    from public.class_enrollments e
+    join public.classes c on c.id = e.class_id and c.academy_id = e.academy_id and c.archived_at is null
+    join public.class_schedules sch on sch.class_id = c.id and sch.academy_id = c.academy_id and sch.active
+    cross join lateral (select (v_today + v_block * 14 + k)::date as on_date from generate_series(0, 13) k) d
+    where e.student_id = v_s.id and e.academy_id = v_academy
+      and extract(dow from d.on_date)::integer = sch.weekday
+      and e.starts_on <= d.on_date and (e.ends_on is null or e.ends_on >= d.on_date)
+      and d.on_date + sch.starts_at > v_now
+      and not exists (select 1 from public.class_sessions cs
+                      where cs.class_id = c.id and cs.session_date = d.on_date and cs.schedule_id = sch.id
+                        and cs.status = 'cancelled')
+      and not private.class_off_on(v_academy, c.id, d.on_date)
+    order by d.on_date + sch.starts_at, c.name
+    limit 1;
+    exit when found or not exists (
+      select 1 from public.class_enrollments e
+      join public.classes c on c.id = e.class_id and c.academy_id = e.academy_id and c.archived_at is null
+      join public.class_schedules sch on sch.class_id = c.id and sch.academy_id = c.academy_id and sch.active
+      cross join lateral (select (v_today + v_block * 14 + k)::date as on_date from generate_series(0, 13) k) d
+      where e.student_id = v_s.id and e.academy_id = v_academy and extract(dow from d.on_date)::integer = sch.weekday
+        and e.starts_on <= d.on_date and (e.ends_on is null or e.ends_on >= d.on_date)
+        and private.class_off_on(v_academy, c.id, d.on_date));
+  end loop;
 
-  -- A parada que só começa depois da próxima aula ainda não é notícia.
-  if v_class.on_date < v_off_from then v_off_from := null; v_off_until := null; end if;
+  -- A parada que só começa depois da próxima aula ainda não é notícia. Com recessos seguidos e folga entre eles (o fim de
+  -- semana), a parada vai até o último dia sem aula antes dela.
+  if v_class.on_date < v_off_from then
+    v_off_from := null;
+    v_off_until := null;
+  elsif v_off_from is not null and v_class.on_date is not null then
+    v_off_until := (select max(o.day) from unnest(v_off) o (day) where o.day < v_class.on_date);
+  end if;
 
   -- Mensalidade em aberto (ou parcial) de vencimento mais próximo; as vencidas vêm primeiro.
   select * into v_inv from public.invoices i

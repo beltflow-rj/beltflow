@@ -42,8 +42,26 @@ export const sabotages = [
   inPortal(
     "S1257",
     "recesso de mais de duas semanas: nenhum treino",
-    "13 + coalesce(v_off_until - v_today, 0)",
-    "13",
+    "for v_block in 0..8 loop",
+    "for v_block in 0..0 loop",
+  ),
+  inPortal(
+    "S1351",
+    "a procura não tem teto",
+    "for v_block in 0..8 loop",
+    "for v_block in 0..80 loop",
+  ),
+  inPortal(
+    "S1352",
+    "a parada com folga no meio só diz a primeira semana",
+    "elsif v_off_from is not null and v_class.on_date is not null then",
+    "elsif false then",
+  ),
+  inPortal(
+    "S1353",
+    "a procura para com a grade ainda parada",
+    "exit when found or not exists (",
+    "exit when found or true or not exists (",
   ),
   inPortal(
     "S1258",
@@ -55,8 +73,8 @@ export const sabotages = [
   inPortal(
     "S1260",
     "avisa a parada que ainda está longe",
-    "if v_class.on_date < v_off_from then",
-    "if false then",
+    "v_off_from := null;\n    v_off_until := null;",
+    "null;",
   ),
   [
     "S1261 o visitante abre o portal",

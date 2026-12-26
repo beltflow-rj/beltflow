@@ -3,7 +3,7 @@
 -- 72 horas do professor está nos arquivos 14 (parte E) e 52 (C22 a C25).
 --   A. grants; B. portal; C. experimental do dia; D. novas matrículas e saídas; E. quem faltou a todas.
 begin;
-select plan(71);
+select plan(74);
 
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'leituras.dono@beltflow.test');
 select tests.create_user('22222222-2222-4222-8222-222222222222', 'leituras.dono.b@beltflow.test');
@@ -88,6 +88,20 @@ select is(pg_temp.portal(1), 'Adultos 2', 'B9: a parada que começa depois do pr
 delete from public.no_class_periods;
 select pg_temp.period(0, 59);
 select is(pg_temp.portal(1), 'Adultos 65 sem aula 0 a 59', 'B10: num recesso de 60 dias, o próximo treino é o da volta');
+delete from public.no_class_periods;
+-- Três semanas paradas, um registro por semana, sem o fim de semana: a aula é a da quarta semana.
+select pg_temp.period(1, 5);
+select pg_temp.period(8, 12);
+select pg_temp.period(15, 19);
+select is(pg_temp.portal(1), 'Adultos 23 sem aula 1 a 19', 'B21: recessos seguidos, com folga entre eles: o próximo treino é o de depois do último');
+delete from public.no_class_periods;
+select pg_temp.period(n * 7 + 1, n * 7 + 5, '{1}') from generate_series(0, 2) n;
+select is(pg_temp.portal(1) || ' | ' || pg_temp.portal(2), 'Adultos 23 sem aula 1 a 19 | Noite 3', 'B22: também quando só a turma dele para');
+delete from public.no_class_periods;
+select pg_temp.period(0, 59);
+select pg_temp.period(60, 119);
+select pg_temp.period(120, 179);
+select is(pg_temp.portal(1), 'nenhuma sem aula 0 a 179', 'B23: a procura tem um teto: depois de 18 semanas paradas, não anuncia nada');
 delete from public.no_class_periods;
 select pg_temp.period(1, 3);
 insert into public.class_sessions (academy_id, class_id, schedule_id, session_date, starts_at, duration_minutes)
