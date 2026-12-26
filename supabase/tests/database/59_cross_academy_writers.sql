@@ -265,6 +265,8 @@ insert into tested_elsewhere values
   -- Só da plataforma (require_platform_admin ou is_platform_admin): o teste é a conta comum recusada.
   ('platform_save_academy_app_look', '78_academy_app'), ('platform_submit_academy_app_look', '78_academy_app'),
   ('platform_withdraw_academy_app_look', '78_academy_app'), ('publish_platform_contract', '79_subscription_contract'),
+  ('add_platform_customization', '80_platform_invoices'), ('remove_platform_customization', '80_platform_invoices'),
+  ('set_platform_invoice_emails', '80_platform_invoices'),
   ('start_academy_pilot', '49_platform_billing_review'), ('reissue_owner_invitation', '55_access_and_invites'),
   ('create_academy', '03_roles'), ('generate_platform_invoices', '39_platform_billing'),
   ('platform_archive_championship', '36_championships'), ('platform_save_academy_site', '31_crm_site'),

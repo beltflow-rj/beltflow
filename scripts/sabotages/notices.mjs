@@ -217,8 +217,8 @@ export const sabotages = [
   inRound(
     "S1552",
     "o limite de e-mails do dia não conta o que já saiu",
-    "p_email_limit - count(distinct n.delivery_id)",
-    "p_email_limit - 0 * count(distinct n.delivery_id)",
+    "p_email_limit - private.service_emails_today(v_now)",
+    "p_email_limit - 0 * private.service_emails_today(v_now)",
   ),
   inReport(
     "S1553",
@@ -261,10 +261,10 @@ export const sabotages = [
   inRound(
     "S1561",
     "um lote leva mais e-mails do que cabem no tempo",
-    "least(p_email_limit - count(distinct n.delivery_id), 5)",
-    "least(p_email_limit - count(distinct n.delivery_id), 50)",
+    "least(p_email_limit - private.service_emails_today(v_now), 5)",
+    "least(p_email_limit - private.service_emails_today(v_now), 50)",
   ),
-  inRound(
+  inside("private.service_emails_today(timestamptz)")(
     "S1562",
     "a reserva não usada gasta o limite",
     "and n.status <> 'retry' and n.claimed_at",

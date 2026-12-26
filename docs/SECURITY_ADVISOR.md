@@ -1,6 +1,6 @@
 # O que o Security Advisor do Supabase deve mostrar
 
-> **Arquivo gerado**, não edite à mão: `node scripts/security-advisor.mjs --write`, com o banco local em dia. Banco até a migration `20270101003000`.
+> **Arquivo gerado**, não edite à mão: `node scripts/security-advisor.mjs --write`, com o banco local em dia. Banco até a migration `20270101003300`.
 > **Para que serve:** no dia da subida, o painel lista mais de cem avisos. Quase todos são o desenho do app. O que importa é um nome **fora** desta lista. Como comparar: `docs/CLOUD_RUNBOOK.md`, passo 2.6.
 
 ## Função aberta a quem não entrou: 2
@@ -10,7 +10,7 @@ Aviso `anon_security_definer_function_executable`. Só o site público da academ
 - `public.public_app(p_slug text)`
 - `public.public_site(p_slug text)`
 
-## Funções abertas a quem entrou: 202
+## Funções abertas a quem entrou: 206
 
 Aviso `authenticated_security_definer_function_executable`. São as portas do app. Cada uma confere por dentro quem chamou, a academia e o papel, e tem teste negativo no pgTAP.
 
@@ -26,6 +26,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.act_on_alert(p_academy_id uuid, p_alert_id uuid, p_channel text, p_outcome text, p_note text)`
 - `public.add_lead_event(p_lead_id uuid, p_kind text, p_channel text, p_outcome text, p_note text)`
 - `public.add_no_class_days(p_academy_id uuid, p_starts_on date, p_ends_on date, p_class_ids uuid[], p_reason text)`
+- `public.add_platform_customization(p_academy_id uuid)`
 - `public.add_student_note(p_student_id uuid, p_body text)`
 - `public.alert_counts(p_academy_id uuid)`
 - `public.alert_history(p_academy_id uuid, p_alert_id uuid)`
@@ -115,6 +116,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.platform_archive_championship(p_championship_id uuid)`
 - `public.platform_billing_summary(p_today date)`
 - `public.platform_contract_overview()`
+- `public.platform_invoice_run_status()`
 - `public.platform_owner_invitations()`
 - `public.platform_save_academy_app_look(p_slug text, p_short_name text, p_app_name text, p_color text, p_icon_set uuid)`
 - `public.platform_save_academy_site(p_slug text, p_headline text, p_about text, p_address_line text, p_whatsapp text, p_instagram text, p_contact_email text, p_logo_path text, p_privacy_text_version text)`
@@ -149,6 +151,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.remove_member(p_membership_id uuid)`
 - `public.remove_my_push_device(p_id uuid)`
 - `public.remove_no_class_days(p_academy_id uuid, p_id uuid)`
+- `public.remove_platform_customization(p_academy_id uuid, p_reason text)`
 - `public.remove_push_device(p_endpoint text, p_academy_slug text)`
 - `public.reopen_session(p_session_id uuid)`
 - `public.reverse_payment(p_payment_id uuid, p_reason text)`
@@ -182,6 +185,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.set_payment_recorder(p_membership_id uuid, p_allowed boolean)`
 - `public.set_plan_archived(p_plan_id uuid, p_archived boolean)`
 - `public.set_planned_absence(p_student_id uuid, p_away_until date)`
+- `public.set_platform_invoice_emails(p_academy_id uuid, p_enabled boolean)`
 - `public.set_session_instructor(p_session_id uuid, p_instructor_id uuid)`
 - `public.set_site_published(p_academy_id uuid, p_published boolean)`
 - `public.set_student_archived(p_student_id uuid, p_archived boolean)`
@@ -217,7 +221,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.withdraw_announcement(p_academy_id uuid, p_id uuid, p_seen_at timestamp with time zone)`
 - `public.withdraw_student_message(p_id uuid)`
 
-## Tabelas com RLS e sem policy: 30
+## Tabelas com RLS e sem policy: 33
 
 Aviso `rls_enabled_no_policy`. Fechadas de propósito: ninguém lê nem grava pela API, só as funções do banco.
 
@@ -241,6 +245,9 @@ Aviso `rls_enabled_no_policy`. Fechadas de propósito: ninguém lê nem grava pe
 - `public.platform_admins`
 - `public.platform_contract_acceptances`
 - `public.platform_contract_versions`
+- `public.platform_invoice_emails`
+- `public.platform_invoice_extras`
+- `public.platform_invoice_runs`
 - `public.platform_invoices`
 - `public.platform_payments`
 - `public.platform_plans`

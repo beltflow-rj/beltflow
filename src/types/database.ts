@@ -1395,6 +1395,90 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"platform_invoice_emails": {
+                  Row: {
+                    "academy_id": string,"attempts": number,"claimed_at": string,"finished_at": string | null,"id": string,"invoice_id": string,"kind": string,"next_try_at": string | null,"status": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"attempts"?: number,"claimed_at": string,"finished_at"?: string | null,"id"?: string,"invoice_id": string,"kind": string,"next_try_at"?: string | null,"status"?: string,"user_id": string
+                  }
+                  Update: {
+                    "academy_id"?: string,"attempts"?: number,"claimed_at"?: string,"finished_at"?: string | null,"id"?: string,"invoice_id"?: string,"kind"?: string,"next_try_at"?: string | null,"status"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "platform_invoice_emails_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: false
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "platform_invoice_emails_invoice_fk"
+      columns: ["academy_id","invoice_id"]
+isOneToOne: false
+      referencedRelation: "platform_invoices"
+      referencedColumns: ["academy_id","id"]
+    },{
+      foreignKeyName: "platform_invoice_emails_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"platform_invoice_extras": {
+                  Row: {
+                    "academy_id": string,"amount_cents": number,"created_at": string,"created_by": string | null,"description": string,"id": string,"invoice_id": string | null,"withdraw_reason": string | null,"withdrawn_at": string | null,"withdrawn_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"amount_cents": number,"created_at"?: string,"created_by"?: string | null,"description": string,"id"?: string,"invoice_id"?: string | null,"withdraw_reason"?: string | null,"withdrawn_at"?: string | null,"withdrawn_by"?: string | null
+                  }
+                  Update: {
+                    "academy_id"?: string,"amount_cents"?: number,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"invoice_id"?: string | null,"withdraw_reason"?: string | null,"withdrawn_at"?: string | null,"withdrawn_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "platform_invoice_extras_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: false
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "platform_invoice_extras_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "platform_invoice_extras_invoice_fk"
+      columns: ["academy_id","invoice_id"]
+isOneToOne: false
+      referencedRelation: "platform_invoices"
+      referencedColumns: ["academy_id","id"]
+    },{
+      foreignKeyName: "platform_invoice_extras_withdrawn_by_fkey"
+      columns: ["withdrawn_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"platform_invoice_runs": {
+                  Row: {
+                    "created_count": number | null,"error_code": string | null,"id": number,"ran_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_count"?: number | null,"error_code"?: string | null,"id"?: never,"ran_at"?: string
+                  }
+                  Update: {
+                    "created_count"?: number | null,"error_code"?: string | null,"id"?: never,"ran_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"platform_invoices": {
                   Row: {
                     "academy_id": string,"amount_cents": number,"cancel_reason": string | null,"created_at": string,"created_by": string | null,"due_on": string,"id": string,"period": string,"status": string
@@ -1515,14 +1599,14 @@ isOneToOne: false
                   ]
                 },"platform_subscriptions": {
                   Row: {
-                    "academy_id": string,"billing_starts_on": string | null,"discount_cents": number | null,"discount_percent": number | null,"discount_until": string | null,"due_day": number,"grace_days": number,"notes": string | null,"pilot_until": string | null,"plan_id": string,"price_cents": number,"started_on": string,"stored_status": string,"suspended_reason": string | null,"trial_ends_on": string | null,"updated_at": string,"updated_by": string | null
+                    "academy_id": string,"billing_starts_on": string | null,"discount_cents": number | null,"discount_percent": number | null,"discount_until": string | null,"due_day": number,"grace_days": number,"invoice_emails": boolean,"notes": string | null,"pilot_until": string | null,"plan_id": string,"price_cents": number,"started_on": string,"stored_status": string,"suspended_reason": string | null,"trial_ends_on": string | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "academy_id": string,"billing_starts_on"?: string | null,"discount_cents"?: number | null,"discount_percent"?: number | null,"discount_until"?: string | null,"due_day": number,"grace_days"?: number,"notes"?: string | null,"pilot_until"?: string | null,"plan_id": string,"price_cents": number,"started_on": string,"stored_status": string,"suspended_reason"?: string | null,"trial_ends_on"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "academy_id": string,"billing_starts_on"?: string | null,"discount_cents"?: number | null,"discount_percent"?: number | null,"discount_until"?: string | null,"due_day": number,"grace_days"?: number,"invoice_emails"?: boolean,"notes"?: string | null,"pilot_until"?: string | null,"plan_id": string,"price_cents": number,"started_on": string,"stored_status": string,"suspended_reason"?: string | null,"trial_ends_on"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "academy_id"?: string,"billing_starts_on"?: string | null,"discount_cents"?: number | null,"discount_percent"?: number | null,"discount_until"?: string | null,"due_day"?: number,"grace_days"?: number,"notes"?: string | null,"pilot_until"?: string | null,"plan_id"?: string,"price_cents"?: number,"started_on"?: string,"stored_status"?: string,"suspended_reason"?: string | null,"trial_ends_on"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "academy_id"?: string,"billing_starts_on"?: string | null,"discount_cents"?: number | null,"discount_percent"?: number | null,"discount_until"?: string | null,"due_day"?: number,"grace_days"?: number,"invoice_emails"?: boolean,"notes"?: string | null,"pilot_until"?: string | null,"plan_id"?: string,"price_cents"?: number,"started_on"?: string,"stored_status"?: string,"suspended_reason"?: string | null,"trial_ends_on"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -2137,6 +2221,9 @@ isOneToOne: false
 "add_no_class_days":
 { Args: { "p_academy_id": string,"p_class_ids"?: (string)[],"p_ends_on": string,"p_reason"?: string,"p_starts_on": string }; Returns: string
                            },
+"add_platform_customization":
+{ Args: { "p_academy_id": string }; Returns: string
+                           },
 "add_student_note":
 { Args: { "p_body": string,"p_student_id": string }; Returns: string
                            },
@@ -2207,6 +2294,9 @@ isOneToOne: false
                            },
 "claim_notices":
 { Args: { "p_email_limit"?: number,"p_limit"?: number,"p_push": boolean,"p_since": string }; Returns: Json
+                           },
+"claim_platform_invoice_email":
+{ Args: { "p_daily_limit": number }; Returns: Json
                            },
 "class_day_trials":
 { Args: { "p_class_id": string,"p_on": string }; Returns: {
@@ -2417,12 +2507,12 @@ isOneToOne: false
                            },
 "my_platform_invoices":
 { Args: { "p_academy_id": string }; Returns: {
-              "amount_cents": number,"due_on": string,"id": string,"paid_cents": number,"payments": Json,"period": string,"status": string
+              "amount_cents": number,"due_on": string,"extras": Json,"id": string,"monthly_cents": number,"paid_cents": number,"payments": Json,"period": string,"status": string
             }[]
                            },
 "my_platform_subscription":
 { Args: { "p_academy_id": string }; Returns: {
-              "active_students": number,"current_price_cents": number,"discount_cents": number,"discount_percent": number,"discount_until": string,"due_day": number,"effective_status": string,"features": (string)[],"open_cents": number,"payment_instructions": string,"pilot_until": string,"plan_code": string,"plan_name": string,"price_cents": number,"student_limit": number,"support_contact": string,"suspended_reason": string,"trial_days_left": number,"trial_ends_on": string
+              "active_students": number,"current_price_cents": number,"discount_cents": number,"discount_percent": number,"discount_until": string,"due_day": number,"effective_status": string,"features": (string)[],"open_cents": number,"payment_instructions": string,"pending_extra": Json,"pilot_until": string,"plan_code": string,"plan_name": string,"price_cents": number,"student_limit": number,"support_contact": string,"suspended_reason": string,"trial_days_left": number,"trial_ends_on": string
             }[]
                            },
 "my_push_devices":
@@ -2485,12 +2575,12 @@ isOneToOne: false
                            },
 "platform_academy_invoices":
 { Args: { "p_academy_id": string }; Returns: {
-              "amount_cents": number,"cancel_reason": string,"created_at": string,"due_on": string,"id": string,"paid_cents": number,"payments": Json,"period": string,"status": string
+              "amount_cents": number,"cancel_reason": string,"created_at": string,"due_on": string,"extras": Json,"id": string,"monthly_cents": number,"paid_cents": number,"payments": Json,"period": string,"status": string
             }[]
                            },
 "platform_academy_subscription":
 { Args: { "p_academy_id": string }; Returns: {
-              "academy_id": string,"academy_name": string,"active_students": number,"current_price_cents": number,"discount_cents": number,"discount_percent": number,"discount_until": string,"due_day": number,"effective_status": string,"grace_days": number,"notes": string,"pilot_until": string,"plan_code": string,"plan_id": string,"plan_name": string,"plan_version": number,"price_cents": number,"slug": string,"started_on": string,"stored_status": string,"student_limit": number,"suspended_reason": string,"trial_ends_on": string,"updated_at": string
+              "academy_id": string,"academy_name": string,"active_students": number,"current_price_cents": number,"customization": Json,"discount_cents": number,"discount_percent": number,"discount_until": string,"due_day": number,"effective_status": string,"grace_days": number,"invoice_emails": boolean,"notes": string,"pilot_until": string,"plan_code": string,"plan_id": string,"plan_name": string,"plan_version": number,"price_cents": number,"slug": string,"started_on": string,"stored_status": string,"student_limit": number,"suspended_reason": string,"trial_ends_on": string,"updated_at": string
             }[]
                            },
 "platform_archive_championship":
@@ -2504,6 +2594,11 @@ isOneToOne: false
 "platform_contract_overview":
 { Args: Record<PropertyKey, never>; Returns: {
               "academy_id": string,"acceptances": Json,"contract_state": string,"effective_status": string,"name": string,"slug": string
+            }[]
+                           },
+"platform_invoice_run_status":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "created_count": number,"error_code": string,"last_ok_at": string,"left_out": number,"ran_at": string,"state": string
             }[]
                            },
 "platform_owner_invitations":
@@ -2650,6 +2745,9 @@ isOneToOne: false
 "remove_no_class_days":
 { Args: { "p_academy_id": string,"p_id": string }; Returns: undefined
                            },
+"remove_platform_customization":
+{ Args: { "p_academy_id": string,"p_reason": string }; Returns: undefined
+                           },
 "remove_push_device":
 { Args: { "p_academy_slug"?: string,"p_endpoint": string }; Returns: undefined
                            },
@@ -2658,6 +2756,9 @@ isOneToOne: false
                            },
 "report_notice":
 { Args: { "p_delivery_id": string,"p_gone"?: (string)[],"p_outcome": string,"p_retry_after"?: number }; Returns: undefined
+                           },
+"report_platform_invoice_email":
+{ Args: { "p_id": string,"p_outcome": string,"p_retry_after"?: number }; Returns: undefined
                            },
 "reverse_payment":
 { Args: { "p_payment_id": string,"p_reason": string }; Returns: undefined
@@ -2751,6 +2852,9 @@ isOneToOne: false
                            },
 "set_planned_absence":
 { Args: { "p_away_until": string,"p_student_id": string }; Returns: undefined
+                           },
+"set_platform_invoice_emails":
+{ Args: { "p_academy_id": string,"p_enabled": boolean }; Returns: undefined
                            },
 "set_session_instructor":
 { Args: { "p_instructor_id": string,"p_session_id": string }; Returns: undefined

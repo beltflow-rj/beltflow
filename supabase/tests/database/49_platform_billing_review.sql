@@ -124,7 +124,8 @@ select ok(coalesce(bool_and(regexp_instr(f.def, 'private\.require_platform_admin
                             and regexp_instr(f.def, 'pg_advisory_xact_lock\(') between 1 and regexp_instr(f.def, 'public\.platform_invoices i|private\.platform_invoice_candidates\(')), false)
           and count(*) = 3,
   'T4: nas três, a trava vem depois da permissão e antes de ler ou travar qualquer fatura')
-from (select pg_get_functiondef(p.oid) as def from pg_proc p
+from (select pg_get_functiondef(p.oid) || case p.proname when 'generate_platform_invoices' then
+             pg_get_functiondef('private.create_platform_invoices(date, uuid, date, date)'::regprocedure) else '' end as def from pg_proc p
       where p.pronamespace = 'public'::regnamespace and p.proname = any ('{generate_platform_invoices,extend_trial,start_academy_pilot}'::text[])) f;
 
 -- =========================================================================================
