@@ -355,6 +355,17 @@ export function mapInvoice(r: InvoiceRow): PortalInvoice {
   };
 }
 
+/**
+ * A cancelada só aparece quando nenhuma outra vale no mesmo mês: a academia cancelou e gerou de novo, e a família lia
+ * duas do mesmo mês sem saber qual pagar. Vale para um aluno só. A equipe continua vendo as duas.
+ */
+export function withoutReplaced<T extends Pick<PortalInvoice, "competence" | "status">>(
+  invoices: readonly T[],
+): T[] {
+  const valid = new Set(invoices.filter((i) => i.status !== "cancelled").map((i) => i.competence));
+  return invoices.filter((i) => i.status !== "cancelled" || !valid.has(i.competence));
+}
+
 /** Mensalidades: competência, vencimento, valor, situação e pagamentos, da mais recente. */
 export async function listPortalInvoices(target: PortalTarget): Promise<PortalInvoice[]> {
   const supabase = await createClient();
@@ -363,7 +374,7 @@ export async function listPortalInvoices(target: PortalTarget): Promise<PortalIn
     p_student_id: target.student.studentId,
   });
   if (error) failPortal(error, "as mensalidades");
-  return (data ?? []).map(mapInvoice);
+  return withoutReplaced((data ?? []).map(mapInvoice));
 }
 
 // ------------------------------------------------------------------ Certificados

@@ -374,6 +374,28 @@ describe("P6: chaves exatas de cada página do portal", () => {
     expectNoForbidden(list);
   });
 
+  it("Mensalidades: a cancelada some só se outra vale no mesmo mês, e não chega ao navegador", async () => {
+    const row = (invoice_id: string, competence: string, status: string) => ({
+      ...{ invoice_id, competence, due_on: competence, status, overdue: false, payments: [] },
+      ...{ amount_cents: 12000, paid_cents: 0 },
+    });
+    mocks.results.set("portal_invoices", {
+      data: [
+        row("refeita-cancelada", "2027-01-01", "cancelled"),
+        row("refeita", "2027-01-01", "open"),
+        row("paga", "2026-12-01", "paid"),
+        row("antes-da-paga", "2026-12-01", "cancelled"),
+        row("so-cancelada", "2026-11-01", "cancelled"),
+      ],
+      error: null,
+    });
+    expect((await data.listPortalInvoices(target)).map((i) => i.id)).toEqual([
+      "refeita",
+      "paga",
+      "so-cancelada",
+    ]);
+  });
+
   it("Certificados (só ativos; sem snapshot nem motivo de cancelamento)", async () => {
     mocks.results.set("portal_certificates", {
       data: [
