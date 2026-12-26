@@ -104,6 +104,9 @@
 | 106 | **Cada pessoa vê os aparelhos dela e desliga qualquer um,** até 5. Sair, trocar a senha ou entrar com outra conta também desliga (A24, A25, A45 e A47) | Serve para celular perdido e para o tablet da academia |
 | 107 | **E-mail de reserva:** até 40 por dia, só mensalidade e dia sem aula, para quem não ligou nenhum aparelho, com um botão para parar (A28 e A29). Ele não pede toque nenhum antes: é pergunta para o advogado (A44) | Os 100 gratuitos do dia são também os do cadastro e da senha |
 | 108 | **Bastidor:** quem dispara os avisos é o Supabase, a cada 5 minutos, sem biblioteca nova, e o registro some em 60 dias (A15, A26, A27, A33 e A41) | Funciona também no plano gratuito |
+| 109 | **O mesmo erro avisa no máximo duas vezes por dia,** e o app inteiro, 20 (VP11, VP12 e VP15). O plano dizia um por hora | Se o banco cair, todas as telas falham juntas, e um por hora acabaria com os e-mails de senha do dia |
+| 110 | **Mensagem no Fale com a BeltFlow:** um e-mail por academia e por hora, sem o texto (VP13) | Dez mensagens seguidas não enchem a sua caixa |
+| 111 | **Contrato, Stripe e página de vendas só entram no `develop` depois da subida** (VP14) | O `develop` é o que vai ao ar em 08/01 |
 
 ## Como os dados reais são cuidados
 

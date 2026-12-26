@@ -1,0 +1,20 @@
+# O vigia da BeltFlow: a cada 15 minutos, das 6h às 23h de São Paulo (UTC-3), pergunta de fora se o app e o banco respondem.
+# Falhou: o GitHub manda o e-mail de falha para a conta que mexeu por último neste arquivo.
+name: Vigia
+on:
+  schedule:
+    - cron: "7,22,37,52 9-23,0-1 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: uptime
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: node check.mjs
+        env:
+          APP_URL: ${{ vars.APP_URL }}

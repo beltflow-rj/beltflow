@@ -1,6 +1,6 @@
 # Sprint 21 — O pacote de vendas (plano)
 
-> 26/12/2026. Pedido do fundador: "oque falta ser construido pra concluir a ferramenta 100% e a gente poder comercializar?" e "para nós da BeltFlow recebermos pagamento da mensalidade da ferramenta vamos usar a stripe". Inclui a antiga Sprint 09b. **Espera a aprovação dele.** Nada aqui foi construído.
+> 26/12/2026. Pedido do fundador: "oque falta ser construido pra concluir a ferramenta 100% e a gente poder comercializar?" e "para nós da BeltFlow recebermos pagamento da mensalidade da ferramenta vamos usar a stripe". Inclui a antiga Sprint 09b. **Aprovado em 26/12/2026** ("Aprovo com todas").
 
 ## O que muda para você
 Hoje a academia só paga por Pix combinado, a equipe BeltFlow dá baixa à mão, a página inicial diz "em fase piloto" e você descobre um erro quando o mestre liga. Com o pacote:

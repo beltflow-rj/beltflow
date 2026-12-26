@@ -1092,3 +1092,26 @@ Tomadas ao construir o banco e o envio, sem o fundador; **a confirmar**. Contrat
 | A47 | **A pessoa vê os aparelhos dela** com um nome simples (iPhone, iPad, Android, Computador), desde quando, e desliga qualquer um de longe. Troca a A37 | Era o que você tinha pedido, e serve para o celular perdido. O endereço do aparelho continua sem sair do banco |
 | A48 | **Quem atrasou** corta por aluno, e não por mensalidade: quem aparece vem com tudo o que deve | No meio de um aluno, a mensagem pronta diria um valor menor que o devido |
 | A49 | O convite **Ligar os avisos** diz só o que a academia usa e a pessoa não desligou. Sem nada ligado, ou com a academia suspensa, ele não aparece | Prometer o que não chega faz a pessoa desistir dos avisos |
+
+## Pacote de vendas (26/12/2026, Sprint 21, **decisões do fundador**: "Aprovo com todas")
+| # | Decisão | Observação |
+|---|---|---|
+| VP1 | Tudo em todos os planos; o preço muda pelo número de alunos (até 50, 200 e 500) | É o que o app já faz. Substitui a lista de recursos por plano |
+| VP2 | Passou do limite: avisa o dono e a BeltFlow, e nunca trava o cadastro | — |
+| VP3 | A academia começa por uma conversa, e a equipe cria o acesso com 14 dias de teste | Sem cadastro automático no começo |
+| VP4 | O dono aceita o contrato no primeiro acesso | Quem está no piloto continua com o termo assinado |
+| VP5 | Cartão automático entra por último na 21c | Pode sair depois, sem travar a venda |
+| VP6 | Atraso não suspende sozinho | Como hoje |
+| VP7 | Quem pagou os R$ 100 e subiu de plano não recebe de volta | Se subir antes de pagar, a linha sai |
+| VP8 | Personalizou depois da primeira fatura paga: entra na próxima | — |
+| VP9 | Os três preços aparecem na página | — |
+| VP10 | Os avisos de erro vão para o e-mail da BeltFlow, só na configuração da nuvem | Nunca no repositório |
+
+### Tomadas na 21a, sem o fundador (**a confirmar**)
+| # | Decisão | Por quê |
+|---|---|---|
+| VP11 | O mesmo erro manda um e-mail até o meio-dia e outro depois; o app inteiro, no máximo 20 por dia. O plano dizia um por hora | Com o banco fora, todas as telas falham juntas. Um por hora daria até 48 por dia e, com os 40 avisos, faltaria e-mail para senha e cadastro. **Custo:** dois erros diferentes podem dividir a mesma vaga (1 em 10), e o segundo só aparece no registro |
+| VP12 | O aviso não passa pelo banco: quem segura a repetição é a chave de repetição do Resend | Precisa sair justamente com o banco fora |
+| VP13 | Mensagem no Fale com a BeltFlow: um e-mail por academia e por hora, só com o endereço dela | Dez mensagens seguidas não enchem a caixa |
+| VP14 | A 21b, a 21c e a 21d ficam fora do `develop` até a subida | O `develop` é o que vai ao ar em 08/01 |
+| VP15 | Erro provocado de fora (formulário torto, de outro site ou de página antiga) e dado repetido não viram e-mail | Um robô gastaria as vagas dos erros de verdade. Continuam no registro |
