@@ -537,14 +537,65 @@ function stopText(
 }
 
 /**
+ * O que ele já deve, até o mês de hoje, antes de como parar o que ainda vem: encerrar o plano não tira a mensalidade
+ * que já saiu, e a pessoa parava ali. Cancelar vem primeiro, porque muda o último dia do plano. Com outra que o aviso
+ * já manda cancelar antes (cancelFirst), ou paga em parte, que não se cancela, só conta. null: nada em aberto.
+ */
+function owedText(
+  { today, invoices }: StudentPlans,
+  { cancelFirst }: PlanStop,
+  canManage: boolean,
+): NoticeText | null {
+  const until = (status: InvoiceStatus) =>
+    invoices
+      .filter(
+        (i) =>
+          i.status === status &&
+          i.competence <= competenceOf(today) &&
+          !cancelFirst.includes(i.competence),
+      )
+      .map((i) => i.competence)
+      .toSorted();
+  const open = until("open");
+  const partial = until("partial");
+  const months = open.length > 0 ? open : partial;
+  const [first] = months;
+  if (!first) return null;
+  const one = months.length === 1;
+  const link: NoticeText[number] =
+    cancelFirst.length > 0 ? formatCompetence(first) : { month: first };
+  const names: NoticeText =
+    months.length > 3
+      ? [`As ${months.length} mensalidades de `, link, ` a ${formatCompetence(months.at(-1)!)}`]
+      : [
+          one ? "A mensalidade de " : "As mensalidades de ",
+          link,
+          ...months
+            .slice(1)
+            .map((m, i) => `${i < months.length - 2 ? "," : " e"} ${formatCompetence(m)}`),
+        ];
+  if (open.length === 0)
+    return [
+      ...names,
+      `${one ? " foi paga" : " foram pagas"} só em parte, e o resto está em aberto.`,
+    ];
+  const are = one ? " está em aberto" : " estão em aberto";
+  if (!canManage || cancelFirst.length > 0) return [...names, `${are}.`];
+  return [
+    ...names,
+    `${are}: se ele não vai pagar nem ${one ? "essa, cancele-a" : "essas, cancele-as"} antes.`,
+  ];
+}
+
+/**
  * Aviso da regra 9, no alto da seção Mensalidades: aluno afastado, fora de atividade ou arquivado com plano que
  * ainda cobra ou que continua aberto (nada se encerra sozinho). `next` é a saída, que só vale na academia que
- * grava. null: quem treina continua pagando, e quem parou já não tem o que parar.
+ * grava, e `owed`, o que já saiu e ele deve (owedText). null: quem treina continua pagando, e quem parou já não tem o que parar.
  */
 export function openPlanWarning(
   student: StudentPlans,
   canManage: boolean,
-): { fact: string; next: NoticeText } | null {
+): { fact: string; owed: NoticeText | null; next: NoticeText } | null {
   const { studentStatus: status, studentArchived: archived } = student;
   const stop = isAway(status) || archived ? planStop(student) : null;
   if (!stop) return null;
@@ -552,6 +603,7 @@ export function openPlanWarning(
   const open = stop.plan.endsOn === null ? " com plano aberto" : "";
   return {
     fact: `Aluno ${situation}${open}. ${planFact(stop)}`,
+    owed: owedText(student, stop, canManage),
     next: stopText(stop, status, { canManage, open: IN_SECTION }),
   };
 }
@@ -575,26 +627,30 @@ export function stopShortcut(student: StudentPlans): StopShortcut | null {
   return { mode: step.exit, until: step.until };
 }
 
-/** O motivo do último cancelamento de mensalidade do plano aberto de quem parou: já vem escrito ao anular a ligação. */
-export function lastCancelReason({
-  current,
-  studentStatus,
-  studentArchived,
-  invoices,
-}: {
-  current: { id: string } | null;
-  studentStatus: StudentStatus;
-  studentArchived: boolean;
-  invoices: readonly {
-    subscriptionId: string;
-    cancelledAt: string | null;
-    cancelReason: string | null;
-  }[];
-}): string | null {
-  if (!current || !(isAway(studentStatus) || studentArchived)) return null;
+/**
+ * O motivo do último cancelamento de mensalidade da ligação `subscriptionId`, de quem parou: já vem escrito ao anulá-la,
+ * a do plano aberto e a de Planos anteriores.
+ */
+export function lastCancelReason(
+  {
+    studentStatus,
+    studentArchived,
+    invoices,
+  }: {
+    studentStatus: StudentStatus;
+    studentArchived: boolean;
+    invoices: readonly {
+      subscriptionId: string;
+      cancelledAt: string | null;
+      cancelReason: string | null;
+    }[];
+  },
+  subscriptionId: string | undefined,
+): string | null {
+  if (!subscriptionId || !(isAway(studentStatus) || studentArchived)) return null;
   const at = (instant: string | null) => Date.parse(instant ?? "") || 0;
   const [last] = invoices
-    .filter((i) => i.cancelledAt && i.subscriptionId === current.id)
+    .filter((i) => i.cancelledAt && i.subscriptionId === subscriptionId)
     .toSorted((a, b) => at(b.cancelledAt) - at(a.cancelledAt));
   return last?.cancelReason ?? null;
 }

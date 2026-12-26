@@ -437,6 +437,42 @@ describe("openPlanWarning", () => {
     expect(openPlanWarning({ ...voided, history }, true)).toBeNull();
   });
 
+  it("what he already owes comes before the plan: ending it does not take that invoice out", () => {
+    const owed = (cases: PlanCase, { canManage = true, status = "open" } = {}) => {
+      const student = plans(
+        { paid: ["2026-10-01", NOV], ...cases },
+        { studentStatus: "cancelled" },
+      );
+      const invoices = student.invoices.map((i) =>
+        i.status === "open" ? { ...i, status: status as "open" | "partial" } : i,
+      );
+      return plain(openPlanWarning({ ...student, invoices }, canManage)!.owed);
+    };
+    expect(owed({})).toBe(
+      "A mensalidade de dezembro de 2026 está em aberto: se ele não vai pagar nem essa, cancele-a antes.",
+    );
+    expect(owed({ paid: [] })).toBe(
+      "As mensalidades de outubro de 2026, novembro de 2026 e dezembro de 2026 estão em aberto: se ele não vai pagar nem essas, cancele-as antes.",
+    );
+    expect(owed({ startsOn: "2026-08-01", paid: [] })).toBe(
+      "As 5 mensalidades de agosto de 2026 a dezembro de 2026 estão em aberto: se ele não vai pagar nem essas, cancele-as antes.",
+    );
+    // The month has its link, and only one.
+    const { owed: text } = openPlanWarning(plans(), true)!;
+    expect(text!.filter((part) => typeof part !== "string")).toEqual([{ month: "2026-10-01" }]);
+    // Part paid cannot be cancelled, who only reads does not cancel, and next month's goes first.
+    expect(owed({}, { status: "partial" })).toBe(
+      "A mensalidade de dezembro de 2026 foi paga só em parte, e o resto está em aberto.",
+    );
+    expect(owed({}, { canManage: false })).toBe(
+      "A mensalidade de dezembro de 2026 está em aberto.",
+    );
+    expect(owed({ billed: [DEC, JAN] })).toBe("A mensalidade de dezembro de 2026 está em aberto.");
+    // Paid, or not billed yet: nothing.
+    expect(owed({ paid: ["2026-10-01", NOV, DEC] })).toBeNull();
+    expect(owed({ billed: [] })).toBeNull();
+  });
+
   it("a wrong year does not hang the page", () => {
     const far = { endsOn: "9999-12-31", billed: [] };
     expect(warning("on_leave", far)?.fact).toContain("até dezembro de 9999.");

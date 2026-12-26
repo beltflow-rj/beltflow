@@ -336,6 +336,11 @@ export function FinanceSection({
             {warning.fact}
             <WritableOnly>
               {" "}
+              {warning.owed ? (
+                <>
+                  <PlanNotice slug={slug} text={warning.owed} />{" "}
+                </>
+              ) : null}
               <PlanNotice slug={slug} text={warning.next} />
             </WritableOnly>
           </p>
@@ -412,7 +417,7 @@ export function FinanceSection({
             canSubscribe={canSubscribe}
             plansHref={financePlansPath(slug)}
             arrival={stopping ? stopShortcut(finance) : null}
-            cancelReason={lastCancelReason(finance)}
+            cancelReason={lastCancelReason(finance, current?.id)}
           />
         ) : (
           <p className="text-muted-foreground text-sm">
@@ -484,6 +489,7 @@ export function FinanceSection({
                           notice={voidNotice(plan, finance)}
                           billedCompetences={plan.billedCompetences}
                           voided={plan.voidedAt !== null}
+                          cancelReason={lastCancelReason(finance, plan.id)}
                         />
                       </>
                     ) : null
