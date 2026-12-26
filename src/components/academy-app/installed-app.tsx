@@ -11,8 +11,9 @@ export function isInstalledApp(): boolean {
 }
 
 /**
- * Liga a tela "Sem internet" (public/sw.js), só no aplicativo instalado. No navegador, nada muda. Não guarda página nem
- * dado no aparelho. Falhou, o aplicativo funciona do mesmo jeito, sem essa tela.
+ * Liga a tela "Sem internet" (public/sw.js) quando a página está aberta pelo ícone. Quem nunca instalou não a tem. No
+ * Android e no computador, ela passa a valer também nas abas do mesmo navegador (A14). Não guarda página nem dado no
+ * aparelho. Falhou, o aplicativo funciona do mesmo jeito, sem essa tela.
  */
 export function InstalledApp() {
   useEffect(() => {

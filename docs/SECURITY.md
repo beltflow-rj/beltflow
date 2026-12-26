@@ -273,7 +273,7 @@ Nenhum achado alto ou médio. Corrigidos: o nome de um ex-integrante da equipe B
 - **Escrita:** só a equipe BeltFlow prepara, manda e tira do ar (`platform_*_academy_app_look`); só o dono da própria academia aprova, e só a versão que viu. Tabela sem escrita direta, auditada. pgTAP `78_academy_app.sql` (66 asserções, com o dono e o administrador de fora recusados) e 28 sabotagens (S1400 a S1427).
 - **Visitante:** `public_app(text)` é a segunda e última função do `anon`, com `public_site(text)`. Devolve o nome da academia ativa e, publicada, os nomes, a cor e a pasta do ícone. Chamada só por `src/lib/public/app.ts`, com o cliente sem sessão. `/a/<slug>/aplicativo` e o manifest seguem as regras do site: sem cookie, `no-store`, fora dos buscadores.
 - **Ícone:** PNG, JPG ou WebP até 2 MB, tipo pelos bytes, sem SVG, teto de pixels, redesenhado sem metadados. Bucket público `app-icons`: só PNG, nomes fechados, escrita só da equipe BeltFlow, e o ícone em uso não é apagado.
-- **`public/sw.js`:** não usa cache nem banco do navegador (teste estático). Só responde a página que se abre e falha; formulários, gravações e arquivos passam direto. Só é ligado no aplicativo instalado.
+- **`public/sw.js`:** não usa cache nem banco do navegador (teste estático). Só responde a página que se abre e falha; formulários, gravações e arquivos passam direto. Só o aplicativo instalado o liga; no Android e no computador, ele passa a valer também nas abas do mesmo navegador.
 - **CSP:** entraram `manifest-src 'self'` e `worker-src 'self'`. Nada foi afrouxado.
 - **Risco aceito, a confirmar (A13):** o endereço do aplicativo confirma que a academia existe, mesmo sem site publicado.
 

@@ -3,6 +3,10 @@
 // Regra (ADR-0003): NADA é guardado. Não há `caches` nem banco aqui: nem página, nem resposta, nem dado de aluno. Quando
 // uma página não abre, a pessoa vê a tela abaixo, que está escrita neste arquivo. Só entra em página que se abre (GET de
 // navegação): as gravações da chamada, os formulários e os arquivos passam direto, como se ele não existisse.
+// Quem o liga é o aplicativo instalado (installed-app.tsx). No iPhone, cada aplicativo é separado do Safari, e a tela só
+// existe nele. No Android e no computador, o aplicativo e o navegador são o mesmo Chrome: depois de instalado, uma aba
+// comum sem internet também mostra esta tela, no lugar da do Chrome. Daqui não dá para saber qual dos dois pediu a página.
+// Para desligar: docs/OPERATIONS.md, seção 12.
 // As notificações da Sprint 20b entram aqui.
 
 const OFFLINE_PAGE = `<!doctype html>

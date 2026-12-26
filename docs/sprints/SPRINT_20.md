@@ -9,7 +9,7 @@
 - **O mestre divulga** no mesmo lugar: link, mensagem para o grupo, WhatsApp, QR Code, folha A4 e o link da equipe.
 - **"Baixe o aplicativo":** a página pública reconhece iPhone, Android, computador e quem abriu dentro do Instagram ou parecido. Vale para academia sem site.
 - **Pelo ícone,** a equipe abre no painel, o aluno e o responsável no portal, e quem é os dois escolhe.
-- **"Sem internet":** tela própria no aplicativo instalado. Nada fica guardado no aparelho, e as gravações da chamada não passam por ela.
+- **"Sem internet":** tela própria no aplicativo instalado (no Android e no computador, também nas abas do mesmo navegador, depois de instalar). Nada fica guardado no aparelho, e as gravações da chamada não passam por ela.
 - **"Feito com BeltFlow"** no rodapé do portal e nas páginas do aplicativo.
 
 Capturas em `docs/sprints/sprint-20/`.

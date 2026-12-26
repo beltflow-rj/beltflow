@@ -74,7 +74,7 @@ Conferido em 26/12/2026.
 - Sair, no aplicativo, leva ao login dentro dele.
 
 ## 6. Sem internet
-`public/sw.js` só mostra a tela "Sem internet" quando uma página não abre. **Não guarda nada:** nem página, nem resposta, nem dado de aluno (ADR-0003). Só entra em ação no aplicativo instalado, e só em página que se abre: não toca nas gravações da chamada, que continua funcionando com a página aberta. A 20b acrescenta nele as notificações.
+`public/sw.js` só mostra a tela "Sem internet" quando uma página não abre. **Não guarda nada:** nem página, nem resposta, nem dado de aluno (ADR-0003). Só o aplicativo instalado a liga. No Android e no computador ela passa a valer também nas abas do mesmo Chrome, porque o service worker é um só e não sabe qual das duas janelas pediu a página; no iPhone, o aplicativo é separado do Safari. Só entra em página que se abre: não toca nas gravações da chamada, que continua funcionando com a página aberta. A 20b acrescenta nele as notificações.
 
 ## 7. Depois: os R$ 100 na primeira fatura (4c, não construído)
 - `platform_invoices` tem um valor só por mês. Entra uma tabela `platform_invoice_extras`: fatura, texto ("Personalização do aplicativo"), valor em centavos, quem lançou e quando. Só acrescenta, nunca edita.
