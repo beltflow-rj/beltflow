@@ -199,6 +199,8 @@ test("o dono libera em Equipe, e o professor recebe em até 6 toques, com recibo
   const said = `${ana.name}, ${formatCompetence(lastMonth)}: R$ 110,00, Dinheiro, hoje, ${formatDateBR(today)}.`;
   await expect(form).toContainText(said);
   await expectNoHorizontalScroll(mat);
+  // Nada passa da borda do formulário, também em 320 px.
+  expect(await form.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   await taps.press(form.getByRole("button", { name: "Registrar R$ 110,00" }));
   await expect(mat.getByText(`Pagamento registrado. ${said}`)).toBeVisible();
   expect(taps.count).toBeLessThanOrEqual(6);

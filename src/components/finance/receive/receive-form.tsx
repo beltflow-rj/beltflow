@@ -97,7 +97,7 @@ export function ReceiveForm({
       onSubmit={submit}
       noValidate
       aria-label={`Receber de ${invoice.studentName}`}
-      className="grid min-w-0 scroll-mt-20 gap-4 rounded-2xl border p-3 outline-none sm:p-4"
+      className="grid min-w-0 scroll-mt-20 grid-cols-[minmax(0,1fr)] gap-4 rounded-2xl border p-3 outline-none sm:p-4"
     >
       {message}
       <FormFields locked={pending || waiting} legend="Dados do pagamento" className="gap-5">
@@ -153,12 +153,12 @@ export function ReceiveForm({
       <div className="flex flex-wrap items-center gap-2">
         <SubmitButton
           variant="action"
-          className="max-sm:w-full"
+          className="max-sm:w-full max-sm:px-3"
           pendingLabel="Registrando…"
           sending={pending}
         >
           {waiting ? "Repetir o envio" : ready ? `Registrar ${formatBRL(cents!)}` : "Registrar"}
-          {waiting ? <RotateCw aria-hidden /> : <HandCoins aria-hidden />}
+          {waiting ? <RotateCw aria-hidden /> : <HandCoins className="max-sm:hidden" aria-hidden />}
         </SubmitButton>
         {waiting ? (
           <Link
