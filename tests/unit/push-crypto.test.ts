@@ -47,7 +47,7 @@ describe("a cifra da mensagem (RFC 8291)", () => {
     const body = encryptPush(
       plaintext,
       { p256dh: RFC.phonePublic, auth: RFC.auth },
-      { salt: bytes(RFC.salt), privateKey: bytes(RFC.server) },
+      { fixed: { salt: bytes(RFC.salt), privateKey: bytes(RFC.server) } },
     );
     expect(plaintext).toBe("When I grow up, I want to be a watermelon");
     expect(body.toString("base64url")).toBe(

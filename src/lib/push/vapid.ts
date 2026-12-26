@@ -1,4 +1,11 @@
-import { createECDH, createPrivateKey, type KeyObject, sign } from "node:crypto";
+import {
+  createECDH,
+  createHmac,
+  createPrivateKey,
+  hkdfSync,
+  type KeyObject,
+  sign,
+} from "node:crypto";
 
 // A identidade do servidor diante dos serviços de aviso (VAPID, RFC 8292): um JWT assinado com ES256 por endereço de
 // serviço. A Apple pede para não o renovar mais de uma vez por hora: cada um vale 12 horas e é guardado na memória.
@@ -6,7 +13,13 @@ import { createECDH, createPrivateKey, type KeyObject, sign } from "node:crypto"
 const LIFETIME_S = 12 * 60 * 60;
 const RENEW_BEFORE_S = 60 * 60;
 
-export type Vapid = { publicKey: string; subject: string; key: KeyObject };
+export type Vapid = {
+  publicKey: string;
+  subject: string;
+  key: KeyObject;
+  /** Só para o Topic, tirada da chave privada com um rótulo próprio: não é segredo novo para guardar. */
+  topicKey: Buffer;
+};
 
 /**
  * As chaves das variáveis de ambiente, ou null: sem elas (ou com um par que não combina), os avisos no celular ficam
@@ -34,11 +47,20 @@ export function loadVapid(env: Record<string, string | undefined> = process.env)
         y: point.subarray(33).toString("base64url"),
       },
     });
-    return { publicKey, subject, key };
+    const secret = Buffer.from(privateKey, "base64url");
+    const topicKey = Buffer.from(hkdfSync("sha256", secret, "", "beltflow push topic", 32));
+    return { publicKey, subject, key, topicKey };
   } catch {
     return null;
   }
 }
+
+/**
+ * O cabeçalho Topic, que o serviço lê: um código que só este servidor sabe fazer. Avisos iguais do mesmo dia têm o mesmo, para
+ * o novo tomar o lugar do que ainda não chegou; fora isso, não diz nada.
+ */
+export const pushTopic = (vapid: Vapid, subject: string): string =>
+  createHmac("sha256", vapid.topicKey).update(subject, "utf8").digest("base64url").slice(0, 32);
 
 const tokens = new Map<string, { value: string; expires: number }>();
 

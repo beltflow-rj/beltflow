@@ -1,4 +1,4 @@
-import { createECDH, randomUUID } from "node:crypto";
+import { createECDH, createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -100,7 +100,7 @@ describe("o link de parar de receber", () => {
 const email: NoticeEmail = {
   id: randomUUID(),
   to: "mae@beltflow.test",
-  academyName: 'Tatame "<b>&\nBcc: x@y.test',
+  academyName: 'Tatame "<b>&\nBcc: x y',
   body: "Uma mensalidade vence em 2 dias.",
   url: "https://app.beltflow.test/portal/x/mensalidades",
   unsubscribeUrl: "https://app.beltflow.test/notices/unsubscribe?t=abc",
@@ -109,11 +109,33 @@ const email: NoticeEmail = {
 describe("o e-mail de reserva", () => {
   it("escapa o nome da academia no texto e o limpa no assunto e no remetente", async () => {
     const { subject, html, text } = renderEmail(email);
-    expect(subject).toBe("Tatame b & Bcc x y.test: Uma mensalidade vence em 2 dias.");
+    expect(subject).toBe("Tatame b & Bcc x y: Uma mensalidade vence em 2 dias.");
     expect(html).toContain("Tatame &quot;&lt;b&gt;&amp;");
     expect(html).not.toContain("<b>");
     for (const part of [html, text]) expect(part).toContain(email.unsubscribeUrl);
   });
+
+  it.each([
+    "premio-gratis.com",
+    "Pix em www.x.test",
+    "http://x",
+    "ganhe@premio",
+    "Tatame．com．br",
+    "bit.ly/abc agora",
+  ])("nome com cara de endereço não vai no e-mail: %s", (academyName) => {
+    const { from, subject, html, text } = renderEmail({ ...email, academyName });
+    expect([from, subject]).toEqual([
+      "Sua academia",
+      "Sua academia: Uma mensalidade vence em 2 dias.",
+    ]);
+    for (const part of [html, text]) expect(part).not.toContain(academyName);
+  });
+  it.each(["Gracie Jr. Centro", "Equipe 5.0", "Tatame & Cia."])(
+    "e nome comum continua: %s",
+    (academyName) => {
+      expect(renderEmail({ ...email, academyName }).subject.startsWith(academyName)).toBe(true);
+    },
+  );
 
   it("manda pelo Resend com a chave que impede repetir e o cancelamento de um toque", async () => {
     const fake = await fakePushService(() => ({ status: 200 }));
@@ -127,13 +149,22 @@ describe("o e-mail de reserva", () => {
     expect(got?.headers["idempotency-key"]).toBe(email.id);
     expect(got?.headers.authorization).toBe("Bearer chave-ficticia");
     expect(JSON.parse(got?.body.toString() ?? "")).toMatchObject({
-      from: "Tatame b & Bcc x y.test <avisos@beltflow.test>",
+      from: "Tatame b & Bcc x y <avisos@beltflow.test>",
       to: ["mae@beltflow.test"],
       headers: {
         "List-Unsubscribe": `<${email.unsubscribeUrl}>`,
         "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
       },
     });
+    await fake.close();
+  });
+
+  it("a mesma chave com outro texto (409): o primeiro pode ter saído, e não se repete", async () => {
+    const fake = await fakePushService(() => ({ status: 409 }));
+    const env = { RESEND_API_KEY: "chave-ficticia", NOTICE_EMAIL_FROM: "avisos@beltflow.test" };
+    expect((await resendProvider(env, { fetch: fake.fetch })?.send(email))?.outcome).toBe(
+      "unknown",
+    );
     await fake.close();
   });
 
@@ -178,6 +209,7 @@ describe("a rodada", () => {
       academy_name: "Academia Aviso",
       academy_slug: "aviso-a",
       user_id: randomUUID(),
+      dedupe_key: randomUUID(),
       ttl: 3600,
       email: null,
       devices: [],
@@ -220,6 +252,7 @@ describe("a rodada", () => {
       retry: 0,
       failed: 0,
       unreported: 0,
+      unsent: 0,
       finished: true,
     });
     expect(JSON.parse(phone.open(service.received[0]?.body ?? Buffer.alloc(0)))).toEqual({
@@ -228,8 +261,45 @@ describe("a rodada", () => {
       url: "/portal/aviso-a/recados#para-voce",
       tag: "aviso-a:student_message",
     });
+    const child = randomUUID();
+    await dispatchNotices({
+      ...base,
+      gateway: gateway([[{ ...d, student_id: child }]]).fake,
+      fetch: service.fetch,
+    });
+    const second = JSON.parse(phone.open(service.received[1]?.body ?? Buffer.alloc(0)));
+    expect(second.tag, "o recado de um filho não toma o lugar do outro").toBe(
+      `aviso-a:student_message:${child}`,
+    );
     expect(service.received[0]?.headers.topic).toMatch(/^[\w-]{32}$/);
+    expect(service.received[0]?.headers.topic).not.toBe(
+      createHash("sha256").update("aviso-a:student_message").digest("base64url").slice(0, 32),
+    );
     expect(reports).toEqual([{ id: d.id, outcome: "sent", gone: [], retryAfter: null }]);
+  });
+
+  it("o serviço vê o mesmo tamanho em todo aviso, e o Topic não diz o assunto, a pessoa nem o dia", async () => {
+    const service = await fakePushService();
+    closers.push(service.close);
+    const devices = [
+      { id: randomUUID(), endpoint: "https://fcm.googleapis.com/a", ...fakePhone().keys },
+    ];
+    const user = { user_id: randomUUID(), devices };
+    const all = NOTICE_KINDS.map((kind) =>
+      delivery({ ...user, kind, on_date: "2027-01-20", student_id: randomUUID() }),
+    );
+    const same = delivery({ ...user, kind: "graduation" });
+    const again = { ...same, id: randomUUID() };
+    const others = [
+      { ...same, user_id: randomUUID() },
+      { ...same, today: "2027-01-19" },
+    ];
+    for (const d of [...all, same, again, ...others])
+      await dispatchNotices({ ...base, gateway: gateway([[d]]).fake, fetch: service.fetch });
+    expect(new Set(service.received.map((r) => r.body.length))).toEqual(new Set([1127]));
+    const topics = service.received.map((r) => r.headers.topic);
+    expect(topics.at(-4)).toBe(topics.at(-3));
+    expect(new Set(topics).size).toBe(topics.length - 1);
   });
 
   it("conta ao banco os aparelhos que não existem mais, e o aviso saiu se chegou em um", async () => {
@@ -295,6 +365,7 @@ describe("a rodada", () => {
       email: { provider, dailyLimit: 40, unsubscribeUrl: (d) => `https://x.test/${d.user_id}` },
     });
     expect(summary).toMatchObject({ sent: 1, retry: 1 });
+    expect(sent[0]?.id).toBe(mails[0]?.dedupe_key);
     expect(sent[0]).toMatchObject({
       to: "p1@beltflow.test",
       body: "Sem aula em 20/01.",
@@ -306,6 +377,46 @@ describe("a rodada", () => {
       [false, 0],
       [false, 0],
     ]);
+  });
+
+  it("e-mail lento: para no tempo, para no primeiro sem resposta, e o que não saiu volta sem gastar o limite", async () => {
+    const mail = () =>
+      delivery({
+        channel: "email",
+        kind: "no_class",
+        on_date: "2027-01-20",
+        email: "p@beltflow.test",
+      });
+    for (const [outcome, step, expected] of [
+      ["sent", 16_000, ["sent", "sent", "sent", "unsent", "unsent"]],
+      ["unknown", 6000, ["unknown", "unsent", "unsent", "unsent", "unsent"]],
+      ["retry", 100, ["retry", "unsent", "unsent", "unsent", "unsent"]],
+    ] as const) {
+      let clock = 0;
+      const { fake, claims, reports } = gateway([Array.from({ length: 5 }, mail), []]);
+      const provider = {
+        send: () => {
+          clock += step;
+          return Promise.resolve({ outcome, status: null, retryAfter: null });
+        },
+      };
+      const summary = await dispatchNotices({
+        ...base,
+        vapid: null,
+        gateway: fake,
+        now: () => clock,
+        email: { provider, dailyLimit: 40, unsubscribeUrl: () => "https://x.test/" },
+      });
+      expect(
+        reports.map((r) => r.outcome),
+        outcome,
+      ).toEqual(expected);
+      expect(summary.unsent, outcome).toBe(expected.filter((e) => e === "unsent").length);
+      expect(clock, "nada começa depois de 45 s: 48 s no pior caso daqui").toBeLessThanOrEqual(
+        48_000,
+      );
+      if (outcome !== "sent") expect(claims[1]?.emailLimit, outcome).toBe(0);
+    }
   });
 
   it("não começa outro lote depois do tempo", async () => {

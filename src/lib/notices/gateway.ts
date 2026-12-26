@@ -24,6 +24,8 @@ const delivery = z.object({
   academy_name: z.string(),
   academy_slug: z.string(),
   user_id: z.uuid(),
+  /** A mesma em toda tentativa do mesmo aviso: pessoa, tipo e fatos. */
+  dedupe_key: z.string().min(1),
   ttl: z.number(),
   email: z.string().nullable(),
   devices: z
@@ -37,7 +39,7 @@ export type ClaimedNotices = z.infer<typeof claimed>;
 
 export type NoticeReport = {
   id: string;
-  outcome: "sent" | "unknown" | "retry" | "failed";
+  outcome: "sent" | "unknown" | "retry" | "failed" | "unsent";
   gone: string[];
   retryAfter: number | null;
 };

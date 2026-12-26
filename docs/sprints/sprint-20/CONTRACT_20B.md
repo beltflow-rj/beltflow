@@ -37,7 +37,7 @@ O título é o nome da academia. O texto nunca traz nome de pessoa, valor nem o 
 | `notice_reach(p_academy_id)` | uma linha por aluno e por quem lê por ele: `student_id`, `student_name`, `reader_name`, `relation` (`self`, `guardian`), `state` (`app`: recebe no celular; `account`: tem conta, sem aparelho; `no_account`) | |
 
 ### Dono, financeiro e professor com a marca
-`overdue_students(p_academy_id)`: até 500 mensalidades vencidas, da mais antiga: `student_id`, `student_name`, `invoice_id`, `competence`, `balance_cents`, `due_on`, `contact_target` (`student`, `guardian`), `contact_name`, `contact_phone`, `contact_blocked` (`opt_out`, `no_phone`, `no_legal_guardian` ou nulo). Uma linha por mês devido. Sem totais, caixa, planos nem descontos. O contato segue a regra das Ações. O administrador não chama: ele já lê o Financeiro.
+`overdue_students(p_academy_id)`: até 500 mensalidades vencidas, da mais antiga: `student_id`, `student_name`, `invoice_id`, `competence`, `balance_cents`, `due_on`, `contact_target` (`student`, `guardian`), `contact_name`, `contact_phone`, `contact_blocked` (`opt_out`, `no_phone`, `no_legal_guardian` ou nulo) e `has_more`, igual em todas as linhas: verdadeiro quando há mais de 500. **A tela tem de avisar:** "Há mais mensalidades em atraso. Estas são as 500 mais antigas." Uma linha por mês devido. Sem totais, caixa, planos nem descontos. O contato segue a regra das Ações. O administrador não chama: ele já lê o Financeiro.
 
 ### Recado para o aluno (20c)
 Tabela `student_messages`: `id`, `student_id`, `body` (1 a 500), `created_by`, `created_at`, `withdrawn_at`, `withdrawn_by`. Leem: dono, administrador e professor. O financeiro não.
@@ -60,8 +60,9 @@ self.addEventListener("push", (event) => {
   let n = {};
   try { n = event.data?.json() ?? {}; } catch {}
   // Sempre mostrar: sem aviso na tela, o iPhone tira a permissão.
+  // renotify só com tag: sem ela, o navegador dá erro e nada aparece.
   event.waitUntil(self.registration.showNotification(n.title || "BeltFlow", {
-    body: n.body || "Você tem um aviso novo.", tag: n.tag, data: { url: n.url } }));
+    body: n.body || "Você tem um aviso novo.", tag: n.tag, renotify: Boolean(n.tag), data: { url: n.url } }));
 });
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
@@ -69,15 +70,17 @@ self.addEventListener("notificationclick", (event) => {
   event.waitUntil(url.origin === self.location.origin ? self.clients.openWindow(url.href) : undefined);
 });
 ```
+   - **`tag`** é `<academia>:<tipo>`, com `:<id do aluno>` no fim quando o aviso é de um aluno só. O novo troca o igual que ainda está na tela; o de um filho não apaga o do outro. Use como veio, sem montar outra.
+   - **`renotify: true` é obrigatório:** sem ele, o aviso que troca outro chega mudo, e a pessoa não percebe.
 6. **Destinos** (`url`): `/app/<slug>/finance/overdue` (a lista de quem atrasou, **página a criar**), `/portal/<slug>/mensalidades`, `/recados`, `/horarios`, `/graduacao` e, no recado, `/portal/<slug>/recados#para-voce`. Com `?aluno=<id>` quando é de um aluno só.
 7. **Recado para o aluno:** mostrar quem vai ler antes de enviar e o aviso "Não escreva sobre saúde. O recado não pode ser editado, só retirado." As observações da equipe ficam em outro bloco.
 8. **Atraso para o aluno:** ao ligar, avisar que sai no 3º dia e que a baixa precisa estar em dia.
 
 ## 4. Como o envio roda
 1. A cada 5 minutos, o `pg_cron` do Supabase chama `POST /notices/dispatch` pelo `pg_net`, com `Authorization: Bearer <NOTICE_DISPATCH_SECRET>`, que fica no Vault.
-2. A rota chama `claim_notices(p_since, p_push, p_email_limit, p_limit)`. **O banco refaz a conta na hora** e entrega até 20 envios, no máximo 10 por academia, em rodízio.
+2. A rota chama `claim_notices(p_since, p_push, p_email_limit, p_limit)`. **O banco refaz a conta na hora** e entrega até 20 envios, no máximo 10 por academia e 5 e-mails, em rodízio.
 3. O servidor cifra e envia. Depois chama `report_notice(p_delivery_id, p_outcome, p_gone, p_retry_after)`.
-4. Repete até acabar ou até 35 segundos. O resto sai na próxima.
+4. Repete até acabar. Não começa lote depois de 30 segundos nem envio depois de 45. O que estava reservado e não começou volta (`unsent`), sem gastar o limite de e-mails.
 
 As duas funções, e `stop_notice_emails(p_academy_id, p_user_id)`, são só da chave de serviço.
 
@@ -87,6 +90,7 @@ As duas funções, e `stop_notice_emails(p_academy_id, p_user_id)`, são só da 
 | Não respondeu a tempo, ou o servidor caiu no meio | `unknown`. **Não repete:** pode ter chegado |
 | 429, 5xx ou nem conectou | `retry`: 5 e 15 minutos depois, no máximo 3 tentativas, e só se ainda couber |
 | 404 ou 410 | O aparelho é apagado |
+| O e-mail foi recusado por enquanto ou ficou sem resposta | Nenhum outro e-mail sai naquela rodada; os reservados voltam |
 | Outro erro (400, 403, 413) | `failed` |
 
 **Por que o Supabase e não a Vercel:** no plano gratuito a Vercel só roda uma vez por dia, e o agendamento dela não roda nas prévias. O `pg_cron` já é usado aqui e funciona nos dois planos.
@@ -94,7 +98,7 @@ As duas funções, e `stop_notice_emails(p_academy_id, p_user_id)`, são só da 
 **Registro:** `notices` guarda a pessoa, o tipo, o código do que gerou o aviso, o canal, a situação e a hora. Nunca o texto nem o endereço. Sai em 60 dias.
 
 ## 5. E-mail de reserva
-Só `invoice_due_soon`, `invoice_overdue` e `no_class`, para quem não tem aparelho ligado, no e-mail **confirmado da conta**. Não vai para quem está como "Não quer mensagens". Limite de 40 por dia (`NOTICE_EMAIL_DAILY_LIMIT`), porque os 100 do Resend gratuito são também os do cadastro e da senha. "Parar de receber" abre `/notices/unsubscribe?t=<token>`: um botão, sem login. O botão do próprio programa de e-mail desliga direto (RFC 8058).
+Só `invoice_due_soon`, `invoice_overdue` e `no_class`, para quem não tem aparelho ligado, no e-mail **confirmado da conta**. Não vai para quem está como "Não quer mensagens". Limite de 40 por dia (`NOTICE_EMAIL_DAILY_LIMIT`), porque os 100 do Resend gratuito são também os do cadastro e da senha. "Parar de receber" abre `/notices/unsubscribe?t=<token>`: um botão, sem login. O botão do próprio programa de e-mail desliga direto (RFC 8058). Toda tentativa do mesmo aviso leva a mesma chave (pessoa, tipo e fato): se o Resend falhou depois de mandar, não manda outro.
 
 ## 6. Conferido na documentação (26/12/2026)
 | O quê | Fonte |

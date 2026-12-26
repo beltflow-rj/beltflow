@@ -87,7 +87,8 @@ declare
   v_body text := btrim(replace(p_body, E'\r\n', E'\n'), E' \n');
 begin
   select * into v_s from public.students s where s.id = p_student_id;
-  if not found then raise exception 'not_found'; end if;
+  -- O aluno de outra academia e o que não existe dão a mesma resposta.
+  if not found or not private.is_academy_member(v_s.academy_id) then raise exception 'not_found'; end if;
   perform private.require_role(v_s.academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);
   -- Um de cada vez por aluno: o repetido e o limite são contados aqui.
   perform 1 from public.students s where s.id = v_s.id for no key update;
@@ -130,7 +131,7 @@ declare
   v_role public.academy_role;
 begin
   select * into v_m from public.student_messages m where m.id = p_id;
-  if not found then raise exception 'not_found'; end if;
+  if not found or not private.is_academy_member(v_m.academy_id) then raise exception 'not_found'; end if;
   v_role := private.require_role(v_m.academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);
   if v_role = 'instructor' and v_m.created_by is distinct from (select auth.uid()) then raise exception 'forbidden'; end if;
   update public.student_messages m set withdrawn_at = now(), withdrawn_by = (select auth.uid())

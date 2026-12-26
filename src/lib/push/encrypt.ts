@@ -17,8 +17,15 @@ const hkdf = (secret: Buffer, salt: Buffer, info: Buffer | string, length: numbe
 export function encryptPush(
   payload: string,
   keys: PushKeys,
-  /** Só para os testes: em uso, cada mensagem tem um par de chaves e um sal novos. */
-  fixed?: { salt: Buffer; privateKey: Buffer },
+  {
+    padTo = 0,
+    fixed,
+  }: {
+    /** Completa com zeros até este tamanho: quem entrega não descobre o assunto pelo tamanho. */
+    padTo?: number;
+    /** Só para os testes: em uso, cada mensagem tem um par de chaves e um sal novos. */
+    fixed?: { salt: Buffer; privateKey: Buffer };
+  } = {},
 ): Buffer {
   const text = Buffer.from(payload, "utf8");
   if (text.length > PUSH_PAYLOAD_MAX) throw new RangeError("push payload too large");
@@ -42,7 +49,8 @@ export function encryptPush(
   header.writeUInt32BE(RECORD_SIZE, 16);
   header.writeUInt8(own.length, 20);
   const cipher = createCipheriv("aes-128-gcm", key, nonce);
-  // 0x02: este é o último registro.
-  const body = Buffer.concat([cipher.update(text), cipher.update(Buffer.of(2)), cipher.final()]);
+  // 0x02: este é o último registro. Depois dele, só o enchimento.
+  const end = Buffer.concat([Buffer.of(2), Buffer.alloc(Math.max(0, padTo - text.length))]);
+  const body = Buffer.concat([cipher.update(text), cipher.update(end), cipher.final()]);
   return Buffer.concat([header, own, body, cipher.getAuthTag()]);
 }

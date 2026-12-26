@@ -1059,5 +1059,6 @@ Tomadas ao construir o banco e o envio, sem o fundador; **a confirmar**. Contrat
 | A31 | O professor retira só o recado que ele mesmo escreveu; dono e administrador, qualquer um | Um não apaga o que o outro disse |
 | A32 | Sem ninguém no portal para ler, o recado não é aceito | Dizer "enviado" sem ninguém ler seria pior |
 | A33 | O registro dos avisos sai em 60 dias, sem o texto e sem o endereço do aparelho | Serve para não repetir e para investigar uma reclamação |
+| A35 | **O professor que você liberou para dar baixa passa a ver, de uma vez, todos os alunos que atrasaram:** o nome, o mês, quanto falta e o WhatsApp. Antes, ele procurava um aluno por vez e não conseguia montar essa lista | Foi o seu pedido: ele recebe o aviso e já manda a mensagem. **O que isso quer dizer:** ele fica sabendo quem deve na academia inteira, e não só nas turmas dele. Quem você não liberou continua sem ver nada, e tirar a marca fecha a lista na hora |
 | A34 | O administrador configura os avisos, mas não recebe o de atraso nem chama a lista | Ele não dá baixa (PG10) e já lê o Financeiro |
 

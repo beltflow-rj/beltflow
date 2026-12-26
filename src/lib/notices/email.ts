@@ -3,7 +3,7 @@ import { connectionFailure, retryAfterSeconds, type SendResult } from "@/lib/pus
 // O e-mail de reserva. O provedor fica atrás desta interface: em uso, o Resend; nos testes, um de mentira.
 
 export type NoticeEmail = {
-  /** Não repete: o Resend recusa por 24 horas um segundo envio com a mesma chave. */
+  /** A mesma em toda tentativa: por 24 horas, o Resend não manda de novo o que tem a mesma chave. */
   id: string;
   to: string;
   academyName: string;
@@ -31,11 +31,21 @@ const headerText = (text: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
+/**
+ * O dono escreve o nome da academia. Com cara de endereço, os programas de e-mail o transformariam num link, assinado pelo
+ * domínio da BeltFlow: nenhum pedaço dele vai no e-mail.
+ */
+const looksLikeAddress = (text: string) =>
+  /@|:\/\/|\bwww\b|[\p{L}\p{N}-]\.\p{L}{2,}/iu.test(text.normalize("NFKC"));
+
 export function renderEmail(email: NoticeEmail) {
-  const why = `Você recebe este e-mail porque tem acesso ao portal de ${email.academyName}.`;
-  const name = escapeHtml(email.academyName);
+  const hidden = looksLikeAddress(email.academyName);
+  const from = hidden ? "Sua academia" : headerText(email.academyName) || "Sua academia";
+  const why = `Você recebe este e-mail porque tem acesso ao portal ${hidden ? "da sua academia" : `de ${email.academyName}`}.`;
+  const name = escapeHtml(hidden ? from : email.academyName);
   return {
-    subject: `${headerText(email.academyName)}: ${email.body}`,
+    from,
+    subject: `${from}: ${email.body}`,
     text: `${email.body}\n\nVer no portal: ${email.url}\n\n${why}\nParar de receber: ${email.unsubscribeUrl}\n`,
     html: `<!doctype html><html lang="pt-BR"><body style="margin:0;padding:24px;background:#ffffff;color:#1a2230;font:16px/1.5 Arial,sans-serif">
 <div style="max-width:480px;margin:0 auto">
@@ -57,7 +67,7 @@ export function resendProvider(
   if (!key || !from || !/^[^\s@<>"]+@[^\s@<>"]+$/.test(from)) return null;
   return {
     async send(email) {
-      const { subject, text, html } = renderEmail(email);
+      const { from: name, subject, text, html } = renderEmail(email);
       let response: Response;
       try {
         response = await send("https://api.resend.com/emails", {
@@ -68,7 +78,7 @@ export function resendProvider(
             "Idempotency-Key": email.id,
           },
           body: JSON.stringify({
-            from: `${headerText(email.academyName)} <${from}>`,
+            from: `${name} <${from}>`,
             to: [email.to],
             subject,
             text,
@@ -89,6 +99,8 @@ export function resendProvider(
       if (response.ok) return { outcome: "sent", status, retryAfter: null };
       if (status === 429 || status >= 500)
         return { outcome: "retry", status, retryAfter: retryAfterSeconds(response.headers) };
+      // A chave já foi usada, com outro texto: a primeira tentativa pode ter saído.
+      if (status === 409) return { outcome: "unknown", status, retryAfter: null };
       return { outcome: "failed", status, retryAfter: null };
     },
   };

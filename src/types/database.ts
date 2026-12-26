@@ -2345,7 +2345,7 @@ isOneToOne: false
                            },
 "overdue_students":
 { Args: { "p_academy_id": string }; Returns: {
-              "balance_cents": number,"competence": string,"contact_blocked": string,"contact_name": string,"contact_phone": string,"contact_target": string,"due_on": string,"invoice_id": string,"student_id": string,"student_name": string
+              "balance_cents": number,"competence": string,"contact_blocked": string,"contact_name": string,"contact_phone": string,"contact_target": string,"due_on": string,"has_more": boolean,"invoice_id": string,"student_id": string,"student_name": string
             }[]
                            },
 "planned_absences_on":
