@@ -24,5 +24,18 @@ Sem migration, sem dependência nova.
 
 **Conferido na documentação do Resend em 26/12/2026:** a chave de repetição vale 24 horas; o mesmo texto não sai de novo, e outro texto é recusado com 409 (https://resend.com/docs/dashboard/emails/idempotency-keys). Ela não diz se um pedido repetido conta no limite do dia; por isso cada servidor também guarda o que já perguntou.
 
-## 21b, 21c e 21d
-Em construção ou à espera, fora do `develop` até a subida (VP14).
+## 21b, 21c e 21d (em rascunho até a subida, VP14)
+| Parte | PR | O que tem | Migrations |
+|---|---|---|---|
+| 21b | #82 | O dono aceita o contrato no app, com as condições da academia gravadas. Nada muda enquanto a equipe não publicar uma versão; o piloto fica de fora | `20270101003000` |
+| 21c, sem a Stripe | #84 (inclui a 21b) | Faturas que saem sozinhas, os R$ 100 da personalização e os lembretes ao dono. A geração só liga com `supabase/production/08_invoices.sql` | `20270101003100` a `003300` |
+| 21d | #81 | Página de vendas e política de privacidade, desligadas por `SALES_PAGE` | Nenhuma |
+
+Cada uma passou por revisão independente, e os achados foram corrigidos. Regras, decisões, números e o que não foi provado estão em `docs/sprints/sprint-21/`, na branch de cada parte: `CONTRACT_21B.md`, `CONTRACT_21C.md` e `SITE.md`.
+
+**Atenção ao publicar a 21c:** se os avisos da seção 6b do roteiro já estiverem ligados, os e-mails de cobrança começam com a publicação. Academia em piloto não recebe.
+
+**Falta:** o pagamento pela Stripe (itens 9, 10, 11 e 13 do plano), que espera a conta e as chaves de teste.
+
+## Achado no caminho: o aviso de outra conta na chamada
+O teste do Safari dos PRs #81 e #82 mostrou um defeito antigo: o aviso "Outra conta entrou neste aparelho" sumia quando a página se atualizava. Corrigido no PR #83 (merge `f57e13c`), em `develop`.
