@@ -20,18 +20,22 @@ export type InvoiceDisplayStatus = InvoiceStatus | "overdue";
  * Filtro da lista de mensalidades:
  * - all: todas, inclusive as canceladas;
  * - pending: em aberto ou parcial (vencidas ou não), o que ainda falta receber;
+ * - due_soon: em aberto ou parcial que vence de hoje a 7 dias, de qualquer mês (Sprint 19a);
  * - overdue: em aberto ou parcial com vencimento antes de hoje (fuso da academia);
  * - open / partial / paid / cancelled: a situação guardada no banco.
  */
 export const INVOICE_FILTERS = [
   "all",
   "pending",
+  "due_soon",
   "overdue",
   "open",
   "partial",
   "paid",
   "cancelled",
 ] as const;
+/** Quantos dias à frente "Vence em breve" olha, além de hoje. */
+export const DUE_SOON_DAYS = 7;
 export type InvoiceFilter = (typeof INVOICE_FILTERS)[number];
 
 export function isInvoiceFilter(value: unknown): value is InvoiceFilter {
@@ -49,6 +53,7 @@ export const INVOICE_STATUS_LABELS: Record<InvoiceDisplayStatus, string> = {
 export const INVOICE_FILTER_LABELS: Record<InvoiceFilter, string> = {
   all: "Todas",
   pending: "A receber",
+  due_soon: "Vence em breve",
   overdue: "Vencidas",
   open: "Em aberto",
   partial: "Parciais",
@@ -158,6 +163,20 @@ export function formatCompetence(competence: string): string {
 }
 
 // ---------------------------------------------------------------- geração (espelho)
+
+/**
+ * O vencimento da mensalidade de `competence` gerada hoje: o dia combinado, nunca antes do início do plano. Se ele
+ * seria hoje ou antes, passa para daqui a 7 dias (`moved`); a de um mês que já passou mantém a data.
+ */
+export function generatedDueOn(
+  { competence, dueDay, startsOn }: { competence: string; dueDay: number; startsOn: string },
+  today: string,
+): { dueOn: string; moved: boolean } {
+  const agreed = dueDate(competence, dueDay);
+  const dueOn = agreed > startsOn ? agreed : startsOn;
+  const moved = dueOn <= today && competence >= competenceOf(today);
+  return { dueOn: moved ? addDaysIso(today, 7) : dueOn, moved };
+}
 
 /** Assinatura como generate_invoices a enxerga (já com o plano e o aluno). */
 export type GenerationCandidate = {
@@ -527,14 +546,8 @@ export function previewGeneration(
     existing
       .filter((i) => i.status === "cancelled" && i.subscriptionId === subscriptionId)
       .map((i) => i.id);
-  /** O vencimento combinado, nunca antes do início do plano, e se ele passa para hoje + 7. */
-  const dueOf = (c: GenerationCandidate) => {
-    const agreed = dueDate(competence, c.dueDay ?? defaultDueDay);
-    const dueOn = agreed > c.startsOn ? agreed : c.startsOn;
-    // Venceria hoje ou antes. Mês que já passou mantém a data.
-    const moved = dueOn <= today && competence >= competenceOf(today);
-    return { dueOn: moved ? movedDueOn : dueOn, moved };
-  };
+  const dueOf = (c: GenerationCandidate) =>
+    generatedDueOn({ competence, dueDay: c.dueDay ?? defaultDueDay, startsOn: c.startsOn }, today);
   /** As ligações de cada aluno, da mais antiga à mais nova. */
   const students = new Map<string, GenerationCandidate[]>();
   let nextStart: string | null = null;
