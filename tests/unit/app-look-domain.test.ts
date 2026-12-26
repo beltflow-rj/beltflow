@@ -29,6 +29,8 @@ const UA = {
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
   android:
     "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36",
+  samsung:
+    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/28.0 Chrome/130.0.0.0 Mobile Safari/537.36",
   androidInside:
     "Mozilla/5.0 (Linux; Android 14; Pixel 7; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 Mobile Safari/537.36",
   windows:
@@ -94,10 +96,14 @@ describe("o aparelho de quem abriu", () => {
     ["iphoneInstagram", { device: "iphone", inside }],
     ["android", { device: "android" }],
     ["androidInside", { device: "android", inside }],
+    ["samsung", { device: "android", samsung: true }],
     ["mac", { device: "computer" }],
     ["windows", { device: "computer" }],
   ] as const)("%s: %o", (ua, seen) =>
-    expect(installDevice(UA[ua])).toEqual({ inside: false, otherBrowser: false, ...seen }),
+    expect(installDevice(UA[ua])).toEqual({
+      ...{ inside: false, otherBrowser: false, samsung: false },
+      ...seen,
+    }),
   );
 
   it("dentro de outro aplicativo, o aparelho continua sendo o dele", () => {
@@ -115,9 +121,13 @@ describe("o aparelho de quem abriu", () => {
 
   it("iPad: pelo nome antigo ou, com cara de Mac, pelo toque na tela", () => {
     const old = UA.iphone.replace("iPhone; CPU iPhone OS", "iPad; CPU OS");
-    expect(installDevice(old)).toEqual({ device: "ipad", inside: false, otherBrowser: false });
+    expect(installDevice(old)).toMatchObject({
+      device: "ipad",
+      inside: false,
+      otherBrowser: false,
+    });
     const touch = (ua: string) => installDevice(ua, { touchMac: true });
-    expect(touch(UA.mac)).toEqual({ device: "ipad", inside: false, otherBrowser: false });
+    expect(touch(UA.mac)).toMatchObject({ device: "ipad", inside: false, otherBrowser: false });
     expect(touch(UA.mac.replace("Version/26.0", "CriOS/140.0"))).toMatchObject({ otherBrowser });
     expect(touch(UA.windows).device).toBe("computer");
   });

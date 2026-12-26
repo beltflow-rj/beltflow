@@ -64,6 +64,11 @@ const AddGlyph = () => (
     <path d="M5 5h14v14H5zM12 9v6M9 12h6" />
   </svg>
 );
+const LinesGlyph = () => (
+  <svg viewBox="0 0 24 24" aria-hidden className={glyph}>
+    <path d="M5 7h14M5 12h14M5 17h14" />
+  </svg>
+);
 const DotsGlyph = () => (
   <svg viewBox="0 0 24 24" aria-hidden className={glyph}>
     <path d="M12 5.5v.01M12 12v.01M12 18.5v.01" className="stroke-[3]" />
@@ -98,7 +103,7 @@ function LooksLike({ icon, children }: { icon: ReactNode; children: ReactNode })
   );
 }
 
-function IphoneSteps({ shortName }: { shortName: string }) {
+function IphoneSteps({ shortName, ipad }: { shortName: string; ipad: boolean }) {
   return (
     <Steps>
       <>
@@ -118,8 +123,8 @@ function IphoneSteps({ shortName }: { shortName: string }) {
         Se aparecer <strong>Abrir como App da Web</strong>, deixe ligado.
       </p>
       <p>
-        Toque em <strong>Adicionar</strong>. O ícone <strong>{shortName}</strong> fica na tela do
-        celular.
+        Toque em <strong>Adicionar</strong>. O ícone <strong>{shortName}</strong> fica na tela do{" "}
+        {ipad ? "iPad" : "celular"}.
       </p>
     </Steps>
   );
@@ -149,12 +154,36 @@ function AndroidSteps({ shortName }: { shortName: string }) {
   );
 }
 
+/** O navegador da Samsung tem o menu embaixo e outros nomes. */
+function SamsungSteps({ shortName }: { shortName: string }) {
+  return (
+    <Steps>
+      <>
+        <p>No navegador da Samsung, toque nos três risquinhos, no canto de baixo.</p>
+        <LooksLike icon={<LinesGlyph />}>Menu</LooksLike>
+      </>
+      <>
+        <p>
+          Toque em <strong>Adicionar página a</strong> e depois em <strong>Tela inicial</strong>.
+        </p>
+        <LooksLike icon={<AddGlyph />}>Adicionar página a</LooksLike>
+      </>
+      <p>
+        Confirme em <strong>Adicionar</strong>. O ícone <strong>{shortName}</strong> fica junto dos
+        outros aplicativos.
+      </p>
+    </Steps>
+  );
+}
+
 /** Antes dos passos, quem abriu num lugar de onde não dá para instalar. */
 function WrongPlace({ title, text, url }: { title: string; text: string; url: string }) {
   return (
     <div className="bg-warning-soft/60 grid gap-3 rounded-2xl p-4">
       <p className="font-bold">{title}</p>
       <p className="text-sm text-pretty">{text}</p>
+      {/* Escrito também: sem JavaScript o botão não copia, e um toque longo aqui pega o endereço inteiro. */}
+      <p className="bg-card rounded-xl px-3 py-2 text-sm break-all select-all">{url}</p>
       <CopyButton
         value={url}
         label="Copiar o link"
@@ -199,7 +228,7 @@ export function InstallGuide({
     () => /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1,
     () => false,
   );
-  const { device, inside, otherBrowser } = tablet
+  const { device, inside, otherBrowser, samsung } = tablet
     ? installDevice(navigator.userAgent, { touchMac: true })
     : fromServer;
   const [chosen, setChosen] = useState<Tab | null>(null);
@@ -247,7 +276,8 @@ export function InstallGuide({
                 : "text-muted-foreground",
             )}
           >
-            {label}
+            {/* No iPad, a aba dele diz iPad. */}
+            {key === "iphone" && device === "ipad" ? "iPad" : label}
           </button>
         ))}
       </div>
@@ -266,13 +296,13 @@ export function InstallGuide({
           {otherBrowser && !inside ? (
             <WrongPlace
               title="No Safari é mais fácil"
-              text="Os passos abaixo são do Safari, o navegador que vem no iPhone. Copie o link e cole nele."
+              text={`Os passos abaixo são do Safari, o navegador que vem no ${device === "ipad" ? "iPad" : "iPhone"}. Copie o link e cole nele.`}
               url={url}
             />
           ) : null}
-          <IphoneSteps shortName={shortName} />
+          <IphoneSteps shortName={shortName} ipad={device === "ipad"} />
         </>
-      ) : prompt && !chosen ? (
+      ) : prompt && tab === TAB_OF[device] ? (
         <div className="grid gap-2">
           <Button
             type="button"
@@ -291,13 +321,28 @@ export function InstallGuide({
           <p className="text-muted-foreground text-sm">Leva poucos segundos, e ocupa quase nada.</p>
         </div>
       ) : tab === "android" ? (
-        <AndroidSteps shortName={shortName} />
+        samsung ? (
+          <SamsungSteps shortName={shortName} />
+        ) : (
+          <AndroidSteps shortName={shortName} />
+        )
       ) : (
         <div className="grid gap-2 text-pretty">
-          <p>O aplicativo é melhor no celular: aponte a câmera para o QR Code desta página.</p>
+          {/* O QR Code só cabe ao lado na tela larga (a página o esconde abaixo de lg). */}
+          <p>
+            O aplicativo é melhor no celular
+            <span className="max-lg:hidden">: aponte a câmera para o QR Code desta página</span>
+            <span className="lg:hidden">: abra este endereço nele</span>.
+          </p>
+          <p className="bg-muted rounded-xl px-3 py-2 text-sm break-all select-all lg:hidden">
+            {url}
+          </p>
           <p className="text-muted-foreground text-sm">
             No computador também dá: no Chrome ou no Edge, use o ícone de instalar que aparece no
             fim da barra de endereço. No Safari do Mac, Arquivo e depois Adicionar ao Dock.
+          </p>
+          <p className="text-muted-foreground text-sm">
+            É um iPad? Toque em Compartilhar e em Adicionar à Tela de Início.
           </p>
         </div>
       )}

@@ -30,7 +30,7 @@ export function WithdrawLook({ action }: { action: FormAction }) {
       action={action}
       confirmLabel="Voltar ao da BeltFlow"
       pendingLabel="Voltando…"
-      description="Quem instalar daqui em diante vê o nome e o ícone da BeltFlow. Em quem já instalou, o ícone pode demorar a mudar, ou não mudar. Para voltar atrás, o dono aprova de novo."
+      description="Quem instalar daqui em diante vê o nome e o ícone da BeltFlow. Em quem já instalou, o ícone pode demorar a mudar, ou não mudar. Os arquivos do ícone são apagados: para voltar atrás, envie o logo de novo, e o dono aprova."
       destructiveTrigger
     >
       <Undo2 aria-hidden />

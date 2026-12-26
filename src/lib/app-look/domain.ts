@@ -106,6 +106,8 @@ export type InstallDevice = {
   inside: boolean;
   /** iPhone ou iPad, num navegador que não é o Safari. */
   otherBrowser: boolean;
+  /** O navegador da Samsung, com o menu em outro lugar e outros nomes. */
+  samsung: boolean;
 };
 
 const INSIDE_APP =
@@ -128,10 +130,16 @@ export function installDevice(
       : /Android/.test(ua)
         ? "android"
         : "computer";
-  if (device !== "iphone" && device !== "ipad") return { device, inside, otherBrowser: false };
+  if (device !== "iphone" && device !== "ipad")
+    return { device, inside, otherBrowser: false, samsung: /SamsungBrowser/.test(ua) };
   const otherBrowser = OTHER_ON_APPLE.test(ua);
   // Todo navegador do iPhone diz "Safari"; a janela dentro de um aplicativo, não.
-  return { device, inside: inside || (!otherBrowser && !/Safari\//.test(ua)), otherBrowser };
+  return {
+    device,
+    inside: inside || (!otherBrowser && !/Safari\//.test(ua)),
+    otherBrowser,
+    samsung: false,
+  };
 }
 
 /** A mensagem que o mestre cola no grupo. O texto cabe numa tela, e o link fica sozinho no fim, para virar toque. */

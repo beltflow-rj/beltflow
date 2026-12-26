@@ -239,7 +239,10 @@ for (const [name, userAgent, tab, text] of [
     const other = page.getByRole("button", { name: "Computador" });
     await waitForHydration(other);
     await other.click();
-    await expect(page.getByText("aponte a câmera para o QR Code")).toBeVisible();
+    // Na tela estreita não há QR Code à vista: a página dá o endereço.
+    await expect(page.getByText("aponte a câmera para o QR Code")).toBeHidden();
+    await expect(page.getByText("abra este endereço nele")).toBeVisible();
+    await expect(page.getByText(APP, { exact: false }).first()).toBeVisible();
     await context.close();
   });
 
@@ -270,6 +273,21 @@ test("o botão Instalar aparece quando o navegador deixa, e dentro do Instagram 
   await insidePage.goto(APP);
   await expect(insidePage.getByText("Abra no Chrome primeiro")).toBeVisible();
   await inside.close();
+
+  // Sem JavaScript, no iPhone: o servidor já manda o certo, com o endereço escrito.
+  const still = await browser.newContext({
+    baseURL,
+    userAgent: `${IPHONE} Instagram 390.0`,
+    javaScriptEnabled: false,
+    viewport: { width: 390, height: 844 },
+  });
+  const stillPage = await still.newPage();
+  await stillPage.goto(APP);
+  await expect(stillPage.getByText("Abra no Safari primeiro")).toBeVisible();
+  await expect(stillPage.getByText("Adicionar à Tela de Início").first()).toBeVisible();
+  await expect(stillPage.getByText(new RegExp(`${APP}$`))).toBeVisible();
+  await shot(stillPage, "baixe-instagram-iphone");
+  await still.close();
 });
 
 test("a porta do aplicativo: equipe no painel, responsável no portal, quem é os dois escolhe", async ({

@@ -9,6 +9,14 @@ import { installDevice } from "@/lib/app-look/domain";
 
 // Sprint 20a — os passos de instalar, na página que o servidor manda (sem JavaScript) e depois de um toque.
 
+/** O Chrome avisa que dá para instalar: quem escuta é o arquivo, assim que carrega. */
+let ask = () => {};
+Object.assign(window, {
+  addEventListener: (name: string, listener: (event: object) => void) => {
+    if (name === "beforeinstallprompt")
+      ask = () => listener({ preventDefault() {}, prompt: async () => undefined });
+  },
+});
 const { InstallGuide } = await import("@/components/academy-app/install-guide");
 
 const IPHONE =
@@ -49,8 +57,35 @@ describe("dentro de outro aplicativo", () => {
     },
   );
 
+  it("o endereço está escrito, para copiar sem JavaScript", () => {
+    for (const ua of [IPHONE, ANDROID]) expect(read(`${ua} Instagram 390.0`)).toContain(URL);
+  });
+
   it("no navegador de verdade, sem aviso", () => {
     for (const ua of [IPHONE, ANDROID]) expect(read(ua)).not.toContain("primeiro");
+  });
+});
+
+describe("os detalhes de cada aparelho", () => {
+  it("a frase do QR Code só na tela larga, onde ele aparece; na estreita, o endereço", () => {
+    const html = renderToStaticMarkup(guide("Mozilla/5.0 (Windows NT 10.0) Chrome/140.0.0.0"));
+    expect(html).toMatch(/<span class="max-lg:hidden">[^<]*QR Code desta página<\/span>/);
+    expect(html).toMatch(new RegExp(`<p class="[^"]*lg:hidden[^"]*">${URL}</p>`));
+  });
+
+  it("iPad: a aba, o navegador e a tela são os dele; com cara de Mac, a dica está escrita", () => {
+    const ipad = read(IPHONE.replace("iPhone; CPU iPhone OS", "iPad; CPU OS"));
+    expect(ipad).toContain("fica na tela do iPad.");
+    expect(ipad).not.toMatch(/iPhone|celular/);
+    const mac = IPHONE.replace("iPhone; CPU iPhone OS 18_6 like Mac OS X", "Macintosh");
+    expect(read(mac)).toContain("É um iPad? Toque em Compartilhar");
+  });
+
+  it("no navegador da Samsung, os botões são os dele", () => {
+    const text = read(ANDROID.replace("Chrome/", "SamsungBrowser/28.0 Chrome/"));
+    expect(text).toContain("toque nos três risquinhos, no canto de baixo");
+    expect(text).toContain("Adicionar página a");
+    expect(text).not.toMatch(/Chrome|três pontinhos/);
   });
 });
 
@@ -83,5 +118,18 @@ describe("com um toque", () => {
       await tab(label);
       expect(box.textContent, label).toContain("Abra no Safari primeiro");
     }
+  });
+
+  it("Instalar volta quando a pessoa volta para a aba do aparelho dela", async () => {
+    await show(ANDROID);
+    const install = () =>
+      box.all().some((el: El) => el.localName === "button" && el.textContent === "Instalar");
+    expect(install()).toBe(false);
+    await act(async () => ask());
+    expect(install()).toBe(true);
+    await tab("iPhone");
+    expect(install()).toBe(false);
+    await tab("Android");
+    expect(install()).toBe(true);
   });
 });
