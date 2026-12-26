@@ -158,22 +158,22 @@ create function pg_temp.bill(p_id integer, p_student integer, p_due date) return
   select pg_temp.i(p_id), s.academy_id, s.id, b.id, b.plan_id, date_trunc('month', p_due)::date, p_due, 10000, 0, 10000, 0, 'open'
   from public.students s join public.student_subscriptions b on b.student_id = s.id where s.id = pg_temp.s(p_student) $$;
 -- Vence em 01/03/2027. A conta é pelo dia de São Paulo.
-select pg_temp.bill(1, 1, '2027-03-01');
+select pg_temp.bill(1, 1, '2031-03-01');
 create function pg_temp.sp(p timestamp) returns timestamptz language sql immutable as $$ select p at time zone 'America/Sao_Paulo' $$;
 select results_eq($$ select d::text, pg_temp.who(pg_temp.sp(d + time '10:00'), 'invoice_due_soon') || '|' || pg_temp.who(pg_temp.sp(d + time '10:00'), 'staff_overdue')
-    from unnest(array[date '2027-02-26', '2027-02-27', '2027-02-28', '2027-03-01', '2027-03-02', '2027-03-08', '2027-03-09']) d $$,
-  $$ values ('2027-02-26', '|'), ('2027-02-27', '10:push|'), ('2027-02-28', '10:push|'), ('2027-03-01', '|'), ('2027-03-02', '|1:push 3:push 4:push'),
-            ('2027-03-08', '|1:push 3:push 4:push'), ('2027-03-09', '|') $$,
+    from unnest(array[date '2031-02-26', '2031-02-27', '2031-02-28', '2031-03-01', '2031-03-02', '2031-03-08', '2031-03-09']) d $$,
+  $$ values ('2031-02-26', '|'), ('2031-02-27', '10:push|'), ('2031-02-28', '10:push|'), ('2031-03-01', '|'), ('2031-03-02', '|1:push 3:push 4:push'),
+            ('2031-03-08', '|1:push 3:push 4:push'), ('2031-03-09', '|') $$,
   'E1: vira o mês: avisa 2 dias antes e na véspera; no dia, ninguém; no seguinte, dono, financeiro e professor com a marca, por 7 dias');
-select is(pg_temp.who(pg_temp.sp('2027-02-26 23:59:59'), 'invoice_due_soon') || '|' || pg_temp.who(pg_temp.sp('2027-02-27 00:00'), 'invoice_due_soon'), '|10:push', 'E2: a borda é a meia-noite da academia');
+select is(pg_temp.who(pg_temp.sp('2031-02-26 23:59:59'), 'invoice_due_soon') || '|' || pg_temp.who(pg_temp.sp('2031-02-27 00:00'), 'invoice_due_soon'), '|10:push', 'E2: a borda é a meia-noite da academia');
 insert into public.academy_settings (academy_id, timezone) values (pg_temp.a(), 'America/Rio_Branco') on conflict (academy_id) do update set timezone = excluded.timezone;
-select is(pg_temp.who(pg_temp.sp('2027-02-27 01:59'), 'invoice_due_soon') || '|' || pg_temp.who(pg_temp.sp('2027-02-27 02:00'), 'invoice_due_soon'), '|10:push', 'E3: no Acre, o dia vira duas horas depois');
+select is(pg_temp.who(pg_temp.sp('2031-02-27 01:59'), 'invoice_due_soon') || '|' || pg_temp.who(pg_temp.sp('2031-02-27 02:00'), 'invoice_due_soon'), '|10:push', 'E3: no Acre, o dia vira duas horas depois');
 update public.academy_settings set timezone = 'America/Sao_Paulo' where academy_id = pg_temp.a();
-select is(pg_temp.who(pg_temp.sp('2027-03-05 10:00'), 'invoice_overdue'), '', 'E4: o atraso para o aluno está desligado');
+select is(pg_temp.who(pg_temp.sp('2031-03-05 10:00'), 'invoice_overdue'), '', 'E4: o atraso para o aluno está desligado');
 insert into public.academy_notice_settings (academy_id, invoice_overdue) values (pg_temp.a(), true) on conflict (academy_id) do update set invoice_overdue = true;
-select results_eq($$ select pg_temp.who(pg_temp.sp(d + time '10:00'), 'invoice_overdue') from unnest(array[date '2027-03-01', '2027-03-03', '2027-03-04', '2027-03-08', '2027-03-09']) d $$,
+select results_eq($$ select pg_temp.who(pg_temp.sp(d + time '10:00'), 'invoice_overdue') from unnest(array[date '2031-03-01', '2031-03-03', '2031-03-04', '2031-03-08', '2031-03-09']) d $$,
   $$ values (''), (''), ('10:push'), ('10:push'), ('') $$, 'E5: ligado, do 3º ao 7º dia');
-create function pg_temp.late() returns text language sql stable as $$ select pg_temp.who(pg_temp.sp('2027-03-04 10:00'), 'invoice_overdue') || '|' || pg_temp.who(pg_temp.sp('2027-03-04 10:00'), 'staff_overdue') $$;
+create function pg_temp.late() returns text language sql stable as $$ select pg_temp.who(pg_temp.sp('2031-03-04 10:00'), 'invoice_overdue') || '|' || pg_temp.who(pg_temp.sp('2031-03-04 10:00'), 'staff_overdue') $$;
 savepoint paid;
 update public.invoices set status = 'paid', paid_cents = 10000 where id = pg_temp.i(1);
 select is(pg_temp.late(), '|', 'E6: pagou: ninguém recebe');
@@ -273,13 +273,13 @@ update public.notices set next_try_at = pg_temp.at() where status = 'retry';
 update public.student_messages set withdrawn_at = now() where id = pg_temp.i(40);
 select is((select count(*)::int from pg_temp.claim(pg_temp.at(0, '11:30'))), 0, 'F9: a nova tentativa refaz a conta: retirado, não sai');
 -- Um aviso de atraso por dia.
-select pg_temp.bill(2, 2, '2027-03-01');
-select results_eq($$ select who, kind, total from pg_temp.claim(pg_temp.sp('2027-03-02 09:00')) where kind = 'staff_overdue' order by who $$,
+select pg_temp.bill(2, 2, '2031-03-01');
+select results_eq($$ select who, kind, total from pg_temp.claim(pg_temp.sp('2031-03-02 09:00')) where kind = 'staff_overdue' order by who $$,
   $$ values (1, 'staff_overdue', 2), (3, 'staff_overdue', 2), (4, 'staff_overdue', 2) $$, 'F10: "2 mensalidades atrasaram", num aviso só');
-select pg_temp.bill(3, 4, '2027-03-01');
-select is((select count(*)::int from pg_temp.claim(pg_temp.sp('2027-03-02 15:00')) where kind = 'staff_overdue'), 0, 'F11: a que apareceu depois espera o dia seguinte');
-select results_eq($$ select who, total from pg_temp.claim(pg_temp.sp('2027-03-03 09:00')) where kind = 'staff_overdue' order by who $$, $$ values (1, 1), (3, 1), (4, 1) $$, 'F12: e no dia seguinte vai só ela');
-select is((select count(*)::int from pg_temp.claim(pg_temp.sp('2027-03-04 09:00')) where kind = 'staff_overdue'), 0, 'F13: sem atraso novo, sem aviso');
+select pg_temp.bill(3, 4, '2031-03-01');
+select is((select count(*)::int from pg_temp.claim(pg_temp.sp('2031-03-02 15:00')) where kind = 'staff_overdue'), 0, 'F11: a que apareceu depois espera o dia seguinte');
+select results_eq($$ select who, total from pg_temp.claim(pg_temp.sp('2031-03-03 09:00')) where kind = 'staff_overdue' order by who $$, $$ values (1, 1), (3, 1), (4, 1) $$, 'F12: e no dia seguinte vai só ela');
+select is((select count(*)::int from pg_temp.claim(pg_temp.sp('2031-03-04 09:00')) where kind = 'staff_overdue'), 0, 'F13: sem atraso novo, sem aviso');
 -- O aparelho que não existe mais.
 select pg_temp.device(11, pg_temp.b());
 select public.report_notice(pg_temp.d(11, 'invoice_overdue'), 'retry', array(select id from public.push_devices where user_id in (pg_temp.u(11), pg_temp.u(1))));
@@ -287,28 +287,28 @@ select results_eq($$ select user_id, academy_id from public.push_devices where u
   'F14: 404 ou 410 apaga o aparelho daquele envio, e nunca o de outra pessoa ou academia');
 
 -- G. E-mail -------------------------------------------------------------------------------------------------------
-select is(pg_temp.who(pg_temp.sp('2027-03-04 09:20'), 'invoice_overdue', true), '10:push 11:email 13:email', 'G1: sem aparelho, vai por e-mail');
-select is(pg_temp.who(pg_temp.sp('2027-03-04 09:20'), 'invoice_overdue', false), '10:push', 'G2: sem provedor de e-mail, só o celular');
-select pg_temp.bill(4, 6, '2027-03-01');
-select ok(pg_temp.who(pg_temp.sp('2027-03-04 09:20'), 'invoice_overdue', true) !~ '14:', 'G3: e-mail sem confirmar não recebe');
+select is(pg_temp.who(pg_temp.sp('2031-03-04 09:20'), 'invoice_overdue', true), '10:push 11:email 13:email', 'G1: sem aparelho, vai por e-mail');
+select is(pg_temp.who(pg_temp.sp('2031-03-04 09:20'), 'invoice_overdue', false), '10:push', 'G2: sem provedor de e-mail, só o celular');
+select pg_temp.bill(4, 6, '2031-03-01');
+select ok(pg_temp.who(pg_temp.sp('2031-03-04 09:20'), 'invoice_overdue', true) !~ '14:', 'G3: e-mail sem confirmar não recebe');
 select is((select string_agg(distinct c.kind, ' ' order by c.kind) from private.notice_candidates(pg_temp.a(), pg_temp.at(1), true, true) c where c.channel = 'email'), null, 'G4: Mural, graduação e recado não vão por e-mail');
 savepoint mail;
 update public.guardians set contact_opt_out = true where profile_id = pg_temp.u(11);
-select is(pg_temp.who(pg_temp.sp('2027-03-04 09:20'), 'invoice_overdue', true), '10:push 13:email', 'G5: quem não quer mensagens não recebe e-mail');
+select is(pg_temp.who(pg_temp.sp('2031-03-04 09:20'), 'invoice_overdue', true), '10:push 13:email', 'G5: quem não quer mensagens não recebe e-mail');
 rollback to mail;
 set local role service_role;
 select lives_ok($$ select public.stop_notice_emails(pg_temp.a(), pg_temp.u(13)) $$, 'G6: parar de receber, pelo link');
 select lives_ok($$ select public.stop_notice_emails(gen_random_uuid(), pg_temp.u(13)) $$, 'G7: academia que não existe mais não dá erro');
 reset role;
-select is(pg_temp.who(pg_temp.sp('2027-03-04 09:20'), 'invoice_overdue', true), '10:push 11:email', 'G8: e vale na hora');
+select is(pg_temp.who(pg_temp.sp('2031-03-04 09:20'), 'invoice_overdue', true), '10:push 11:email', 'G8: e vale na hora');
 rollback to mail;
-select results_eq($$ select count(*)::int from pg_temp.claim(pg_temp.sp('2027-03-04 09:20'), 1) where channel = 'email' $$, $$ values (1) $$, 'G9: o que resta do limite do dia é respeitado');
+select results_eq($$ select count(*)::int from pg_temp.claim(pg_temp.sp('2031-03-04 09:20'), 1) where channel = 'email' $$, $$ values (1) $$, 'G9: o que resta do limite do dia é respeitado');
 rollback to mail;
 
 -- H. As portas do servidor ---------------------------------------------------------------------------------------------
-select results_eq($$ select t::text, private.notice_hour(('2027-03-04 ' || t)::timestamp at time zone 'America/Sao_Paulo', 'America/Sao_Paulo') from unnest(array['08:59:59', '09:00', '19:29:59', '19:30', '23:00']) t $$,
+select results_eq($$ select t::text, private.notice_hour(('2031-03-04 ' || t)::timestamp at time zone 'America/Sao_Paulo', 'America/Sao_Paulo') from unnest(array['08:59:59', '09:00', '19:29:59', '19:30', '23:00']) t $$,
   $$ values ('08:59:59', false), ('09:00', true), ('19:29:59', true), ('19:30', false), ('23:00', false) $$, 'H1: das 9h às 19h30');
-select ok(private.notice_hour('2027-03-04 12:30Z', 'America/Sao_Paulo') and not private.notice_hour('2027-03-04 12:30Z', 'America/Rio_Branco'), 'H2: no fuso de cada academia');
+select ok(private.notice_hour('2031-03-04 12:30Z', 'America/Sao_Paulo') and not private.notice_hour('2031-03-04 12:30Z', 'America/Rio_Branco'), 'H2: no fuso de cada academia');
 -- Daqui em diante, qualquer hora serve (só nesta transação).
 create or replace function private.notice_hour(p_now timestamptz, p_tz text) returns boolean language sql immutable as $$ select p_tz <> 'America/Noronha' $$;
 update public.academies set status = 'suspended' where id not in (pg_temp.a(), pg_temp.b());

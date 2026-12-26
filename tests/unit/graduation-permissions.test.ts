@@ -117,6 +117,8 @@ const SPRINT_19: Permission[] = [
   "grantPaymentRecording",
   "paymentRecorderRole",
 ];
+/** Sprint 20b e 20c: avisos no celular e recado para o aluno. */
+const SPRINT_20: Permission[] = ["manageNotices", "writeStudentMessages"];
 
 describe("can.* (matriz da Sprint 04)", () => {
   it("can tem exatamente as permissões das Sprints 02, 03, 04, 05, 06a, 06b, 07a, 07b, 08a, 08b, 09a, 10a, 10c, 12, 14, 15, 18 e 19", () => {
@@ -140,6 +142,7 @@ describe("can.* (matriz da Sprint 04)", () => {
         ...SPRINT_15,
         ...SPRINT_18,
         ...SPRINT_19,
+        ...SPRINT_20,
       ].sort(),
     );
   });
