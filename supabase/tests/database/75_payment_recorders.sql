@@ -1,0 +1,284 @@
+-- Sprint 19c: o professor que o dono liberar dá baixa em pagamentos (migration 20270101002600; contrato
+-- docs/sprints/sprint-19/CONTRACT_19C.md).
+--   A. grants; B. a marca; C. sem a marca, nada; D. achar o que receber; E. registrar; F. o que ele recebeu; G. recibo;
+--   H. o que continua fechado; I. a marca desligada no meio; J. outra academia; K. Histórico; L. academia suspensa.
+begin;
+select plan(113);
+
+select tests.create_user('11111111-1111-4111-8111-111111111111', 'receber.dono@beltflow.test');
+select tests.create_user('22222222-2222-4222-8222-222222222222', 'receber.dono.b@beltflow.test');
+select tests.create_user('33333333-3333-4333-8333-333333333333', 'receber.prof@beltflow.test');
+select tests.create_user('44444444-4444-4444-8444-444444444444', 'receber.admin@beltflow.test');
+select tests.create_user('55555555-5555-4555-8555-555555555555', 'receber.prof2@beltflow.test');
+select tests.create_user('66666666-6666-4666-8666-666666666666', 'receber.financeiro@beltflow.test');
+select tests.create_user('77777777-7777-4777-8777-777777777777', 'receber.prof.b@beltflow.test');
+create function pg_temp.a() returns uuid language sql immutable as $$ select 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid $$;
+create function pg_temp.b() returns uuid language sql immutable as $$ select 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'::uuid $$;
+insert into public.academies (id, name, slug) values (pg_temp.a(), 'Receber A', 'receber-a'), (pg_temp.b(), 'Receber B', 'receber-b');
+create temporary table ids (name text primary key, id uuid) on commit drop;
+grant all on ids to authenticated, anon;
+create function pg_temp.id(p text) returns uuid language sql stable as $$ select id from ids where name = p $$;
+insert into ids select n, gen_random_uuid() from unnest(array['m_dono', 'm_prof', 'm_admin', 'm_prof2', 'm_fin', 'm_dono_b', 'm_prof_b', 'plano', 'plano_b']) n;
+insert into public.academy_memberships (id, academy_id, user_id, role) values
+  (pg_temp.id('m_dono'), pg_temp.a(), '11111111-1111-4111-8111-111111111111', 'owner'),
+  (pg_temp.id('m_prof'), pg_temp.a(), '33333333-3333-4333-8333-333333333333', 'instructor'),
+  (pg_temp.id('m_admin'), pg_temp.a(), '44444444-4444-4444-8444-444444444444', 'admin'),
+  (pg_temp.id('m_prof2'), pg_temp.a(), '55555555-5555-4555-8555-555555555555', 'instructor'),
+  (pg_temp.id('m_fin'), pg_temp.a(), '66666666-6666-4666-8666-666666666666', 'financial'),
+  (pg_temp.id('m_dono_b'), pg_temp.b(), '22222222-2222-4222-8222-222222222222', 'owner'),
+  (pg_temp.id('m_prof_b'), pg_temp.b(), '77777777-7777-4777-8777-777777777777', 'instructor');
+create function pg_temp.today() returns date language sql stable as $$ select (now() at time zone 'America/Sao_Paulo')::date $$;
+create function pg_temp.month(p integer) returns date language sql stable as $$ select (date_trunc('month', pg_temp.today()) + make_interval(months => p))::date $$;
+create function pg_temp.student(p integer) returns uuid language sql immutable as $$ select ('5c000000-0000-4000-8000-0000000000' || lpad(p::text, 2, '0'))::uuid $$;
+create function pg_temp.inv(p integer, p_month integer) returns uuid language sql immutable as $$
+  select ('1f000000-0000-4000-8000-00000000' || lpad(p::text, 2, '0') || lpad(p_month::text, 2, '0'))::uuid $$;
+create function pg_temp.as_user(p text) returns void language sql as $$
+  select tests.authenticate_as((repeat(p, 8) || '-' || repeat(p, 4) || '-4' || repeat(p, 3) || '-8' || repeat(p, 3) || '-' || repeat(p, 12))::uuid) $$;
+grant execute on all functions in schema pg_temp to authenticated, anon;
+
+-- 1 Mariana (mãe: Conceição Lima); 2 Ana Beatriz; 3 filho do professor; 4 saiu e deve; 5 em dia; 6 é da B; 20 a 31, doze "Bruno".
+insert into public.students (id, academy_id, full_name, birth_date, status, registration_number, data_notice_version, archived_at)
+select pg_temp.student(v.n), case when v.n = 6 then pg_temp.b() else pg_temp.a() end, v.nm, '1990-01-01', v.st::public.student_status, v.n + 100, 'v1', case when v.n = 4 then now() end
+from (values (1, 'Mariana Souza', 'active'), (2, 'Ana Beatriz D’Ávila', 'active'), (3, 'Filho Do Professor', 'active'), (4, 'Saiu Devendo', 'cancelled'),
+             (5, 'Paga Em Dia', 'active'), (6, 'Mariana Da B', 'active')) v (n, nm, st);
+insert into public.students (id, academy_id, full_name, birth_date, status, registration_number, data_notice_version)
+select pg_temp.student(n), pg_temp.a(), 'Bruno Aluno' || chr(45 + n), '1990-01-01', 'active', n + 100, 'v1' from generate_series(20, 31) n;
+insert into public.guardians (id, academy_id, full_name, phone, profile_id) values
+  ('6a000000-0000-4000-8000-000000000001', pg_temp.a(), 'Conceição Lima', '21911110001', null),
+  ('6a000000-0000-4000-8000-000000000003', pg_temp.a(), 'Professor Pai', '21911110003', '33333333-3333-4333-8333-333333333333');
+insert into public.student_guardians (academy_id, student_id, guardian_id, relationship, is_legal_guardian) values
+  (pg_temp.a(), pg_temp.student(1), '6a000000-0000-4000-8000-000000000001', 'mother', true),
+  (pg_temp.a(), pg_temp.student(3), '6a000000-0000-4000-8000-000000000003', 'father', true);
+insert into public.membership_plans (id, academy_id, name, amount_cents) values
+  (pg_temp.id('plano'), pg_temp.a(), 'Plano Segredo', 20000), (pg_temp.id('plano_b'), pg_temp.b(), 'Plano B', 20000);
+insert into public.student_subscriptions (id, academy_id, student_id, plan_id, starts_on, discount_kind, discount_value)
+select ('5b000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid, case when n = 6 then pg_temp.b() else pg_temp.a() end, pg_temp.student(n),
+       case when n = 6 then pg_temp.id('plano_b') else pg_temp.id('plano') end, pg_temp.month(-3), 'fixed', 5000
+from unnest(array[1, 2, 3, 4, 5, 6, 20]) n;
+-- Mês 1: o de dois meses atrás; 2: o passado; 3: este, que vence hoje. De R$ 200 com R$ 50 de desconto: R$ 150.
+insert into public.invoices (id, academy_id, student_id, subscription_id, plan_id, competence, due_on, base_amount_cents, discount_cents, amount_cents, paid_cents, status)
+select pg_temp.inv(v.n, v.m), case when v.n = 6 then pg_temp.b() else pg_temp.a() end, pg_temp.student(v.n),
+       ('5b000000-0000-4000-8000-0000000000' || lpad(v.n::text, 2, '0'))::uuid, case when v.n = 6 then pg_temp.id('plano_b') else pg_temp.id('plano') end,
+       pg_temp.month(v.m - 3), case when v.m = 3 then pg_temp.today() else pg_temp.month(v.m - 3) + 9 end, 20000, 5000, 15000, 0, 'open'
+from (values (1, 2), (1, 3), (2, 3), (3, 3), (4, 1), (5, 3), (6, 3), (20, 3)) v (n, m);
+
+-- A. Grants -------------------------------------------------------------------------------------------
+select ok(has_function_privilege('authenticated', f, 'execute') and not has_function_privilege('anon', f, 'execute')
+          and not has_function_privilege('service_role', f, 'execute'), 'A1: só quem entrou executa ' || split_part(f, '(', 1))
+from unnest(array['public.set_payment_recorder(uuid, boolean)', 'public.find_open_invoices(uuid, text, uuid)',
+  'public.my_received_payments(uuid, date)', 'public.my_payment_receipt(uuid)',
+  'public.record_payment(uuid, integer, date, public.payment_method, text, uuid)']) f;
+select ok(not has_function_privilege('authenticated', f, 'execute'), 'A2: ninguém da API executa ' || split_part(f, '(', 1))
+from unnest(array['private.require_payment_mark(uuid, public.academy_role)', 'private.name_has_words(text, text[])']) f;
+
+-- C. Sem a marca, nada ------------------------------------------------------------------------------------
+create temporary table closed (n integer generated always as identity, command text, label text) on commit drop;
+grant select on closed to authenticated;
+insert into closed (command, label) values
+  ($$ select * from public.find_open_invoices(pg_temp.a(), 'Mariana') $$, 'buscar'),
+  ($$ select * from public.find_open_invoices(pg_temp.a(), null, pg_temp.student(1)) $$, 'ver o que um aluno deve'),
+  ($$ select public.record_payment(pg_temp.inv(1, 2), 100, pg_temp.today(), 'cash', null) $$, 'registrar'),
+  ($$ select * from public.my_received_payments(pg_temp.a(), pg_temp.today()) $$, 'ver o que recebeu');
+select pg_temp.as_user('3');
+select throws_ok(command, 'P0001', 'forbidden', 'C1: o professor sem a marca não pode ' || label) from closed order by n;
+select pg_temp.as_user('4');
+select throws_ok(command, 'P0001', 'forbidden', 'C2: nem o administrador, que lê o financeiro e não grava: ' || label) from closed order by n;
+
+-- B. A marca ------------------------------------------------------------------------------------------------
+select throws_ok($$ select public.set_payment_recorder(pg_temp.id('m_prof'), true) $$, 'P0001', 'forbidden', 'B1: o administrador não liga');
+select pg_temp.as_user('6');
+select throws_ok($$ select public.set_payment_recorder(pg_temp.id('m_prof'), true) $$, 'P0001', 'forbidden', 'B2: nem o financeiro');
+select pg_temp.as_user('3');
+select throws_ok($$ select public.set_payment_recorder(pg_temp.id('m_prof'), true) $$, 'P0001', 'forbidden', 'B3: nem o próprio professor');
+select throws_ok($$ update public.academy_memberships set permissions = '{payments.record}' where id = pg_temp.id('m_prof') $$, '42501', null, 'B4: nem direto na tabela');
+select pg_temp.as_user('2');
+select throws_ok($$ select public.set_payment_recorder(pg_temp.id('m_prof'), true) $$, 'P0001', 'forbidden', 'B5: nem o dono de outra academia');
+select pg_temp.as_user('1');
+select throws_ok(format('select public.set_payment_recorder(%L, true)', pg_temp.id(m)), 'P0001', 'recorder_must_be_instructor', 'B6: só professor: recusa ' || m)
+from unnest(array['m_admin', 'm_fin', 'm_dono']) m;
+select throws_ok($$ select public.set_payment_recorder(pg_temp.id('m_prof'), null) $$, 'P0001', 'recorder_must_be_instructor', 'B7: nem sem dizer se liga ou desliga');
+select throws_ok($$ select public.set_payment_recorder(gen_random_uuid(), true) $$, 'P0001', 'not_found', 'B8: vínculo que não existe');
+create function pg_temp.marks(p text) returns text language sql stable as $$
+  select array_to_string(array(select x from unnest(m.permissions) x order by x), ' ') from public.academy_memberships m where m.id = pg_temp.id(p) $$;
+grant execute on function pg_temp.marks(text) to authenticated;
+select public.set_graduation_approver(pg_temp.id('m_prof'), true);
+select lives_ok($$ select public.set_payment_recorder(pg_temp.id('m_prof'), true) $$, 'B9: o dono liga');
+select public.set_payment_recorder(pg_temp.id('m_prof'), true);
+select is(pg_temp.marks('m_prof'), 'graduation.approve payments.record', 'B10: as duas marcas convivem, e repetir não duplica');
+select public.set_graduation_approver(pg_temp.id('m_prof'), false);
+select is(pg_temp.marks('m_prof'), 'payments.record', 'B11: tirar "Aprova graduações" não tira esta');
+select public.set_graduation_approver(pg_temp.id('m_prof'), true);
+select public.set_payment_recorder(pg_temp.id('m_prof'), false);
+select is(pg_temp.marks('m_prof'), 'graduation.approve', 'B12: nem o contrário');
+select public.set_payment_recorder(pg_temp.id('m_prof'), true);
+select public.set_payment_recorder(pg_temp.id('m_prof2'), true);
+reset role;
+
+-- D. Achar o que receber ----------------------------------------------------------------------------------------
+create function pg_temp.find(p text) returns text language sql volatile as $$
+  select coalesce(string_agg(distinct f.student_name || coalesce(' por ' || f.guardian_name, ''), ', '), 'nada') from public.find_open_invoices(pg_temp.a(), p) f $$;
+grant execute on function pg_temp.find(text) to authenticated;
+select pg_temp.as_user('3');
+select results_eq($$ select student_id, student_name, registration_number, guardian_name, invoice_id, competence, balance_cents, due_on, status, overdue
+    from public.find_open_invoices(pg_temp.a(), 'mariana') $$,
+  $$ values (pg_temp.student(1), 'Mariana Souza', 101, null::text, pg_temp.inv(1, 2), pg_temp.month(-1), 15000, pg_temp.month(-1) + 9, 'open'::public.invoice_status, true),
+            (pg_temp.student(1), 'Mariana Souza', 101, null, pg_temp.inv(1, 3), pg_temp.month(0), 15000, pg_temp.today(), 'open', false) $$,
+  'D1: a mais antiga primeiro, com o que falta e a que venceu; a que vence hoje ainda não');
+select is((select p.proargnames[4:] from pg_proc p where p.oid = 'public.find_open_invoices(uuid, text, uuid)'::regprocedure),
+  array['student_id', 'student_name', 'registration_number', 'guardian_name', 'invoice_id', 'competence', 'balance_cents', 'due_on', 'status', 'overdue'],
+  'D2: nada de plano, valor cheio, desconto, telefone nem total');
+select is(pg_temp.find(q), e, 'D3: ' || l) from (values
+  ('conceicao', 'Mariana Souza por Conceição Lima', 'pelo responsável, sem acento, e diz qual'),
+  ('  CONCEIÇÃO   li ', 'Mariana Souza por Conceição Lima', 'maiúsculas, espaços e o começo do sobrenome'),
+  ('ana', 'Ana Beatriz D’Ávila', '"ana" não acha a Mariana: vale o começo da palavra'),
+  ('ana avila', 'Ana Beatriz D’Ávila', 'pulando o nome do meio e o apóstrofo'),
+  ('mariana lima', 'nada', 'não mistura o nome do aluno com o do responsável'),
+  ('101', 'Mariana Souza', 'pela matrícula'), (' #101 ', 'Mariana Souza', 'com o sinal da matrícula'), ('1', 'nada', 'e só a exata'),
+  ('saiu devendo', 'Saiu Devendo', 'quem saiu e ainda deve'), ('paga em dia', 'Paga Em Dia', 'quem está com a do mês em aberto'),
+  ('%%% mar_ana', 'nada', 'os sinais da busca do banco não valem'), ('mariana da b', 'nada', 'ninguém de outra academia'),
+  ('bruno alunoa', 'Bruno AlunoA', 'com mais uma palavra, um só')) v (q, e, l);
+select throws_ok(format('select * from public.find_open_invoices(pg_temp.a(), %L)', q), 'P0001', 'invoice_search_short', 'D4: busca curta demais: ' || coalesce(q, 'vazia'))
+from unnest(array[null, '', 'an', 'a b c', '%%%', '12 an']) q;
+select throws_ok($$ select * from public.find_open_invoices(pg_temp.a(), 'bruno') $$, 'P0001', 'invoice_search_broad',
+  'D5: doze Brunos, e só um deve: não diz qual, pede mais uma palavra');
+select is((select count(*) from public.find_open_invoices(pg_temp.a(), null, pg_temp.student(1))), 2::bigint, 'D6: pelo aluno escolhido');
+select throws_ok($$ select * from public.find_open_invoices(pg_temp.a(), null, pg_temp.student(6)) $$, 'P0001', 'not_found', 'D7: o aluno da B não existe aqui');
+reset role;
+-- Doze meses atrasados e mais um: vêm os doze mais antigos.
+insert into public.invoices (academy_id, student_id, subscription_id, plan_id, competence, due_on, base_amount_cents, amount_cents, paid_cents, status)
+select pg_temp.a(), pg_temp.student(2), '5b000000-0000-4000-8000-000000000002', pg_temp.id('plano'), pg_temp.month(-n), pg_temp.month(-n) + 9, 100, 100, 0, 'open' from generate_series(1, 13) n;
+select pg_temp.as_user('3');
+select is((select count(*)::text || ' ' || (min(competence) = pg_temp.month(-13))::text from public.find_open_invoices(pg_temp.a(), 'ana')), '12 true', 'D8: até 12 mensalidades por aluno, das mais antigas');
+reset role;
+-- O limite por hora: só do professor, e só a busca que respondeu conta.
+update private.action_rate_limits set count = 119 where bucket = 'open_invoice_search' and key = '33333333-3333-4333-8333-333333333333';
+select pg_temp.as_user('3');
+select lives_ok($$ select * from public.find_open_invoices(pg_temp.a(), 'mariana') $$, 'D9: a de número 120 ainda responde');
+select throws_ok($$ select * from public.find_open_invoices(pg_temp.a(), 'mariana') $$, 'P0001', 'rate_limited', 'D10: a seguinte, só na próxima hora');
+select pg_temp.as_user('5');
+select lives_ok($$ select * from public.find_open_invoices(pg_temp.a(), 'mariana') $$, 'D11: o limite é de cada professor');
+select pg_temp.as_user('6');
+select public.find_open_invoices(pg_temp.a(), 'mariana');
+select is(pg_temp.find('mariana'), 'Mariana Souza', 'D12: o financeiro também busca');
+reset role;
+select is((select count(*) from private.action_rate_limits where bucket = 'open_invoice_search' and key = '66666666-6666-4666-8666-666666666666'), 0::bigint, 'D13: sem limite, porque já lê a tabela');
+delete from private.action_rate_limits;
+
+-- E. Registrar ----------------------------------------------------------------------------------------------------
+select pg_temp.as_user('3');
+select lives_ok($$ insert into ids select 'p1', public.record_payment(pg_temp.inv(1, 2), 5000, pg_temp.today(), 'cash', null, 'c1000000-0000-4000-8000-000000000001') $$, 'E1: o professor com a marca registra');
+select lives_ok($$ insert into ids select 'p2', public.record_payment(pg_temp.inv(1, 2), 10000, pg_temp.today() - 1, 'pix', null) $$, 'E2: também o de ontem');
+select is(public.record_payment(pg_temp.inv(1, 2), 5000, pg_temp.today(), 'cash', null, 'c1000000-0000-4000-8000-000000000001'), pg_temp.id('p1'), 'E3: o reenvio devolve o mesmo pagamento');
+select throws_ok(c, 'P0001', e, 'E4: ' || l) from (values
+  ($$ select public.record_payment(pg_temp.inv(1, 3), 100, pg_temp.today() - 2, 'cash', null) $$, 'payment_date_window', 'anteontem, não'),
+  ($$ select public.record_payment(pg_temp.inv(1, 3), 100, pg_temp.today() + 1, 'cash', null) $$, 'invalid_payment_date', 'amanhã, não'),
+  ($$ select public.record_payment(pg_temp.inv(1, 3), 15001, pg_temp.today(), 'cash', null) $$, 'payment_exceeds_balance', 'mais do que falta, não'),
+  ($$ select public.record_payment(pg_temp.inv(1, 3), 0, pg_temp.today(), 'cash', null) $$, 'invalid_amount', 'zero, não'),
+  ($$ select public.record_payment(pg_temp.inv(1, 2), 100, pg_temp.today(), 'cash', null) $$, 'invoice_paid', 'a que já foi paga, não'),
+  ($$ select public.record_payment(pg_temp.inv(3, 3), 100, pg_temp.today(), 'cash', null) $$, 'payment_own_student', 'a do próprio filho, não'),
+  ($$ select public.record_payment(pg_temp.inv(6, 3), 100, pg_temp.today(), 'cash', null) $$, 'forbidden', 'a de outra academia, não')) v (c, e, l);
+select pg_temp.as_user('5');
+select throws_ok($$ select public.record_payment(pg_temp.inv(1, 2), 5000, pg_temp.today(), 'cash', null, 'c1000000-0000-4000-8000-000000000001') $$, 'P0001', 'payment_request_mismatch',
+  'E5: o número de envio de outro professor não devolve o pagamento dele');
+select lives_ok($$ insert into ids select 'p3', public.record_payment(pg_temp.inv(1, 3), 7000, pg_temp.today(), 'card', null) $$, 'E6: o outro professor registra o dele');
+select pg_temp.as_user('6');
+select lives_ok($$ insert into ids select 'p4', public.record_payment(pg_temp.inv(1, 3), 1000, pg_temp.today() - 20, 'cash', null) $$, 'E7: o financeiro continua sem o limite de ontem');
+reset role;
+select results_eq($$ select amount_cents, recorded_by from public.payments where invoice_id = pg_temp.inv(1, 2) order by amount_cents $$,
+  $$ values (5000, '33333333-3333-4333-8333-333333333333'::uuid), (10000, '33333333-3333-4333-8333-333333333333') $$, 'E8: gravados no nome dele, para o Caixa');
+select is((select status::text || ' ' || paid_cents from public.invoices where id = pg_temp.inv(1, 2)), 'paid 15000', 'E9: e a mensalidade ficou paga');
+
+select pg_temp.as_user('5');
+select results_eq($$ select competence, balance_cents, status::text from public.find_open_invoices(pg_temp.a(), 'mariana') $$, $$ values (pg_temp.month(0), 7000, 'partial') $$,
+  'E10: a busca já não traz a paga, e a que foi paga em parte vem com o que falta');
+reset role;
+
+-- F. O que ele recebeu ----------------------------------------------------------------------------------------------
+select pg_temp.as_user('3');
+insert into ids select 'p5', public.record_payment(pg_temp.inv(5, 3), 300, pg_temp.today(), 'pix', 'segredo do pix');
+reset role;
+select pg_temp.as_user('6');
+select public.reverse_payment(pg_temp.id('p5'), 'Lançado no aluno errado');
+select pg_temp.as_user('3');
+select results_eq($$ select payment_id, student_name, competence, amount_cents, method::text, reversed, received_total_cents, reversed_total_cents
+    from public.my_received_payments(pg_temp.a(), pg_temp.today()) $$,
+  $$ values (pg_temp.id('p1'), 'Mariana Souza', pg_temp.month(-1), 5000, 'cash', false, 5000::bigint, 300::bigint),
+            (pg_temp.id('p5'), 'Paga Em Dia', pg_temp.month(0), 300, 'pix', true, 5000, 300) $$, 'F1: só os dele, com o estornado no fim e fora do total');
+select is((select string_agg(amount_cents::text, ' ') from public.my_received_payments(pg_temp.a(), pg_temp.today() - 1)), '10000', 'F2: o de ontem aparece no dia de ontem');
+select pg_temp.as_user('5');
+select is((select string_agg(amount_cents || ' de ' || received_total_cents, ' ') from public.my_received_payments(pg_temp.a(), pg_temp.today())), '7000 de 7000', 'F3: um professor não vê o que o outro recebeu, nem no total');
+select lives_ok($$ select * from public.my_received_payments(pg_temp.a(), pg_temp.today() - 7) $$, 'F4: até 7 dias atrás');
+select throws_ok(c, 'P0001', 'invalid_period', 'F5: recusa ' || l) from (values
+  ($$ select * from public.my_received_payments(pg_temp.a(), pg_temp.today() - 8) $$, 'há 8 dias'),
+  ($$ select * from public.my_received_payments(pg_temp.a(), pg_temp.today() + 1) $$, 'amanhã'),
+  ($$ select * from public.my_received_payments(pg_temp.a(), null) $$, 'sem dia')) v (c, l);
+
+-- G. Recibo -------------------------------------------------------------------------------------------------------------
+select pg_temp.as_user('3');
+select results_eq($$ select * from public.my_payment_receipt(pg_temp.id('p1')) $$,
+  $$ values ('Receber A', 'Mariana Souza', pg_temp.month(-1), 5000, pg_temp.today(), 'cash'::public.payment_method) $$, 'G1: academia, aluno, mês, valor, data e forma');
+select throws_ok($$ select * from public.my_payment_receipt(pg_temp.id('p3')) $$, 'P0001', 'not_found', 'G2: o de outro professor não existe para ele');
+select throws_ok($$ select * from public.my_payment_receipt(pg_temp.id('p4')) $$, 'P0001', 'not_found', 'G3: nem o do financeiro');
+select throws_ok($$ select * from public.my_payment_receipt(pg_temp.id('p5')) $$, 'P0001', 'payment_reversed', 'G4: o estornado não tem recibo');
+
+-- H. O que continua fechado, com a marca ---------------------------------------------------------------------------------
+select is((select count(*) from public.payments) + (select count(*) from public.invoices) + (select count(*) from public.membership_plans)
+          + (select count(*) from public.student_subscriptions), 0::bigint, 'H1: nenhuma linha de pagamento, mensalidade, plano ou desconto pela API');
+select throws_ok(c, 'P0001', 'forbidden', 'H2: não chama ' || l) from (values
+  ($$ select public.reverse_payment(pg_temp.id('p1'), 'Lançado no aluno errado') $$, 'reverse_payment'),
+  ($$ select public.cancel_invoice(pg_temp.inv(1, 3), 'Cobrança errada') $$, 'cancel_invoice'),
+  ($$ select public.generate_invoices(pg_temp.a(), pg_temp.month(0)) $$, 'generate_invoices'),
+  ($$ select public.save_membership_plan(pg_temp.a(), null, 'Plano Novo', 100, null) $$, 'save_membership_plan'),
+  ($$ select public.finance_summary(pg_temp.a(), pg_temp.month(0)) $$, 'finance_summary')) v (c, l);
+select is((select array_agg(k.kind) from public.alert_counts(pg_temp.a()) k where k.kind = 'invoice_overdue'), null, 'H3: nem recebe o aviso de mensalidade vencida');
+
+-- J. Outra academia -----------------------------------------------------------------------------------------------------
+select pg_temp.as_user('2');
+select public.set_payment_recorder(pg_temp.id('m_prof_b'), true);
+select pg_temp.as_user('7');
+select throws_ok(command, 'P0001', 'forbidden', 'J1: o professor da B, com a marca lá, não pode na A: ' || label) from closed order by n;
+select throws_ok($$ select * from public.my_payment_receipt(pg_temp.id('p1')) $$, 'P0001', 'forbidden', 'J2: nem ver um recibo');
+select is((select string_agg(student_name, ' ') from public.find_open_invoices(pg_temp.b(), 'mariana')), 'Mariana Da B', 'J3: na dele, sim');
+
+-- I. A marca desligada no meio ---------------------------------------------------------------------------------------------
+select pg_temp.as_user('1');
+select public.set_payment_recorder(pg_temp.id('m_prof'), false);
+select pg_temp.as_user('3');
+select throws_ok(command, 'P0001', 'forbidden', 'I1: desligada, na chamada seguinte já não pode ' || label) from closed order by n;
+select throws_ok($$ select * from public.my_payment_receipt(pg_temp.id('p1')) $$, 'P0001', 'forbidden', 'I2: nem o recibo do que ele registrou');
+select pg_temp.as_user('1');
+select public.set_payment_recorder(pg_temp.id('m_prof'), true);
+select public.change_member_role(pg_temp.id('m_prof'), 'admin');
+select public.change_member_role(pg_temp.id('m_prof'), 'instructor');
+select is(pg_temp.marks('m_prof'), '', 'I3: mudou de papel e voltou: a marca não volta');
+select public.set_payment_recorder(pg_temp.id('m_prof'), true);
+select public.remove_member(pg_temp.id('m_prof'));
+select is(pg_temp.marks('m_prof'), '', 'I4: fora da equipe, sem a marca');
+select throws_ok($$ select public.set_payment_recorder(pg_temp.id('m_prof'), true) $$, 'P0001', 'recorder_must_be_instructor', 'I5: e não se liga para quem saiu');
+reset role;
+
+-- K. Histórico ------------------------------------------------------------------------------------------------------------
+select results_eq($$ select private.audit_action_text(l.entity, l.action, l.old_data, l.new_data),
+      private.audit_format(l.new_data -> 'permissions', 'permissions', null, 'UTC')
+    from public.audit_logs l where l.entity = 'academy_memberships' and l.entity_id = pg_temp.id('m_prof')::text and l.action = 'update' order by l.id $$,
+  $$ values ('deu a marca Aprova graduações', 'Aprova graduações'), ('deu a marca Registra pagamentos', 'Aprova graduações, Registra pagamentos'),
+            ('tirou a marca Aprova graduações', 'Registra pagamentos'), ('deu a marca Aprova graduações', 'Aprova graduações, Registra pagamentos'),
+            ('tirou a marca Registra pagamentos', 'Aprova graduações'), ('deu a marca Registra pagamentos', 'Aprova graduações, Registra pagamentos'),
+            ('tirou a marca Registra pagamentos', 'Aprova graduações'), ('deu a marca Registra pagamentos', 'Aprova graduações, Registra pagamentos'),
+            ('tirou a marca Aprova graduações', 'nenhuma'), ('mudou o papel de uma pessoa da equipe', 'nenhuma'),
+            ('deu a marca Registra pagamentos', 'Registra pagamentos'), ('removeu uma pessoa da equipe', 'nenhuma') $$,
+  'K1: cada mudança com a frase dela, e as marcas pelo nome');
+
+-- L. Academia suspensa ------------------------------------------------------------------------------------------------------
+update public.academies set status = 'suspended' where id = pg_temp.a();
+select pg_temp.as_user('1');
+select throws_ok($$ select public.set_payment_recorder(pg_temp.id('m_prof2'), false) $$, 'P0001', 'academy_suspended', 'L1: suspensa, o dono não mexe na marca');
+select pg_temp.as_user('5');
+select throws_ok($$ select public.record_payment(pg_temp.inv(1, 3), 100, pg_temp.today(), 'cash', null) $$, 'P0001', 'academy_suspended', 'L2: nem o professor registra');
+select throws_ok($$ select * from public.find_open_invoices(pg_temp.a(), 'mariana') $$, 'P0001', 'academy_suspended', 'L3: nem busca para receber');
+select is((select count(*) from public.my_received_payments(pg_temp.a(), pg_temp.today())), 1::bigint, 'L4: mas ainda vê o que recebeu');
+select lives_ok($$ select * from public.my_payment_receipt(pg_temp.id('p3')) $$, 'L5: e dá o recibo');
+reset role;
+
+select * from finish();
+rollback;

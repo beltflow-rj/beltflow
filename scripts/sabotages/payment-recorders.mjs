@@ -1,0 +1,174 @@
+// Sprint 19c: o professor que dá baixa em pagamentos (20270101002600, S1300 a S1334).
+import { replaceInFunction } from "../lib/sabotage.mjs";
+
+export const sprint = "19c-receber";
+export const files = ["75_payment_recorders"];
+
+const inside = (signature) => (id, text, from, to) => [
+  `${id} ${text}`,
+  replaceInFunction(id, signature, from, to),
+];
+const inMark = inside("public.set_payment_recorder(uuid, boolean)");
+const inApprover = inside("public.set_graduation_approver(uuid, boolean)");
+const inGate = inside("private.require_payment_mark(uuid, public.academy_role)");
+const inFind = inside("public.find_open_invoices(uuid, text, uuid)");
+const inRecord = inside(
+  "public.record_payment(uuid, integer, date, public.payment_method, text, uuid)",
+);
+const inDay = inside("public.my_received_payments(uuid, date)");
+const inReceipt = inside("public.my_payment_receipt(uuid)");
+const inWords = inside("private.name_has_words(text, text[])");
+const inPhrase = inside("private.audit_action_text(text, text, jsonb, jsonb)");
+const TEAM = "array['owner', 'financial', 'instructor']";
+const WITH_ADMIN = "array['owner', 'admin', 'financial', 'instructor']";
+const OTHER = "p.recorded_by = (select auth.uid())";
+
+export const sabotages = [
+  // A marca.
+  inMark("S1300", "o administrador liga a marca", "array['owner']", "array['owner', 'admin']"),
+  inMark(
+    "S1301",
+    "a marca vai para quem não é professor ativo",
+    "v_m.status <> 'active' or v_m.role <> 'instructor' or",
+    "",
+  ),
+  inMark(
+    "S1302",
+    "ligar esta tira a outra marca",
+    "array_append(m.permissions, 'payments.record')",
+    "array['payments.record']",
+  ),
+  inMark(
+    "S1303",
+    "desligar esta tira a outra marca",
+    "array_remove(m.permissions, 'payments.record')",
+    "'{}'::text[]",
+  ),
+  inApprover(
+    "S1304",
+    "Aprova graduações apaga esta",
+    "array_append(permissions, 'graduation.approve')",
+    "array['graduation.approve']",
+  ),
+  inApprover(
+    "S1305",
+    "tirar Aprova graduações apaga esta",
+    "array_remove(permissions, 'graduation.approve')",
+    "'{}'",
+  ),
+  inMark("S1306", "a suspensa muda a marca", "private.require_role(", "private.require_read_role("),
+  inGate("S1307", "todo professor pode", "p_role = 'instructor' and not", "false and not"),
+  // Buscar.
+  inFind("S1308", "o administrador busca para receber", TEAM, WITH_ADMIN),
+  inFind(
+    "S1309",
+    "a busca não confere a marca",
+    "perform private.require_payment_mark(p_academy_id, v_role);",
+    "",
+  ),
+  inFind("S1310", "duas letras bastam", "'[a-z].*[a-z].*[a-z]'", "'[a-z].*[a-z]'"),
+  inFind(
+    "S1311",
+    "a busca larga devolve os dez primeiros",
+    "if cardinality(v_ids) > 10 then",
+    "if false then",
+  ),
+  inFind("S1312", "sem limite por hora", "if v_role = 'instructor' then", "if false then"),
+  inFind(
+    "S1313",
+    "o limite vale para o financeiro",
+    "if v_role = 'instructor' then",
+    "if true then",
+  ),
+  inFind(
+    "S1314",
+    "acha aluno de outra academia",
+    "where s.academy_id = p_academy_id and not private",
+    "where not private",
+  ),
+  inFind(
+    "S1315",
+    "o aluno escolhido pode ser de outra academia",
+    "s.id = p_student_id and s.academy_id = p_academy_id",
+    "s.id = p_student_id",
+  ),
+  inFind(
+    "S1316",
+    "mostra o responsável mesmo quando achou pelo aluno",
+    "and not private.name_has_words(s.full_name, v_words) then (",
+    "then (",
+  ),
+  inFind("S1317", "mostra as pagas", "v.status in ('open', 'partial')", "v.status <> 'cancelled'"),
+  inFind(
+    "S1318",
+    "mostra o valor cheio no lugar do que falta",
+    "i.amount_cents - i.paid_cents",
+    "i.base_amount_cents",
+  ),
+  inFind("S1319", "todas as mensalidades do aluno", "limit 12", "limit 100"),
+  inFind("S1320", "a que vence hoje aparece vencida", "i.due_on < v_today", "i.due_on <= v_today"),
+  inWords("S1321", "acha pelo meio da palavra", "' ' || w) = 0", "w) = 0"),
+  // Registrar.
+  inRecord(
+    "S1322",
+    "registrar não confere a marca",
+    "perform private.require_payment_mark(v_inv.academy_id, v_role);",
+    "",
+  ),
+  inRecord("S1323", "o administrador registra", TEAM, WITH_ADMIN),
+  inRecord(
+    "S1324",
+    "o professor escolhe qualquer data",
+    "raise exception 'payment_date_window';",
+    "null;",
+  ),
+  inRecord(
+    "S1325",
+    "o limite de ontem vale para o financeiro",
+    "if v_role = 'instructor' and p_paid_on <",
+    "if p_paid_on <",
+  ),
+  inRecord(
+    "S1326",
+    "dá baixa na do próprio filho",
+    "if v_role = 'instructor' and private.acts_on_own_student",
+    "if false and private.acts_on_own_student",
+  ),
+  inRecord(
+    "S1327",
+    "o envio de outro devolve o pagamento dele",
+    "or (v_role = 'instructor' and p.recorded_by <> (select auth.uid()))",
+    "",
+  ),
+  // O que recebeu e o recibo.
+  inDay("S1328", "vê o que os outros receberam", OTHER, "true"),
+  inDay(
+    "S1329",
+    "o estornado entra no total",
+    "filter (where p.reversed_at is null) over ()",
+    "over ()",
+  ),
+  inDay("S1330", "vê qualquer dia", "p_on < v_today - 7", "p_on < v_today - 700"),
+  inReceipt(
+    "S1331",
+    "dá o recibo de outro",
+    "if v_pay.recorded_by <> (select auth.uid()) then",
+    "if false then",
+  ),
+  inReceipt(
+    "S1332",
+    "o estornado tem recibo",
+    "if v_pay.reversed_at is not null then",
+    "if false then",
+  ),
+  inPhrase(
+    "S1333",
+    "o Histórico não diz qual marca",
+    "return 'deu a marca Registra pagamentos';",
+    "null;",
+  ),
+  [
+    "S1334 com a marca, o professor lê os pagamentos direto",
+    "alter policy payments_select on public.payments using (private.has_academy_role(academy_id, array['owner', 'admin', 'financial']::public.academy_role[]) or private.has_permission(academy_id, 'payments.record'));",
+  ],
+];

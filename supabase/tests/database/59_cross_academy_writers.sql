@@ -227,6 +227,7 @@ insert into tested_elsewhere values
   ('set_student_photo', '11_security_hardening'), ('import_students', '42_student_import'),
   ('undo_student_import', '65_undo_student_import'),
   ('save_reported_baseline', '66_reported_baselines'), ('clear_reported_baseline', '66_reported_baselines'),
+  ('set_payment_recorder', '75_payment_recorders'), ('find_open_invoices', '75_payment_recorders'),
   ('add_no_class_days', '72_no_class_days'), ('remove_no_class_days', '72_no_class_days'),
   ('set_planned_absence', '72_no_class_days'), ('clear_planned_absence', '72_no_class_days'),
   ('save_announcement', '68_announcements'), ('withdraw_announcement', '68_announcements'),

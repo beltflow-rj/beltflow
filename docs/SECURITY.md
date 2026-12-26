@@ -276,6 +276,13 @@ Nenhum achado alto ou médio. Corrigidos: o nome de um ex-integrante da equipe B
 - **Quem faltou a todas:** nenhum valor em dinheiro; `payments` e `invoices` continuam fechadas ao professor.
 - **Titular:** a ausência combinada sai na exclusão do aluno e aparece na lista de quem pede para ver os dados (`supabase/production/06`). O nome escrito no motivo de um dia sem aula entra no passo 8 da exclusão (`03`) e na parte 17 da lista.
 
+## Controles implementados (Sprint 19c — professor que dá baixa)
+- **Desligado por padrão,** só o dono liga, por professor, e tudo fica no Histórico. Trocar de papel ou sair da equipe desliga. A marca é conferida a cada chamada: desligada, vale na seguinte.
+- **Nenhuma leitura direta nova:** a RLS de `payments`, `invoices`, `membership_plans` e `student_subscriptions` continua fechada ao professor, com ou sem a marca.
+- **Contra copiar a lista de quem deve:** a busca pede 3 letras, vale pelo começo da palavra, não devolve nada quando o nome serve para mais de 10 alunos e tem limite de 120 por hora. **Risco aceito:** com paciência, um professor liberado ainda consegue consultar aluno por aluno. É gente em quem o dono confiou o dinheiro, e as buscas não ficam no Histórico.
+- **Contra desvio:** a data é só de hoje ou ontem, ele não dá baixa na própria mensalidade nem na de filho dele, não estorna, e o pagamento sai no nome dele. O que o sistema não vê é dinheiro recebido e não registrado: a família confere no portal.
+- **Um professor não vê o que o outro recebeu,** nem pelo número do envio, nem pelo recibo.
+
 ## Riscos e pendências de segurança
 - **Repositório público (D11):** nunca commitar segredos, dados reais ou e-mails reais. Tornar privado antes do piloto. Num repositório privado de conta pessoal o "Secret scanning" do GitHub não existe: quem procura segredo é um passo do CI, que só avisa **depois** do push. Por isso, **chave que entrou num commit tem de ser trocada**, mesmo que o commit seguinte a apague (`docs/OPERATIONS.md`, "Se uma chave vazar").
 - CSP: definida na Sprint 10a (ver "Controles implementados (Sprint 10a)"). Pendente para a produção: confirmar no Supabase de produção a origem do Storage em `img-src` (vem de `NEXT_PUBLIC_SUPABASE_URL`) e conferir o cabeçalho na Vercel no primeiro deploy.

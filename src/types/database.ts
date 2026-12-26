@@ -1997,6 +1997,11 @@ isOneToOne: false
               "cancelled_count": number,"delinquency_rate": number,"expected_cents": number,"invoices_count": number,"open_cents": number,"open_count": number,"overdue_cents": number,"overdue_count": number,"paid_count": number,"partial_count": number,"received_cents": number
             }[]
                            },
+"find_open_invoices":
+{ Args: { "p_academy_id": string,"p_search"?: string,"p_student_id"?: string }; Returns: {
+              "balance_cents": number,"competence": string,"due_on": string,"guardian_name": string,"invoice_id": string,"overdue": boolean,"registration_number": number,"status": Database["public"]['Enums']["invoice_status"],"student_id": string,"student_name": string
+            }[]
+                           },
 "generate_invoices":
 { Args: { "p_academy_id": string,"p_cancelled_invoice_ids"?: (string)[],"p_competence": string }; Returns: number
                            },
@@ -2080,6 +2085,11 @@ isOneToOne: false
               "bronze": number,"championship_id": string,"gold": number,"name": string,"participated": number,"silver": number,"starts_on": string
             }[]
                            },
+"my_payment_receipt":
+{ Args: { "p_payment_id": string }; Returns: {
+              "academy_name": string,"amount_cents": number,"competence": string,"method": Database["public"]['Enums']["payment_method"],"paid_on": string,"student_name": string
+            }[]
+                           },
 "my_platform_invoices":
 { Args: { "p_academy_id": string }; Returns: {
               "amount_cents": number,"due_on": string,"id": string,"paid_cents": number,"payments": Json,"period": string,"status": string
@@ -2088,6 +2098,11 @@ isOneToOne: false
 "my_platform_subscription":
 { Args: { "p_academy_id": string }; Returns: {
               "active_students": number,"current_price_cents": number,"discount_cents": number,"discount_percent": number,"discount_until": string,"due_day": number,"effective_status": string,"features": (string)[],"open_cents": number,"payment_instructions": string,"pilot_until": string,"plan_code": string,"plan_name": string,"price_cents": number,"student_limit": number,"support_contact": string,"suspended_reason": string,"trial_days_left": number,"trial_ends_on": string
+            }[]
+                           },
+"my_received_payments":
+{ Args: { "p_academy_id": string,"p_on": string }; Returns: {
+              "amount_cents": number,"competence": string,"method": Database["public"]['Enums']["payment_method"],"payment_id": string,"received_total_cents": number,"recorded_at": string,"reversed": boolean,"reversed_total_cents": number,"student_name": string
             }[]
                            },
 "my_support_messages":
@@ -2322,6 +2337,9 @@ isOneToOne: false
 { Args: { "p_academy_id": string,"p_enabled": boolean }; Returns: undefined
                            },
 "set_graduation_approver":
+{ Args: { "p_allowed": boolean,"p_membership_id": string }; Returns: undefined
+                           },
+"set_payment_recorder":
 { Args: { "p_allowed": boolean,"p_membership_id": string }; Returns: undefined
                            },
 "set_plan_archived":

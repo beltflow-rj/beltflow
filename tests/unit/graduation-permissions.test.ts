@@ -6,10 +6,12 @@ import { describe, expect, it } from "vitest";
 import {
   type AcademyRole,
   can,
+  canRecordPayments,
   canApproveGraduation,
   canVoidGraduation,
   GRADUATION_APPROVE,
   MEMBER_PERMISSIONS,
+  PAYMENTS_RECORD,
 } from "@/lib/permissions/roles";
 
 const ROLES: AcademyRole[] = ["owner", "admin", "instructor", "financial"];
@@ -112,6 +114,8 @@ const SPRINT_19: Permission[] = [
   "managePlannedAbsence",
   "seeDayTrials",
   "seeAbsentAll",
+  "grantPaymentRecording",
+  "paymentRecorderRole",
 ];
 
 describe("can.* (matriz da Sprint 04)", () => {
@@ -147,6 +151,18 @@ describe("can.* (matriz da Sprint 04)", () => {
         ROLES.filter((role) => can[permission](role)),
         permission,
       ).toEqual(["owner", "admin", "instructor"]);
+  });
+
+  it("receber (19c): só o dono libera; o professor precisa da marca, e o administrador não recebe", () => {
+    expect(ROLES.filter((role) => can.grantPaymentRecording(role))).toEqual(["owner"]);
+    expect(ROLES.filter((role) => canRecordPayments(role, []))).toEqual(["owner", "financial"]);
+    expect(ROLES.filter((role) => canRecordPayments(role, [PAYMENTS_RECORD]))).toEqual([
+      "owner",
+      "instructor",
+      "financial",
+    ]);
+    // Ele continua sem o resto do Financeiro.
+    expect(can.seeFinance("instructor") || can.manageFinance("instructor")).toBe(false);
   });
 
   it("campeonatos (08b): ver e atletas sem o financeiro; evento da academia só dono e admin", () => {
@@ -208,7 +224,7 @@ describe("can.* (matriz da Sprint 04)", () => {
 describe("canApproveGraduation (D-S4-1)", () => {
   it("a marca é a única permissão extra do vínculo", () => {
     expect(GRADUATION_APPROVE).toBe("graduation.approve");
-    expect([...MEMBER_PERMISSIONS]).toEqual([GRADUATION_APPROVE]);
+    expect([...MEMBER_PERMISSIONS]).toEqual([GRADUATION_APPROVE, PAYMENTS_RECORD]);
   });
 
   it("o dono aprova com ou sem a marca", () => {

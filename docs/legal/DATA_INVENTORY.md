@@ -140,6 +140,8 @@ A fila de marcações da chamada, que fica no navegador, está em 4.13.
 
 ### 4.8 Financeiro (Sprint 05)
 
+**Desde a Sprint 19c,** o professor que o dono liberar busca um aluno por vez, vê o que falta pagar de cada mês e registra o pagamento. Não vê plano, desconto, bolsa, observação, total nem o que outra pessoa recebeu, e a liberação fica no Histórico.
+
 Só pagamento **manual**: não há intermediador de pagamento, cartão, boleto nem Pix integrado. Nenhum campo pede dado bancário.
 
 | Dado | Onde fica | Titular | Finalidade | Quem acessa | Base legal (sugestão a validar) | Retenção hoje e como sai | Observações |

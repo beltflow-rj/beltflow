@@ -1,6 +1,6 @@
 # O que o Security Advisor do Supabase deve mostrar
 
-> **Arquivo gerado**, não edite à mão: `node scripts/security-advisor.mjs --write`, com o banco local em dia. Banco até a migration `20270101002500`.
+> **Arquivo gerado**, não edite à mão: `node scripts/security-advisor.mjs --write`, com o banco local em dia. Banco até a migration `20270101002600`.
 > **Para que serve:** no dia da subida, o painel lista mais de cem avisos. Quase todos são o desenho do app. O que importa é um nome **fora** desta lista. Como comparar: `docs/CLOUD_RUNBOOK.md`, passo 2.6.
 
 ## Função aberta a quem não entrou: 1
@@ -9,7 +9,7 @@ Aviso `anon_security_definer_function_executable`. Só o site público da academ
 
 - `public.public_site(p_slug text)`
 
-## Funções abertas a quem entrou: 167
+## Funções abertas a quem entrou: 171
 
 Aviso `authenticated_security_definer_function_executable`. São as portas do app. Cada uma confere por dentro quem chamou, a academia e o papel, e tem teste negativo no pgTAP.
 
@@ -66,6 +66,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.export_academy_data(p_academy_id uuid)`
 - `public.extend_trial(p_academy_id uuid, p_days integer, p_reason text)`
 - `public.finance_summary(p_academy_id uuid, p_competence date)`
+- `public.find_open_invoices(p_academy_id uuid, p_search text, p_student_id uuid)`
 - `public.generate_invoices(p_academy_id uuid, p_competence date, p_cancelled_invoice_ids uuid[])`
 - `public.generate_platform_invoices(p_period date, p_academy_id uuid)`
 - `public.get_alert(p_academy_id uuid, p_alert_id uuid)`
@@ -85,8 +86,10 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.list_competition_entries(p_academy_id uuid, p_championship_id uuid)`
 - `public.list_platform_plans()`
 - `public.medal_board(p_academy_id uuid, p_year integer)`
+- `public.my_payment_receipt(p_payment_id uuid)`
 - `public.my_platform_invoices(p_academy_id uuid)`
 - `public.my_platform_subscription(p_academy_id uuid)`
+- `public.my_received_payments(p_academy_id uuid, p_on date)`
 - `public.my_support_messages(p_academy_id uuid)`
 - `public.never_came_students(p_academy_id uuid)`
 - `public.open_session(p_class_id uuid, p_schedule_id uuid, p_session_date date, p_start_time time without time zone, p_duration_minutes smallint)`
@@ -148,6 +151,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.set_contact_opt_out(p_subject_type text, p_subject_id uuid, p_value boolean)`
 - `public.set_degree_certificates(p_academy_id uuid, p_enabled boolean)`
 - `public.set_graduation_approver(p_membership_id uuid, p_allowed boolean)`
+- `public.set_payment_recorder(p_membership_id uuid, p_allowed boolean)`
 - `public.set_plan_archived(p_plan_id uuid, p_archived boolean)`
 - `public.set_planned_absence(p_student_id uuid, p_away_until date)`
 - `public.set_session_instructor(p_session_id uuid, p_instructor_id uuid)`

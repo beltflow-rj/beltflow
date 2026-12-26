@@ -1,5 +1,13 @@
 # Changelog
 
+## Não lançado — Sprint 19c: professor que dá baixa em pagamentos (banco)
+> 26/12/2026. Contrato: `docs/sprints/sprint-19/CONTRACT_19C.md`. Migration `20270101002600`. As telas vêm depois.
+### Adicionado
+- **Registra pagamentos:** o dono libera por professor. Ele busca o aluno, vê o que falta pagar, registra e dá o recibo.
+- **Recebi hoje:** só o que a própria pessoa registrou, com o estornado à parte.
+### Mudou
+- **Aprova graduações** e **Registra pagamentos** são independentes: ligar uma não mexe na outra.
+
 ## Não lançado — Sprint 19b: os dias da academia (banco)
 > 26/12/2026. Contrato: `docs/sprints/sprint-19/CONTRACT.md`. Migrations `20270101002200` a `20270101002500`. As telas vêm depois.
 ### Adicionado

@@ -62,10 +62,12 @@ import {
   canChooseAttendancePeriod,
   canEditSession,
   canIssueCertificate,
+  canRecordPayments,
   canRevokeCertificate,
   canVoidGraduation,
   GRADUATION_APPROVE,
   MEMBER_PERMISSIONS,
+  PAYMENTS_RECORD,
 } from "@/lib/permissions/roles";
 import {
   BELTS,
@@ -1462,7 +1464,12 @@ describe("regras das RPCs = regras do TypeScript", () => {
     void_subscription: "manageFinance",
     generate_invoices: "manageFinance",
     cancel_invoice: "manageFinance",
-    record_payment: "manageFinance",
+    // Sprint 19c: o professor com a marca também (canRecordPayments, no bloco abaixo).
+    record_payment: "paymentRecorderRole",
+    find_open_invoices: "paymentRecorderRole",
+    my_received_payments: "paymentRecorderRole",
+    my_payment_receipt: "paymentRecorderRole",
+    set_payment_recorder: "grantPaymentRecording",
     reverse_payment: "manageFinance",
     finance_summary: "seeFinance",
     // Frequência média da academia: os quatro papéis; o financeiro só o percentual (D-S3-10).
@@ -2642,6 +2649,26 @@ describe("regras das RPCs = regras do TypeScript", () => {
       }
   });
 
+  it("receber pagamento: toda função confere a marca, e o portão do banco = canRecordPayments (Sprint 19c)", () => {
+    for (const rpc of Object.keys(RPC_PERMISSION).filter(
+      (name) => RPC_PERMISSION[name] === "paymentRecorderRole",
+    ))
+      expect(fn(`public.${rpc}`), rpc).toMatch(/private\.require_payment_mark\(/i);
+    const gate = find(
+      fn("private.require_payment_mark"),
+      /if\s+p_role\s*=\s*'(\w+)'\s+and\s+not\s+private\.has_permission\(\s*p_academy_id\s*,\s*'([^']+)'\s*\)\s*then\s+raise\s+exception\s+'forbidden'/i,
+      "o portão da marca em private.require_payment_mark",
+    );
+    const [marked, mark] = [group(gate, 1), group(gate, 2)];
+    expect(mark).toBe(PAYMENTS_RECORD);
+    for (const role of ROLES)
+      for (const permissions of [[], [PAYMENTS_RECORD], [GRADUATION_APPROVE]])
+        expect(canRecordPayments(role, permissions), `${role} ${permissions.join()}`).toBe(
+          rolesFor("paymentRecorderRole").includes(role) &&
+            (role !== marked || permissions.includes(mark)),
+        );
+  });
+
   it("private.approver_profile (usada também pelo trigger) aprova os mesmos vínculos, com ficha ativa e faixa", () => {
     const sql = fn("private.approver_profile");
     const found = find(
@@ -2952,7 +2979,13 @@ describe("regras das RPCs = regras do TypeScript", () => {
       ),
     ).toBe(onlyRole);
     expect(
-      group(find(sql, /set\s+permissions\s*=\s*array\[\s*'([^']+)'\s*\]/i, "a marca gravada")),
+      group(
+        find(
+          sql,
+          /set\s+permissions\s*=\s*array_append\(\s*permissions\s*,\s*'([^']+)'\s*\)/i,
+          "a marca gravada",
+        ),
+      ),
     ).toBe(GRADUATION_APPROVE);
     expect(
       findAll(sql, /'([^']+)'\s*=\s*any\s*\(\s*v_m\.permissions\s*\)/gi, "a marca lida").map(

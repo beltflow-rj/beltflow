@@ -932,3 +932,16 @@ T1 a T6 já estão aprovadas (`docs/sprints/SPRINT_19_PLAN.md`). Estas são as q
 | Z7 | A experimental sem turma escolhida não aparece para o professor | Não dá para saber em qual chamada mostrar. A tela de Interessados deve pedir a turma |
 | Z8 | A experimental aparece de hoje a 3 dias atrás | É o prazo da chamada. O professor não precisa de mais |
 
+## Pagamentos: professor que dá baixa (Sprint 19c)
+Pedido do fundador em 26/12/2026: "dono, financeiro e também os professores que o dono liberar". Muda a D-S5-5, em que o professor não vê dinheiro nenhum. PG1 a PG3 ficam com quem escreveu o plano (`docs/sprints/SPRINT_19_PLAN.md`, 19c). Estas foram tomadas ao construir o banco, sem o fundador; **a confirmar**:
+
+| # | Decisão | Por quê |
+|---|---|---|
+| PG4 | A busca que serve para mais de 10 alunos não mostra nenhum e pede o sobrenome | Mostrar os dez primeiros deixaria montar a lista de quem deve, de pedaço em pedaço |
+| PG5 | A busca vale pelo começo da palavra e tem limite de 120 por hora, por professor | Dá mais de uma por minuto na troca de turma. **Custo:** "ana" não acha "Mariana" |
+| PG6 | O professor não dá baixa na própria mensalidade nem na de filho dele | É a regra da graduação e do certificado. Quem faz é o dono ou o financeiro |
+| PG7 | "Recebi hoje" é pela data do pagamento, e não pela hora do registro | É a conta do Caixa: os dois batem |
+| PG8 | Desligada a marca, ele deixa de ver também o que já tinha recebido | Desligado é sem valor nenhum. O dono vê no Caixa |
+| PG9 | Quem saiu e ainda deve aparece na busca | É de quem mais se recebe atrasado |
+| PG10 | O administrador continua sem registrar | Já era assim, e o pedido não fala dele |
+
