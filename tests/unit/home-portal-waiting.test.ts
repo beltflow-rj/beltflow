@@ -21,7 +21,7 @@ vi.mock("@/lib/data/portal-access", () => ({
 vi.mock("@/lib/data/academies", () => ({
   requireAcademy: async () => ({
     academy: { id: "a", name: "Academia A", slug: "academia-a" },
-    membership: { id: "m", role: mocks.role },
+    membership: { id: "m", role: mocks.role, permissions: [] },
     user: { id: "u", email: "dono@beltflow.test", fullName: "Rafael Dono" },
   }),
   getTeam: async () => [],

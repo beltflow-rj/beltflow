@@ -1,4 +1,4 @@
-import { BadgeCheck, MailPlus, TriangleAlert } from "lucide-react";
+import { BadgeCheck, HandCoins, MailPlus, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -25,7 +25,7 @@ import {
 } from "@/lib/permissions/roles";
 import { emptySection, loadSection } from "@/lib/sections";
 
-import { ApproverSwitch } from "./approver-switch";
+import { ApproverSwitch, RecorderSwitch } from "./approver-switch";
 import { InviteForm, MemberActions, RevokeInvitationButton } from "./team-forms";
 
 export const metadata: Metadata = { title: "Equipe" };
@@ -41,6 +41,16 @@ function ApproverBadge() {
     <Badge variant="outline" className="h-auto rounded-full py-1">
       <BadgeCheck aria-hidden />
       Aprova graduações
+    </Badge>
+  );
+}
+
+/** Selo "Registra pagamentos" (Sprint 19c). */
+function RecorderBadge() {
+  return (
+    <Badge variant="outline" className="h-auto rounded-full py-1">
+      <HandCoins aria-hidden />
+      Registra pagamentos
     </Badge>
   );
 }
@@ -196,6 +206,7 @@ export default async function TeamPage({ params }: PageProps<"/app/[academySlug]
                             {ROLE_LABELS[m.role]}
                           </Badge>
                           {approves ? <ApproverBadge /> : null}
+                          {m.recordsPayments ? <RecorderBadge /> : null}
                         </div>
                       </div>
                     </div>
@@ -215,6 +226,7 @@ export default async function TeamPage({ params }: PageProps<"/app/[academySlug]
                           memberName={m.fullName}
                           currentRole={m.role}
                           approves={approves}
+                          recordsPayments={m.recordsPayments}
                           roles={roles}
                         />
                       </div>
@@ -332,6 +344,44 @@ export default async function TeamPage({ params }: PageProps<"/app/[academySlug]
                     </li>
                   );
                 })}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {can.grantPaymentRecording(membership.role) ? (
+        <Card id="registra-pagamentos" className="scroll-mt-6">
+          <CardHeader>
+            <CardTitle>
+              <h2 className={H2}>Quem registra pagamentos</h2>
+            </CardTitle>
+            <CardDescription>
+              Você e o financeiro registram sempre. O professor, só com a marca &quot;Registra
+              pagamentos&quot;: ele busca um aluno, vê o que falta pagar das mensalidades dele, dá
+              baixa e tira o recibo. Não vê os totais da academia, o Caixa, os planos, os descontos
+              nem a lista de quem deve, e não estorna. Só você liga e desliga a marca.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {instructors.length === 0 ? (
+              <p className="text-muted-foreground text-sm">Nenhum professor ativo na equipe.</p>
+            ) : (
+              <ul className="grid gap-3">
+                {instructors.map((m) => (
+                  <li key={m.id} className="bg-muted/40 grid gap-2 rounded-2xl p-4">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <InitialsAvatar name={m.fullName} className="size-9 text-xs" />
+                      <p className="min-w-0 font-bold break-words">{m.fullName}</p>
+                    </div>
+                    <RecorderSwitch
+                      slug={academy.slug}
+                      membershipId={m.id}
+                      memberName={m.fullName}
+                      records={m.recordsPayments}
+                    />
+                  </li>
+                ))}
               </ul>
             )}
           </CardContent>

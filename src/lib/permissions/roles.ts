@@ -284,6 +284,14 @@ export function canRecordPayments(role: AcademyRole, permissions: readonly strin
   return role !== "instructor" || permissions.includes(PAYMENTS_RECORD);
 }
 
+/**
+ * As telas "Receber" e "Recebi hoje" (Sprint 19c): só o professor com a marca. Dono e financeiro registram no
+ * Financeiro, que mostra mais.
+ */
+export function seesReceive(role: AcademyRole, permissions: readonly string[]): boolean {
+  return role === "instructor" && canRecordPayments(role, permissions);
+}
+
 // ---------------------------------------------------------------------------
 // Sprint 06a — certificados de graduação. Espelho das RPCs, da RLS e do Storage
 // (supabase/migrations/20261224000100_certificates.sql; contrato em

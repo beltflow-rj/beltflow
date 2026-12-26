@@ -30,6 +30,13 @@ export function cashHref(
     : `${cashPath(slug)}?period=${key}`;
 }
 
+/** "Receber" (Sprint 19c): o professor que o dono liberou acha a mensalidade e dá baixa. */
+export const receivePath = (slug: string) => `/app/${slug}/receive`;
+
+/** "Recebi hoje": só o que a própria pessoa registrou. Com `day`, o de até 7 dias atrás. */
+export const receivedPath = (slug: string, day?: string) =>
+  day ? `/app/${slug}/receive/received?day=${day}` : `/app/${slug}/receive/received`;
+
 /** Planos de mensalidade. */
 export const financePlansPath = (slug: string) => `/app/${slug}/finance/plans`;
 

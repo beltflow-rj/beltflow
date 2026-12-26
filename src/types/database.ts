@@ -2210,9 +2210,7 @@ isOneToOne: false
             }[]
                            },
 "find_open_invoices":
-{ Args: { "p_academy_id": string,"p_search"?: string,"p_student_id"?: string }; Returns: {
-              "balance_cents": number,"competence": string,"due_on": string,"guardian_name": string,"invoice_id": string,"overdue": boolean,"registration_number": number,"status": Database["public"]['Enums']["invoice_status"],"student_id": string,"student_name": string
-            }[]
+{ Args: { "p_academy_id": string,"p_search"?: string,"p_student_id"?: string,"p_ticket": string }; Returns: Json
                            },
 "generate_invoices":
 { Args: { "p_academy_id": string,"p_cancelled_invoice_ids"?: (string)[],"p_competence": string }; Returns: number
@@ -2649,6 +2647,9 @@ isOneToOne: false
                            },
 "start_academy_pilot":
 { Args: { "p_academy_id": string,"p_reason": string,"p_until": string }; Returns: undefined
+                           },
+"start_invoice_search":
+{ Args: { "p_academy_id": string,"p_search"?: string,"p_student_id"?: string }; Returns: string
                            },
 "starting_belt_queue":
 { Args: { "p_academy_id": string }; Returns: {

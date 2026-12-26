@@ -467,7 +467,6 @@ Contrato `docs/sprints/sprint-09/CONTRACT_09A.md`; revisões e as decisões da r
 | Permissão nova | `can.seeBillingBanner` (todos os papéis), espelho de `academy_billing_banner` |
 | Formulários | O app exige motivo de 3 a 300 caracteres, pagamento até hoje e desconto com fim no futuro |
 
-
 ## Sprint 10 — plano aprovado (20/12/2026)
 Plano em `docs/sprints/SPRINT_10_PLAN.md`, **aprovado pelo fundador em 20/12/2026 com todas as recomendações** ("Aprovo com todas").
 | # | Decisão |
@@ -962,19 +961,6 @@ T1 a T6 já estão aprovadas (`docs/sprints/SPRINT_19_PLAN.md`). Estas são as q
 | Z7 | A experimental sem turma escolhida não aparece para o professor | Não dá para saber em qual chamada mostrar. A tela de Interessados deve pedir a turma |
 | Z8 | A experimental aparece de hoje a 3 dias atrás | É o prazo da chamada. O professor não precisa de mais |
 
-## Pagamentos: professor que dá baixa (Sprint 19c)
-Pedido do fundador em 26/12/2026: "dono, financeiro e também os professores que o dono liberar". Muda a D-S5-5, em que o professor não vê dinheiro nenhum. Os números PG1 a PG3 ficam reservados para o que ele responder sobre o plano. Estas foram tomadas ao construir o banco, sem o fundador; **a confirmar**:
-
-| # | Decisão | Por quê |
-|---|---|---|
-| PG4 | A busca que serve para mais de 10 alunos não mostra nenhum e pede o sobrenome | Mostrar os dez primeiros deixaria montar a lista de quem deve, de pedaço em pedaço |
-| PG5 | A busca vale pelo começo da palavra e tem limite de 120 por hora, por professor | Dá mais de uma por minuto na troca de turma. **Custo:** "ana" não acha "Mariana" |
-| PG6 | O professor não dá baixa na própria mensalidade nem na de filho dele | É a regra da graduação e do certificado. Quem faz é o dono ou o financeiro |
-| PG7 | "Recebi hoje" é pela data do pagamento, e não pela hora do registro | É a conta do Caixa: os dois batem |
-| PG8 | Desligada a marca, ele deixa de ver também o que já tinha recebido | Desligado é sem valor nenhum. O dono vê no Caixa |
-| PG9 | Quem saiu e ainda deve aparece na busca | É de quem mais se recebe atrasado |
-| PG10 | O administrador continua sem registrar | Já era assim, e o pedido não fala dele |
-
 ## Os dias da academia nas telas (26/12/2026, Sprint 19b, tomadas sem o fundador; **a confirmar**)
 | # | Decisão | Por quê |
 |---|---|---|
@@ -990,6 +976,28 @@ Pedido do fundador em 26/12/2026: "dono, financeiro e também os professores que
 | Z18 | Com a conta errada, o convite não mostra termos nem **Aceitar convite**, só a saída | O banco recusaria o aceite |
 | Z19 | Aula experimental sem turma não é mais agendada. A turma de interesse já vem escolhida | Sem ela, o professor não vê quem vem (Z7) |
 | Z20 | O telefone da academia aparece no portal só com mensalidade em aberto. O WhatsApp, só se for celular com DDD do Brasil | No fixo, o botão abriria uma conversa que não existe |
+
+## Pagamentos: professor que dá baixa (Sprint 19c)
+Pedido do fundador em 26/12/2026: "dono, financeiro e também os professores que o dono liberar". Muda a D-S5-5, em que o professor não vê dinheiro nenhum. PG1 a PG3 são dele, na seção abaixo. As outras foram tomadas ao construir o banco (até PG10) e as telas (de PG11 em diante), sem ele; **a confirmar**:
+
+| # | Decisão | Por quê |
+|---|---|---|
+| PG4 | A busca que serve para mais de 10 alunos não mostra nenhum e pede o sobrenome | Mostrar os dez primeiros deixaria montar a lista de quem deve, de pedaço em pedaço |
+| PG5 | A busca vale pelo começo da palavra e tem limite de 120 por hora, por professor | Dá mais de uma por minuto na troca de turma. **Custo:** "ana" não acha "Mariana" |
+| PG6 | O professor não dá baixa na própria mensalidade nem na de filho dele | É a regra da graduação e do certificado. Quem faz é o dono ou o financeiro |
+| PG7 | "Recebi hoje" é pela data do pagamento, e não pela hora do registro | É a conta do Caixa: os dois batem |
+| PG8 | Desligada a marca, ele deixa de ver também o que já tinha recebido | Desligado é sem valor nenhum. O dono vê no Caixa |
+| PG9 | Quem saiu e ainda deve aparece na busca | É de quem mais se recebe atrasado |
+| PG10 | O administrador continua sem registrar | Já era assim, e o pedido não fala dele |
+| PG11 | A forma de pagamento não vem marcada: o professor escolhe | É ela que faz o acerto do dia bater. Com Pix já marcado, o dinheiro vivo sairia como Pix |
+| PG12 | A conferência fica na mesma tela, em cima do botão, que diz o valor. Não há um segundo "Confirmar" | A frase repete nome, mês, valor, forma e dia. Com mais um passo, seriam 7 toques. **Custo:** um toque a menos para se arrepender |
+| PG13 | O recibo do professor não diz quanto falta da mensalidade | A função dele não devolve. A tela diz a ele, logo depois de registrar uma parte |
+| PG14 | Em "Recebi hoje", dois alunos com o mesmo nome completo: o recibo só se copia | O recibo de um não pode ir para a conversa do outro |
+| PG15 | Dono e financeiro não têm "Receber" | O Financeiro já faz isso e mostra mais |
+| PG16 | O selo "Registra pagamentos" na lista da equipe aparece para todos. Ligar e desligar, só para o dono | Todos sabem a quem se pode pagar |
+| PG17 | Desligada a marca com a tela aberta, ela apaga os valores, avisa e mostra "Voltar ao início" | Voltar sozinha esconderia o aviso |
+| PG18 | Pagamento sem resposta trava a busca: só o mesmo envio sai de novo. "Ver em Recebi hoje" fica à mão | Registrar de novo por outro caminho entraria em dobro |
+| PG19 | No Caixa, o total por pessoa separa as formas e só aparece com mais de uma pessoa | É a conta do acerto: quanto cada um entrega em dinheiro |
 
 ## Pagamentos (26/12/2026, **decisão do fundador**)
 | # | Decisão | O que muda |
@@ -1052,3 +1060,4 @@ Tomadas ao construir o banco e o envio, sem o fundador; **a confirmar**. Contrat
 | A32 | Sem ninguém no portal para ler, o recado não é aceito | Dizer "enviado" sem ninguém ler seria pior |
 | A33 | O registro dos avisos sai em 60 dias, sem o texto e sem o endereço do aparelho | Serve para não repetir e para investigar uma reclamação |
 | A34 | O administrador configura os avisos, mas não recebe o de atraso nem chama a lista | Ele não dá baixa (PG10) e já lê o Financeiro |
+

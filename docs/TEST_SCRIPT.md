@@ -33,7 +33,7 @@
 - [ ] 3.3 Deixe a mesma chamada aberta no computador, como mestre, e mude a marcação de um aluno. Em até um minuto o celular mostra a mudança.
 - [ ] 3.4 Desligue a internet do celular, marque três alunos e ligue de novo, **sem tocar em mais nada**. Em até um minuto as três ficam salvas sozinhas.
 - [ ] 3.5 **Fechar chamada.** Como mestre, veja a frequência na Visão geral.
-- [ ] 3.6 Confira que o professor **não** vê Financeiro no menu.
+- [ ] 3.6 Confira que o professor **não** vê Financeiro nem **Receber** no menu. Como mestre, em **Equipe**, ligue **Registra pagamentos** nele. No celular, atualize: aparece **Receber**. Ache um aluno pelo sobrenome, registre uma parte em dinheiro, toque em **Recibo** e veja em **Recebi hoje**. Como mestre, em **Financeiro → Caixa**, o total de cada um bate?
 - [ ] 3.7 Como mestre, em **Turmas**, edite essa turma e ponha a aula de hoje meia hora mais tarde. Em **Frequência**, a hora nova diz que é a mesma aula, e ninguém pede outra chamada. Se ela ainda não tinha começado, diz também "Se for outro treino, abra uma aula extra." Depois, volte a hora.
 
 ## 4. A aluna entra no portal (celular, 5 min)

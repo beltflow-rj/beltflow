@@ -45,6 +45,7 @@ export default defineConfig({
     // Os dias da academia (19b): inteiros nos dois.
     // O aplicativo da academia (20a): inteiro nos dois.
     // O Caixa, Vence em breve, o recibo e o primeiro mês da cobrança (19a): nos dois.
+    // O professor que registra pagamentos (19c): nos dois. As regras pela API (receive-rules): só no "desktop".
     // Spec que se pula fora do celular entra nas duas expressões: tests/unit/e2e-projects.test.ts confere.
     {
       name: "desktop",
@@ -56,7 +57,7 @@ export default defineConfig({
       name: "mobile",
       use: { ...devices["Pixel 7"] },
       testMatch:
-        /(responsive|tap-targets|mural|missed-rolls|photo-batch|import-undo|reported-baseline|attendance-mobile|finance-mobile|certificates-mobile|graduation|audit|portal|portal-mobile|site-mobile|actions-mobile|championships-mobile|billing-mobile|never-came|invoice-review|portal-invites|roll-offline|new-student|batch-payments|home-day|own-account|long-forms|no-answer|finance-search|pilot-week|pilot-week-finance|days-off|cash|academy-app)\.spec\.ts/,
+        /(responsive|tap-targets|mural|missed-rolls|photo-batch|import-undo|reported-baseline|attendance-mobile|finance-mobile|certificates-mobile|graduation|audit|portal|portal-mobile|site-mobile|actions-mobile|championships-mobile|billing-mobile|never-came|invoice-review|portal-invites|roll-offline|new-student|batch-payments|home-day|own-account|long-forms|no-answer|finance-search|pilot-week|pilot-week-finance|days-off|cash|academy-app|receive-payments)\.spec\.ts/,
     },
   ],
   webServer: running

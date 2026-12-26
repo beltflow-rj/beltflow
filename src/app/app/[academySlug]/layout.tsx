@@ -3,6 +3,7 @@ import {
   BellRing,
   CalendarDays,
   GraduationCap,
+  HandCoins,
   LayoutGrid,
   ListChecks,
   Megaphone,
@@ -43,9 +44,9 @@ import { getMyAcademies, requireAcademy } from "@/lib/data/academies";
 import { alertCounts, refreshAlerts } from "@/lib/data/actions";
 import { billingBanner } from "@/lib/data/subscription";
 import { mySupportMessages } from "@/lib/data/support";
-import { batchPaymentsPath, cashPath, financePath } from "@/lib/finance/paths";
+import { batchPaymentsPath, cashPath, financePath, receivePath } from "@/lib/finance/paths";
 import { graduationPath } from "@/lib/graduation/paths";
-import { type AcademyRole, can, ROLE_LABELS } from "@/lib/permissions/roles";
+import { type AcademyRole, can, ROLE_LABELS, seesReceive } from "@/lib/permissions/roles";
 import { PATHNAME_HEADER } from "@/lib/request-path";
 import { loadSection } from "@/lib/sections";
 import { portalInvitesPath } from "@/lib/students/portal-people";
@@ -57,9 +58,15 @@ import { portalInvitesPath } from "@/lib/students/portal-people";
  * Ações (Sprint 08a) para todos, com o contador dos avisos abertos que o papel vê (D-S8-12, só no
  * app); Resultados para dono e admin. Campeonatos (Sprint 08b) para todos menos o financeiro. O Mural
  * (Sprint 14) para todos: dono e admin escrevem, os outros leem.
- * Assinatura (Sprint 09a, a conta da academia com a BeltFlow) só para o dono.
+ * Assinatura (Sprint 09a, a conta da academia com a BeltFlow) só para o dono. Receber (19c), só para o professor que o
+ * dono liberou.
  */
-function academySections(slug: string, role: AcademyRole, openAlerts: number | null): NavSection[] {
+function academySections(
+  slug: string,
+  role: AcademyRole,
+  permissions: readonly string[],
+  openAlerts: number | null,
+): NavSection[] {
   const base = `/app/${slug}`;
   const certificates = `${graduationPath(slug)}/certificates`;
   const subscription = academySubscriptionPath(slug);
@@ -102,6 +109,9 @@ function academySections(slug: string, role: AcademyRole, openAlerts: number | n
           : []),
         ...(can.seeFinance(role)
           ? [{ href: financePath(slug), label: "Financeiro", icon: <Wallet aria-hidden /> }]
+          : []),
+        ...(seesReceive(role, permissions)
+          ? [{ href: receivePath(slug), label: "Receber", icon: <HandCoins aria-hidden /> }]
           : []),
       ],
     },
@@ -216,6 +226,14 @@ export default async function AcademyLayout({
   // Caixa (19a): dono, administrador e financeiro.
   const cash = cashPath(academy.slug);
   if ((pathname === cash || pathname.startsWith(`${cash}/`)) && !can.seeFinance(role)) notFound();
+  // Receber (19c): só o professor com a marca "Registra pagamentos".
+  const receive = receivePath(academy.slug);
+  if (
+    (pathname === receive || pathname.startsWith(`${receive}/`)) &&
+    !seesReceive(role, membership.permissions)
+  ) {
+    notFound();
+  }
   const dataExport = `/app/${academy.slug}/settings/export`;
   if (
     (pathname === dataExport || pathname.startsWith(`${dataExport}/`)) &&
@@ -250,7 +268,12 @@ export default async function AcademyLayout({
   const shell = (
     <AppShell
       navLabel="Seções da academia"
-      sections={academySections(academy.slug, role, counts?.ok ? counts.value.pressing : null)}
+      sections={academySections(
+        academy.slug,
+        role,
+        membership.permissions,
+        counts?.ok ? counts.value.pressing : null,
+      )}
       academy={{ name: academy.name, switchHref }}
       user={user}
       roleLabel={ROLE_LABELS[membership.role]}

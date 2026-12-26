@@ -230,7 +230,7 @@ insert into tested_elsewhere values
   ('send_student_message', '76_student_messages'), ('withdraw_student_message', '76_student_messages'),
   ('register_push_device', '77_notices'), ('remove_push_device', '77_notices'),
   ('set_notice_preference', '77_notices'), ('set_notice_setting', '77_notices'),
-  ('set_payment_recorder', '75_payment_recorders'), ('find_open_invoices', '75_payment_recorders'),
+  ('set_payment_recorder', '75_payment_recorders'), ('start_invoice_search', '75_payment_recorders'),
   ('add_no_class_days', '72_no_class_days'), ('remove_no_class_days', '72_no_class_days'),
   ('set_planned_absence', '72_no_class_days'), ('clear_planned_absence', '72_no_class_days'),
   ('save_announcement', '68_announcements'), ('withdraw_announcement', '68_announcements'),

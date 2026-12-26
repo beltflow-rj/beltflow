@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TeamMember } from "@/lib/data/academies";
 import type { MemberGraduationInfo } from "@/lib/data/graduation";
 import type { TeamInvitation } from "@/lib/data/invitations";
-import type { ActionState } from "@/lib/forms";
+import { type ActionState, initialActionState } from "@/lib/forms";
 import type { AcademyRole } from "@/lib/permissions/roles";
 
 // Revisão antes do piloto: a Equipe diz antes o que acontece ao remover, revogar e trocar o papel,
@@ -26,6 +26,8 @@ const mocks = vi.hoisted(() => ({
   // Os passos de confirmação guardam o "confirmando" num useState(false), e aqui não há navegador
   // para tocar no botão: com `secondStep`, eles já começam abertos.
   secondStep: false,
+  /** O interruptor de uma marca, no passo de confirmar. */
+  confirming: false,
   /** A resposta das ações dos formulários, como se a pessoa já tivesse enviado. */
   answer: null as object | null,
 }));
@@ -34,8 +36,10 @@ vi.mock("react", async (importOriginal) => {
   const react = await importOriginal<typeof import("react")>();
   return {
     ...react,
-    useState: (initial?: unknown) =>
-      react.useState(mocks.secondStep && initial === false ? true : initial),
+    useState: (initial?: unknown) => {
+      const [value, set] = react.useState(mocks.secondStep && initial === false ? true : initial);
+      return [mocks.confirming && value === null ? initialActionState : value, set];
+    },
     useActionState: (...args: Parameters<typeof react.useActionState>) => {
       const [state, run, pending] = react.useActionState(...args);
       return [mocks.answer ?? state, run, pending];
@@ -65,6 +69,7 @@ vi.mock("@/features/team/actions", () => ({
   inviteMemberAction: noop,
   removeMemberAction: noop,
   revokeInvitationAction: noop,
+  setPaymentRecorderAction: noop,
 }));
 
 const { default: TeamPage } = await import("../../src/app/app/[academySlug]/team/page");
@@ -78,6 +83,7 @@ const member = (id: string, fullName: string, role: AcademyRole): TeamMember => 
   role,
   status: "active",
   createdAt: "2026-12-01T12:00:00Z",
+  recordsPayments: false,
 });
 const info = (
   approves: boolean,
@@ -123,6 +129,7 @@ beforeEach(() => {
   ]);
   mocks.invitations = [];
   mocks.secondStep = false;
+  mocks.confirming = false;
   mocks.answer = null;
 });
 
@@ -239,6 +246,48 @@ describe("trocar o papel", () => {
   it("professor sem a marca: nada a avisar", async () => {
     mocks.graduation = new Map([["prof", info(false, true)]]);
     expect(await choosing("financial")).not.toContain(LOSES_MARK);
+  });
+});
+
+describe("quem registra pagamentos (Sprint 19c)", () => {
+  const recorder = { ...member("prof", "Paulo Professor", "instructor"), recordsPayments: true };
+  const SEES =
+    "Ligar: Paulo Professor vai poder buscar um aluno, ver o que falta pagar das mensalidades dele, dar baixa e tirar o recibo.";
+  const DOES_NOT =
+    "Não vai ver os totais da academia, o Caixa, os planos, os descontos nem a lista de quem deve. Também não estorna.";
+
+  it("só o dono liga, e antes lê o que o professor passa a ver e o que não vê", async () => {
+    expect(await open()).toContain(
+      'aria-label="Registra pagamentos: desligado. Ligar para Paulo Professor"',
+    );
+    // O passo de confirmar guarda a resposta em que abriu: `null` ainda não é nenhuma.
+    mocks.confirming = true;
+    const read = text(await open());
+    expect(read).toContain(SEES);
+    expect(read).toContain(DOES_NOT);
+    mocks.confirming = false;
+    for (const role of ["admin", "financial", "instructor"]) {
+      mocks.role = role;
+      expect(await open(), role).not.toContain("Registra pagamentos");
+    }
+  });
+
+  it("a lista mostra quem está liberado, para todos os papéis", async () => {
+    mocks.team = [member("dono", "Mestre Dono", "owner"), recorder];
+    for (const role of ["owner", "admin", "financial", "instructor"]) {
+      mocks.role = role;
+      expect(text(await open()), role).toContain("Paulo Professor Professor");
+      expect(text(await open()), role).toContain("Registra pagamentos");
+    }
+  });
+
+  it("trocar o papel desliga, e a tela avisa antes", () => {
+    const note = (approves: boolean) =>
+      roleChangeNote({ from: "instructor", to: "financial", approves, recordsPayments: true });
+    expect(note(false)).toContain("a marca “Registra pagamentos” é desligada");
+    expect(note(true)).toContain(
+      "as marcas “Aprova graduações” e “Registra pagamentos” são desligadas",
+    );
   });
 });
 

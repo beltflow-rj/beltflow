@@ -1984,8 +1984,8 @@ const MUTATIONS = [
   [
     "N20 registrar não confere a marca",
     SQLRECV,
-    "  perform private.require_payment_mark(v_inv.academy_id, v_role);\n",
-    "",
+    "  perform private.require_payment_mark(v_inv.academy_id, v_role);\n  -- Trava a mensalidade",
+    "  -- Trava a mensalidade",
   ],
   [
     "N21 a marca errada abre o recebimento",

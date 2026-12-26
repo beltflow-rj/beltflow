@@ -4,6 +4,7 @@ import { addDaysIso, todayIn } from "@/lib/classes/domain";
 import { profileNames } from "@/lib/data/finance";
 import {
   type Cash,
+  cashByPerson,
   CASH_LIST_MAX,
   type CashListed,
   type CashPayment,
@@ -23,7 +24,7 @@ import { createClient } from "@/lib/supabase/server";
 const CASH_ERROR = "Falha ao carregar o caixa.";
 
 /** O que os totais e a ordem pedem: um ano de pagamentos vem em segundos. */
-const TOTAL_COLUMNS = "id, amount_cents, paid_on, method, recorded_at, reversed_at";
+const TOTAL_COLUMNS = "id, amount_cents, paid_on, method, recorded_by, recorded_at, reversed_at";
 const CASH_COLUMNS =
   "id, amount_cents, paid_on, method, recorded_by, recorded_at, reversed_by, reversed_at, invoices!inner(student_id, competence, students!inner(full_name, registration_number))";
 
@@ -34,11 +35,11 @@ type TotalRow = {
   amount_cents: number;
   paid_on: string;
   method: PaymentMethod;
+  recorded_by: string;
   recorded_at: string;
   reversed_at: string | null;
 };
 type CashRow = TotalRow & {
-  recorded_by: string;
   reversed_by: string | null;
   invoices: {
     student_id: string;
@@ -106,6 +107,7 @@ async function toPayments(rows: readonly CashRow[], timezone: string): Promise<C
     amountCents: p.amount_cents,
     method: p.method,
     paidOn: p.paid_on,
+    recordedBy: p.recorded_by,
     recordedByName: names.get(p.recorded_by) ?? null,
     recordedOn: dayOf(p.recorded_at),
     reversal: p.reversed_at
@@ -154,6 +156,7 @@ export async function getCashView(
     method: p.method,
     amountCents: p.amount_cents,
     paidOn: p.paid_on,
+    recordedBy: p.recorded_by,
     reversal: p.reversed_at ? { on: todayIn(timezone, new Date(p.reversed_at)) } : null,
   }));
   const groups = groupCash(all, days);
@@ -176,8 +179,11 @@ export async function getCashView(
     shown: listed(group).flatMap((id) => byId.get(id) ?? []),
     count: group.length,
   });
+  const totals = cashByPerson(groups.payments);
+  const names = await profileNames(totals.map(({ id }) => id));
   return {
     totals: cashTotals(groups.payments),
+    people: totals.map((person) => ({ ...person, name: names.get(person.id) ?? null })),
     payments: list(groups.payments),
     reversed: list(groups.reversed),
     reversedFromBefore: list(groups.reversedFromBefore),

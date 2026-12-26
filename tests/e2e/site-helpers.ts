@@ -1,7 +1,8 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { promisify } from "node:util";
 
 import {
   type APIRequestContext,
@@ -83,6 +84,13 @@ export function psql(sql: string): string {
     { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
   ).trim();
 }
+
+/** O mesmo, sem esperar: a transação fica aberta enquanto o teste segue. */
+export const psqlLater = (sql: string): Promise<unknown> =>
+  promisify(execFile)("docker", [
+    ...["exec", DB_CONTAINER, "psql", "-U", "postgres", "-d", "postgres"],
+    ...["-v", "ON_ERROR_STOP=1", "-At", "-c", sql],
+  ]);
 
 /** Zera os contadores do limite por IP e do teto da academia (veja o comentário do arquivo). */
 export function clearRateLimits() {

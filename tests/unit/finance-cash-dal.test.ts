@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const ACADEMY = { id: "11111111-0000-4000-8000-000000000001", name: "Onda", slug: "onda" };
 const STAFF = "22222222-0000-4000-8000-000000000001";
+const TEACHER = "22222222-0000-4000-8000-000000000002";
 const PAYMENT = "88888888-0000-4000-8000-000000000001";
 
 type Row = Record<string, unknown>;
@@ -170,6 +171,8 @@ describe("getCashView: a tela", () => {
         id: `p${i}`,
         amount_cents: 100 + i,
         method: i % 2 ? "cash" : "pix",
+        // O professor só registrou os 100 primeiros, que ficam fora das linhas mostradas.
+        recorded_by: i < 100 ? TEACHER : STAFF,
         recorded_at: at(i),
       }),
     );
@@ -184,6 +187,11 @@ describe("getCashView: a tela", () => {
       cents: 1492056,
       count: 1173,
     });
+    // Por pessoa também é o período inteiro, e não as linhas mostradas: 100 + 101 + … + 199.
+    expect(view.people.map((p) => [p.id, p.cents, p.count])).toEqual([
+      [STAFF, 2982840 - 14950, 2245],
+      [TEACHER, 14950, 100],
+    ]);
     expect(view.payments.count).toBe(2345);
     expect(view.payments.shown).toHaveLength(200);
     expect(view.payments.shown[0]).toMatchObject({ id: "p1800", studentName: "Ana Fictícia" });

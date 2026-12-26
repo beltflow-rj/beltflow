@@ -1466,6 +1466,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     cancel_invoice: "manageFinance",
     // Sprint 19c: o professor com a marca também (canRecordPayments, no bloco abaixo).
     record_payment: "paymentRecorderRole",
+    start_invoice_search: "paymentRecorderRole",
     find_open_invoices: "paymentRecorderRole",
     my_received_payments: "paymentRecorderRole",
     my_payment_receipt: "paymentRecorderRole",

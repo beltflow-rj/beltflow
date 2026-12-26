@@ -9,8 +9,20 @@
 - **Quem atrasou:** a lista com o contato certo, também para o professor com "Registra pagamentos".
 - `scripts/generate-vapid-keys.mjs`, `supabase/production/07_notices.sql` e a seção 6b de `docs/CLOUD_RUNBOOK.md`.
 
+## Não lançado — Sprint 19c: professor que dá baixa em pagamentos (telas)
+> 26/12/2026. Relatório: `docs/sprints/SPRINT_19.md`. Escolhas PG11 a PG19 em `docs/DECISIONS.md`. Sem migration nova.
+### Adicionado
+- **Equipe → Quem registra pagamentos:** o dono liga e desliga por professor, e lê antes o que ele passa a ver e o que não vê. A lista da equipe mostra quem está liberado.
+- **Receber,** no menu, na Visão geral e na ficha do aluno, só para o professor liberado: busca, confere, registra e dá o recibo.
+- **Recebi hoje:** o que ele mesmo registrou, com o total de cada forma, até 7 dias atrás.
+- **Caixa:** o total de cada pessoa que registrou, quando foi mais de uma.
+### Mudou
+- **Trocar o papel** de um professor liberado avisa que a marca é desligada.
+### Documentos
+- Guias do professor e do mestre, treinamento e roteiro de testes.
+
 ## Não lançado — Sprint 19c: professor que dá baixa em pagamentos (banco)
-> 26/12/2026. Contrato: `docs/sprints/sprint-19/CONTRACT_19C.md`. Migration `20270101002600`. As telas vêm depois.
+> 26/12/2026. Contrato: `docs/sprints/sprint-19/CONTRACT_19C.md`. Migration `20270101002600`.
 ### Adicionado
 - **Registra pagamentos:** o dono libera por professor. Ele busca o aluno, vê o que falta pagar, registra e dá o recibo.
 - **Recebi hoje:** só o que a própria pessoa registrou, com o estornado à parte.

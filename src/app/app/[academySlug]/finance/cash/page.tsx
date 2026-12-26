@@ -7,7 +7,7 @@ import { notFound } from "next/navigation";
 import { Beltinho } from "@/components/app/beltinho";
 import { FormPending, LinkPending } from "@/components/app/link-pending";
 import { PageHeader } from "@/components/app/page-header";
-import { CashList } from "@/components/finance/cash/cash-list";
+import { CashList, REMOVED } from "@/components/finance/cash/cash-list";
 import { PrintButton } from "@/components/finance/cash/print-button";
 import { plural } from "@/components/finance/invoices/view";
 import { Button } from "@/components/ui/button";
@@ -74,7 +74,8 @@ export default async function CashPage({
   const { today, timezone } = await getFinanceSettings(academy.id);
   const period = parseCashPeriod(await searchParams, today);
   const cash = await getCashView(academy.id, period, timezone);
-  const { totals } = cash;
+  // Com uma pessoa só, o total dela é o do Caixa.
+  const { totals, people } = cash;
   const when = cashPeriodText(period);
   const custom = period.key === "custom";
   const typed = period.asked ?? period;
@@ -213,6 +214,31 @@ export default async function CashPage({
               </div>
             ))}
           </dl>
+          {people.length > 1 ? (
+            <div className="grid min-w-0 gap-2 border-t pt-4">
+              <h3 id="cash-people" className="font-bold">
+                Quem registrou
+              </h3>
+              <ul aria-labelledby="cash-people" className="divide-border/70 grid divide-y">
+                {people.map((person) => (
+                  <li
+                    key={person.id}
+                    className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 py-2"
+                  >
+                    <p className="font-semibold wrap-anywhere">{person.name ?? REMOVED}</p>
+                    <p className="text-lg font-extrabold tabular-nums">{formatBRL(person.cents)}</p>
+                    <p className="text-muted-foreground col-span-full text-sm tabular-nums">
+                      {plural(person.count, "pagamento", "pagamentos")}:{" "}
+                      {person.byMethod
+                        .filter((m) => m.count > 0)
+                        .map((m) => `${PAYMENT_METHOD_LABELS[m.method]} ${formatBRL(m.cents)}`)
+                        .join(", ")}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           <div className="flex flex-wrap items-center gap-2 print:hidden">
             {/* Formulário comum: o arquivo vem na resposta, e a tela fica onde está. */}
             <form method="post" action={`${cashPath(slug)}/download`}>

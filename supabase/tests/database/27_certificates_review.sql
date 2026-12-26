@@ -12,7 +12,7 @@
 -- certificate_review.mjs; aqui fica a parte que uma sessão só enxerga.
 -- Cada academia, usuário, ficha e aluno nasce aqui; nada depende do seed.
 begin;
-select plan(71);
+select plan(73);
 
 -- Cenário (superusuário) -------------------------------------------------------------------
 select set_config('storage.allow_delete_query', 'true', true);
@@ -273,6 +273,11 @@ reset role;
 select tests.authenticate_as('55555555-5555-4555-8555-555555555555');
 select throws_ok($$ select public.revoke_certificate(pg_temp.id('c_pedro'), 'Cancelo o meu (teste)') $$,
   'cannot_graduate_self', 'H5: o professor não cancela o próprio certificado');
+select throws_ok($$ select public.update_student(s.id, s.full_name, s.birth_date, 'outro.email@beltflow.test', s.phone, s.enrolled_on, s.declared_belt, s.declared_degree)
+    from public.students s join public.graduations g on g.student_id = s.id where g.id = pg_temp.id('g_pedro') $$,
+  'own_record_email', 'H5: nem troca antes o e-mail da própria ficha');
+select throws_ok($$ select public.revoke_certificate(pg_temp.id('c_pedro'), 'Cancelo o meu (teste)') $$,
+  'cannot_graduate_self', 'H5: e continua sem cancelar');
 reset role;
 select ok((pg_temp.cert('c_pedro')).revoked_at is null, 'H6: e o certificado dele continua ativo');
 select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
