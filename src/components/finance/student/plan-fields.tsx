@@ -1,21 +1,110 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import { Field } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
+import { ChoicePills } from "@/components/leads/choice-pills";
 import { DISCOUNT_KIND_LABELS, type DiscountKind } from "@/lib/finance/domain";
 import { formatBRL } from "@/lib/finance/money";
 import { DISCOUNT_KINDS, FINANCE_LIMITS as L } from "@/lib/validations/finance";
 
-import { type PlanOption, previewAmountCents, type SubscriptionDefaults } from "./view";
+import {
+  firstChargeText,
+  type FirstMonthChoice,
+  firstMonthDates,
+  type PlanOption,
+  previewAmountCents,
+  type SubscriptionDefaults,
+} from "./view";
 
 /** O que a pessoa preenche do plano. As observações são só da ficha. */
 export type PlanValues = Omit<SubscriptionDefaults, "notes">;
 
+/** De quando se cobra uma ligação nova: hoje, no fuso da academia, e o fim do plano de antes, se houve um. */
+type FirstMonth = { today: string; lastEndedOn: string | null };
+
+/**
+ * "Primeira mensalidade": este mês, mês que vem ou outra data, cada uma com o que ela quer dizer. Só muda `startsOn`, e é
+ * ele que vai no envio.
+ */
+function FirstMonthField({
+  firstMonth: { today, lastEndedOn },
+  values,
+  onChange,
+  errors,
+  defaultDueDay,
+  amountCents,
+  dateField,
+}: {
+  firstMonth: FirstMonth;
+  values: PlanValues;
+  onChange: (changes: Partial<PlanValues>) => void;
+  errors?: string[];
+  defaultDueDay: number;
+  amountCents: number | null;
+  dateField: ReactNode;
+}) {
+  const [asked, setAsked] = useState(false);
+  const dates = firstMonthDates(today, lastEndedOn);
+  const choice: FirstMonthChoice = asked
+    ? "other"
+    : values.startsOn === dates.next
+      ? "next"
+      : values.startsOn === dates.this
+        ? "this"
+        : "other";
+  const meaning = (startsOn: string) =>
+    firstChargeText({
+      startsOn,
+      today,
+      dueDay: values.dueDay,
+      defaultDueDay,
+      amountCents,
+      lastEndedOn,
+    });
+  // O plano de antes ainda vale no mês que vem: só resta a data.
+  if (!dates.next) return dateField;
+  return (
+    <>
+      <ChoicePills<FirstMonthChoice>
+        name="firstMonth"
+        legend="Primeira mensalidade"
+        options={[
+          ...(dates.this
+            ? [{ value: "this" as const, label: "Este mês", hint: meaning(dates.this) }]
+            : []),
+          { value: "next", label: "Mês que vem", hint: meaning(dates.next) },
+          { value: "other", label: "Outra data", hint: "Você escolhe o dia em que começa." },
+        ]}
+        value={choice}
+        onValueChange={(next) => {
+          setAsked(next === "other");
+          const date = next === "other" ? null : dates[next];
+          if (date) onChange({ startsOn: date });
+        }}
+        errors={choice === "other" ? undefined : errors}
+      />
+      {choice === "other" ? (
+        <>
+          {dateField}
+          <p className="-mt-2 text-sm" aria-live="polite">
+            {meaning(values.startsOn)}
+          </p>
+        </>
+      ) : (
+        <input type="hidden" name="startsOn" value={values.startsOn} />
+      )}
+    </>
+  );
+}
+
 /**
  * Os campos do plano do aluno: "Ligar a um plano" e "Trocar de plano", na ficha, e o bloco Plano do aluno novo.
  * Quem chama guarda os valores: fechado e aberto de novo, o bloco volta com o que foi digitado.
+ *
+ * `firstMonth`: a ligação é nova, e a tela pergunta de quando se cobra. Sem ele (trocar de plano, refazer uma ligação
+ * anulada), só o dia de início, com a data de lá.
  *
  * `optionalLabel`: o plano pode ficar para depois. A lista começa nesta opção, e o resto só abre com um plano.
  */
@@ -26,6 +115,7 @@ export function PlanFields({
   errors,
   defaultDueDay,
   startsHint,
+  firstMonth,
   optionalLabel,
 }: {
   plans: readonly PlanOption[];
@@ -35,12 +125,34 @@ export function PlanFields({
   defaultDueDay: number;
   /** O que a data tem de respeitar, embaixo da dica de sempre (só na ficha: o aluno novo não tem plano anterior). */
   startsHint?: ReactNode;
+  firstMonth?: FirstMonth;
   optionalLabel?: string;
 }) {
   const plan = plans.find((p) => p.id === values.planId);
   const kind = values.discountKind;
   const preview = previewAmountCents(plan, kind, values.discountPercent, values.discountAmount);
   const open = optionalLabel === undefined || plan !== undefined;
+
+  const dateField = (
+    <Field
+      id="field-sub-starts"
+      name="startsOn"
+      type="date"
+      label="Começa em"
+      value={values.startsOn}
+      onChange={(e) => onChange({ startsOn: e.target.value })}
+      errors={errors?.startsOn}
+      hint={
+        <>
+          <span className="block">
+            Começando no meio do mês, a mensalidade daquele mês vem cheia. Gerada naquele mesmo mês,
+            com o vencimento já passado, ela vence em 7 dias.
+          </span>
+          {startsHint}
+        </>
+      }
+    />
+  );
 
   return (
     <>
@@ -63,24 +175,19 @@ export function PlanFields({
 
       {open ? (
         <>
-          <Field
-            id="field-sub-starts"
-            name="startsOn"
-            type="date"
-            label="Começa em"
-            value={values.startsOn}
-            onChange={(e) => onChange({ startsOn: e.target.value })}
-            errors={errors?.startsOn}
-            hint={
-              <>
-                <span className="block">
-                  Começando no meio do mês, a mensalidade daquele mês vem cheia. Gerada naquele
-                  mesmo mês, com o vencimento já passado, ela vence em 7 dias.
-                </span>
-                {startsHint}
-              </>
-            }
-          />
+          {firstMonth ? (
+            <FirstMonthField
+              firstMonth={firstMonth}
+              values={values}
+              onChange={onChange}
+              errors={errors?.startsOn}
+              defaultDueDay={defaultDueDay}
+              amountCents={preview}
+              dateField={dateField}
+            />
+          ) : (
+            dateField
+          )}
 
           <SelectField
             id="field-sub-discount"

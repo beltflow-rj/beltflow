@@ -37,11 +37,11 @@ import { PlanFields, type PlanValues } from "./plan-fields";
 import { useAttemptAction } from "./use-attempt-action";
 import {
   endPlanForm,
-  firstStartDate,
   type LinkToRedo,
   type PlanOption,
   type StopShortcut,
   subscriptionDefaults,
+  suggestedStart,
   SWITCH_REASON,
   switchPlanForm,
   type VoidNotice,
@@ -381,7 +381,7 @@ function SubscribeForm({
   const initial = subscriptionDefaults(
     change
       ? change.suggested
-      : (redo?.startsOn ?? firstStartDate(today, lastEnded?.endsOn ?? null)),
+      : (redo?.startsOn ?? suggestedStart(today, lastEnded?.endsOn ?? null)),
     current ??
       (redo && {
         planId: secondStep ? "" : redo.planId,
@@ -418,6 +418,9 @@ function SubscribeForm({
           onChange={(changes) => setValues((now) => ({ ...now, ...changes }))}
           errors={errors}
           defaultDueDay={defaultDueDay}
+          firstMonth={
+            current || redo ? undefined : { today, lastEndedOn: lastEnded?.endsOn ?? null }
+          }
           startsHint={
             current ? (
               <>
