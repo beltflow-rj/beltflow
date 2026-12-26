@@ -18,7 +18,14 @@ export const MESSAGES_ANCHOR = "para-voce";
 
 const seenKey = (studentId: string) => `beltflow.messages-seen.${studentId}`;
 const never = () => () => {};
+/**
+ * O que já tinha sido lido quando a página abriu. Abrir marca como lido na hora, e sem isto a marca "Novo" sumiria antes de
+ * a pessoa a ver, quando ela chega direto pelo aviso do celular.
+ */
+const seenAtOpen = new Map<string, string>();
 function lastSeen(studentId: string): string {
+  const atOpen = seenAtOpen.get(studentId);
+  if (atOpen !== undefined) return atOpen;
   try {
     return window.localStorage.getItem(seenKey(studentId)) ?? "";
   } catch {
@@ -71,11 +78,13 @@ export function PortalStudentMessages({
   const newest = messages[0]?.createdAt;
   useEffect(() => {
     if (!newest) return;
+    seenAtOpen.set(studentId, lastSeen(studentId));
     try {
       window.localStorage.setItem(seenKey(studentId), newest);
     } catch {
       // Sem armazenamento, a marca "Novo" continua aparecendo.
     }
+    return () => void seenAtOpen.delete(studentId);
   }, [studentId, newest]);
   const name = firstName(studentName) || studentName;
   return (
