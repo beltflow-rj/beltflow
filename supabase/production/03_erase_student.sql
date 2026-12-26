@@ -153,7 +153,7 @@ with target as (
   join information_schema.columns c
     on c.table_schema = 'public' and c.table_name = m.entity and c.column_name = m.column_name
   where m.format = 'text' and c.data_type in ('text', 'jsonb') and m.entity not like 'platform%'
-    and m.entity <> all ('{students,guardians,portal_invitations,instructors,announcements,academies,academy_settings}')
+    and m.entity <> all ('{students,guardians,profiles,portal_invitations,instructors,announcements,academies,academy_settings}')
     and m.column_name <> all ('{approver_name,voider_name,snapshot,criteria_snapshot}')
   union all
   values ('student_notes', 'body', 'Observação de aluno'), ('alert_events', 'note', 'Nota de um aviso'),
