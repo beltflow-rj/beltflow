@@ -234,7 +234,7 @@ export function ReversePayment({
   if (reversed && !form.result) return null;
 
   return (
-    <div className="grid gap-3">
+    <div className="grid min-w-0 gap-3 has-[form]:w-full">
       <InlineResult result={form.result} resultRef={resultRef} />
       {reversed ? null : form.isOpen ? (
         <form

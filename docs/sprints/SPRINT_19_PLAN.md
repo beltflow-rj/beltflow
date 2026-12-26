@@ -1,6 +1,6 @@
 # Sprint 19 — O dinheiro do dia e os dias sem aula (plano)
 
-> 25/12/2026. Vem do ensaio da primeira semana (`docs/sprints/PILOT_WEEK_REHEARSAL.md`). **Espera a aprovação do fundador.** Nada foi construído.
+> 25/12/2026. Vem do ensaio da primeira semana (`docs/sprints/PILOT_WEEK_REHEARSAL.md`). **Aprovada pelo fundador em 25/12/2026 com as seis recomendações** ("Aprovo com todas"): T1 a T6.
 
 ## Por quê
 No ensaio, o app fez bem a chamada, o cadastro e as mensalidades. Faltou o que a academia resolve hoje no caderno: fechar o caixa, dar recibo, lembrar quem vai vencer e dizer que não tem aula.

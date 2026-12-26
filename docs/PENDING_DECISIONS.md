@@ -72,6 +72,11 @@
 | 70 | **Nomes na hora de gerar, total dos filhos no portal e "abra o seu e-mail"** depois de criar a conta (W13 a W15) | Eram as dúvidas da Bete e das famílias |
 | 71 | **Criar conta e Esqueci minha senha levam uns 2 segundos** para todos (W16) | O tempo de resposta mostrava quem já tem conta |
 | 72 | **Link de e-mail já usado, com outra conta aberta:** a tela diz de quem é a conta, com Continuar e Sair (W17) | A pessoa caía na conta de outra da casa sem perceber |
+| 77 | **Estorno sai do total do dia em que o dinheiro entrou,** mesmo feito depois, e a tela diz qual dia mudou (T7) | O caixa de um dia fechado precisa dizer a verdade |
+| 78 | **Caixa:** a semana começa na segunda, e quem vê também baixa a planilha, sem ficar anotado (T8 e T9) | São os jeitos mais comuns |
+| 79 | **Recibo:** diz quanto falta agora e quem registrou. Quem pediu para não receber mensagens fica sem o WhatsApp, só com Copiar (T10 e T11) | Respeita o pedido do aluno |
+| 80 | **Vence em breve:** texto fixo por enquanto, e quem parou e ainda deve também aparece (T12 e T13) | Editar o texto pede mudar o banco |
+| 81 | **"Este mês" cobra o mês inteiro,** e a data de início é obrigatória (T14 e T16) | Ninguém é cobrado sem alguém escolher |
 
 ## Como os dados reais são cuidados
 

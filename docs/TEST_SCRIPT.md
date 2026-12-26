@@ -24,6 +24,8 @@
 - [ ] 2.11 **Alunos → Novo aluno:** cadastre uma criança inventada que **já se matriculou**, com mãe, turma e plano, num envio só. A ficha diz o que entrou? Falta alguma coisa que não devia?
 - [ ] 2.12 Cadastre outra que **veio experimentar**. A ficha diz como ativar? Em **Gerar mensalidades**, ela aparece em **Experimentais sem plano**?
 - [ ] 2.13 **Financeiro → Registrar vários pagamentos:** marque dois alunos, escolha o dia e toque em **Conferir**. O total bate? Registre e abra uma das fichas.
+- [ ] 2.14 **Financeiro → Caixa:** o total de hoje bate com o que você registrou? Toque em **Recibo** num pagamento, leia o texto, e depois **Baixar em planilha** e **Imprimir**.
+- [ ] 2.15 **Financeiro → Vence em breve:** se alguém vence em até 7 dias, toque em **Abrir WhatsApp** e leia a mensagem. Não precisa enviar.
 
 ## 3. O professor dá aula (celular, 10 min)
 - [ ] 3.1 Mande o link para o seu celular, abra, entre como professor e aceite.

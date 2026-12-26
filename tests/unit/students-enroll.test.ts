@@ -274,6 +274,15 @@ describe("antes da primeira gravação", () => {
     expect(existing.fieldErrors).toEqual({ guardianId: ["Escolha o responsável."] });
   });
 
+  it("plano sem a data de início, também no toque dado antes de o JavaScript chegar", async () => {
+    const { startsOn: _s, ...early } = whole();
+    for (const fields of [early, { ...whole(), startsOn: "" }]) {
+      const { state } = await send(fields);
+      expect(state?.fieldErrors).toEqual({ startsOn: ["Informe a data de início."] });
+    }
+    expect(world.calls).toEqual([]);
+  });
+
   it("plano de quem veio experimentar", async () => {
     const state = await refused({ ...adult(), ...plan(), situation: "trial" });
     expect(state.message).toBe(TRIAL_WITHOUT_PLAN);

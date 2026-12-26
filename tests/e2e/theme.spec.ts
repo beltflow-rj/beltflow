@@ -52,16 +52,20 @@ test("a pessoa escolhe a versão, e ela continua depois de sair", async ({ page 
   expect(await response?.text()).toMatch(/<html[^>]*data-theme="dark"/);
   expect(await background(page)).toBe(GRAPHITE);
 
-  // No papel, sempre o Claro.
+  // No papel, sempre o Claro, e sem o menu do app.
   await page.emulateMedia({ media: "print" });
   expect(await background(page)).toBe(WHITE);
-  expect(await logo(page)).toContain("beltflow-logo-azul.svg");
+  await expect(page.locator('a[aria-label^="BeltFlow"] img:visible')).toHaveCount(0);
   await page.emulateMedia({ media: "screen" });
 
   await page.goto("/account");
   await page.getByRole("button", { name: "Sair" }).first().click();
   await page.waitForURL(/\/login/);
   expect(await background(page)).toBe(GRAPHITE);
+  // Onde o logotipo sai no papel, ele é o do Claro.
+  await page.emulateMedia({ media: "print" });
+  expect(await logo(page)).toContain("beltflow-logo-azul.svg");
+  await page.emulateMedia({ media: "screen" });
 
   // O site público fica no Claro, e a saída dele volta para a versão da pessoa.
   await page.goto("/a/nao-existe");
