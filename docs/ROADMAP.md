@@ -50,8 +50,10 @@ MVP: fluxos essenciais + isolamento. Piloto: autorização de dados, treinamento
 | 14 Mural de recados | Concluída e integrada em `develop` (PR #59, CI verde) | 24/12/2026 | `docs/sprints/SPRINT_14.md` |
 | 15 Da primeira chamada à primeira cobrança | Concluída e integrada em `develop` (PR #61, CI verde) | 25/12/2026 | `docs/sprints/SPRINT_15.md` |
 | 16 Do cadastro ao portal | Concluída e integrada em `develop` (PR #63, CI verde) | 25/12/2026 | `docs/sprints/SPRINT_16.md` |
-| 17 Da matrícula ao pagamento | Aprovada e construída em 25/12/2026 | 25/12/2026 | `docs/sprints/SPRINT_17.md` |
+| 17 Da matrícula ao pagamento | Concluída e integrada em `develop` (PR #67, CI verde nos obrigatórios) | 25/12/2026 | `docs/sprints/SPRINT_17.md` |
 | 18 O primeiro mês sem atrito | Concluída e integrada em `develop` (PR #68, CI verde) | 25/12/2026 | `docs/sprints/SPRINT_18.md` |
+| 19 O dinheiro do dia e os dias da academia | Concluída e integrada em `develop` (PRs #73, #74 e #75, CI verde nos obrigatórios) | 26/12/2026 | `docs/sprints/SPRINT_19.md` |
+| 20 O aplicativo da academia, avisos e recado | Concluída e integrada em `develop` (PR #76, CI verde). Falta a prova no celular | 26/12/2026 | `docs/sprints/SPRINT_20.md` |
 | 09b Pagamento online | Depois do piloto | — | `docs/sprints/SPRINT_09_PLAN.md` |
 | 10a Pronto para o piloto | Concluída e integrada em `develop` (PR #19, CI verde) | 21/12/2026 | `docs/sprints/SPRINT_10A.md` |
 | 10c Ajustes antes do piloto | Concluída e integrada em `develop` (PR #21, CI verde) | 21/12/2026 | `docs/sprints/SPRINT_10C.md` |
