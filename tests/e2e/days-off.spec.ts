@@ -234,6 +234,20 @@ test.describe("dias sem aula", () => {
     await page.getByRole("button", { name: "Desfazer", exact: true }).click();
     await expect(page.getByRole("status").filter({ hasText: "Desfeito." })).toBeVisible();
     await expect(list).not.toContainText("Recesso de fim de ano");
+    // Só alguns dias voltam: as datas antigas já estão no formulário, e a pessoa registra o pedaço que continua.
+    await expect(page.getByLabel("Primeiro dia")).toHaveValue(from);
+    await expect(page.getByLabel("Último dia")).toHaveValue(to);
+    await expect(page.getByLabel("Motivo (opcional)")).toHaveValue("Recesso de fim de ano");
+    await expect(preview(page)).toContainText("Saem 14 aulas da grade.");
+    await look(page, "dias-sem-aula-desfeito");
+    await page.getByRole("button", { name: "Mudar as datas" }).click();
+    await expect(page.getByLabel("Primeiro dia")).toBeFocused();
+    await expect(page.getByLabel("Primeiro dia")).toBeInViewport();
+    const piece = addDaysIso(from, 2);
+    await page.getByLabel("Último dia").fill(piece);
+    await registerButton(page).click();
+    await expect(done).toContainText(`de ${dm(from)} a ${dm(piece)}, para toda a academia.`);
+    await expect(list.getByRole("button", { name: /^Desfazer/ })).toHaveCount(2);
   });
 
   test("a semana que passou sai de Aulas sem chamada, e a chamada feita continua valendo", async ({
