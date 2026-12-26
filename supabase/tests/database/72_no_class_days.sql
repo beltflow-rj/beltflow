@@ -4,7 +4,7 @@
 --   combinada; E. o prazo dos avisos; F. dias registrados depois; G. ausência combinada e os avisos; H. "Ainda não
 --   vieram"; I. o fuso da academia; J. Histórico; K. academia suspensa.
 begin;
-select plan(150);
+select plan(154);
 
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'dias.dono@beltflow.test');
 select tests.create_user('22222222-2222-4222-8222-222222222222', 'dias.dono.b@beltflow.test');
@@ -366,6 +366,22 @@ delete from public.student_planned_absences where student_id = pg_temp.student(1
 select is((select last_refreshed_at from public.alert_settings where academy_id = pg_temp.a()), null, 'G11: e tirar a ausência');
 delete from public.no_class_periods;
 select is(split_part(pg_temp.run('2026-03-20'), ',', 1), 'curto open', 'G12: tirada, o mesmo aviso reabre na próxima conferência');
+
+-- Ausência vencida, com o aviso contado da volta: tirá-la não pode deixar dois avisos do mesmo aluno.
+delete from public.student_planned_absences;
+insert into public.student_planned_absences (academy_id, student_id, away_until) values (pg_temp.a(), pg_temp.student(1), '2026-03-20');
+select is(split_part(pg_temp.fresh('2026-03-27'), ',', 1), 'curto open', 'G21: controle: o aviso conta da volta');
+select pg_temp.as_user('3');
+select public.clear_planned_absence(pg_temp.student(1));
+reset role;
+select is((select status || ' ' || close_reason from public.alerts where student_id = pg_temp.student(1)), 'expired planned_absence', 'G22: tirada, ele fecha');
+select pg_temp.run('2026-03-27');
+select results_eq($$ select details ->> 'since', status from public.alerts where student_id = pg_temp.student(1) and status = 'open' $$,
+  $$ values (null::text, 'open') $$, 'G23: e fica um aviso só, contado do último treino');
+select pg_temp.as_user('3');
+select public.clear_planned_absence(pg_temp.student(1));
+reset role;
+select is((select count(*)::int from public.alerts where student_id = pg_temp.student(1) and status = 'open'), 1, 'G24: tirar o que não existe não fecha aviso');
 
 -- Duas sessões não cabem no pgTAP: aqui, só a ordem das travas, a mesma da conferência (o aviso, depois as configurações).
 select matches(pg_get_functiondef('public.set_planned_absence(uuid, date)'::regprocedure),

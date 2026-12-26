@@ -210,6 +210,12 @@ export const sabotages = [
       "else new.academy_id end and s.last_refreshed_at is not null;",
     ),
   ],
+  inClear(
+    "S1354",
+    "tirar a ausência vencida deixa dois avisos",
+    "a.details ->> 'since' = v_pa.away_until::text",
+    "false",
+  ),
   // Quem voltou antes do combinado.
   inCore(
     "S1340",

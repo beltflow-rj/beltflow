@@ -240,18 +240,31 @@ begin
 end;
 $$;
 
--- Tirar: o prazo volta a contar da última presença. Repetir não é erro.
+-- Tirar: o prazo volta a contar da última presença, e o aviso contado da volta fecha: senão, ficariam dois do mesmo
+-- aluno. Repetir não é erro.
 create function public.clear_planned_absence(p_student_id uuid)
 returns void
 language plpgsql volatile security definer set search_path = ''
 as $$
 declare
   v_s public.students;
+  v_pa public.student_planned_absences;
 begin
   select * into v_s from public.students s where s.id = p_student_id for update;
   if not found then raise exception 'not_found'; end if;
   perform private.require_role(v_s.academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);
-  delete from public.student_planned_absences pa where pa.academy_id = v_s.academy_id and pa.student_id = v_s.id;
+  -- Os avisos dele antes, na ordem da conferência, como em set_planned_absence.
+  perform 1 from public.alerts a
+  where a.academy_id = v_s.academy_id and a.student_id = v_s.id and a.kind in ('absence_short', 'absence_long')
+  order by a.id for update;
+  delete from public.student_planned_absences pa where pa.academy_id = v_s.academy_id and pa.student_id = v_s.id
+  returning * into v_pa;
+  if not found then return; end if;
+  perform private.close_alert(a.id, 'planned_absence',
+            jsonb_build_object('type', 'planned_absence', 'id', v_pa.id, 'away_until', v_pa.away_until), true, now())
+  from public.alerts a
+  where a.academy_id = v_s.academy_id and a.student_id = v_s.id and a.kind in ('absence_short', 'absence_long')
+    and a.status in ('open', 'snoozed') and a.details ->> 'since' = v_pa.away_until::text;
 end;
 $$;
 
