@@ -117,7 +117,7 @@ export function NeverCameSection({
                 </Link>
                 <ListContact
                   who={s.fullName}
-                  offer={listOffer("never_came", s, academyName)}
+                  offer={listOffer(s.isNew ? "never_came" : "never_came_veteran", s, academyName)}
                   className="px-4 pb-3.5 pl-[4.5rem] sm:px-5 sm:pl-[4.75rem] md:pl-20"
                 />
               </li>

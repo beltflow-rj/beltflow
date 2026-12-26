@@ -28,6 +28,9 @@ const db = vi.hoisted(() => ({
   /** O contato de cada aluno; null: a leitura deles falhou. */
   contacts: {} as Record<string, object> | null,
   asked: [] as unknown[][],
+  /** A matrícula de cada aluno; null: a leitura delas falhou. */
+  students: [] as Record<string, unknown>[] | null,
+  imports: [] as Record<string, unknown>[],
 }));
 
 vi.mock("server-only", () => ({}));
@@ -93,6 +96,17 @@ vi.mock("@/lib/supabase/server", () => ({
         ? { data: null, error: { message: "tempo esgotado" } }
         : { data: db.rows, error: null };
     },
+    from: (table: string) => {
+      const data = table === "students" ? db.students : db.imports;
+      const answer = Promise.resolve({ data, error: data ? null : { message: "tempo esgotado" } });
+      const query = {
+        select: () => query,
+        eq: () => query,
+        in: () => answer,
+        then: answer.then.bind(answer),
+      };
+      return query;
+    },
   }),
 }));
 
@@ -117,6 +131,12 @@ const reachable = (change: object = {}) => ({
   whatsappAllowed: true,
   blockedReason: null,
   ...change,
+});
+/** A matrícula de um aluno, 10 dias antes de hoje. */
+const enrolled = (n: number, enrolledOn = "2027-02-15", createdAt = "2027-02-15T12:00:00Z") => ({
+  id: id(n),
+  enrolled_on: enrolledOn,
+  created_at: createdAt,
 });
 const certificate = {
   id: "aaaaaaaa-0000-4000-8000-000000000001",
@@ -179,6 +199,8 @@ beforeEach(() => {
     calls: [],
     contacts: {},
     asked: [],
+    students: [enrolled(1)],
+    imports: [],
   });
 });
 afterEach(() => {
@@ -202,6 +224,7 @@ describe("listNeverCame", () => {
         classes: ["Adulto Noite", "Kids Tarde"],
         firstAbsenceOn: "2027-02-03",
         contact: null,
+        isNew: false,
       },
       {
         id: id(1),
@@ -209,6 +232,7 @@ describe("listNeverCame", () => {
         classes: ["Adulto Noite"],
         firstAbsenceOn: "2027-02-16",
         contact: reachable(),
+        isNew: true,
       },
     ]);
     expect(db.calls).toEqual([["never_came_students", { p_academy_id: ACADEMY.id }]]);
@@ -257,6 +281,49 @@ describe("Abrir WhatsApp (Sprint 19b)", () => {
       "Oi, Carla! Aqui é da Academia Sintética. A matrícula de Bia",
     );
     expect(seen(markup)).toContain("Vai para Carla Lopes (fictícia)");
+  });
+
+  const VETERAN =
+    "Oi, Otávio! Aqui é da Academia Sintética. Sentimos a sua falta nos treinos. Está tudo bem?";
+  const NEW = "Quer combinar o primeiro treino?";
+  it.each([
+    ["matriculado há 30 dias", enrolled(1, "2027-01-26"), [], NEW],
+    ["matriculado há 31 dias", enrolled(1, "2027-01-25"), [], VETERAN],
+    ["matriculado em 2022", enrolled(1, "2022-03-01"), [], VETERAN],
+    [
+      "importado sem data de matrícula, que fica com a do dia",
+      enrolled(1, "2027-02-15", "2027-02-15T12:00:00.123456+00:00"),
+      [{ created_at: "2027-02-15T12:00:00.123456+00:00" }],
+      VETERAN,
+    ],
+    [
+      "cadastrado à mão no dia de uma importação",
+      enrolled(1, "2027-02-15", "2027-02-15T12:00:00.5+00:00"),
+      [{ created_at: "2027-02-15T12:00:00.123456+00:00" }],
+      NEW,
+    ],
+  ])("%s: a mensagem certa para ele", async (_who, row, imports, text) => {
+    db.rows = [student(1, undefined, { full_name: "Otávio Nunes (fictício)" })];
+    db.contacts = { [id(1)]: reachable({ name: "Otávio Nunes (fictício)" }) };
+    db.students = [row];
+    db.imports = imports;
+    expect(message(await html())).toContain(text);
+  });
+
+  it("menor que já treinava: o responsável lê que sentem falta dele, e não do primeiro treino", async () => {
+    db.rows = [student(1, undefined, { full_name: "Bia Lopes (fictícia)" })];
+    db.contacts = { [id(1)]: reachable({ target: "guardian", name: "Carla Lopes (fictícia)" }) };
+    db.students = [enrolled(1, "2024-01-01")];
+    expect(message(await html())).toContain(
+      "Oi, Carla! Aqui é da Academia Sintética. Sentimos falta de Bia nos treinos.",
+    );
+  });
+
+  it("sem saber quem é novo, a mensagem é a que serve para todos", async () => {
+    db.rows = [student(1)];
+    db.contacts = { [id(1)]: reachable() };
+    db.students = null;
+    expect(message(await html())).toContain("Sentimos a sua falta nos treinos.");
   });
 
   it.each([
