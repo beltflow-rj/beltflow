@@ -19,6 +19,8 @@ const db = vi.hoisted(() => ({
   invoices: [] as Record<string, unknown>[],
   /** De quem não está treinando, as mensalidades dos outros meses. */
   nearby: [] as Record<string, unknown>[],
+  /** De quem parou, as mensalidades em aberto do mês, já filtradas pelo banco. */
+  stopped: [] as Record<string, unknown>[],
   /** Ativos e experimentais sem plano, já filtrados pelo banco. */
   withoutPlan: [] as Record<string, unknown>[],
   failing: [] as string[],
@@ -75,7 +77,9 @@ vi.mock("@/lib/supabase/server", () => ({
                   ? db.invoices
                   : call.ops.some(([op]) => op === "neq")
                     ? db.nearby
-                    : []
+                    : call.ops.some(([op, columns]) => op === "select" && columns === STOPPED)
+                      ? db.stopped
+                      : []
                 : table === "students"
                   ? db.withoutPlan
                   : table === "membership_plans"
@@ -95,6 +99,9 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 const PREVIEW_INVOICES = "id, subscription_id, student_id, status, generated_at";
+
+const STOPPED =
+  "id, status, amount_cents, paid_cents, students!inner(id, status, archived_at, full_name)";
 
 const { AcademyReadOnlyProvider } = await import("@/components/app/academy-read-only");
 const { default: FinancePage } = await import("@/app/app/[academySlug]/finance/page");
@@ -553,5 +560,68 @@ describe("a mensalidade na lista do mês", () => {
   it("paga diz o dia; parcial, não", async () => {
     expect(await card({})).toContain("Paga em 10/12/2026");
     expect(await card({ status: "partial", paid_cents: 5000 })).not.toContain("Paga em");
+  });
+});
+
+describe("Quem parou e ainda deve", () => {
+  const TITLE = "Quem parou e ainda deve";
+  const owes = (id: string, full_name: string, over: Row = {}, invoice: Row = {}): Row => ({
+    ...{ id: `i-${id}`, status: "open", amount_cents: 18000, paid_cents: 0, ...invoice },
+    students: { id, status: "on_leave", archived_at: null, full_name, ...over },
+  });
+  beforeEach(() => {
+    db.stopped = [
+      owes("s9", "Vinícius Parou"),
+      owes("s8", "Priscila Saiu", { status: "cancelled" }, { status: "partial", paid_cents: 8000 }),
+      owes("s7", "Mônica Guardada", { status: "active", archived_at: "2027-02-01T12:00:00Z" }),
+    ];
+  });
+  afterEach(() => {
+    db.stopped = [];
+  });
+
+  it("os nomes com a situação e o que falta, com o link da ficha, sem cancelar nada", async () => {
+    const box = group(await open(), TITLE)!;
+    expect(names(box)).toEqual(["Mônica Guardada", "Priscila Saiu", "Vinícius Parou"]);
+    expect(box).toContain('href="/app/academia-a/students/s9#mensalidades"');
+    const read = text(box).replaceAll("&nbsp;", " ").replaceAll("\u00a0", " ");
+    expect(read).toContain("Quem parou e ainda deve (3)");
+    expect(read).toContain("Mônica Guardada aluno arquivado, falta R$ 180,00");
+    expect(read).toContain("Priscila Saiu aluno cancelado, falta R$ 100,00");
+    expect(read).toContain("Vinícius Parou aluno afastado, falta R$ 180,00");
+    expect(read).toContain("Nada é cancelado sozinho. Se ele não vai pagar, cancele a mensalidade");
+  });
+
+  it("lê só o mês da tela, desta academia, em aberto ou parcial, com a busca ou sem ela", async () => {
+    await open({ month: "2027-02" });
+    const call = db.calls.find((c) =>
+      c.ops.some(([op, cols]) => op === "select" && cols === STOPPED),
+    )!;
+    expect(call.ops).toEqual(
+      expect.arrayContaining([
+        ["eq", "academy_id", "a"],
+        ["eq", "competence", "2027-02-01"],
+        ["in", "status", ["open", "partial"]],
+        [
+          "or",
+          "status.in.(on_leave,inactive,cancelled),archived_at.not.is.null",
+          { referencedTable: "students" },
+        ],
+      ]),
+    );
+  });
+
+  it("o administrador vê os nomes e lê com quem falar; suspensa, só o porquê", async () => {
+    const admin = text(group(await open({ role: "admin" }), TITLE)!);
+    expect(admin).toContain("avise o dono ou o financeiro.");
+    expect(admin).not.toContain("cancele a mensalidade");
+    const suspended = text(group(await open({ kind: "suspended" }), TITLE)!);
+    expect(suspended).toContain("Nada é cancelado sozinho.");
+    expect(suspended).not.toContain("Se ele não vai pagar");
+  });
+
+  it("ninguém: o cartão não aparece", async () => {
+    db.stopped = [];
+    expect(group(await open(), TITLE)).toBeNull();
   });
 });

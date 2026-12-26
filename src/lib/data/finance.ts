@@ -30,6 +30,7 @@ import {
   type PaymentMethod,
   previewGeneration,
   planCountsIn,
+  type StoppedOwing,
   type StudentsWithoutPlan,
 } from "@/lib/finance/domain";
 import { discountCents } from "@/lib/finance/money";
@@ -354,6 +355,45 @@ export async function listInvoices(
         a.registrationNumber - b.registrationNumber,
     );
   return { competence, today, items };
+}
+
+/**
+ * Quem parou (afastado, inativo, cancelado ou arquivado) e ainda deve a mensalidade do mês, por nome. Não depende da
+ * busca nem do filtro da lista.
+ */
+export async function listStoppedOwing(
+  academyId: string,
+  competence: string,
+): Promise<StoppedOwing[]> {
+  if (!isCompetence(competence)) throw new Error(INVOICES_ERROR);
+  const supabase = await createClient();
+  const rows = await fetchAllRows(
+    (from, to) =>
+      supabase
+        .from("invoices")
+        .select(
+          "id, status, amount_cents, paid_cents, students!inner(id, status, archived_at, full_name)",
+          { count: "exact" },
+        )
+        .eq("academy_id", academyId)
+        .eq("competence", competence)
+        .in("status", ["open", "partial"])
+        .or(`status.in.(${AWAY_STATUSES.join(",")}),archived_at.not.is.null`, {
+          referencedTable: "students",
+        })
+        .order("id")
+        .range(from, to),
+    INVOICES_ERROR,
+  );
+  return rows
+    .map(({ students: s, ...i }) => ({
+      id: s.id,
+      name: s.full_name,
+      status: s.status,
+      archived: s.archived_at !== null,
+      balanceCents: balanceCents(i.status, i.amount_cents, i.paid_cents),
+    }))
+    .sort((a, b) => byPtName(a.name, b.name) || a.id.localeCompare(b.id));
 }
 
 // ---------------------------------------------------------------- vários pagamentos de uma vez

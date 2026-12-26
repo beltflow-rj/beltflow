@@ -14,6 +14,7 @@ import {
   isCompetence,
   isInvoiceFilter,
   isPending,
+  type StoppedOwing,
 } from "@/lib/finance/domain";
 import { formatBRL } from "@/lib/finance/money";
 import { formatDateBR, type StudentStatus } from "@/lib/students/domain";
@@ -189,9 +190,10 @@ export function billAgainText(archived: boolean): string {
     : "Para cobrar este mês depois, use “Gerar de novo”, em Gerar mensalidades.";
 }
 
-/** "aluno inativo", "aluno arquivado"... para quem saiu; null para os outros. */
+/** "aluno afastado", "aluno arquivado"... para quem parou; null para os outros. */
 export function studentSituation(status: StudentStatus, archived: boolean): string | null {
   if (archived) return "aluno arquivado";
+  if (status === "on_leave") return "aluno afastado";
   if (status === "inactive") return "aluno inativo";
   if (status === "cancelled") return "aluno cancelado";
   return null;
@@ -305,6 +307,21 @@ export function reviewTexts(
         : "Se algum já se matriculou, avise o dono ou um administrador, que muda o status. O plano você liga na ficha.",
     },
   };
+}
+
+/** Quem parou e tem a mensalidade do mês em aberto (listStoppedOwing). Nada é cancelado sozinho: a saída é da pessoa. */
+export function stoppedOwingText(monthLabel: string, canManage: boolean): ReviewGroupText {
+  return {
+    reason: `A mensalidade de ${monthLabel} continua em aberto. Nada é cancelado sozinho.`,
+    next: canManage
+      ? `Se ele não vai pagar, cancele a mensalidade dele em “Mensalidades de ${monthLabel}”, abaixo. Na ficha, em Mensalidades, veja como parar as próximas.`
+      : "Se ele não vai pagar, avise o dono ou o financeiro.",
+  };
+}
+
+/** Depois do nome: "aluno afastado, falta R$ 180,00". */
+export function stoppedOwingNote(student: StoppedOwing): string {
+  return `${studentSituation(student.status, student.archived)}, falta ${formatBRL(student.balanceCents)}`;
 }
 
 /** Depois do nome: "entrou há 14 dias". */

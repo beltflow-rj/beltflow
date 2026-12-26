@@ -194,6 +194,9 @@ export type NearbyInvoice = Omit<ExistingInvoice, "id" | "billedAway"> & { compe
 /** Aluno citado na prévia, com o link para a ficha. */
 export type GenerationStudent = { id: string; name: string; status: StudentStatus };
 
+/** Quem parou (afastado, inativo, cancelado ou arquivado) com a mensalidade do mês em aberto ou parcial. */
+export type StoppedOwing = GenerationStudent & { archived: boolean; balanceCents: number };
+
 /** Experimental sem plano: `days` conta da data de matrícula até hoje, no dia da academia. */
 export type TrialStudent = GenerationStudent & { days: number };
 

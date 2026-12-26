@@ -44,7 +44,7 @@ function Names<T extends GenerationStudent>({
           >
             {s.name}
           </Link>
-          {note ? <span className="whitespace-nowrap"> {note(s)}</span> : null}
+          {note ? <span className="inline-block max-w-full">&nbsp;{note(s)}</span> : null}
         </li>
       ))}
     </ul>

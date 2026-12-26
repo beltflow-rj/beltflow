@@ -420,7 +420,8 @@ describe("textos", () => {
     expect(studentSituation("inactive", false)).toBe("aluno inativo");
     expect(studentSituation("cancelled", false)).toBe("aluno cancelado");
     expect(studentSituation("inactive", true)).toBe("aluno arquivado");
-    for (const s of ["active", "experimental", "on_leave"] as const)
+    expect(studentSituation("on_leave", false)).toBe("aluno afastado");
+    for (const s of ["active", "experimental"] as const)
       expect(studentSituation(s, false)).toBeNull();
   });
 });

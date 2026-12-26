@@ -68,7 +68,7 @@ function StudentLinks({
   students: readonly GenerationStudent[];
 }) {
   return students.map((s, i) => {
-    const label = s.status === "on_leave" ? "aluno afastado" : studentSituation(s.status, false);
+    const label = studentSituation(s.status, false);
     return (
       <span key={s.id}>
         <Link

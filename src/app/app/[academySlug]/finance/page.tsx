@@ -2,6 +2,7 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  CircleX,
   HandCoins,
   Info,
   ListChecks,
@@ -24,6 +25,7 @@ import {
   InvoiceListSection,
 } from "@/components/finance/invoices/invoice-list-section";
 import { InvoiceCard } from "@/components/finance/invoices/invoice-card";
+import { ReviewGroup } from "@/components/finance/invoices/review-group";
 import {
   emptyInvoicesState,
   FILTER_ORDER,
@@ -34,6 +36,8 @@ import {
   parseFinanceSearch,
   parseInvoiceFilter,
   plural,
+  stoppedOwingNote,
+  stoppedOwingText,
 } from "@/components/finance/invoices/view";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
@@ -46,6 +50,7 @@ import {
   getFinanceSummary,
   listInvoices,
   listPlans,
+  listStoppedOwing,
   listWithoutPlan,
   previewInvoiceGeneration,
 } from "@/lib/data/finance";
@@ -98,9 +103,10 @@ export default async function FinancePage({ params, searchParams }: Props) {
 
   // A lista é o conteúdo da página: se falhar, a página mostra o erro (error.tsx). O resumo, a
   // prévia da geração e quem está sem plano falham sozinhos (a seção avisa, a lista fica).
-  const [list, summary, preview, withoutPlan] = await Promise.all([
+  const [list, summary, stopped, preview, withoutPlan] = await Promise.all([
     listInvoices(academy.id, { competence: view.competence, filter: status, q }),
     loadSection(getFinanceSummary(academy.id, view.competence)),
+    loadSection(listStoppedOwing(academy.id, view.competence)),
     canGenerate
       ? loadSection(previewInvoiceGeneration(academy.id, view.competence))
       : Promise.resolve(null),
@@ -279,6 +285,22 @@ export default async function FinancePage({ params, searchParams }: Props) {
             </p>
           </section>
         </Card>
+      )}
+
+      {stopped.ok ? (
+        <ReviewGroup
+          slug={slug}
+          title="Quem parou e ainda deve"
+          icon={CircleX}
+          tone="warning"
+          text={stoppedOwingText(monthLabel, canManage)}
+          students={stopped.value}
+          note={stoppedOwingNote}
+        />
+      ) : (
+        <p className="text-muted-foreground text-sm">
+          Não foi possível conferir agora quem parou e ainda deve. Recarregue a página em instantes.
+        </p>
       )}
 
       {canGenerate ? (
