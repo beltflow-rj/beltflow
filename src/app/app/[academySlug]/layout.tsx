@@ -35,6 +35,7 @@ import { sendSupportMessageAction } from "@/features/support/actions";
 import { actionsPath, resultsPath } from "@/lib/actions/domain";
 import { teamAppPath } from "@/lib/app-look/domain";
 import { appMetadata } from "@/lib/app-look/metadata";
+import { noticeSettingsPath } from "@/lib/notices/domain";
 import { announcementsPath } from "@/lib/announcements/domain";
 import { isPlatformAdmin } from "@/lib/auth/session";
 import { academySubscriptionPath } from "@/lib/billing/domain";
@@ -44,9 +45,21 @@ import { getMyAcademies, requireAcademy } from "@/lib/data/academies";
 import { alertCounts, refreshAlerts } from "@/lib/data/actions";
 import { billingBanner } from "@/lib/data/subscription";
 import { mySupportMessages } from "@/lib/data/support";
-import { batchPaymentsPath, cashPath, financePath, receivePath } from "@/lib/finance/paths";
+import {
+  batchPaymentsPath,
+  cashPath,
+  financePath,
+  overduePath,
+  receivePath,
+} from "@/lib/finance/paths";
 import { graduationPath } from "@/lib/graduation/paths";
-import { type AcademyRole, can, ROLE_LABELS, seesReceive } from "@/lib/permissions/roles";
+import {
+  type AcademyRole,
+  can,
+  canRecordPayments,
+  ROLE_LABELS,
+  seesReceive,
+} from "@/lib/permissions/roles";
 import { PATHNAME_HEADER } from "@/lib/request-path";
 import { loadSection } from "@/lib/sections";
 import { portalInvitesPath } from "@/lib/students/portal-people";
@@ -234,6 +247,12 @@ export default async function AcademyLayout({
   ) {
     notFound();
   }
+  // Quem atrasou (20b): quem registra pagamentos, inclusive o professor com a marca. O administrador vê no Financeiro.
+  if (pathname === overduePath(academy.slug) && !canRecordPayments(role, membership.permissions)) {
+    notFound();
+  }
+  // Avisos no celular (20b): dono e administrador escolhem os da academia.
+  if (pathname === noticeSettingsPath(academy.slug) && !can.manageNotices(role)) notFound();
   const dataExport = `/app/${academy.slug}/settings/export`;
   if (
     (pathname === dataExport || pathname.startsWith(`${dataExport}/`)) &&

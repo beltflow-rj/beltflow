@@ -155,9 +155,9 @@ export default async function PlatformPage() {
                     <h2 className={h2}>Donos que ainda não entraram</h2>
                   </CardTitle>
                   <CardDescription>
-                    Ninguém entra na academia antes do dono. O BeltFlow não manda e-mail: o link
-                    aparece uma vez só, e quem envia é você. Se ele se perdeu, venceu ou foi para o
-                    e-mail errado, gere outro convite.
+                    Ninguém entra na academia antes do dono. O convite não vai por e-mail sozinho: o
+                    link aparece uma vez só, e quem envia é você. Se ele se perdeu, venceu ou foi
+                    para o e-mail errado, gere outro convite.
                   </CardDescription>
                 </CardHeader>
                 <CardContent>

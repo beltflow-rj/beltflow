@@ -76,7 +76,7 @@ export default async function NewAnnouncementPage({
       </Link>
       <PageHeader
         title="Novo recado"
-        description="Ele aparece no portal dos alunos e dos responsáveis. O BeltFlow não manda mensagem: para o grupo do WhatsApp, copie o texto depois de publicar."
+        description="Ele aparece no portal dos alunos e dos responsáveis. Quem ligou os avisos no celular é avisado sozinho, sem o texto do recado. No WhatsApp, nada sai sozinho: depois de publicar, copie o texto para o grupo."
       />
       <SectionCard roomy className="max-w-5xl" icon={<Megaphone />} title="O recado">
         <AnnouncementForm

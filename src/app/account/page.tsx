@@ -1,4 +1,4 @@
-import { ArrowLeft, KeyRound } from "lucide-react";
+import { ArrowLeft, BellRing, KeyRound } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -9,9 +9,11 @@ import { PortalShell } from "@/components/portal/portal-shell";
 import { portalRoleLabel } from "@/components/portal/view";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { getPortalAccount, type PortalAccount } from "@/lib/auth/portal";
+import { getPortalAccount, groupByAcademy, type PortalAccount } from "@/lib/auth/portal";
 import { isPlatformAdmin, requireUser } from "@/lib/auth/session";
 import { getMyAcademies } from "@/lib/data/academies";
+import { myNoticePreferences } from "@/lib/data/notices";
+import { portalNoticesPath, teamNoticesPath } from "@/lib/notices/domain";
 import { currentTheme } from "@/lib/theme-server";
 
 import { ProfileForm } from "./profile-form";
@@ -37,10 +39,33 @@ async function portalOnlyAccount(): Promise<PortalAccount | null> {
   }
 }
 
+/** Onde a pessoa escolhe os avisos: um por academia, no portal e, para quem dá baixa em pagamentos, na equipe. */
+async function noticeLinks(): Promise<{ href: string; label: string }[]> {
+  try {
+    const [academies, portal] = await Promise.all([getMyAcademies(), getPortalAccount()]);
+    const team = await Promise.all(
+      academies.map(async ({ slug, name }) =>
+        (await myNoticePreferences(slug)).some((n) => n.kind === "staff_overdue")
+          ? [{ href: teamNoticesPath(slug), label: `Equipe da ${name}` }]
+          : [],
+      ),
+    );
+    return [
+      ...team.flat(),
+      ...groupByAcademy(portal.contexts).map(({ slug, name }) => ({
+        href: portalNoticesPath(slug),
+        label: `Portal da ${name}`,
+      })),
+    ];
+  } catch {
+    return [];
+  }
+}
+
 /** Minha conta (design v2): os dados pessoais, a segurança (troca de senha) e a aparência. */
 export default async function AccountPage() {
   const user = await requireUser("/account");
-  const portal = await portalOnlyAccount();
+  const [portal, notices] = await Promise.all([portalOnlyAccount(), noticeLinks()]);
 
   const content = (
     <div className="grid gap-6 lg:gap-8">
@@ -85,6 +110,33 @@ export default async function AccountPage() {
             </Button>
           </CardContent>
         </Card>
+
+        {notices.length > 0 ? (
+          <Card className="lg:col-span-2">
+            <CardHeader>
+              <CardTitle>
+                <h2 className="text-xl font-extrabold tracking-[-0.02em]">Avisos</h2>
+              </CardTitle>
+              <CardDescription>
+                No celular e por e-mail: escolha quais quer receber, ou desligue.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ul className="flex flex-wrap gap-2">
+                {notices.map(({ href, label }) => (
+                  <li key={href} className="min-w-0">
+                    <Button asChild variant="outline" className="h-auto min-h-11 rounded-full px-5">
+                      <Link href={href} className="whitespace-normal">
+                        <BellRing aria-hidden />
+                        {label}
+                      </Link>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+        ) : null}
 
         <Card className="lg:col-span-2">
           <CardHeader>

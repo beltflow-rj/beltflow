@@ -7,6 +7,7 @@ import {
   GraduationCap,
   History,
   Receipt,
+  Smartphone,
   UserCog,
 } from "lucide-react";
 import type { Metadata } from "next";
@@ -25,6 +26,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { updateSettingsAction } from "@/features/academy/actions";
 import { requireAcademy } from "@/lib/data/academies";
 import { getAcademySettings } from "@/lib/data/students";
+import { noticeSettingsPath } from "@/lib/notices/domain";
 import { can, canManageTeam } from "@/lib/permissions/roles";
 import { formatPhoneBR } from "@/lib/students/domain";
 
@@ -159,6 +161,15 @@ export default async function SettingsPage({ params }: PageProps<"/app/[academyS
                   : "Veja os prazos dos avisos e as mensagens. Só o dono muda."
               }
             />
+            {can.manageNotices(role) ? (
+              <ShortcutCard
+                href={noticeSettingsPath(academy.slug)}
+                icon={<Smartphone />}
+                tone="navy"
+                title="Avisos no celular"
+                text="O que a academia avisa sozinha, e quem ainda não recebe."
+              />
+            ) : null}
             <ShortcutCard
               href={`${base}/instructors`}
               icon={<GraduationCap />}

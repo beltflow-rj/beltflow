@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { InstallTitle } from "@/components/academy-app/install-title";
+import { OpenedByProvider } from "@/components/app/opened-by";
 import { InstalledApp } from "@/components/academy-app/installed-app";
 import { PortalShell } from "@/components/portal/portal-shell";
 import { portalRoleLabel } from "@/components/portal/view";
@@ -29,20 +30,22 @@ export default async function PortalAcademyLayout({
   const { academySlug } = await params;
   const portal = await requirePortal(academySlug);
   return (
-    <PortalShell
-      slug={portal.academy.slug}
-      academyName={portal.academy.name}
-      accountName={portal.user.fullName || portal.user.email}
-      accountRole={portalRoleLabel(portal.students.map((s) => s.relation))}
-      students={portal.students.map((s) => ({
-        studentId: s.studentId,
-        fullName: s.studentName,
-        relation: s.relation,
-      }))}
-    >
-      <InstalledApp />
-      <InstallTitle slug={academySlug} />
-      {children}
-    </PortalShell>
+    <OpenedByProvider userId={portal.user.id}>
+      <PortalShell
+        slug={portal.academy.slug}
+        academyName={portal.academy.name}
+        accountName={portal.user.fullName || portal.user.email}
+        accountRole={portalRoleLabel(portal.students.map((s) => s.relation))}
+        students={portal.students.map((s) => ({
+          studentId: s.studentId,
+          fullName: s.studentName,
+          relation: s.relation,
+        }))}
+      >
+        <InstalledApp />
+        <InstallTitle slug={academySlug} />
+        {children}
+      </PortalShell>
+    </OpenedByProvider>
   );
 }

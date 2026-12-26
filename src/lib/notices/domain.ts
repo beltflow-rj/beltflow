@@ -1,6 +1,8 @@
 // Sprint 20b — os avisos (contrato docs/sprints/sprint-20/CONTRACT_20B.md). Puro: serve ao envio e às telas. A lista é a de
 // private.notice_kinds (um teste compara).
 
+import { overduePath } from "@/lib/finance/paths";
+
 export const NOTICE_KINDS = [
   "staff_overdue",
   "invoice_due_soon",
@@ -12,29 +14,72 @@ export const NOTICE_KINDS = [
 ] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 
+/** Para a academia, em Configurações: quem recebe e quando. */
 export const NOTICE_LABELS: Record<NoticeKind, { label: string; hint: string }> = {
   staff_overdue: {
     label: "Quem atrasou",
-    hint: "Para quem dá baixa: um aviso por dia, quando aparece atraso novo.",
+    hint: "Para quem dá baixa em pagamentos: dono, financeiro e professor liberado. No máximo um por dia, quando aparece atraso novo.",
+  },
+  invoice_due_soon: {
+    label: "Mensalidade perto de vencer",
+    hint: "Para o aluno adulto ou o responsável legal, 2 dias antes do vencimento.",
+  },
+  invoice_overdue: {
+    label: "Mensalidade em atraso",
+    hint: "Para o aluno adulto ou o responsável legal, no 3º dia de atraso, uma vez por mensalidade.",
+  },
+  no_class: { label: "Dia sem aula", hint: "Até 3 dias antes, só para quem teria aula." },
+  student_message: {
+    label: "Recado para o aluno",
+    hint: "Quando a equipe escreve um recado na ficha do aluno.",
+  },
+  graduation: { label: "Grau ou faixa nova", hint: "Quando a graduação é registrada." },
+  announcement: { label: "Recado novo no Mural", hint: "Quando sai um recado para a turma dele." },
+};
+
+/** Para a própria pessoa escolher. */
+export const MY_NOTICE_LABELS: Record<NoticeKind | "email", { label: string; hint: string }> = {
+  staff_overdue: {
+    label: "Quem atrasou",
+    hint: "No máximo um por dia, quando uma mensalidade passa do vencimento.",
   },
   invoice_due_soon: { label: "Mensalidade perto de vencer", hint: "2 dias antes do vencimento." },
   invoice_overdue: {
     label: "Mensalidade em atraso",
-    hint: "No 3º dia de atraso. Ligue só com a baixa dos pagamentos em dia, para não cobrar quem já pagou.",
+    hint: "Uma vez, no 3º dia depois do vencimento.",
   },
-  no_class: { label: "Dia sem aula", hint: "Até 3 dias antes, para quem teria aula." },
-  student_message: { label: "Recado para o aluno", hint: "Quando a equipe manda um recado." },
-  graduation: { label: "Grau ou faixa nova", hint: "Quando a graduação é registrada." },
-  announcement: { label: "Recado novo no Mural", hint: "Quando sai um recado para a turma." },
+  no_class: { label: "Dia sem aula", hint: "Até 3 dias antes." },
+  student_message: {
+    label: "Recado para você",
+    hint: "Quando um professor ou a academia escreve.",
+  },
+  graduation: { label: "Grau ou faixa nova", hint: "Quando a academia registra a graduação." },
+  announcement: { label: "Recado novo no Mural", hint: "Recados da academia e das turmas." },
+  email: {
+    label: "Também por e-mail",
+    hint: "Mensalidade e dia sem aula, só quando nenhum celular seu está com os avisos ligados.",
+  },
 };
-export const NOTICE_EMAIL_LABEL = {
-  label: "E-mail",
-  hint: "Mensalidade e dia sem aula por e-mail, quando nenhum celular está com os avisos ligados.",
-};
+
+/** O que ler antes de ligar a cobrança de atraso ao aluno. */
+export const OVERDUE_NOTICE_WARNING =
+  "Ele sai sozinho no 3º dia de atraso. Ligue só se a baixa dos pagamentos estiver em dia: senão, cobra quem já pagou.";
+
+/** Como cada aviso aparece na tela bloqueada, com um exemplo. */
+export function noticeExample(kind: NoticeKind): string {
+  const { body, action } = noticeText({
+    kind,
+    total: kind === "staff_overdue" ? 2 : 1,
+    onDate: kind === "no_class" ? "2027-02-15" : "2027-02-03",
+    untilDate: kind === "no_class" ? "2027-02-17" : null,
+    today: "2027-02-01",
+  });
+  return `${body} ${action}`;
+}
 
 /** Mostrar junto do campo do recado para o aluno. */
 export const STUDENT_MESSAGE_WARNING =
-  "Não escreva sobre saúde. O recado não pode ser editado, só retirado.";
+  "Não escreva sobre saúde nem fale de outro aluno. O recado não pode ser editado, só retirado.";
 export const STUDENT_MESSAGE_MAX = 500;
 
 export type NoticeFacts = {
@@ -110,7 +155,13 @@ const PORTAL_PAGE: Record<Exclude<NoticeKind, "staff_overdue">, string> = {
 
 /** Para onde o toque leva. O aluno só entra no link quando o aviso é de um só. */
 export function noticePath(kind: NoticeKind, slug: string, studentId: string | null): string {
-  if (kind === "staff_overdue") return `/app/${slug}/finance/overdue`;
+  if (kind === "staff_overdue") return overduePath(slug);
   const student = studentId ? `?aluno=${studentId}` : "";
   return `/portal/${slug}/${PORTAL_PAGE[kind]}${student}${kind === "student_message" ? "#para-voce" : ""}`;
 }
+
+/** Onde cada pessoa escolhe os avisos dela. */
+export const portalNoticesPath = (slug: string) => `/portal/${slug}/avisos`;
+export const teamNoticesPath = (slug: string) => `/app/${slug}/notices`;
+/** Onde a academia escolhe os dela. */
+export const noticeSettingsPath = (slug: string) => `/app/${slug}/settings/notices`;

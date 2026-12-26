@@ -56,10 +56,18 @@ import { academyOnboarding, onboardingVisible } from "@/lib/data/onboarding";
 import { countGuardiansWaiting } from "@/lib/data/portal-access";
 import { countStudents, countToComplete, getAcademySettings } from "@/lib/data/students";
 import { isAcademyReadOnly } from "@/lib/data/subscription";
+import { NoticeInvite } from "@/components/notices/notice-invite";
+import { teamNoticesPath } from "@/lib/notices/domain";
 import { offDayLines } from "@/lib/days/domain";
 import { financePath } from "@/lib/finance/paths";
 import { graduationPath } from "@/lib/graduation/paths";
-import { type AcademyRole, can, canManageTeam, seesReceive } from "@/lib/permissions/roles";
+import {
+  type AcademyRole,
+  can,
+  canManageTeam,
+  canRecordPayments,
+  seesReceive,
+} from "@/lib/permissions/roles";
 import { loadSection } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 
@@ -467,6 +475,17 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
     <ReceiveShortcut key="receive" slug={slug} />
   ) : null;
 
+  // Avisos no celular (20b): hoje só quem dá baixa recebe algum. Só aparece no aplicativo instalado.
+  const invite = canRecordPayments(role, membership.permissions) ? (
+    <WritableOnly key="notice-invite">
+      <NoticeInvite
+        slug={slug}
+        settingsHref={teamNoticesPath(slug)}
+        text="Quando uma mensalidade atrasar, você é avisado, e a mensagem do WhatsApp já abre pronta."
+      />
+    </WritableOnly>
+  ) : null;
+
   return (
     // Na hora da aula, no celular de menos de 360 px, menos espaço entre os blocos: folga para o botão da chamada.
     <div className={cn("grid gap-6 lg:gap-8", highlight.classTime && "max-[359px]:gap-4")}>
@@ -483,10 +502,10 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
           primeira tela. Com aula hoje, o dia vem antes dos "Primeiros passos"; sem aula, a lista é o mais útil. A ordem é a do documento, a
           mesma do teclado e do leitor de tela, e a chave guarda o que está na tela quando ela muda. */}
       {highlight.classTime || highlight.missedRoll
-        ? [momentCards, receive, notices, firstSteps]
+        ? [momentCards, receive, invite, notices, firstSteps]
         : lessons > 0
-          ? [notices, momentCards, receive, firstSteps]
-          : [notices, firstSteps, momentCards, receive]}
+          ? [notices, momentCards, receive, invite, firstSteps]
+          : [notices, invite, firstSteps, momentCards, receive]}
 
       {/* O professor sem a ficha ligada não tem aulas suas para mostrar. */}
       {can.seeAbsentAll(role) && (role !== "instructor" || (ownProfile?.ok && ownProfile.value)) ? (

@@ -146,7 +146,7 @@ export default async function PortalInvitesPage({
       </Link>
       <PageHeader
         title="Convidar para o portal"
-        description="Quem entra é o aluno adulto ou o responsável legal da criança. O BeltFlow não envia nada: você cria o link e manda."
+        description="Quem entra é o aluno adulto ou o responsável legal da criança. O convite não sai sozinho: você cria o link e manda."
         action={
           <Button asChild variant="outline" className="bg-card h-11 rounded-full px-5">
             <Link href={teamAppPath(slug)}>

@@ -3,7 +3,7 @@ import { formatDateBR } from "@/lib/students/domain";
 
 // Sprint 14 — o Mural de recados (contrato docs/sprints/sprint-14/CONTRACT.md). Os limites são os dos CHECKs e das
 // funções da migration 20270101001900_announcements.sql, que conferem tudo de novo. Sem dependência de servidor:
-// vale na tela da equipe, no portal e nos testes. O BeltFlow não envia recado a ninguém: no máximo copia o texto.
+// vale na tela da equipe, no portal e nos testes. O texto do recado não sai do app: no máximo é copiado. O aviso do celular (Sprint 20b) só diz que há um recado novo.
 
 export const ANNOUNCEMENT_TITLE_MIN = 3;
 export const ANNOUNCEMENT_TITLE_MAX = 80;

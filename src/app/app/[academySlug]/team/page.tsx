@@ -397,7 +397,8 @@ export default async function TeamPage({ params }: PageProps<"/app/[academySlug]
               </CardTitle>
               <CardDescription>
                 O convite gera um link que vale por {TEAM_INVITATION_DAYS} dias, uma vez, só para o
-                e-mail informado. O BeltFlow não manda e-mail: copie o link e envie você mesmo.
+                e-mail informado. O convite não vai por e-mail sozinho: copie o link e envie você
+                mesmo.
               </CardDescription>
             </CardHeader>
             <CardContent>
