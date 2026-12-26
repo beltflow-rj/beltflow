@@ -33,6 +33,25 @@
 10. A chamada com o **modo avião**, como no passo 10 do iPhone.
 11. **Se for um Samsung,** abra o link também no navegador da Samsung. Os nomes dos botões são os que a página diz ("Adicionar página a", "Tela inicial")?
 
+## Os avisos no celular (Sprint 20b), nos dois aparelhos
+Mais uns 10 minutos, **entre 9h e 19h30**: fora desse horário nada sai. Antes, o Claude prepara, com o seu "pode": as migrations `20270101002800` e `20270101002900`, as chaves e o agendamento no banco de teste (`docs/CLOUD_RUNBOOK.md`, seção 6b). Cada aviso sai em até 5 minutos.
+
+1. Abra o portal no **navegador**, e não pelo ícone. No fim da página, **Avisos no celular**: ele manda baixar o aplicativo?
+2. Abra **pelo ícone**, com a conta do aluno. Apareceu **Receba avisos no celular**? O celular perguntou alguma coisa antes de você tocar? **Não pode.**
+3. Toque em **Ligar os avisos**. O celular perguntou? Toque em **Permitir**. A tela disse **Avisos ligados**?
+4. Num computador, com a conta do professor, abra a ficha desse aluno e mande um **Recado para o aluno**. **Bloqueie o celular** e espere. Chegou? Com que nome e que ícone? **Foto da tela bloqueada:** não pode ter nome de aluno nem o texto.
+5. Toque no aviso. Abriu no aplicativo ou no navegador? Caiu no recado? Quantos toques?
+6. Mande outro, com o aplicativo **aberto** no portal. Tocou nele: a mesma janela foi para o recado, ou abriu outra?
+7. Mande dois seguidos sem abrir. O segundo tocou ou vibrou, ou só trocou o primeiro em silêncio?
+8. Entre com a conta do financeiro (ou do dono) e ligue os avisos na Visão geral. Com uma mensalidade vencida ontem, o aviso chega? Do toque nele ao WhatsApp aberto, com a mensagem pronta: **quantos toques?** Têm de ser no máximo 3, contando o de enviar.
+9. **Com uma chamada aberta** e marcas feitas, toque num aviso que chegou. Volte para a chamada: as marcas continuam lá?
+10. Em **Avisos no celular**, desligue **Recado para você** e mande outro. Não pode chegar. Ligue de novo.
+11. Toque em **Sair** e mande mais um. **Não pode chegar.** Entre de novo: os avisos aparecem desligados?
+12. Com as duas academias instaladas, ligue só numa. A outra manda recado: não pode chegar.
+13. **Recuse de propósito:** nos ajustes do celular, bloqueie as notificações do aplicativo, abra de novo e vá em **Avisos no celular**. Os passos escritos ali batem com os nomes do seu aparelho? Siga e veja se volta.
+14. **iPhone:** no dia seguinte, os avisos ainda chegam? O iPhone tira a permissão de quem falha em mostrar.
+15. **iPhone velho,** se tiver um com iOS anterior ao 16.4: a tela diz que falta atualizar?
+
 ## O que anotar
 | | iPhone | Android |
 |---|---|---|
@@ -44,8 +63,11 @@
 | Entrou sozinho ou pediu senha? | | |
 | Link do e-mail abriu onde? | | |
 | Chamada sem internet | | |
+| Aviso chegou com o celular bloqueado? Em quanto tempo? | | |
+| Toques do aviso ao WhatsApp | | |
+| Depois de Sair, chegou algum? | | |
 | Onde você ficou em dúvida | | |
 
 **Se sobrar tempo:** peça para alguém que nunca viu instalar sozinho, sem você falar nada. É a prova que mais vale.
 
-**Volta para o plano se:** os dois ícones não ficarem separados, o ícone vier errado, ou a chamada perder alguma marca.
+**Volta para o plano se:** os dois ícones não ficarem separados, o ícone vier errado, a chamada perder alguma marca, aparecer nome ou texto na tela bloqueada, ou chegar aviso depois de Sair.

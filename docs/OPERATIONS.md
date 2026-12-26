@@ -245,7 +245,7 @@ Uma foto pode ficar guardada sem estar em nenhuma ficha: o servidor caiu no meio
 3. Rodar de novo: a lista tem de voltar vazia.
 
 ## 12. Desligar o service worker do aplicativo
-O `public/sw.js` só mostra a tela "Sem internet" (e, na Sprint 20b, vai receber as notificações). Se um defeito nele travar as páginas de quem instalou, este é o caminho. **Sinal:** o app abre numa aba anônima e não abre no aplicativo instalado.
+O `public/sw.js` mostra a tela "Sem internet" e os avisos do celular (Sprint 20b). **Desligado, nenhum aviso aparece,** até religar. Se um defeito nele travar as páginas de quem instalou, este é o caminho. **Sinal:** o app abre numa aba anônima e não abre no aplicativo instalado.
 
 1. Claude troca o arquivo, numa branch: `cp scripts/sw-off.js public/sw.js`. O nome e o lugar são os mesmos, porque é nesse endereço que cada aparelho procura a versão nova. **Não apague o `public/sw.js`:** com o arquivo fora do ar, quem já instalou continua com o velho.
 2. Publica pelo caso 1 de `docs/CLOUD_RUNBOOK.md`, seção 11 (só a tela mudou).

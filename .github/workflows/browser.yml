@@ -74,13 +74,18 @@ jobs:
             echo "LEAD_ALLOW_FIXED_IP=1"
           } > .env.local
           rm status.env
+      # Chaves de um dia só, para as telas dos avisos (Sprint 20b). Nada sai: notices-fetch.cjs leva os envios a um serviço de mentira.
+      - name: Throwaway keys for the phone notices
+        run: |
+          node scripts/generate-vapid-keys.mjs >> "$GITHUB_ENV"
+          echo "NOTICE_FAKE_PORT=3161" >> "$GITHUB_ENV"
       - run: npm run build
       - run: npx playwright install --with-deps ${{ matrix.engine }}
       - name: Run the browser tests
         env:
           PLAYWRIGHT_BASE_URL: http://localhost:3000
         run: |
-          npx next start -p 3000 > server.log 2>&1 &
+          NODE_OPTIONS="--require ./scripts/rehearsal/notices-fetch.cjs" npx next start -p 3000 > server.log 2>&1 &
           curl --silent --fail --retry 30 --retry-connrefused --retry-delay 1 --output /dev/null http://localhost:3000/login
           npx playwright test ${{ matrix.args }}
       - name: Keep what failed

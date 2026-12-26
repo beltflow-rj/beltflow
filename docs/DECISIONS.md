@@ -1059,6 +1059,18 @@ Tomadas ao construir o banco e o envio, sem o fundador; **a confirmar**. Contrat
 | A31 | O professor retira só o recado que ele mesmo escreveu; dono e administrador, qualquer um | Um não apaga o que o outro disse |
 | A32 | Sem ninguém no portal para ler, o recado não é aceito | Dizer "enviado" sem ninguém ler seria pior |
 | A33 | O registro dos avisos sai em 60 dias, sem o texto e sem o endereço do aparelho | Serve para não repetir e para investigar uma reclamação |
-| A35 | **O professor que você liberou para dar baixa passa a ver, de uma vez, todos os alunos que atrasaram:** o nome, o mês, quanto falta e o WhatsApp. Antes, ele procurava um aluno por vez e não conseguia montar essa lista | Foi o seu pedido: ele recebe o aviso e já manda a mensagem. **O que isso quer dizer:** ele fica sabendo quem deve na academia inteira, e não só nas turmas dele. Quem você não liberou continua sem ver nada, e tirar a marca fecha a lista na hora |
 | A34 | O administrador configura os avisos, mas não recebe o de atraso nem chama a lista | Ele não dá baixa (PG10) e já lê o Financeiro |
+| A35 | **O professor que você liberou para dar baixa passa a ver, de uma vez, todos os alunos que atrasaram:** o nome, o mês, quanto falta e o WhatsApp. Antes, ele procurava um aluno por vez e não conseguia montar essa lista | Foi o seu pedido: ele recebe o aviso e já manda a mensagem. **O que isso quer dizer:** ele fica sabendo quem deve na academia inteira, e não só nas turmas dele. Quem você não liberou continua sem ver nada, e tirar a marca fecha a lista na hora |
 
+### Avisos e recado nas telas (26/12/2026, tomadas sem o fundador; **a confirmar**)
+| # | Decisão | Por quê |
+|---|---|---|
+| A36 | O convite **Ligar os avisos** só aparece dentro do aplicativo instalado. "Agora não" vale para sempre naquele aparelho | Insistir a cada visita irrita. Quem muda de ideia acha **Avisos no celular** no fim do portal e em Minha conta |
+| A37 | A tela da pessoa mostra e desliga **só o aparelho em que ela está**. Para os outros, a saída é trocar a senha, que encerra as outras sessões | O banco não devolve a lista de aparelhos a ninguém, nem ao dono deles. **Custo:** falta a lista que você pediu. Pede uma função nova no banco, pequena |
+| A38 | **Quem atrasou** tem um cartão por aluno. Com um mês, vale o texto que a academia escreveu em Ações; com mais de um, um texto do app que lista todos | O texto da academia só tem lugar para um valor. **Custo:** com dois meses ou mais, o texto dela não é usado |
+| A39 | Abrir o WhatsApp em **Quem atrasou** não fica registrado como contato nas Ações | É a regra da Z17: o registro é do aviso das Ações. **Custo:** o aviso de lá continua aberto |
+| A40 | Ligar a **Mensalidade em atraso** pede um segundo toque, depois de ler o que acontece | Um toque sem querer cobraria famílias que já pagaram |
+| A41 | "Quem recebe" conta **alunos**, e não pessoas. Um aluno conta se alguém que lê por ele recebe | A mãe de dois filhos apareceria duas vezes, e a pergunta do mestre é de quais alunos ele ainda precisa avisar por WhatsApp |
+| A42 | O recado fica 7 dias no Início do portal, um cartão por filho. A marca **Novo** sai quando a página de recados é aberta, em cada aparelho. A equipe não vê se foi lido | O banco não guarda leitura. "Lido" para a equipe pediria tabela nova, e viraria cobrança de resposta |
+| A43 | Tocar no aviso reaproveita a janela aberta só nas telas de leitura do portal e quando ela já está no lugar certo. Numa chamada ou num formulário, abre outra | Senão, a marca ou o texto por salvar se perderia |
+| A44 | **Termos do portal, versão provisória 5.** Quem aceitou a anterior não é chamado de novo: o registro continua com a versão que ele leu | É como já era, e os avisos pedem o toque da própria pessoa. **Só o e-mail de reserva não pede toque nenhum:** pergunta para o advogado. Ninguém de verdade aceitou nenhuma versão ainda |

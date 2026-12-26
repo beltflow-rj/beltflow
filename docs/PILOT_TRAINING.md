@@ -46,7 +46,7 @@ A ordem importa: cada passo usa o anterior.
     - **Aluno que avisou:** na ficha, **Ausência combinada**, ou no próprio aviso "Sem treinar", em **Mais → Avisou quando volta**. Segura o aviso até a volta. Não muda a situação, as faltas nem a cobrança, e não é lugar para motivo de saúde.
     - **Aula experimental:** em Interessados, escolham a turma ao agendar. É por ela que o professor vê "Experimental hoje", com o nome e a idade.
 
-O cartão **Primeiros passos**, na Visão geral, acompanha essa lista. O passo da equipe só fica feito quando alguém aceita o convite. O link do convite aparece uma vez, e o BeltFlow não manda e-mail: copie e envie. Perdeu o link? Equipe → Convites pendentes → Revogar, e crie outro.
+O cartão **Primeiros passos**, na Visão geral, acompanha essa lista. O passo da equipe só fica feito quando alguém aceita o convite. O link do convite aparece uma vez, e não vai por e-mail sozinho: copie e envie. Perdeu o link? Equipe → Convites pendentes → Revogar, e crie outro.
 
 ## 2. Professor
 1. Entrar pelo convite. O e-mail de confirmação pode ser aberto em qualquer aparelho e pede um toque no botão "Confirmar e-mail". Se o link vencer (1 hora), usar "Esqueci minha senha": chega outro link, que confirma o e-mail e pede uma senha nova. No fim, "Voltar ao convite" leva de volta ao aceite; se ele não aparecer, é só abrir o link do convite de novo.
@@ -63,11 +63,15 @@ O cartão **Primeiros passos**, na Visão geral, acompanha essa lista. O passo d
 3. O que o financeiro não vê (detalhe da chamada, observações), e por quê.
 
 ## 4. Aluno e responsável (portal)
-1. **Alunos → Convidar para o portal**, turma por turma. A tela separa **Falta conferir**, **Falta convidar** e **Precisa de acerto** (sem e-mail, por exemplo), cria o link e abre o WhatsApp com o texto pronto. O BeltFlow não manda nada: quem envia é o mestre. São até 30 convites por hora, e cada link vale 30 dias, uma vez só.
-2. O que o aluno vê: os recados do Mural, frequência, faixa, certificados, mensalidades, campeonatos e horários.
+1. **Alunos → Convidar para o portal**, turma por turma. A tela separa **Falta conferir**, **Falta convidar** e **Precisa de acerto** (sem e-mail, por exemplo), cria o link e abre o WhatsApp com o texto pronto. O convite não sai sozinho: quem envia é o mestre. São até 30 convites por hora, e cada link vale 30 dias, uma vez só.
+2. O que o aluno vê: os recados do Mural e os escritos só para ele, frequência, faixa, certificados, mensalidades, campeonatos e horários.
    - Em feriado ou recesso, "Sem aula de tal a tal dia" e o próximo treino de verdade. Junto da mensalidade em aberto, o telefone da academia, se ele estiver em **Configurações**: confira que é o número em que as famílias devem ligar.
 3. **Responsável: conferir primeiro.** Na porta do treino, o mestre pergunta quem é responsável por quem e confere na mesma tela. Tocou na pessoa errada? **Conferiu por engano? Desfazer**, no próprio cartão. Quem é conferido antes do convite entra e já vê o filho. Quem entrou sem conferência não vê nada, e a Visão geral avisa o mestre.
-4. O e-mail que confirma a conta é do BeltFlow e tem limite: no plano gratuito do Resend, 100 por dia. Mais um motivo para convidar por turma.
+4. **Avisos no celular:** no aplicativo instalado, a pessoa toca em **Ligar os avisos** no Início. Saem sozinhos, das 9h às 20h: mensalidade perto de vencer, dia sem aula, graduação e recados. Na tela bloqueada, nunca nome, valor nem o texto. Ela escolhe quais quer em **Avisos no celular**, no fim da página. **O WhatsApp continua com um toque de alguém.**
+   - Com o mestre: **Configurações → Avisos no celular**. Mostre o que cada um diz e a lista de quem ainda não recebe. **Mensalidade em atraso** vem desligado: só ligar com a baixa em dia.
+   - Quem dá baixa liga o dele na Visão geral, e o aviso abre **Quem atrasou**, com a mensagem pronta. O professor liberado vê essa lista inteira: diga isso ao mestre antes de ele liberar.
+   - **Recado para o aluno,** na ficha: mostre **Quem vai ler** e a diferença para **Observações da equipe**, que o aluno nunca vê.
+5. O e-mail que confirma a conta é do BeltFlow e tem limite: no plano gratuito do Resend, 100 por dia. Mais um motivo para convidar por turma.
 
 ## Acompanhamento
 - Conversa semanal com o mestre, com a tela **Sua semana** aberta (Visão geral → **Ver a semana**): aulas dadas, presença, quem faltou a todas, quanto entrou e o que ficou pendente, com a semana anterior ao lado. Ler as mensagens em **Plataforma → Mensagens** antes de cada conversa.

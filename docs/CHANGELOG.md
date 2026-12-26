@@ -1,7 +1,22 @@
 # Changelog
 
+## Não lançado — Sprints 20b e 20c: avisos no celular e recado para o aluno (telas)
+> 26/12/2026. Relatório: `docs/sprints/SPRINT_20.md`. Escolhas A36 a A44 em `docs/DECISIONS.md`. Sem migration nova.
+### Adicionado
+- **Ligar os avisos,** no Início do portal e na Visão geral de quem dá baixa, só no aplicativo instalado. O celular só pergunta depois do toque.
+- **Avisos no celular:** cada pessoa escolhe quais quer, liga e desliga o aparelho em que está e religa o e-mail. No fim do portal e em Minha conta.
+- **Configurações, Avisos no celular:** a academia liga e desliga cada um, lê o que aparece na tela bloqueada e vê quem ainda não recebe.
+- **Quem atrasou:** um cartão por aluno, com o mês, quanto falta, há quantos dias, o WhatsApp pronto e Receber. Também para o professor liberado.
+- **Recado para o aluno,** na ficha: quem vai ler, escrever, os enviados e retirar. No portal, em Recados e no Início, por filho.
+### Mudou
+- **Só o WhatsApp não sai sozinho:** os textos que prometiam que nada saía foram corrigidos no app, nos guias e no treinamento.
+- **Equipe, Registra pagamentos:** o texto diz que o professor passa a ver quem atrasou na academia inteira.
+- **Termos do portal:** versão provisória 5, com o que os avisos guardam e por onde passam.
+- **Observações** da ficha viraram **Observações da equipe**, com "O aluno nunca vê".
+- **Sair** desliga os avisos daquele aparelho.
+
 ## Não lançado — Sprints 20b e 20c: avisos no celular e recado para o aluno (banco e envio)
-> 26/12/2026. Contrato: `docs/sprints/sprint-20/CONTRACT_20B.md`. Migrations `20270101002800` e `20270101002900`. As telas vêm depois. **Sem as chaves, tudo fica desligado.**
+> 26/12/2026. Contrato: `docs/sprints/sprint-20/CONTRACT_20B.md`. Migrations `20270101002800` e `20270101002900`. **Sem as chaves, tudo fica desligado.**
 ### Adicionado
 - **Avisos no celular:** quem atrasou (para quem dá baixa), mensalidade perto de vencer ou em atraso, dia sem aula, recado do Mural, grau ou faixa nova e recado para o aluno. O banco decide quem recebe na hora de enviar.
 - **E-mail de reserva** para mensalidade e dia sem aula, com "Parar de receber" sem login.

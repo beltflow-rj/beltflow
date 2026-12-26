@@ -281,7 +281,7 @@ Nenhum achado alto ou médio. Corrigidos: o nome de um ex-integrante da equipe B
 ## Controles implementados (Sprint 19c — professor que dá baixa)
 - **Desligado por padrão,** só o dono liga, por professor, e tudo fica no Histórico. Trocar de papel ou sair da equipe desliga. A marca é conferida a cada chamada: desligada, vale na seguinte.
 - **Nenhuma leitura direta nova:** a RLS de `payments`, `invoices`, `membership_plans` e `student_subscriptions` continua fechada ao professor, com ou sem a marca.
-- **Contra copiar a lista de quem deve:** a busca pede 3 letras, vale pelo começo da palavra, não devolve nada quando o nome serve para mais de 10 alunos e tem limite de 120 por hora. **Risco aceito:** com paciência, um professor liberado ainda consegue consultar aluno por aluno. É gente em quem o dono confiou o dinheiro, e as buscas não ficam no Histórico.
+- **Contra copiar a lista de quem deve, pela busca** (desde a Sprint 20b, quem tem a marca já vê a lista de quem atrasou: A35): a busca pede 3 letras, vale pelo começo da palavra, não devolve nada quando o nome serve para mais de 10 alunos e tem limite de 120 por hora. **Risco aceito:** com paciência, um professor liberado ainda consegue consultar aluno por aluno. É gente em quem o dono confiou o dinheiro, e as buscas não ficam no Histórico.
 - **Contra desvio:** a data é só de hoje ou ontem, ele não dá baixa na própria mensalidade nem na de filho dele, não estorna, e o pagamento sai no nome dele. O que o sistema não vê é dinheiro recebido e não registrado: a família confere no portal.
 - **Um professor não vê o que o outro recebeu,** nem pelo número do envio, nem pelo recibo.
 - **Nas telas:** Receber e Recebi hoje são só do professor com a marca (`seesReceive`); qualquer outro recebe 404. Nenhum valor vem com a página: só o que ele busca, por ação do servidor. A busca não vai no endereço nem fica no histórico do navegador.
@@ -302,6 +302,13 @@ Nenhum achado alto ou médio. Corrigidos: o nome de um ex-integrante da equipe B
 - **Nome da academia no e-mail:** quem escreve é o dono. Com cara de endereço (site, e-mail, `www`), não vai no remetente, no assunto nem no texto: sai "Sua academia". Sem isso, um nome viraria link num e-mail assinado pela BeltFlow.
 - **Lista de quem atrasou:** o professor sem a marca, o administrador e outra academia são recusados. Sem totais, plano nem desconto, e as tabelas continuam fechadas ao professor. **Aceito, a pedido do fundador:** o professor liberado vê todos os atrasados, e não mais um aluno por vez.
 - **Recado para o aluno:** o financeiro não lê; não há edição; retirar fica no Histórico. Nenhuma função do recado lê `student_notes`.
+- **Nas telas:** a permissão do celular só é pedida depois do toque. "Quem atrasou" responde 404 no layout, antes de qualquer dado, a quem não registra pagamentos. O telefone só vai dentro do link do WhatsApp. O endereço do aparelho entra pelas ações conferido contra a mesma lista de serviços, e nenhuma tela o mostra.
+- **Conta e academia:** toda gravação leva a conta de quem abriu a aba (`refuseOtherAccount`), e a academia sai das que a pessoa tem (`myNoticeAcademies`) ou de `requireAcademy`. Retirar um recado confere a academia e o aluno antes de chamar o banco.
+- **Sair** manda o endereço do aparelho junto, e a rota o desliga antes de encerrar a sessão, sem esperar mais de 1 segundo. Trocar a senha encerra as outras sessões (conferido no Supabase local), e com elas os aparelhos.
+- **O navegador trocou o endereço:** `POST /account/device` só aceita pedido do próprio site, com sessão, e só troca onde o velho ainda estava ligado para a mesma conta. Nunca liga nada novo.
+- **`public/sw.js`:** abre só endereços do próprio site e nunca muda de página uma janela em que se escreve ou se marca presença. Continua sem guardar nada.
+- **Resíduo aceito:** o recado é texto livre. A tela pede para não falar de saúde nem de outro aluno, e não tem como impedir.
+- **Provas das telas:** unit `notice-actions`, `notice-device`, `overdue`, `installed-app-worker` e `auth-session-cookies`; e2e `notices` e `student-message`.
 
 ## Controles implementados (Sprint 20a — o aplicativo da academia)
 - **Escrita:** só a equipe BeltFlow prepara, manda e tira do ar (`platform_*_academy_app_look`); só o dono da própria academia aprova, e só a versão que viu. Tabela sem escrita direta, auditada. pgTAP `78_academy_app.sql` (66 asserções, com o dono e o administrador de fora recusados) e 28 sabotagens (S1400 a S1427).
