@@ -61,6 +61,12 @@ export function isPublicSitePath(pathname: string): boolean {
 }
 
 /**
+ * As duas rotas do envio de avisos (Sprint 20b): o disparo, chamado pelo Supabase com um segredo, e o "Parar de receber" do
+ * e-mail, sem login. Nenhuma tem sessão: o proxy não a procura, e a resposta nunca traz cookie.
+ */
+const NOTICE_PATHS = ["/notices/dispatch", "/notices/unsubscribe"];
+
+/**
  * Renova a sessão do Supabase a cada navegação e protege rotas autenticadas.
  * A autorização real (vínculo com a academia, papel) acontece no servidor e no RLS;
  * aqui só bloqueamos visitantes sem sessão de forma rápida.
@@ -68,6 +74,7 @@ export function isPublicSitePath(pathname: string): boolean {
 export async function updateSession(request: NextRequest) {
   if (request.nextUrl.pathname === SIGN_OUT_PATH) return NextResponse.next({ request });
   if (isPublicSitePath(request.nextUrl.pathname)) return NextResponse.next({ request });
+  if (NOTICE_PATHS.includes(request.nextUrl.pathname)) return NextResponse.next({ request });
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient<Database>(

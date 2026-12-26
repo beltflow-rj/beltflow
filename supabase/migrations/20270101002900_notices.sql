@@ -75,19 +75,23 @@ create table public.notices (
   id           uuid primary key default gen_random_uuid(),
   academy_id   uuid not null references public.academies (id) on delete restrict,
   user_id      uuid not null references public.profiles (id) on delete cascade,
-  kind         text not null check (kind in ('staff_overdue', 'invoice_due_soon', 'invoice_overdue', 'announcement',
-                                             'no_class', 'graduation', 'student_message')),
+  kind         text not null,
   -- O código do que gerou o aviso. Com a pessoa e o tipo, é a chave que impede repetir.
-  ref          text not null check (char_length(ref) between 1 and 80),
+  ref          text not null,
   student_id   uuid,
-  channel      text not null check (channel in ('push', 'email')),
-  status       text not null check (status in ('sending', 'sent', 'unknown', 'retry', 'failed')),
+  channel      text not null,
+  status       text not null,
   attempts     smallint not null default 1,
   delivery_id  uuid not null,
   claimed_at   timestamptz not null,
   next_try_at  timestamptz,
   finished_at  timestamptz,
   constraint notices_once unique (academy_id, user_id, kind, ref),
+  constraint notices_kind check (kind in ('staff_overdue', 'invoice_due_soon', 'invoice_overdue', 'announcement', 'no_class',
+    'graduation', 'student_message')),
+  constraint notices_ref check (char_length(ref) between 1 and 80),
+  constraint notices_channel check (channel in ('push', 'email')),
+  constraint notices_status check (status in ('sending', 'sent', 'unknown', 'retry', 'failed')),
   foreign key (academy_id, student_id) references public.students (academy_id, id) on delete cascade
 );
 comment on table public.notices is

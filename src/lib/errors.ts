@@ -267,6 +267,15 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   baseline_empty: "Preencha pelo menos um número.",
   baseline_invalid:
     "Revise os números: porcentagem de 0 a 100, horas de 0 a 168, e a parte nunca maior que o total.",
+  // Sprint 20b e 20c: avisos no celular e recado para o aluno (20270101002800 e 20270101002900)
+  push_device_invalid:
+    "Este navegador não conseguiu ligar os avisos. Feche o aplicativo, abra e tente de novo.",
+  invalid_outcome: "Resultado inválido.",
+  notice_kind_invalid: "Este aviso não existe mais. Atualize a página.",
+  student_message_invalid: "Escreva o recado com até 500 letras.",
+  student_message_no_reader:
+    "Ninguém leria este recado: o aluno ou o responsável legal ainda não entrou no portal. Convide pelo portal ou mande pelo WhatsApp.",
+  student_message_limit: "Este aluno já recebeu 5 recados hoje. Mande o próximo amanhã.",
   // Sprint 14: o Mural (20270101001900_announcements.sql)
   announcement_invalid:
     "Revise o recado: título de 3 a 80 caracteres e texto de até 1.000, sem caracteres especiais invisíveis.",

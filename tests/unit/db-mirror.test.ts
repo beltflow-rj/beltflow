@@ -1470,6 +1470,14 @@ describe("regras das RPCs = regras do TypeScript", () => {
     my_received_payments: "paymentRecorderRole",
     my_payment_receipt: "paymentRecorderRole",
     set_payment_recorder: "grantPaymentRecording",
+    // Sprint 20b e 20c.
+    overdue_students: "paymentRecorderRole",
+    notice_settings: "manageNotices",
+    set_notice_setting: "manageNotices",
+    notice_reach: "manageNotices",
+    student_message_readers: "writeStudentMessages",
+    send_student_message: "writeStudentMessages",
+    withdraw_student_message: "writeStudentMessages",
     reverse_payment: "manageFinance",
     finance_summary: "seeFinance",
     // Frequência média da academia: os quatro papéis; o financeiro só o percentual (D-S3-10).
@@ -2100,6 +2108,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
       "portal_certificate_snapshot",
       "portal_schedule",
       "portal_announcements",
+      "portal_student_messages",
     ];
     const PORTAL_INVITE = ["get_portal_invitation_preview", "accept_portal_invitation"];
 
@@ -2142,6 +2151,12 @@ describe("regras das RPCs = regras do TypeScript", () => {
     const lists = policyRoles("public.student_planned_absences", "student_planned_absences_select");
     expect(lists.length).toBeGreaterThan(0);
     for (const roles of lists) expect(roles).toEqual(rolesFor("managePlannedAbsence"));
+  });
+
+  it("RLS do recado para o aluno = can.writeStudentMessages: o financeiro não lê (Sprint 20c)", () => {
+    const lists = policyRoles("public.student_messages", "student_messages_select");
+    expect(lists.length).toBeGreaterThan(0);
+    for (const roles of lists) expect(roles).toEqual(rolesFor("writeStudentMessages"));
   });
 
   it("RLS de observações = can.seeNotes", () => {
@@ -3651,6 +3666,12 @@ describe("guarda de escrita da academia suspensa (Sprint 09a)", () => {
     revoke_portal_invitation: "LGPD: cancelar o convite do portal",
     set_contact_opt_out: "LGPD: não receber mensagens",
     unlink_guardian: "LGPD: desfazer o vínculo do responsável",
+    // Sprint 20b.
+    remove_push_device: "a pessoa desliga o próprio aparelho",
+    set_notice_preference: "a pessoa escolhe os próprios avisos",
+    stop_notice_emails: "parar de receber e-mail, sem login (chave de serviço)",
+    claim_notices: "o envio só pega academias ativas (chave de serviço)",
+    report_notice: "o resultado do que já saiu (chave de serviço)",
   };
   // Sprint 10a (contrato 10a, seções 1.3 a 1.5): entram quando a migration da frente BANCO criar a
   // função (até lá, a lista "sem sobra" continua valendo para as de antes).

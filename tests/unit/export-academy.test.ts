@@ -245,7 +245,7 @@ describe("buildAcademyExport", () => {
     expect(fileText(built.zip, EXPORT_README_FILE)).toContain(
       "Data da exportação: 19/12/2026, 23:30 (horário de Brasília)",
     );
-    expect(fileTimes(built.zip)).toEqual(Array(15).fill("19/12/2026, 23:30"));
+    expect(fileTimes(built.zip)).toEqual(Array(16).fill("19/12/2026, 23:30"));
   });
 
   it.each([
@@ -303,6 +303,11 @@ const exportSql = (() => {
         sql,
       );
     if (match) last = match[1] ?? null;
+    // A migration que só acrescenta um assunto troca um trecho do corpo em vigor (private.patch_function, Sprint 20c).
+    for (const patch of sql.matchAll(
+      /patch_function\('public\.export_academy_data\(uuid\)'[\s\S]*?\$p\$([\s\S]*?)\$p\$\)/g,
+    ))
+      last = `${last ?? ""}\n${patch[1] ?? ""}`;
   }
   return last;
 })();
@@ -441,6 +446,7 @@ describe("o que não vem no arquivo", () => {
     "student_imports", // o registro das importações: os alunos vão em alunos.csv
     "student_ranks", // a faixa atual vai em alunos.csv
     "no_class_period_classes", // as turmas vão em dias-sem-aula.csv
+    "notice_turns", // a vez de cada academia no envio dos avisos
   ];
 
   it("o leitor achou as tabelas, inclusive as que só apontam por outra", () => {

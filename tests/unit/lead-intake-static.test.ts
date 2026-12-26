@@ -23,6 +23,9 @@ const files = sourceFiles(SRC).map((path) => ({
   text: readFileSync(path, "utf8"),
 }));
 const intakePath = INTAKE.split(sep).join("/");
+// Sprint 20b: o segundo e último, o do envio de avisos.
+const noticesPath = "src/lib/notices/gateway.ts";
+const notices = files.find((file) => file.path === noticesPath)?.text ?? "";
 const intake = files.find((file) => file.path === intakePath)?.text ?? "";
 
 /** O código sem comentários (o texto explicativo pode citar o que o código não faz). */
@@ -38,7 +41,7 @@ describe("chave de serviço isolada (Sprint 07b)", () => {
 
   it("nenhum outro arquivo de src/ cita a chave, o papel de serviço ou uma chave sb_secret", () => {
     const leaks = files
-      .filter((file) => file.path !== intakePath)
+      .filter((file) => file.path !== intakePath && file.path !== noticesPath)
       .filter((file) => /SUPABASE_SECRET_KEY|service_role|sb_secret_/i.test(file.text))
       .map((file) => file.path);
     expect(leaks).toEqual([]);
@@ -85,5 +88,29 @@ describe("chave de serviço isolada (Sprint 07b)", () => {
       .map((file) => file.path)
       .filter((path) => path !== intakePath);
     expect(importers).toEqual(["src/app/a/[slug]/interesse/route.ts"]);
+  });
+
+  it("o do envio de avisos só chama as três portas dele, sem sessão, tabela nem log", () => {
+    const body = code(notices);
+    expect(notices.trimStart().startsWith('import "server-only";')).toBe(true);
+    const calls = [...body.matchAll(/\.rpc\(\s*(["'`])([^"'`]*)\1/g)].map((m) => m[2]);
+    expect(calls).toEqual(["claim_notices", "report_notice", "stop_notice_emails"]);
+    expect(body.match(/\.rpc\(/g)?.length).toBe(3);
+    expect(body).not.toMatch(
+      /\.from\(|\.storage\b|\.auth\.|\.schema\(|\.channel\(|\.functions\b|console\./,
+    );
+    expect(body).toMatch(/persistSession:\s*false/);
+    expect(body).toMatch(/autoRefreshToken:\s*false/);
+    expect(body).not.toMatch(/cookies|@supabase\/ssr|next\/headers/);
+  });
+
+  it("só as duas rotas do envio importam o arquivo da chave (fora os tipos)", () => {
+    const importers = files
+      .filter((file) => /import\s+(?!type\b)[^;]*lib\/notices\/gateway["']/.test(code(file.text)))
+      .map((file) => file.path);
+    expect(importers.sort()).toEqual([
+      "src/app/notices/dispatch/route.ts",
+      "src/app/notices/unsubscribe/route.ts",
+    ]);
   });
 });
