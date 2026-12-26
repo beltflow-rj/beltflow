@@ -152,6 +152,19 @@ Sem este passo, os avisos ficam desligados e o resto do app funciona. **Faça s�
 
 **Voltar atrás:** `select cron.unschedule('beltflow-send-notices');` para tudo na hora.
 
+## 6c. Saber do erro antes do mestre (Sprint 21a; no dia da subida)
+| # | Quem | Passo | Esperado |
+|---|---|---|---|
+| 6c.1 | Você | Vercel → Environment Variables, só em **Production**: `ALERT_EMAIL_TO` (quem recebe), `RESEND_API_KEY` e `NOTICE_EMAIL_FROM`, as mesmas da 6b. Publique de novo | Sem uma das três, os e-mails ficam desligados |
+| 6c.2 | Você | Numa academia de teste, escreva no **Fale com a BeltFlow** | O e-mail chega em até um minuto, com o endereço da academia e o link, sem o texto. Outra mensagem da mesma academia na mesma hora não manda outro |
+| 6c.3 | Claude, com o seu "pode" | O vigia: um repositório público na conta `beltflow-rj` com o **conteúdo** da pasta `ops/uptime` na raiz (o GitHub só lê `.github/workflows` da raiz), e a variável `APP_URL` com o endereço do app | Em Actions, Vigia, **Run workflow** fica verde |
+| 6c.4 | Você | No GitHub: Settings, Notifications, Actions: e-mail ligado, só para falhas | — |
+| 6c.5 | Claude | Trocar a `APP_URL` por um endereço que não existe, rodar e destrocar | Fica vermelho, e o e-mail de falha chega |
+| 6c.6 | Claude | Um erro de tela de verdade, numa **prévia** da Vercel com o endereço do banco trocado de propósito e as três variáveis | O e-mail chega. É o que o ensaio no computador não prova: a Vercel pode parar a função depois da resposta |
+| 6c.7 | Você | Na agenda, a cada 50 dias: abrir Actions, Vigia, e ver se continua ligado | O GitHub desliga o agendamento depois de 60 dias sem mudança no repositório |
+
+O mesmo erro manda no máximo dois e-mails por dia (um até o meio-dia e um depois), e o app inteiro, no máximo 20, para não gastar os 100 gratuitos. **Nem todo erro vira e-mail:** a lista completa está no registro da Vercel; procure por `[request-error]`, `[db]` e `Seção indisponível`.
+
 ## 6d. Página de vendas (depois do piloto começar, com o pode do fundador)
 Sem este passo, a página inicial continua a de antes, e `/privacidade` não existe. **Antes:** os avisos no celular funcionando (seção 6b), porque a página promete os avisos.
 
