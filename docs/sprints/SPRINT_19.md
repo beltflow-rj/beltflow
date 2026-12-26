@@ -1,6 +1,6 @@
 # Sprint 19 — O dinheiro do dia e os dias sem aula
 
-> Plano em `docs/sprints/SPRINT_19_PLAN.md`, aprovado pelo fundador em 25/12/2026 ("Aprovo com todas"). Dividida em duas partes: a 19a, abaixo, e a 19b (dias da academia), com relatório próprio nesta mesma página quando terminar.
+> Plano em `docs/sprints/SPRINT_19_PLAN.md`, aprovado pelo fundador em 25/12/2026 ("Aprovo com todas"). Partes: a 19a e a 19c, abaixo, e a 19b (dias da academia), que entra nesta mesma página quando terminar.
 
 ## 19a — O dinheiro do dia
 > 26/12/2026. Sem migration. Escolhas T7 a T16 em `docs/DECISIONS.md`, **a confirmar**.
@@ -51,3 +51,41 @@
 - **Quem baixou a planilha** não fica anotado.
 - **Vence em breve** só mostra mensalidade já gerada, e a tela diz isso.
 - **Não provado:** impressora de papel, Excel de verdade, iPhone, WhatsApp de verdade e leitor de tela.
+
+## 19c — O professor que registra pagamentos
+> 26/12/2026. Pedida pelo fundador: "dono, financeiro e também os professores que o dono liberar". Banco: `docs/sprints/sprint-19/CONTRACT_19C.md` (migration `20270101002600`). As telas não mudam o banco. Escolhas PG4 a PG19 em `docs/DECISIONS.md`, **a confirmar**.
+
+### O que entrou
+- **Equipe → Quem registra pagamentos:** só o dono vê e liga, professor por professor. Antes de ligar, a tela diz o que ele passa a ver e o que não vê. Na lista da equipe, quem está liberado tem o selo "Registra pagamentos".
+- **Receber:** no menu, num atalho da Visão geral e na ficha do aluno, só para o professor liberado. Ele busca pelo aluno, pelo responsável ou pela matrícula, vê o mês, quanto falta e o vencimento, escolhe a forma e registra. O valor já vem, e dá para receber só uma parte. A data é hoje ou ontem.
+- **Recibo** logo depois, para copiar ou abrir no WhatsApp, e **Registrar outro.**
+- **Recebi hoje:** o que ele mesmo registrou, com o total de cada forma, até 7 dias atrás. O estornado fica à parte.
+- **Caixa → Quem registrou:** o total de cada pessoa, com as formas, quando foi mais de uma.
+- **Guias** do professor e do mestre, treinamento e roteiro de testes.
+
+### Regras
+- **Sem a marca, nada:** as telas dão "página não encontrada", o menu não mostra o item, e nenhum valor vai ao navegador.
+- **Com a marca, só o que ele busca:** nada de plano, desconto, total da academia, Caixa ou lista de quem deve.
+- **A conferência é na mesma tela:** a frase em cima do botão repete nome, mês, valor, forma e dia, e o botão diz quanto entra.
+- **Internet caiu no meio:** a busca e os campos param, e só o mesmo envio sai de novo. Não entra em dobro.
+- **O dono desligou com a tela aberta:** os valores somem e a tela avisa. Se havia um envio sem resposta, manda conferir com o dono.
+- **Errou?** Ele não estorna: pede ao dono ou ao financeiro.
+
+### Toques
+Da Visão geral ao pagamento registrado: **6** (Receber, campo, Buscar, Receber no mês, forma, Registrar). Pela ficha, já aberta: **4**.
+
+### Provas
+- **Unitários completos:** 7.696 passaram e 4 foram pulados, como antes. Tipos, eslint, prettier do que mudou e build limpos.
+- **Oito sabotagens,** uma por vez, todas acusadas: abrir a tela sem a marca, registrar sem a marca, soltar a tela sem resposta, trocar o número do envio, escolher a conversa entre dois alunos de mesmo nome, recibo de outra academia, somar por nome em vez de por conta e deixar outro papel ligar a marca.
+- **No navegador, com o banco de verdade:** `receive-payments.spec.ts` (6 testes) no computador e no celular em 320 px. Um deles lê todo o HTML e o payload que chegam ao professor, com e sem a marca.
+- **Specs das telas tocadas:** no computador, `own-account`, `cash`, `finance`, `finance-search`, `batch-payments`, `home-day`, `graduation`, `photo-and-signature` e `new-student`; no celular, `own-account`, `cash`, `finance-mobile`, `finance-search`, `responsive`, `tap-targets`, `home-day`, `pilot-week` e `pilot-week-finance`.
+- **Rodadas repetidas:** com duas rodadas ao mesmo tempo e a máquina cheia, 12 testes caíram: oito quando o servidor de teste morreu no meio, um pela conta da Academia Demo, que as duas rodadas mudavam, e três por demora da máquina. Com uma rodada por vez, os 12 passaram. Não se achou por que o servidor morreu.
+- **Capturas olhadas** em 390 e 320 px, no Claro e no Escuro. Delas saiu um ajuste: em 320 px o botão encostava na borda do formulário.
+- **O teste "professor não vê dinheiro"** continua, para o professor sem a marca, e ganhou o par do liberado.
+
+### Limites
+- **O recibo do professor não diz quanto falta** da mensalidade. A tela diz a ele.
+- **"ana" não acha "Mariana":** a busca vale pelo começo do nome ou do sobrenome.
+- **Recarregar a página com um envio sem resposta** perde a trava. "Recebi hoje" mostra se entrou.
+- **Dinheiro recebido e não registrado** o app não vê. A família confere no portal.
+- **Não provado:** iPhone e Safari, WhatsApp de verdade, leitor de tela, impressora, e um professor de verdade no tatame.
