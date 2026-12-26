@@ -227,6 +227,9 @@ insert into tested_elsewhere values
   ('set_student_photo', '11_security_hardening'), ('import_students', '42_student_import'),
   ('undo_student_import', '65_undo_student_import'),
   ('save_reported_baseline', '66_reported_baselines'), ('clear_reported_baseline', '66_reported_baselines'),
+  ('send_student_message', '76_student_messages'), ('withdraw_student_message', '76_student_messages'),
+  ('register_push_device', '77_notices'), ('remove_push_device', '77_notices'), ('settle_push_device', '77_notices'), ('remove_my_push_device', '77_notices'),
+  ('set_notice_preference', '77_notices'), ('set_notice_setting', '77_notices'),
   ('set_payment_recorder', '75_payment_recorders'), ('start_invoice_search', '75_payment_recorders'),
   ('add_no_class_days', '72_no_class_days'), ('remove_no_class_days', '72_no_class_days'),
   ('set_planned_absence', '72_no_class_days'), ('clear_planned_absence', '72_no_class_days'),
@@ -248,6 +251,7 @@ insert into tested_elsewhere values
   ('add_lead_event', '31_crm_site'), ('convert_lead_to_student', '31_crm_site'), ('create_lead', '31_crm_site'),
   ('delete_lead', '31_crm_site'), ('discard_spam_leads', '31_crm_site'), ('release_spam_lead', '31_crm_site'),
   ('set_class_show_on_site', '31_crm_site'), ('set_site_published', '31_crm_site'), ('update_lead_stage', '31_crm_site'),
+  ('approve_academy_app_look', '78_academy_app'),
   ('dismiss_alert', '34_actions'), ('refresh_academy_alerts', '34_actions'), ('save_alert_settings', '34_actions'),
   ('save_message_template', '34_actions'), ('set_contact_opt_out', '34_actions'),
   ('save_competition_entry', '36_championships'), ('export_academy_data', '43_data_export'),
@@ -259,6 +263,8 @@ insert into tested_elsewhere values
   -- Só lê; entra na conta porque monta a consulta com EXECUTE.
   ('audit_feed', '28_audit_feed'),
   -- Só da plataforma (require_platform_admin ou is_platform_admin): o teste é a conta comum recusada.
+  ('platform_save_academy_app_look', '78_academy_app'), ('platform_submit_academy_app_look', '78_academy_app'),
+  ('platform_withdraw_academy_app_look', '78_academy_app'),
   ('start_academy_pilot', '49_platform_billing_review'), ('reissue_owner_invitation', '55_access_and_invites'),
   ('create_academy', '03_roles'), ('generate_platform_invoices', '39_platform_billing'),
   ('platform_archive_championship', '36_championships'), ('platform_save_academy_site', '31_crm_site'),

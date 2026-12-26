@@ -136,7 +136,7 @@ beforeEach(() => {
 describe("convites da equipe", () => {
   it("antes de convidar: o app não manda e-mail, quem manda o link é a pessoa", async () => {
     expect(text(await open())).toContain(
-      "O convite gera um link que vale por 7 dias, uma vez, só para o e-mail informado. O BeltFlow não manda e-mail: copie o link e envie você mesmo.",
+      "O convite gera um link que vale por 7 dias, uma vez, só para o e-mail informado. O convite não vai por e-mail sozinho: copie o link e envie você mesmo.",
     );
   });
 
@@ -252,9 +252,9 @@ describe("trocar o papel", () => {
 describe("quem registra pagamentos (Sprint 19c)", () => {
   const recorder = { ...member("prof", "Paulo Professor", "instructor"), recordsPayments: true };
   const SEES =
-    "Ligar: Paulo Professor vai poder buscar um aluno, ver o que falta pagar das mensalidades dele, dar baixa e tirar o recibo.";
+    "Ligar: Paulo Professor vai poder buscar um aluno, ver o que falta pagar das mensalidades dele, dar baixa e tirar o recibo. Vai ver também quem atrasou na academia inteira, com o mês, o valor e o WhatsApp.";
   const DOES_NOT =
-    "Não vai ver os totais da academia, o Caixa, os planos, os descontos nem a lista de quem deve. Também não estorna.";
+    "Não vai ver os totais da academia, o Caixa, os planos nem os descontos. Também não estorna.";
 
   it("só o dono liga, e antes lê o que o professor passa a ver e o que não vê", async () => {
     expect(await open()).toContain(

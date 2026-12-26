@@ -16,6 +16,15 @@ const OLD = "44444444-0000-4000-8000-000000000002";
 
 type Row = Record<string, unknown>;
 type Call = { table: string; ops: unknown[][] };
+// O layout da academia lê o ícone do aplicativo sem sessão (Sprint 20a), e o endereço do banco vem do ambiente.
+vi.hoisted(() =>
+  Object.assign(process.env, {
+    NEXT_PUBLIC_SITE_URL: "http://localhost:3000",
+    NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:55321",
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_teste_unitario_000000000",
+  }),
+);
+
 const db = vi.hoisted(() => ({
   role: "owner" as string,
   pathname: "",
@@ -129,6 +138,8 @@ const { default: NewAnnouncementPage } =
   await import("@/app/app/[academySlug]/announcements/new/page");
 const { default: EditAnnouncementPage } =
   await import("@/app/app/[academySlug]/announcements/[announcementId]/edit/page");
+// O nome do ícone no iPhone tem o teste dele (app-look-public), e este desenho não espera componente que lê.
+vi.mock("@/components/academy-app/install-title", () => ({ InstallTitle: () => null }));
 const { default: AcademyLayout } = await import("@/app/app/[academySlug]/layout");
 const { ENDED_ANNOUNCEMENTS_LIMIT, getAnnouncement, WITHDRAWN_ANNOUNCEMENTS_LIMIT } =
   await import("@/lib/data/announcements");
@@ -450,7 +461,7 @@ describe("escrever", () => {
     expect(text).toContain("0 de 80 caracteres");
     expect(text).toContain("0 de 1.000 caracteres");
     expect(text).toContain("não escreva nome, dinheiro nem saúde de ninguém");
-    expect(text).toContain("O BeltFlow não manda mensagem");
+    expect(text).toContain("No WhatsApp, nada sai sozinho");
     expect(text).toContain("Como o aluno vê Título do recado Publicado em 24/12/2026");
     // O texto colado nunca é cortado em silêncio.
     expect(html).not.toMatch(/maxlength/i);

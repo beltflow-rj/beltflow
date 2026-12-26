@@ -22,6 +22,10 @@ insert into guard_exceptions values
   ('public.create_academy(text, text, text)', 'plataforma: cria a academia (is_platform_admin)'),
   ('public.platform_save_academy_site(text, text, text, text, text, text, text, text, text)',
    'plataforma: edita o site de qualquer academia, inclusive a suspensa'),
+  ('public.platform_save_academy_app_look(text, text, text, text, uuid)',
+   'plataforma: prepara a aparência do aplicativo de qualquer academia, inclusive a suspensa (20a)'),
+  ('public.platform_submit_academy_app_look(text)', 'plataforma: manda a aparência do aplicativo ao dono (20a)'),
+  ('public.platform_withdraw_academy_app_look(text)', 'plataforma: volta ao ícone da BeltFlow (20a)'),
   ('public.platform_save_championship(uuid, jsonb)', 'plataforma: catálogo da BeltFlow, sem academia'),
   ('public.platform_archive_championship(uuid)', 'plataforma: catálogo da BeltFlow, sem academia'),
   ('public.set_degree_certificates(uuid, boolean)', 'plataforma: marca "certificado nos graus" da academia'),
@@ -57,7 +61,15 @@ insert into guard_exceptions values
   ('public.export_academy_data(uuid)', 'D-S10-3: o dono exporta os dados também na suspensa (o dado é da academia)'),
   ('public.dismiss_onboarding(uuid)', 'preferência pessoal (esconder os primeiros passos), não é dado da academia'),
   ('public.send_support_message(uuid, text, text, text)', 'pedir ajuda à BeltFlow vale justamente na suspensa'),
-  ('public.set_support_message_status(uuid, text)', 'plataforma: marca a mensagem como vista ou resolvida');
+  ('public.set_support_message_status(uuid, text)', 'plataforma: marca a mensagem como vista ou resolvida'),
+  -- Sprint 20b: desligar avisos é da pessoa e vale sempre; o envio (chave de serviço) só pega academia ativa.
+  ('public.remove_push_device(text, text)', 'a pessoa desliga o próprio aparelho'),
+  ('public.remove_my_push_device(uuid)', 'a pessoa desliga um aparelho dela, de longe'),
+  ('public.settle_push_device(text)', 'desliga o aparelho de quem usava este celular antes'),
+  ('public.set_notice_preference(text, text, boolean)', 'a pessoa escolhe os próprios avisos'),
+  ('public.stop_notice_emails(uuid, uuid)', 'parar de receber e-mail, sem login (chave de serviço)'),
+  ('public.claim_notices(timestamp with time zone, boolean, integer, integer)', 'envio: só pega academias ativas (chave de serviço)'),
+  ('public.report_notice(uuid, text, uuid[], integer)', 'envio: o resultado do que já saiu (chave de serviço)');
 
 -- Corpos sem comentários; grava = INSERT/UPDATE/DELETE/MERGE em public, storage ou private, ou
 -- EXECUTE dinâmico; fecho transitivo (chama outra função que grava).

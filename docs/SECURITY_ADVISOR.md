@@ -1,15 +1,16 @@
 # O que o Security Advisor do Supabase deve mostrar
 
-> **Arquivo gerado**, não edite à mão: `node scripts/security-advisor.mjs --write`, com o banco local em dia. Banco até a migration `20270101002600`.
+> **Arquivo gerado**, não edite à mão: `node scripts/security-advisor.mjs --write`, com o banco local em dia. Banco até a migration `20270101002900`.
 > **Para que serve:** no dia da subida, o painel lista mais de cem avisos. Quase todos são o desenho do app. O que importa é um nome **fora** desta lista. Como comparar: `docs/CLOUD_RUNBOOK.md`, passo 2.6.
 
-## Função aberta a quem não entrou: 1
+## Função aberta a quem não entrou: 2
 
 Aviso `anon_security_definer_function_executable`. Só o site público da academia. Ela devolve o que o visitante já vê na página, e nada mais.
 
+- `public.public_app(p_slug text)`
 - `public.public_site(p_slug text)`
 
-## Funções abertas a quem entrou: 175
+## Funções abertas a quem entrou: 195
 
 Aviso `authenticated_security_definer_function_executable`. São as portas do app. Cada uma confere por dentro quem chamou, a academia e o papel, e tem teste negativo no pgTAP.
 
@@ -27,6 +28,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.add_student_note(p_student_id uuid, p_body text)`
 - `public.alert_counts(p_academy_id uuid)`
 - `public.alert_history(p_academy_id uuid, p_alert_id uuid)`
+- `public.approve_academy_app_look(p_academy_id uuid, p_look_id uuid, p_seen_at timestamp with time zone)`
 - `public.approve_graduation(p_student_id uuid, p_level_id uuid, p_degree smallint, p_graduated_on date, p_official_exceptions text[], p_notes text, p_justification text)`
 - `public.archive_academy_championship(p_academy_id uuid, p_championship_id uuid)`
 - `public.attendance_tab_clock(p_session_id uuid, p_tab_id uuid)`
@@ -86,14 +88,19 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.list_competition_entries(p_academy_id uuid, p_championship_id uuid)`
 - `public.list_platform_plans()`
 - `public.medal_board(p_academy_id uuid, p_year integer)`
+- `public.my_notice_preferences(p_academy_slug text)`
 - `public.my_payment_balance(p_payment_id uuid)`
 - `public.my_payment_receipt(p_payment_id uuid)`
 - `public.my_platform_invoices(p_academy_id uuid)`
 - `public.my_platform_subscription(p_academy_id uuid)`
+- `public.my_push_devices(p_academy_slug text, p_endpoint text)`
 - `public.my_received_payments(p_academy_id uuid, p_on date)`
 - `public.my_support_messages(p_academy_id uuid)`
 - `public.never_came_students(p_academy_id uuid)`
+- `public.notice_reach(p_academy_id uuid)`
+- `public.notice_settings(p_academy_id uuid)`
 - `public.open_session(p_class_id uuid, p_schedule_id uuid, p_session_date date, p_start_time time without time zone, p_duration_minutes smallint)`
+- `public.overdue_students(p_academy_id uuid)`
 - `public.payment_people(p_academy_id uuid)`
 - `public.planned_absences_on(p_academy_id uuid, p_on date, p_student_id uuid)`
 - `public.platform_academies_overview(p_status text, p_plan_code text)`
@@ -103,9 +110,12 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.platform_archive_championship(p_championship_id uuid)`
 - `public.platform_billing_summary(p_today date)`
 - `public.platform_owner_invitations()`
+- `public.platform_save_academy_app_look(p_slug text, p_short_name text, p_app_name text, p_color text, p_icon_set uuid)`
 - `public.platform_save_academy_site(p_slug text, p_headline text, p_about text, p_address_line text, p_whatsapp text, p_instagram text, p_contact_email text, p_logo_path text, p_privacy_text_version text)`
 - `public.platform_save_championship(p_championship_id uuid, p_payload jsonb)`
+- `public.platform_submit_academy_app_look(p_slug text)`
 - `public.platform_support_messages(p_status text)`
+- `public.platform_withdraw_academy_app_look(p_slug text)`
 - `public.portal_announcements(p_academy_slug text, p_student_id uuid)`
 - `public.portal_attendance(p_academy_slug text, p_student_id uuid, p_from date, p_to date)`
 - `public.portal_certificate_snapshot(p_academy_slug text, p_certificate_id uuid)`
@@ -116,7 +126,9 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.portal_invoices(p_academy_slug text, p_student_id uuid)`
 - `public.portal_overview(p_academy_slug text, p_student_id uuid)`
 - `public.portal_schedule(p_academy_slug text, p_student_id uuid)`
+- `public.portal_student_messages(p_academy_slug text, p_student_id uuid)`
 - `public.preview_platform_invoices(p_period date, p_academy_id uuid)`
+- `public.push_device_status(p_academy_slug text, p_endpoint text)`
 - `public.reactivate_academy(p_academy_id uuid, p_reason text)`
 - `public.record_attendance(p_session_id uuid, p_entries jsonb)`
 - `public.record_competition_result(p_academy_id uuid, p_entry_id uuid, p_placement text, p_notes text)`
@@ -124,10 +136,13 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.record_platform_payment(p_invoice_id uuid, p_amount_cents integer, p_paid_on date, p_method text, p_reference text, p_request_id uuid)`
 - `public.refresh_academy_alerts(p_academy_id uuid, p_force boolean)`
 - `public.refresh_graduation_alerts(p_academy_id uuid)`
+- `public.register_push_device(p_academy_slug text, p_endpoint text, p_p256dh text, p_auth text, p_device text)`
 - `public.reissue_owner_invitation(p_academy_id uuid, p_email text)`
 - `public.release_spam_lead(p_lead_id uuid)`
 - `public.remove_member(p_membership_id uuid)`
+- `public.remove_my_push_device(p_id uuid)`
 - `public.remove_no_class_days(p_academy_id uuid, p_id uuid)`
+- `public.remove_push_device(p_endpoint text, p_academy_slug text)`
 - `public.reopen_session(p_session_id uuid)`
 - `public.reverse_payment(p_payment_id uuid, p_reason text)`
 - `public.revoke_certificate(p_certificate_id uuid, p_reason text)`
@@ -147,6 +162,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.save_platform_plan(p_code text, p_payload jsonb)`
 - `public.save_platform_settings(p_payload jsonb)`
 - `public.save_reported_baseline(p_academy_id uuid, p_period text, p_source text, p_attendance_rate numeric, p_delinquency_rate numeric, p_overdue_count integer, p_due_count integer, p_new_enrollments integer, p_active_students integer, p_left_students integer, p_admin_hours numeric, p_admin_hours_now numeric, p_seen_at timestamp with time zone)`
+- `public.send_student_message(p_student_id uuid, p_body text)`
 - `public.send_support_message(p_academy_id uuid, p_kind text, p_body text, p_page_path text)`
 - `public.set_academy_plan(p_academy_id uuid, p_plan_id uuid, p_reason text)`
 - `public.set_class_archived(p_class_id uuid, p_archived boolean)`
@@ -154,6 +170,8 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.set_contact_opt_out(p_subject_type text, p_subject_id uuid, p_value boolean)`
 - `public.set_degree_certificates(p_academy_id uuid, p_enabled boolean)`
 - `public.set_graduation_approver(p_membership_id uuid, p_allowed boolean)`
+- `public.set_notice_preference(p_academy_slug text, p_kind text, p_wanted boolean)`
+- `public.set_notice_setting(p_academy_id uuid, p_kind text, p_enabled boolean)`
 - `public.set_payment_recorder(p_membership_id uuid, p_allowed boolean)`
 - `public.set_plan_archived(p_plan_id uuid, p_archived boolean)`
 - `public.set_planned_absence(p_student_id uuid, p_away_until date)`
@@ -164,6 +182,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.set_subscription_discount(p_academy_id uuid, p_discount_cents integer, p_discount_percent integer, p_until date, p_reason text)`
 - `public.set_subscription_terms(p_academy_id uuid, p_due_day integer, p_grace_days integer, p_notes text)`
 - `public.set_support_message_status(p_id uuid, p_status text)`
+- `public.settle_push_device(p_endpoint text)`
 - `public.snooze_alert(p_academy_id uuid, p_alert_id uuid, p_until date)`
 - `public.start_academy_pilot(p_academy_id uuid, p_until date, p_reason text)`
 - `public.start_invoice_search(p_academy_id uuid, p_search text, p_student_id uuid)`
@@ -171,6 +190,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.student_attendance_summary(p_student_id uuid, p_from date, p_to date)`
 - `public.student_belts(p_academy_id uuid)`
 - `public.student_competitions(p_academy_id uuid, p_student_id uuid)`
+- `public.student_message_readers(p_student_id uuid)`
 - `public.student_status_reasons(p_student_id uuid)`
 - `public.subscribe_student(p_student_id uuid, p_plan_id uuid, p_starts_on date, p_discount_kind public.discount_kind, p_discount_value integer, p_due_day smallint, p_notes text)`
 - `public.suspend_academy(p_academy_id uuid, p_reason_code text, p_note text)`
@@ -188,8 +208,9 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.void_platform_payment(p_payment_id uuid, p_reason text)`
 - `public.void_subscription(p_subscription_id uuid, p_reason text)`
 - `public.withdraw_announcement(p_academy_id uuid, p_id uuid, p_seen_at timestamp with time zone)`
+- `public.withdraw_student_message(p_id uuid)`
 
-## Tabelas com RLS e sem policy: 22
+## Tabelas com RLS e sem policy: 28
 
 Aviso `rls_enabled_no_policy`. Fechadas de propósito: ninguém lê nem grava pela API, só as funções do banco.
 
@@ -199,6 +220,7 @@ Aviso `rls_enabled_no_policy`. Fechadas de propósito: ninguém lê nem grava pe
 - `private.audit_value_labels`
 - `private.invoice_search_tickets`
 - `public.academy_counters`
+- `public.academy_notice_settings`
 - `public.alert_events`
 - `public.alerts`
 - `public.attendance_mark_clock`
@@ -206,6 +228,9 @@ Aviso `rls_enabled_no_policy`. Fechadas de propósito: ninguém lê nem grava pe
 - `public.certificate_counters`
 - `public.competition_entries`
 - `public.competition_results`
+- `public.notice_preferences`
+- `public.notice_turns`
+- `public.notices`
 - `public.platform_admins`
 - `public.platform_invoices`
 - `public.platform_payments`
@@ -214,6 +239,8 @@ Aviso `rls_enabled_no_policy`. Fechadas de propósito: ninguém lê nem grava pe
 - `public.platform_subscription_events`
 - `public.platform_subscriptions`
 - `public.public_rate_limits`
+- `public.push_devices`
+- `public.student_message_recipients`
 - `public.support_messages`
 
 ## Funções sem search_path fixo: 0

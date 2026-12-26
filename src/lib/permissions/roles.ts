@@ -109,6 +109,8 @@ export const can = {
   deleteLead: (r: AcademyRole) => r === "owner",
   showOnSite: (r: AcademyRole) => MANAGERS.includes(r),
   publishSite: (r: AcademyRole) => r === "owner",
+  /** A aparência do aplicativo (Sprint 20a): a BeltFlow prepara, e só o dono aprova (approve_academy_app_look). */
+  approveAppLook: (r: AcademyRole) => r === "owner",
   // Sprint 08a (ações e resultados): RPCs no bloco do fim do arquivo. Quais avisos cada papel vê
   // é alertKindsFor (abaixo), espelho de private.alert_kinds_for.
   seeActions: (r: AcademyRole) => EVERY_ROLE.includes(r),
@@ -145,6 +147,12 @@ export const can = {
   seeNeverCame: (r: AcademyRole) => MANAGERS.includes(r),
   // Sprint 18: os Ativos sem turma ou sem plano e os menores sem responsável legal, na Visão geral e em Alunos. Sem RPC: ver o fim do arquivo.
   seeToComplete: (r: AcademyRole) => MANAGERS.includes(r),
+  // Sprint 20b: notice_settings, set_notice_setting e notice_reach (quem tem o aplicativo). A lista de quem atrasou,
+  // overdue_students, é de paymentRecorderRole: use canRecordPayments.
+  manageNotices: (r: AcademyRole) => MANAGERS.includes(r),
+  // Sprint 20c: send_student_message, withdraw_student_message, student_message_readers e a leitura da tabela (RLS). O
+  // professor só retira o que ele mesmo escreveu.
+  writeStudentMessages: (r: AcademyRole) => STAFF_WRITERS.includes(r),
 };
 
 /** Status para os quais o papel pode mudar um aluno que está em `from`. */

@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   invoices: [] as object[],
 }));
 
+vi.mock("@/features/notices/actions", () => ({}));
+vi.mock("@/lib/data/notices", () => ({ noticeInviteText: async () => null }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/link", () => ({
   default: ({ href, children, ...props }: { href: string; children: ReactNode }) =>
@@ -42,6 +44,7 @@ vi.mock("@/lib/data/portal", () => ({
   listPortalInvoices: async () => mocks.invoices,
   listPortalAnnouncements: async () => [],
   getFamilyOpen: async () => mocks.family,
+  recentPortalMessages: async () => [],
 }));
 vi.mock("@/components/portal/home", async () => {
   const { portalGreeting } = await import("@/components/portal/view");

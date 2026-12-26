@@ -400,7 +400,7 @@ describe("o database.ts de verdade", () => {
       ['"registration_number": number,"search_name":', '"search_name":'],
       // O Mural pede este vínculo pelo nome (src/lib/data/announcements.ts).
       ['"announcements_created_by_fkey"', '"announcements_author_fkey"'],
-      // A página pública da academia (src/lib/public/site.ts).
+      // As duas leituras sem conta, do site e do aplicativo (src/lib/public).
       ['"p_slug": string }; Returns: Json', '"p_slug": string }; Returns: { "name": string }[]'],
     ] as const;
     const after = changes.reduce((types, [was, now]) => types.replaceAll(was, now), REAL);
@@ -408,6 +408,7 @@ describe("o database.ts de verdade", () => {
       "Tables.students.registration_number gone",
       "Relationships.announcements.announcements_created_by_fkey gone",
       "Functions.act_on_alert gone",
+      "Functions.public_app -> type",
       "Functions.public_site -> type",
     ]);
   });

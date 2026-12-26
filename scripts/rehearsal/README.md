@@ -9,3 +9,7 @@ Faz o app viver vários dias numa tarde, com dados fictícios. Usado em 25/12/20
 5. Para mudar o dia, grave a mesma diferença, em segundos, em `clock.shift` (como `supabase_admin`) e em `scripts/rehearsal/shift.txt`.
 
 **Limite:** cerca de 6 dias para trás ou para a frente do dia real. Os logins usam o relógio verdadeiro e valem 7 dias.
+
+# Ensaio dos avisos no celular (Sprint 20b)
+
+`notices-e2e.mjs` prova o caminho inteiro sem sair do computador: login de verdade, aparelho registrado pela API, a rota do disparo no app e um serviço de mentira que decifra a mensagem como o celular faria. `notices-fetch.cjs` desvia para ele o que iria para a Apple, o Google ou o Resend, e estoura em qualquer outro endereço de fora. **Só numa pilha à parte, com o seed.** Como rodar está no começo do arquivo. O que ele não prova: o aviso num aparelho de verdade.

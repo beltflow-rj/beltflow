@@ -42,11 +42,11 @@ export function RecorderSwitch({
     >
       <p>
         Ligar: {memberName} vai poder buscar um aluno, ver o que falta pagar das mensalidades dele,
-        dar baixa e tirar o recibo.
+        dar baixa e tirar o recibo. Vai ver também quem atrasou na academia inteira, com o mês, o
+        valor e o WhatsApp.
       </p>
       <p>
-        Não vai ver os totais da academia, o Caixa, os planos, os descontos nem a lista de quem
-        deve. Também não estorna.
+        Não vai ver os totais da academia, o Caixa, os planos nem os descontos. Também não estorna.
       </p>
     </MemberMarkSwitch>
   );

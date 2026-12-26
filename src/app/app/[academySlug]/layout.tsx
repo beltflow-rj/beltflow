@@ -18,18 +18,25 @@ import {
   Wallet,
 } from "lucide-react";
 
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 
 import { navBadge } from "@/components/actions/view";
+import { InstallTitle } from "@/components/academy-app/install-title";
+import { InstalledApp } from "@/components/academy-app/installed-app";
 import { AcademyReadOnlyProvider } from "@/components/app/academy-read-only";
 import { AppShell, type NavSection } from "@/components/app/app-shell";
 import { OpenedByProvider } from "@/components/app/opened-by";
+import { DeviceOwner } from "@/components/notices/device-owner";
 import { BillingBannerStrip } from "@/components/billing/billing-banner";
 import { UnsavedRollsNotice } from "@/components/classes/unsaved-rolls-notice";
 import { SupportSheetProvider, SupportSheetTrigger } from "@/components/support/support-sheet";
 import { sendSupportMessageAction } from "@/features/support/actions";
 import { actionsPath, resultsPath } from "@/lib/actions/domain";
+import { teamAppPath } from "@/lib/app-look/domain";
+import { appMetadata } from "@/lib/app-look/metadata";
+import { noticeSettingsPath } from "@/lib/notices/domain";
 import { announcementsPath } from "@/lib/announcements/domain";
 import { isPlatformAdmin } from "@/lib/auth/session";
 import { academySubscriptionPath } from "@/lib/billing/domain";
@@ -39,9 +46,21 @@ import { getMyAcademies, requireAcademy } from "@/lib/data/academies";
 import { alertCounts, refreshAlerts } from "@/lib/data/actions";
 import { billingBanner } from "@/lib/data/subscription";
 import { mySupportMessages } from "@/lib/data/support";
-import { batchPaymentsPath, cashPath, financePath, receivePath } from "@/lib/finance/paths";
+import {
+  batchPaymentsPath,
+  cashPath,
+  financePath,
+  overduePath,
+  receivePath,
+} from "@/lib/finance/paths";
 import { graduationPath } from "@/lib/graduation/paths";
-import { type AcademyRole, can, ROLE_LABELS, seesReceive } from "@/lib/permissions/roles";
+import {
+  type AcademyRole,
+  can,
+  canRecordPayments,
+  ROLE_LABELS,
+  seesReceive,
+} from "@/lib/permissions/roles";
 import { PATHNAME_HEADER } from "@/lib/request-path";
 import { loadSection } from "@/lib/sections";
 import { portalInvitesPath } from "@/lib/students/portal-people";
@@ -150,6 +169,13 @@ function academySections(
   ];
 }
 
+/** O aplicativo da equipe é o da academia, com a área do painel (Sprint 20a). O título é o de cada página. */
+export async function generateMetadata({
+  params,
+}: LayoutProps<"/app/[academySlug]">): Promise<Metadata> {
+  return appMetadata((await params).academySlug, { team: true });
+}
+
 export default async function AcademyLayout({
   children,
   params,
@@ -207,6 +233,8 @@ export default async function AcademyLayout({
   }
   // Convidar para o portal (16): dono e administrador.
   if (pathname === portalInvitesPath(academy.slug) && !can.managePortalAccess(role)) notFound();
+  // O aplicativo da academia (20a): os mesmos, que levam os alunos ao portal.
+  if (pathname === teamAppPath(academy.slug) && !can.managePortalAccess(role)) notFound();
   // Vários pagamentos de uma vez (17b): só quem registra (dono e financeiro).
   if (pathname === batchPaymentsPath(academy.slug) && !can.manageFinance(role)) notFound();
   // Caixa (19a): dono, administrador e financeiro.
@@ -220,6 +248,12 @@ export default async function AcademyLayout({
   ) {
     notFound();
   }
+  // Quem atrasou (20b): quem registra pagamentos, inclusive o professor com a marca. O administrador vê no Financeiro.
+  if (pathname === overduePath(academy.slug) && !canRecordPayments(role, membership.permissions)) {
+    notFound();
+  }
+  // Avisos no celular (20b): dono e administrador escolhem os da academia.
+  if (pathname === noticeSettingsPath(academy.slug) && !can.manageNotices(role)) notFound();
   const dataExport = `/app/${academy.slug}/settings/export`;
   if (
     (pathname === dataExport || pathname.startsWith(`${dataExport}/`)) &&
@@ -297,6 +331,9 @@ export default async function AcademyLayout({
   // academia suspensa e a tela de erro abrem a mesma folha (UX-B5).
   return (
     <OpenedByProvider userId={user.id}>
+      <InstalledApp />
+      <DeviceOwner />
+      <InstallTitle slug={academy.slug} />
       {supportMessages ? (
         <SupportSheetProvider
           action={sendSupportMessageAction.bind(null, academy.slug)}

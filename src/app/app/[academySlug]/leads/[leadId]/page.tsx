@@ -332,7 +332,7 @@ export default async function LeadPage({ params }: PageProps<"/app/[academySlug]
               id="registrar-contato"
               icon={<MessageSquarePlus />}
               title="Registrar contato"
-              description="Ligou ou mandou mensagem? Registre aqui: o app não envia nada sozinho."
+              description="Ligou ou mandou mensagem? Registre aqui: no WhatsApp, nada sai sozinho."
             >
               <ContactForm action={eventAction} />
             </SectionCard>

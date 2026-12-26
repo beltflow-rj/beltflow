@@ -21,6 +21,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { checkPlatformAdmin, requireUser } from "@/lib/auth/session";
+import { platformAppPath } from "@/lib/app-look/domain";
 import { PLATFORM_ACADEMIES_PATH, platformSubscriptionPath } from "@/lib/billing/domain";
 import { PLATFORM_CHAMPIONSHIPS_PATH } from "@/lib/championships/domain";
 import { type OwnerInvitation, platformOwnerInvitations } from "@/lib/data/invitations";
@@ -154,9 +155,9 @@ export default async function PlatformPage() {
                     <h2 className={h2}>Donos que ainda não entraram</h2>
                   </CardTitle>
                   <CardDescription>
-                    Ninguém entra na academia antes do dono. O BeltFlow não manda e-mail: o link
-                    aparece uma vez só, e quem envia é você. Se ele se perdeu, venceu ou foi para o
-                    e-mail errado, gere outro convite.
+                    Ninguém entra na academia antes do dono. O convite não vai por e-mail sozinho: o
+                    link aparece uma vez só, e quem envia é você. Se ele se perdeu, venceu ou foi
+                    para o e-mail errado, gere outro convite.
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -245,6 +246,7 @@ export default async function PlatformPage() {
                         <TableHead>Academia</TableHead>
                         <TableHead>Situação</TableHead>
                         <TableHead>Site</TableHead>
+                        <TableHead>Aplicativo</TableHead>
                         <TableHead>Assinatura</TableHead>
                         <TableHead className="text-right">Criada em</TableHead>
                       </TableRow>
@@ -278,7 +280,16 @@ export default async function PlatformPage() {
                               href={`/platform/academies/${a.slug}/site`}
                               className="text-action-ink focus-visible:ring-ring/50 inline-flex min-h-11 items-center rounded-full font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3"
                             >
-                              Editar site<span className="sr-only"> de {a.name}</span>
+                              Editar<span className="sr-only"> site de {a.name}</span>
+                            </Link>
+                          </TableCell>
+                          <TableCell>
+                            {/* Ícone, nome e cor no celular dos alunos (Sprint 20a). */}
+                            <Link
+                              href={platformAppPath(a.slug)}
+                              className="text-action-ink focus-visible:ring-ring/50 inline-flex min-h-11 items-center rounded-full font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3"
+                            >
+                              Preparar<span className="sr-only"> o aplicativo de {a.name}</span>
                             </Link>
                           </TableCell>
                           <TableCell>
@@ -287,7 +298,7 @@ export default async function PlatformPage() {
                               href={platformSubscriptionPath(a.slug)}
                               className="text-action-ink focus-visible:ring-ring/50 inline-flex min-h-11 items-center rounded-full font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3"
                             >
-                              Ver assinatura<span className="sr-only"> de {a.name}</span>
+                              Ver<span className="sr-only"> assinatura de {a.name}</span>
                             </Link>
                           </TableCell>
                           <TableCell className="text-right tabular-nums">

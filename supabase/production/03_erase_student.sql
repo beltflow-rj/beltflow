@@ -146,14 +146,14 @@ with target as (
   where a.slug = 'TROQUE-PELO-ENDERECO' and n.name <> '  '
 ), field as (
   -- Todo texto que o Histórico copia, com o nome que a tela dele usa, e os quatro que ele não copia. Ficam de fora a
-  -- ficha da pessoa e a da equipe, o Mural, o nome da academia e o contrato dela com a BeltFlow.
+  -- ficha da pessoa e a da equipe, o Mural, o nome da academia (também o do aplicativo) e o contrato dela com a BeltFlow.
   select m.entity as tbl, m.column_name as col, e.label || ': ' || m.label as place
   from private.audit_field_map m
   join private.audit_entities e on e.entity = m.entity
   join information_schema.columns c
     on c.table_schema = 'public' and c.table_name = m.entity and c.column_name = m.column_name
   where m.format = 'text' and c.data_type in ('text', 'jsonb') and m.entity not like 'platform%'
-    and m.entity <> all ('{students,guardians,profiles,portal_invitations,instructors,announcements,academies,academy_settings}')
+    and m.entity <> all ('{students,guardians,profiles,portal_invitations,instructors,announcements,academies,academy_settings,academy_app_looks}')
     and m.column_name <> all ('{approver_name,voider_name,snapshot,criteria_snapshot}')
   union all
   values ('student_notes', 'body', 'Observação de aluno'), ('alert_events', 'note', 'Nota de um aviso'),
@@ -224,6 +224,7 @@ begin
   update public.class_sessions set cancel_reason = v_gone where id::text = v_id;
   update public.championships set notes = null where id::text = v_id;
   update public.student_notes set body = v_gone where id::text = v_id;
+  update public.student_messages set body = v_gone where id::text = v_id;
   update public.student_status_events set reason = null where id::text = v_id;
   update public.alert_events set note = v_gone where id::text = v_id;
   update public.competition_entries set weight_division = v_gone where id::text = v_id;

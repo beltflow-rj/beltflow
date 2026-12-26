@@ -26,6 +26,7 @@ export const EXPORT_SUBJECTS = [
   "announcements",
   "no_class_periods",
   "student_planned_absences",
+  "student_messages",
 ] as const;
 export type ExportSubject = (typeof EXPORT_SUBJECTS)[number];
 
@@ -72,6 +73,10 @@ export const EXPORT_FILES: Record<ExportSubject, { file: string; description: st
     file: "ausencias-combinadas.csv",
     description: "Até quando cada aluno avisou que fica fora.",
   },
+  student_messages: {
+    file: "recados-para-alunos.csv",
+    description: "Os recados da equipe para cada aluno, com quem pode ler, inclusive os retirados.",
+  },
 };
 
 /**
@@ -112,14 +117,20 @@ export const EXPORT_EXCLUDED: readonly { text: string; tables: readonly string[]
     text: "Os convites do portal, as senhas e os dados de acesso",
     tables: ["portal_invitations"],
   },
+  {
+    text: "Os aparelhos que recebem avisos, o que cada pessoa desligou e o registro do que foi enviado",
+    tables: ["push_devices", "notice_preferences", "notices"],
+  },
   { text: "O histórico de alterações", tables: ["audit_logs"] },
   {
     text: "A equipe, os professores, as configurações, a assinatura e as mensagens para a BeltFlow",
     tables: [
+      "academy_app_looks",
       "academy_invitations",
       "academy_memberships",
       "academy_settings",
       "academy_sites",
+      "academy_notice_settings",
       "alert_settings",
       "belt_levels",
       "belt_systems",
@@ -249,6 +260,7 @@ export const EXPORT_COLUMN_LABELS: Record<string, string> = {
   updated_at: "Atualizado em",
   title: "Título",
   body: "Texto",
+  reader_names: "Quem pode ler",
   class_names: "Turmas",
   expires_on: "Vale até",
   published_at: "Publicado em",
@@ -396,6 +408,7 @@ export const EXPORT_SUBJECT_COLUMNS: Record<ExportSubject, readonly string[]> = 
     "id",
   ],
   student_planned_absences: ["student_name", "away_until", "created_at", "student_id"],
+  student_messages: ["student_name", "body", "reader_names", "created_at", "withdrawn_at", "student_id", "id"],
   certificates: [
     "student_name",
     "number",

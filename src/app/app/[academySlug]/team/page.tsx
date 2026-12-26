@@ -359,8 +359,9 @@ export default async function TeamPage({ params }: PageProps<"/app/[academySlug]
             <CardDescription>
               Você e o financeiro registram sempre. O professor, só com a marca &quot;Registra
               pagamentos&quot;: ele busca um aluno, vê o que falta pagar das mensalidades dele, dá
-              baixa e tira o recibo. Não vê os totais da academia, o Caixa, os planos, os descontos
-              nem a lista de quem deve, e não estorna. Só você liga e desliga a marca.
+              baixa e tira o recibo. Vê também a lista de quem atrasou na academia inteira, e recebe
+              o aviso no celular. Não vê os totais da academia, o Caixa, os planos nem os descontos,
+              e não estorna. Só você liga e desliga a marca.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -397,7 +398,8 @@ export default async function TeamPage({ params }: PageProps<"/app/[academySlug]
               </CardTitle>
               <CardDescription>
                 O convite gera um link que vale por {TEAM_INVITATION_DAYS} dias, uma vez, só para o
-                e-mail informado. O BeltFlow não manda e-mail: copie o link e envie você mesmo.
+                e-mail informado. O convite não vai por e-mail sozinho: copie o link e envie você
+                mesmo.
               </CardDescription>
             </CardHeader>
             <CardContent>

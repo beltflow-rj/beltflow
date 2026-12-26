@@ -28,7 +28,9 @@ const jar = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
+const browser = vi.hoisted(() => ({ userAgent: "" }));
 vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ "user-agent": browser.userAgent }),
   cookies: async () => ({
     getAll: () => [...jar.cookies].map(([name, value]) => ({ name, value })),
     set: (name: string, value: string, options?: Record<string, unknown>) => {
@@ -228,6 +230,15 @@ describe("a página do botão", () => {
     expect(html).toMatch(/<button[^>]*type="submit"[^>]*>Confirmar e-mail<\/button>/);
     // 48 px de altura (variante da ação principal).
     expect(html).toMatch(/<button[^>]*class="[^"]*\bh-12\b/);
+  });
+
+  it("só no iPhone diz para voltar ao aplicativo: lá, o link abre no Safari, com outra sessão", async () => {
+    const back = "volte a ele e entre com o seu";
+    expect(await page(HIDDEN)).not.toContain(back);
+    browser.userAgent =
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) Version/26.0 Safari/604.1";
+    expect(await page(HIDDEN)).toContain(back);
+    browser.userAgent = "";
   });
 
   it.each([

@@ -35,6 +35,7 @@ describe("texto legal publicado não muda sem versão nova", () => {
       "2026-12-portal-provisorio-2": "2b85b3fa64c9eb77",
       "2026-12-portal-provisorio-3": "7b9875da904f5892",
       "2026-12-portal-provisorio-4": "5b8a8efcdd0c8d1f",
+      "2026-12-portal-provisorio-5": "2e04d0eab97bd0fc",
     });
   });
 

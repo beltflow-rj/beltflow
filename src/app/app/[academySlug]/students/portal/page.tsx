@@ -1,4 +1,4 @@
-import { ArrowLeft, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Smartphone, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -22,6 +22,7 @@ import {
   undoVerificationAction,
   verifyPortalPersonAction,
 } from "@/features/portal/actions";
+import { teamAppPath } from "@/lib/app-look/domain";
 import { requireAcademy } from "@/lib/data/academies";
 import { countInvitesThisHour, listPortalPeople } from "@/lib/data/portal-access";
 import { getAcademySettings } from "@/lib/data/students";
@@ -145,7 +146,15 @@ export default async function PortalInvitesPage({
       </Link>
       <PageHeader
         title="Convidar para o portal"
-        description="Quem entra é o aluno adulto ou o responsável legal da criança. O BeltFlow não envia nada: você cria o link e manda."
+        description="Quem entra é o aluno adulto ou o responsável legal da criança. O convite não sai sozinho: você cria o link e manda."
+        action={
+          <Button asChild variant="outline" className="bg-card h-11 rounded-full px-5">
+            <Link href={teamAppPath(slug)}>
+              <Smartphone aria-hidden />
+              Aplicativo da academia
+            </Link>
+          </Button>
+        }
       />
     </>
   );

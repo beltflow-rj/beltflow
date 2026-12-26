@@ -73,10 +73,10 @@ A última é do próprio Next: sem ela, a chave interna dos formulários muda no
 | 2.0 | Você, no seu terminal | `npx supabase login` (abre o navegador: entre com a conta **da BeltFlow**) e `npx supabase projects list` | A lista mostra só o `beltflow-prod` e o `beltflow-dev`. Apareceu projeto de outra empresa: é a conta errada, rode `npx supabase logout --yes` e entre com a certa |
 | 2.1 | Você, no seu terminal | `npx supabase link --project-ref <ref-do-beltflow-prod>` | "Finished supabase link" |
 | 2.2 | Você, no seu terminal | `npm run cloud:preflight -- --env-file "$HOME\beltflow-copias\.env.cloud.local" --skip-migrations` | Variáveis: todas "ok" e, no fim, "Variáveis certas. Falta conferir as migrations (passo 2.4)." Se ele recusar o lugar do arquivo, faça o que ele mostrar na tela, na ordem, antes de rodar de novo |
-| 2.3 | Você, no seu terminal, com Claude conferindo a saída | `npx supabase db push --remote --dry-run` e, depois de vermos a lista juntos, `npx supabase db push --remote` (o CLI só pede a confirmação, sim ou não). **Nunca** o `seed.sql` | Todas as migrations aplicadas: o total é o número de arquivos em `supabase/migrations/` |
+| 2.3 | Você, no seu terminal, com Claude conferindo a saída | `npx supabase db push --remote --dry-run` e, depois de vermos a lista juntos, `npx supabase db push --remote` (o CLI só pede a confirmação, sim ou não). **Nunca** o `seed.sql` | Todas as migrations aplicadas: o total é o número de arquivos em `supabase/migrations/`. O CLI aplica pela ordem do número |
 | 2.4 | Você, no seu terminal | `npm run cloud:preflight -- --env-file "$HOME\beltflow-copias\.env.cloud.local"` | "Pronto para publicar.": variáveis do projeto ligado, URL de produção e todas as migrations no banco |
 | 2.5 | Você | Painel → Database → Extensions: confirmar que dá para ligar `pg_cron`. Depois, no SQL Editor, colar e rodar `supabase/production/01_schedules.sql` | A última consulta lista os 3 agendamentos ativos, do `postgres` |
-| 2.6 | Você, no seu terminal; Claude compara | `npx supabase db advisors --remote --type security --level info -o json > advisor.json`. Depois, Claude roda `node scripts/security-advisor.mjs --compare advisor.json`, e o arquivo pode ser apagado (só tem nomes de tabelas e funções) | "O painel mostra só o que se espera." A lista está em `docs/SECURITY_ADVISOR.md`: uma função aberta a quem não entrou (`public_site`), as abertas a quem entrou (são as portas do app: cada uma confere o papel por dentro) e as tabelas com RLS e sem policy (fechadas de propósito). Saiu "FORA DA LISTA": parar. O painel (Advisors) mostra o mesmo, com mais de cem linhas. Os avisos de autenticação são conferidos depois da seção 3 |
+| 2.6 | Você, no seu terminal; Claude compara | `npx supabase db advisors --remote --type security --level info -o json > advisor.json`. Depois, Claude roda `node scripts/security-advisor.mjs --compare advisor.json`, e o arquivo pode ser apagado (só tem nomes de tabelas e funções) | "O painel mostra só o que se espera." A lista está em `docs/SECURITY_ADVISOR.md`: duas funções abertas a quem não entrou (`public_site` e `public_app`), as abertas a quem entrou (são as portas do app: cada uma confere o papel por dentro) e as tabelas com RLS e sem policy (fechadas de propósito). Saiu "FORA DA LISTA": parar. O painel (Advisors) mostra o mesmo, com mais de cem linhas. Os avisos de autenticação são conferidos depois da seção 3 |
 
 **Voltar atrás:** antes de entrar dado real, o projeto pode ser apagado e recriado. O projeto novo tem outro endereço e outras chaves, então refaça, nesta ordem: 2.1 a 2.6, a seção 3 inteira, as variáveis da Vercel (4.2) e uma publicação nova, porque o endereço do Supabase entra no app na hora do build. Com dado real dentro, o caminho é outro: seção 11, caso 3.
 
@@ -135,6 +135,22 @@ A última é do próprio Next: sem ela, a chave interna dos formulários muda no
 - E-mail errado no 6.3: no SQL Editor, `delete from public.platform_admins where user_id = '<id que a conferência mostrou>';` e rodar de novo com o certo. A troca fica no histórico.
 - Academia criada com o endereço errado: o endereço não muda. Encerre o contrato dela (6.8) e crie outra.
 - Defeito achado aqui: não convide o mestre. Corrija, publique e repita a seção.
+
+## 6b. Avisos no celular (Sprint 20b; pode ser em outro dia)
+Sem este passo, os avisos ficam desligados e o resto do app funciona. **Faça só com as telas dos avisos já no `main`.**
+
+| # | Quem | Passo | Esperado |
+|---|---|---|---|
+| 6b.1 | Você, no seu terminal | `node scripts/generate-vapid-keys.mjs`. Guarde os valores no cofre de senhas, e nunca num chat de IA. Em `VAPID_SUBJECT`, ponha o e-mail de contato da BeltFlow, com `mailto:` na frente | Cinco linhas na tela. Nada é gravado |
+| 6b.2 | Você | Vercel → Environment Variables, só em **Production**: as cinco linhas. Para o e-mail de reserva, também `RESEND_API_KEY` (uma chave nova no Resend, só de envio) e `NOTICE_EMAIL_FROM` (só o endereço, ex.: `avisos@<domínio>`). `NOTICE_EMAIL_DAILY_LIMIT` é opcional: sem ela, 40 | A chave pública entra no app na publicação: **publique de novo** |
+| 6b.3 | Você | SQL Editor do `beltflow-prod`: colar `supabase/production/07_notices.sql`, trocar as duas marcas (o endereço do app e o `NOTICE_DISPATCH_SECRET`) e rodar. **Não salve a consulta** | Os dois agendamentos, ativos, do `postgres` |
+| 6b.4 | Você | Depois de 5 minutos, a consulta do fim do arquivo | `200`, com `status: ok` |
+| 6b.5 | Você, com o seu celular e o de outra pessoa | Entre 9h e 19h30, numa academia de teste: instalar o aplicativo, permitir os avisos e mandar um recado para o aluno | O aviso chega em até 5 minutos com o nome da academia, sem o texto do recado, e o toque abre o recado. Repita num iPhone e num Android |
+| 6b.6 | Você | Sair da conta no aplicativo e mandar outro recado | Não chega |
+
+**Prévias:** com o `beltflow-dev`, use outro par de chaves e outro segredo. As prévias da Vercel pedem login, e por isso o Supabase não alcança a rota delas: lá, a prova é o ensaio local (`scripts/rehearsal/notices-e2e.mjs`).
+
+**Voltar atrás:** `select cron.unschedule('beltflow-send-notices');` para tudo na hora.
 
 ## 7. Backup testado (D-10b-6)
 
@@ -244,7 +260,7 @@ A ordem é **cópia, banco, app**. Antes, Claude diz a **branch**, o **código**
    ```
    npx supabase db push --remote --dry-run
    ```
-   Devem aparecer as migrations que Claude disse, **nem mais, nem menos**. Bateu? Aplique e confira:
+   Devem aparecer as migrations que Claude disse, **nem mais, nem menos**, do número menor para o maior. **Não aplique uma pulando as de antes:** a ordem do número é a ordem em que elas foram escritas e testadas. As da Sprint 19 (`20270101002200` a `20270101002600`) vêm antes da `20270101002700`, do aplicativo, que muda a função de apagar academia no texto que encontrar em vigor. Se a de número maior entrar primeiro, o CLI recusa as outras e sugere `--include-all`: não use, e chame o Claude. Bateu? Aplique e confira:
    ```
    npx supabase db push --remote
    npx supabase migration list --remote

@@ -1,10 +1,11 @@
 "use client";
 
 import { LogOut, WifiOff } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { confirmSignOut, signOutQuestion } from "@/components/classes/leave-guard";
 import { rollStore } from "@/components/classes/roll-store";
+import { forgetDevice } from "@/components/notices/device-memory";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { deviceStorage } from "@/lib/whatsapp-opened";
@@ -60,6 +61,7 @@ export function SignOutForm({
   label?: string;
 }) {
   const [offline, setOffline] = useState(false);
+  const device = useRef<HTMLInputElement>(null);
   return (
     <form
       method="post"
@@ -82,8 +84,11 @@ export function SignOutForm({
         rollStore.discardAll();
         clearRollStorage();
         clearRollStorage(deviceStorage() ?? undefined);
+        // Os avisos deste aparelho são de quem está saindo (Sprint 20b): o servidor o desliga junto com a sessão.
+        if (device.current) device.current.value = forgetDevice() ?? "";
       }}
     >
+      <input ref={device} type="hidden" name="device" defaultValue="" />
       {next ? <input type="hidden" name="next" value={next} /> : null}
       <Button
         type="submit"

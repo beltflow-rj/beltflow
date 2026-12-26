@@ -76,6 +76,8 @@ const SPRINT_07B: Permission[] = [
   "showOnSite",
   "publishSite",
 ];
+/** Sprint 20a (o aplicativo da academia): testada em app-look-domain.test.ts e no db-mirror. */
+const SPRINT_20A: Permission[] = ["approveAppLook"];
 /** Sprint 08a (ações e resultados): a matriz fica em tests/unit/actions-permissions.test.ts. */
 const SPRINT_08A: Permission[] = [
   "seeActions",
@@ -117,6 +119,8 @@ const SPRINT_19: Permission[] = [
   "grantPaymentRecording",
   "paymentRecorderRole",
 ];
+/** Sprint 20b e 20c: avisos no celular e recado para o aluno. */
+const SPRINT_20: Permission[] = ["manageNotices", "writeStudentMessages"];
 
 describe("can.* (matriz da Sprint 04)", () => {
   it("can tem exatamente as permissões das Sprints 02, 03, 04, 05, 06a, 06b, 07a, 07b, 08a, 08b, 09a, 10a, 10c, 12, 14, 15, 18 e 19", () => {
@@ -130,6 +134,7 @@ describe("can.* (matriz da Sprint 04)", () => {
         ...SPRINT_06B,
         ...SPRINT_07A,
         ...SPRINT_07B,
+        ...SPRINT_20A,
         ...SPRINT_08A,
         ...SPRINT_08B,
         ...SPRINT_09A,
@@ -140,6 +145,7 @@ describe("can.* (matriz da Sprint 04)", () => {
         ...SPRINT_15,
         ...SPRINT_18,
         ...SPRINT_19,
+        ...SPRINT_20,
       ].sort(),
     );
   });

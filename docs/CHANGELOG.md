@@ -1,5 +1,31 @@
 # Changelog
 
+## Não lançado — Sprints 20b e 20c: avisos no celular e recado para o aluno (telas)
+> 26/12/2026. Relatório: `docs/sprints/SPRINT_20.md`. Escolhas A36 a A49 em `docs/DECISIONS.md`.
+### Adicionado
+- **Ligar os avisos,** no Início do portal e na Visão geral de quem dá baixa, só no aplicativo instalado. O celular só pergunta depois do toque.
+- **Avisos no celular:** cada pessoa escolhe quais quer, liga e desliga o aparelho em que está e religa o e-mail. No fim do portal e em Minha conta.
+- **Configurações, Avisos no celular:** a academia liga e desliga cada um, lê o que aparece na tela bloqueada e vê quem ainda não recebe.
+- **Quem atrasou:** um cartão por aluno, com o mês, quanto falta, há quantos dias, o WhatsApp pronto e Receber. Também para o professor liberado.
+- **Recado para o aluno,** na ficha: quem vai ler, escrever, os enviados e retirar. No portal, em Recados e no Início, por filho.
+### Mudou
+- **Só o WhatsApp não sai sozinho:** os textos que prometiam que nada saía foram corrigidos no app, nos guias e no treinamento.
+- **Equipe, Registra pagamentos:** o texto diz que o professor passa a ver quem atrasou na academia inteira.
+- **Termos do portal:** versão provisória 5, com o que os avisos guardam e por onde passam.
+- **Observações** da ficha viraram **Observações da equipe**, com "O aluno nunca vê".
+- **Sair** desliga os avisos daquele aparelho. **Entrar com outra conta** também desliga os da anterior.
+- **Recado para o aluno:** só lê quem estava em "Quem vai ler" na hora do envio.
+- **Avisos no celular:** a lista dos aparelhos da pessoa, com Desligar.
+
+## Não lançado — Sprints 20b e 20c: avisos no celular e recado para o aluno (banco e envio)
+> 26/12/2026. Contrato: `docs/sprints/sprint-20/CONTRACT_20B.md`. Migrations `20270101002800` e `20270101002900`. **Sem as chaves, tudo fica desligado.**
+### Adicionado
+- **Avisos no celular:** quem atrasou (para quem dá baixa), mensalidade perto de vencer ou em atraso, dia sem aula, recado do Mural, grau ou faixa nova e recado para o aluno. O banco decide quem recebe na hora de enviar.
+- **E-mail de reserva** para mensalidade e dia sem aula, com "Parar de receber" sem login.
+- **Recado para o aluno,** separado das observações da equipe, com um arquivo a mais na exportação (`recados-para-alunos.csv`).
+- **Quem atrasou:** a lista com o contato certo, também para o professor com "Registra pagamentos".
+- `scripts/generate-vapid-keys.mjs`, `supabase/production/07_notices.sql` e a seção 6b de `docs/CLOUD_RUNBOOK.md`.
+
 ## Não lançado — Sprint 19: consertos do segundo ensaio
 > 26/12/2026. Relatório: `docs/sprints/SPRINT_19.md`. Sem migration.
 ### Corrigido
@@ -83,6 +109,26 @@
 - **O portal** não anuncia treino em dia sem aula.
 - **Novas matrículas** não conta a ficha repetida, arquivada em até 7 dias depois do cadastro, nem quem saiu e voltou no mesmo dia; a retenção também não conta a repetida como saída.
 - **Scripts do banco:** cada branch pode ter o seu molde (`BF_TEMPLATE`, `node scripts/db-clones.mjs branch-template`).
+
+## Não lançado — Sprint 20a: o aplicativo da academia
+> 26/12/2026. Relatório: `docs/sprints/SPRINT_20.md`. Escolhas A10 a A17 em `docs/DECISIONS.md`. Migration `20270101002700`.
+### Adicionado
+- **Cada academia vira um aplicativo no celular,** sem loja, com o nome, o ícone e a cor dela. Sem aparência própria, vale a da BeltFlow, com tudo igual.
+- **Plataforma, Aplicativo:** pedido de material pronto, nome curto, cor, logo, prévia com o corte de cada celular e o que falta. **O dono aprova** antes de valer.
+- **Página "Baixe o aplicativo"** (`/a/<academia>/aplicativo`): reconhece o aparelho, mostra os passos e o botão Instalar quando o navegador deixa. Folha A4 com QR Code para o mural.
+- **Alunos, Convidar para o portal, Aplicativo da academia:** link, mensagem para o grupo, WhatsApp, QR Code e o link da equipe.
+- **Pelo ícone,** a equipe cai no painel, o aluno e o responsável no portal, e quem é os dois escolhe.
+- **Tela "Sem internet"** no aplicativo instalado. Nada fica guardado no aparelho.
+- **"Feito com BeltFlow"** no rodapé do portal.
+### Mudou
+- O navegador não oferece mais instalar a BeltFlow geral, só o aplicativo de uma academia.
+- A política de segurança das páginas diz de onde vêm o manifest e o service worker: só do próprio site.
+### Corrigido na revisão (26/12/2026)
+- **Dentro do Instagram ou do WhatsApp no iPhone,** a página mostra os passos do iPhone e manda abrir no Safari. O aviso continua ao trocar de aba. iPad e navegador da Samsung têm os textos deles.
+- **Abrir Alunos** voltou a fazer 5 consultas ao banco; o ícone e o nome da academia tinham levado a 25.
+- **O ícone de uma academia, com a conta de outra pessoa aberta,** diz "Esta conta não é da…", com Sair e Continuar.
+- **Voltar ao ícone da BeltFlow** apaga também os arquivos do ícone da academia.
+- **Logo pequeno no meio de uma imagem grande** é recusado, em vez de sair borrado.
 
 ## Não lançado — Sprint 19a: o dinheiro do dia
 > 26/12/2026. Relatório: `docs/sprints/SPRINT_19.md`. Escolhas T7 a T16 em `docs/DECISIONS.md`. Sem migration.

@@ -20,6 +20,15 @@ const ADULTO = "77777777-0000-4000-8000-000000000002";
 const VAZIA = "77777777-0000-4000-8000-000000000003";
 const DONO = { id: "u", email: "dono@exemplo.test" };
 
+// O layout da academia lê o ícone do aplicativo sem sessão (Sprint 20a), e o endereço do banco vem do ambiente.
+vi.hoisted(() =>
+  Object.assign(process.env, {
+    NEXT_PUBLIC_SITE_URL: "http://localhost:3000",
+    NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:55321",
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_teste_unitario_000000000",
+  }),
+);
+
 const mocks = vi.hoisted(() => ({
   role: "owner" as string,
   pathname: "",

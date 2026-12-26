@@ -55,7 +55,7 @@ export default async function ActionSettingsPage({
         title="Ações: prazos e mensagens"
         description={
           edit
-            ? "Quando cada aviso aparece e o texto pronto das mensagens. Nada é enviado sozinho."
+            ? "Quando cada aviso aparece para a equipe e o texto pronto das mensagens. No WhatsApp, nada sai sozinho."
             : "Quando cada aviso aparece e o texto pronto das mensagens. Só o dono muda."
         }
       />

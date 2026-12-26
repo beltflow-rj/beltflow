@@ -7,6 +7,7 @@ import {
   nextFromRedirectTo,
   signedUpAgain,
 } from "@/lib/auth/email-link";
+import { endOtherSession, sessionBefore } from "@/lib/auth/previous-session";
 import { isServiceFailure, logServiceFailure } from "@/lib/auth/service-failure";
 import { getCurrentUser } from "@/lib/auth/session";
 import { updatePasswordPath } from "@/lib/auth/update-password-path";
@@ -60,8 +61,11 @@ export async function GET(request: NextRequest) {
   const code = searchParams.get("code");
   if (code) {
     const supabase = await createClient();
+    const previous = await sessionBefore(supabase);
     const { error } = await supabase.auth.exchangeCodeForSession(code);
-    return error ? linkFailed(request, next) : goTo(request, next);
+    if (error) return linkFailed(request, next);
+    await endOtherSession(supabase, previous);
+    return goTo(request, next);
   }
 
   const tokenHash = searchParams.get("token_hash");
@@ -81,8 +85,10 @@ export async function POST(request: NextRequest) {
   if (typeof tokenHash !== "string" || !tokenHash || !type) return linkFailed(request, next);
 
   const supabase = await createClient();
+  const previous = await sessionBefore(supabase);
   const { data, error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash });
   if (!error) {
+    await endOtherSession(supabase, previous);
     if (!(type === "email" || type === "signup") || !signedUpAgain(data.user)) {
       return goTo(request, next);
     }

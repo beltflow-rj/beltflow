@@ -467,7 +467,6 @@ Contrato `docs/sprints/sprint-09/CONTRACT_09A.md`; revisões e as decisões da r
 | Permissão nova | `can.seeBillingBanner` (todos os papéis), espelho de `academy_billing_banner` |
 | Formulários | O app exige motivo de 3 a 300 caracteres, pagamento até hoje e desconto com fim no futuro |
 
-
 ## Sprint 10 — plano aprovado (20/12/2026)
 Plano em `docs/sprints/SPRINT_10_PLAN.md`, **aprovado pelo fundador em 20/12/2026 com todas as recomendações** ("Aprovo com todas").
 | # | Decisão |
@@ -1021,6 +1020,22 @@ Pedido do fundador em 26/12/2026: "dono, financeiro e também os professores que
 | PG0 | **Personalização do aplicativo: R$ 100, uma vez só,** no plano de R$ 79,90. Grátis nos de R$ 149,90 e R$ 299,90. Quem não quer pagar usa o ícone e o nome da BeltFlow, com os mesmos avisos | Primeira fatura de R$ 179,90 e as outras de R$ 79,90. Pede cobrança avulsa na assinatura (Sprint 20) |
 | PG3 | **Quem dá baixa:** o dono, o financeiro **e os professores que o dono liberar** | Muda a regra da Sprint 05 só para o professor liberado. Entra na Sprint 19c: ele registra e vê o que ele mesmo recebeu, sem totais, caixa nem estorno |
 
+## Sprint 20a: o aplicativo da academia (26/12/2026, tomadas sem o fundador; **a confirmar**)
+A1 a A9 estão no plano (`docs/sprints/SPRINT_20_PLAN.md`). Contrato com as fontes: `docs/sprints/sprint-20/CONTRACT.md`.
+
+| # | Decisão | Por quê |
+|---|---|---|
+| A10 | **No iPhone, um aplicativo só para aluno e equipe. No Android, o mesmo ícone por dois links:** o do aluno, em tela cheia no portal, e o da equipe, em tela cheia no painel | No Android, um aplicativo que cobrisse o site inteiro impediria o da segunda academia. **Custo:** quem é da equipe e instala pelo link do aluno vê uma barra fina com o endereço no painel; o aluno a vê só ao entrar e na conta. **Alternativa:** um endereço por academia, quando houver domínio |
+| A11 | O manifest geral da BeltFlow deixa de ser instalável no Chrome. Instala-se sempre o de uma academia, mesmo com o ícone da BeltFlow | O geral cobriria os de todas. Quem já o instalou continua com ele |
+| A12 | A versão publicada continua valendo enquanto a nova espera o dono, e mudar algo já enviado desfaz o pedido. O dono aprova a versão que viu | Sem isso, mexer na cor tiraria o ícone do ar, ou o dono aprovaria outra coisa |
+| A13 | O visitante sem conta passa a executar uma segunda função no banco, `public_app`: só o nome da academia, os nomes do aplicativo, a cor e o ícone. Vale para academia ativa, com ou sem site | É o que a página "Baixe o aplicativo" mostra. **Custo:** quem adivinha o endereço descobre que a academia usa a BeltFlow, mesmo sem site publicado |
+| A14 | A tela "Sem internet" só é ligada por quem abre o aplicativo instalado, e nada fica guardado no aparelho | ADR-0003. Quem nunca instalou continua como estava. **Limite:** no Android e no computador, o aplicativo e o navegador são o mesmo Chrome, então depois de instalado uma aba comum sem internet também a mostra, no lugar da tela do Chrome. O service worker não tem como saber qual dos dois pediu a página. No iPhone, só o aplicativo |
+| A15 | O iPhone avisa na página do link de e-mail: termine aqui, volte ao aplicativo e entre com a senha | O link abre no Safari, e o aplicativo tem sessão separada |
+| A16 | A BeltFlow pode voltar a academia ao ícone da BeltFlow sem o dono; para pôr de novo o dela, o dono aprova | É o caso de quem não quer pagar (PG0) ou de um ícone com problema |
+| A17 | A página "Aplicativo da academia" é do dono e do administrador, que já convidam para o portal. Aprovar é só do dono | O professor não convida hoje (D-S7-4) |
+
+**Migration futura:** quem repetir `revoke execute on all functions in schema public from public, anon` devolve ao `anon` a `public_site(text)` **e a `public_app(text)`**. O teste 01 falha se uma sumir.
+
 ## Data do piloto, meta mais cedo (26/12/2026)
 **Decisão do fundador:** "15 de fevereiro é muito tempo (...) quero botar lá para rodar o mais rápido possível". Troca as datas de 24/12/2026. As decisões antigas que citam 05/02, 15/02 ou 22/02 (D-S15-1, S7 e V2, por exemplo) continuam valendo, com 08/01, 18/01 e 25/01 no lugar.
 
@@ -1037,3 +1052,43 @@ Pedido do fundador em 26/12/2026: "dono, financeiro e também os professores que
 | PC3 | Se a data andar, 08/02 fica de fora: de 01/02 vai para 15/02 | É a semana do Carnaval |
 | PC4 | Entre a subida e a primeira aula só entram textos do advogado e correções | Novidade nesses dias não teria tempo de teste |
 | PC5 | O pedido ao advogado vai em duas partes: até 07/01, o que trava o primeiro aluno; até 15/01, os textos do portal | São 8 dias úteis com o Ano-Novo no meio, e o portal pode abrir depois |
+
+## Avisos no celular e recado para o aluno (26/12/2026, Sprints 20b e 20c)
+Tomadas ao construir o banco e o envio, sem o fundador; **a confirmar**. Contrato: `docs/sprints/sprint-20/CONTRACT_20B.md`. Mudam a D-S8-4 (nenhuma mensagem sai sem a pessoa apertar enviar) só para estes avisos, e a PG4 só para a lista de quem atrasou, como ele pediu. O WhatsApp continua com um toque.
+
+| # | Decisão | Por quê |
+|---|---|---|
+| A20 | O aviso de atraso para o **aluno**, quando a academia liga, sai do 3º ao 7º dia, e uma vez por mensalidade | Quem dá baixa é avisado no 1º dia e tem dois para registrar. Evita cobrar quem já pagou |
+| A21 | O aviso de quem atrasou conta só os **atrasos novos**, no máximo um por dia. Dívida com mais de 7 dias não avisa de novo | A mesma conta todo dia viraria ruído, e a pessoa desligaria. A lista mostra todos |
+| A22 | Os avisos saem até **19h30**, e o que não chegou até as 20h é descartado | Sem isso, um celular religado de madrugada apitaria. **Custo:** quem ficou sem internet o dia todo só vê no aplicativo |
+| A23 | Aceito em um dos aparelhos da pessoa, não tenta de novo nos outros. Sem resposta do serviço, também não | Entre faltar num aparelho e chegar em dobro, melhor faltar |
+| A24 | O aparelho vale enquanto existir a sessão que o ligou | Sair da conta, trocar a senha ou encerrar a sessão desliga, mesmo se o celular não avisar. Ao entrar de novo, a pessoa liga outra vez |
+| A25 | Até 5 aparelhos por pessoa em cada academia. O sexto toma o lugar do mais antigo | Limite sem mensagem de erro para quem troca de celular |
+| A26 | Cifra e assinatura feitas com o crypto do Node, **sem biblioteca** | São cerca de 150 linhas, conferidas byte a byte com o exemplo da norma. A `web-push` (MPL-2.0) faria o mesmo com cinco dependências a mais para vigiar |
+| A27 | Quem chama o envio é o **pg_cron com pg_net**, a cada 5 minutos, e não a Vercel | No plano gratuito a Vercel só roda uma vez por dia, e nas prévias não roda. O do Supabase vale nos dois planos |
+| A28 | E-mail de reserva: **40 por dia**, no e-mail confirmado da conta | Os 100 do Resend gratuito são também os do cadastro e da senha. Com o Resend Pro, é só mudar o número |
+| A29 | "Parar de receber" abre uma página com um botão. O botão do próprio programa de e-mail desliga direto | Antivírus abrem os links sozinhos, e desligariam por engano |
+| A30 | Recado para o aluno: até 500 letras, 5 por aluno por dia, com o **nome de quem escreveu** | É pessoal, e a família precisa saber quem falou. No Mural o autor continua sem aparecer |
+| A31 | O professor retira só o recado que ele mesmo escreveu; dono e administrador, qualquer um | Um não apaga o que o outro disse |
+| A32 | Sem ninguém no portal para ler, o recado não é aceito | Dizer "enviado" sem ninguém ler seria pior |
+| A33 | O registro dos avisos sai em 60 dias, sem o texto e sem o endereço do aparelho | Serve para não repetir e para investigar uma reclamação |
+| A34 | O administrador configura os avisos, mas não recebe o de atraso nem chama a lista | Ele não dá baixa (PG10) e já lê o Financeiro |
+| A35 | **O professor que você liberou para dar baixa passa a ver, de uma vez, todos os alunos que atrasaram:** o nome, o mês, quanto falta e o WhatsApp. Antes, ele procurava um aluno por vez e não conseguia montar essa lista | Foi o seu pedido: ele recebe o aviso e já manda a mensagem. **O que isso quer dizer:** ele fica sabendo quem deve na academia inteira, e não só nas turmas dele. Quem você não liberou continua sem ver nada, e tirar a marca fecha a lista na hora |
+
+### Avisos e recado nas telas (26/12/2026, tomadas sem o fundador; **a confirmar**)
+| # | Decisão | Por quê |
+|---|---|---|
+| A36 | O convite **Ligar os avisos** só aparece dentro do aplicativo instalado. "Agora não" vale para sempre naquele aparelho | Insistir a cada visita irrita. Quem muda de ideia acha **Avisos no celular** no fim do portal e em Minha conta |
+| A37 | **Trocada pela A47.** A tela da pessoa mostrava e desligava **só o aparelho em que ela está**. Para os outros, a saída é trocar a senha, que encerra as outras sessões | O banco não devolve a lista de aparelhos a ninguém, nem ao dono deles. **Custo:** falta a lista que você pediu. Pede uma função nova no banco, pequena |
+| A38 | **Quem atrasou** tem um cartão por aluno. Com um mês, vale o texto que a academia escreveu em Ações; com mais de um, um texto do app que lista todos | O texto da academia só tem lugar para um valor. **Custo:** com dois meses ou mais, o texto dela não é usado |
+| A39 | Abrir o WhatsApp em **Quem atrasou** não fica registrado como contato nas Ações | É a regra da Z17: o registro é do aviso das Ações. **Custo:** o aviso de lá continua aberto |
+| A40 | Ligar a **Mensalidade em atraso** pede um segundo toque, depois de ler o que acontece | Um toque sem querer cobraria famílias que já pagaram |
+| A41 | "Quem recebe" conta **alunos**, e não pessoas. Um aluno conta se alguém que lê por ele recebe | A mãe de dois filhos apareceria duas vezes, e a pergunta do mestre é de quais alunos ele ainda precisa avisar por WhatsApp |
+| A42 | O recado fica 7 dias no Início do portal, um cartão por filho. A marca **Novo** sai quando a página de recados é aberta, em cada aparelho. A equipe não vê se foi lido | O banco não guarda leitura. "Lido" para a equipe pediria tabela nova, e viraria cobrança de resposta |
+| A43 | Tocar no aviso reaproveita a janela aberta só nas telas de leitura do portal e quando ela já está no lugar certo. Numa chamada ou num formulário, abre outra | Senão, a marca ou o texto por salvar se perderia |
+| A44 | **Termos do portal, versão provisória 5.** Quem aceitou a anterior não é chamado de novo: o registro continua com a versão que ele leu | É como já era, e os avisos pedem o toque da própria pessoa. **Só o e-mail de reserva não pede toque nenhum:** pergunta para o advogado. Ninguém de verdade aceitou nenhuma versão ainda |
+| A45 | **Entrar com outra conta no mesmo aparelho encerra a sessão da anterior naquele aparelho,** e os avisos dela param de chegar ali. A conta nova não é ligada sozinha | Sem o "Sair", a mãe continuaria recebendo no tablet os avisos do professor. Os outros aparelhos da pessoa anterior continuam |
+| A46 | **Só lê um recado quem estava em "Quem vai ler" na hora do envio.** Decidido na revisão de 26/12. Quem ganha acesso depois não vê os antigos, e quem perde o vínculo deixa de ler | A tela mostra a lista antes de enviar, e ela tem de valer. **Custo:** o aluno que faz 18 anos não lê o que foi escrito para a mãe |
+| A47 | **A pessoa vê os aparelhos dela** com um nome simples (iPhone, iPad, Android, Computador), desde quando, e desliga qualquer um de longe. Troca a A37 | Era o que você tinha pedido, e serve para o celular perdido. O endereço do aparelho continua sem sair do banco |
+| A48 | **Quem atrasou** corta por aluno, e não por mensalidade: quem aparece vem com tudo o que deve | No meio de um aluno, a mensagem pronta diria um valor menor que o devido |
+| A49 | O convite **Ligar os avisos** diz só o que a academia usa e a pessoa não desligou. Sem nada ligado, ou com a academia suspensa, ele não aparece | Prometer o que não chega faz a pessoa desistir dos avisos |

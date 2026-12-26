@@ -194,7 +194,7 @@ function* texts(value, key = "") {
 const short = (tbl) => tbl.replace(/^public\./, "");
 
 /** O código com que a lista identifica esta linha do banco. */
-const codeOf = (row) => String(row.id ?? row.guardian_id ?? "");
+const codeOf = (row) => String(row.id ?? row.guardian_id ?? row.user_id ?? "");
 
 export function checkSubjectAccess(check, database) {
   const query = /^with request as [\s\S]*?^order by linha;$/m.exec(file)?.[0] ?? "";
@@ -333,13 +333,16 @@ export function checkSubjectAccess(check, database) {
       .at(-1),
   );
   // A conta da mãe só sai na lista dela.
-  const answerFor = (tbl) => (/^auth\.|\.profiles$/.test(tbl) ? forMother : rows);
+  const answerFor = (tbl) =>
+    /^auth\.|\.(profiles|push_devices|notice_preferences|student_message_recipients)$/.test(tbl) ? forMother : rows;
   const missing = erased.filter(({ tbl, rec }) => {
     // As cópias de um recado saem pelo texto, sem repetir o que é igual: a conferência dos textos, adiante, cobra.
     if (rec.entity === "announcements") return false;
     // O registro de acessos sai somado, com o código da conta.
     const id = tbl === "auth.audit_log_entries" ? rec.payload.actor_id : codeOf(rec);
-    return !answerFor(tbl).some((row) => row.onde_fica === short(tbl) && row.codigo === id);
+    // O aviso que não fala de aluno nenhum (o do Mural) é da conta de quem recebeu.
+    const answer = tbl === "public.notices" && !rec.student_id ? forMother : answerFor(tbl);
+    return !answer.some((row) => row.onde_fica === short(tbl) && row.codigo === id);
   });
   const tables = [...new Set(erased.map(({ tbl }) => short(tbl)))];
   for (const { tbl, rec } of missing.slice(0, 10))

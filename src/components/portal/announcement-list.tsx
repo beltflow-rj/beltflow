@@ -133,7 +133,7 @@ export function PortalAnnouncements({
           className="min-w-0 scroll-mt-4"
         >
           <Card className="px-5 sm:px-6">
-            <AnnouncementItem announcement={announcement} headingLevel={2} />
+            <AnnouncementItem announcement={announcement} headingLevel={3} />
           </Card>
         </li>
       ))}

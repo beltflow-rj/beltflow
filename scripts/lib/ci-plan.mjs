@@ -24,6 +24,8 @@ const AFFECTS = {
     /^docs\/test-data\//.test(path) ||
     // Um teste confere onde o roteiro da subida guarda a chave de produção.
     path === "docs/CLOUD_RUNBOOK.md" ||
+    // E outro, as tabelas do banco no inventário de dados.
+    path === "docs/legal/DATA_INVENTORY.md" ||
     path === "docs/sprints/sprint-10/PR_MAIN.md" ||
     /^brand\/(?:logo|fonts|exports\/png)\//.test(path),
   database: (path) =>

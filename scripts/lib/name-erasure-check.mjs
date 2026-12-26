@@ -86,6 +86,7 @@ select public.reverse_payment(:'payment', 'era do Qzmarca Menor');
 select public.cancel_invoice(:'invoice', 'paga com a do Qzmarca Menor');
 select public.void_subscription(:'subscription', 'era do Qzmarca Menor');
 reset role;
+insert into public.student_messages (academy_id, student_id, body) values ('${ACADEMY}', :'other', 'treine com o Qzmarca Menor');
 insert into public.alerts (id, academy_id, kind, subject_type, subject_id, student_id, dedupe_key, details)
 values ('a1a00000-0000-4000-8000-0000000000e8', '${ACADEMY}', 'absence_short', 'student', :'other', :'other', 'absence_short:' || :'other', '{}');
 select tests.authenticate_as('${OWNER}');
@@ -127,6 +128,7 @@ const EXPECTED = [
   ["Pagamento: Motivo do estorno | Pagamento: Referência, matrícula 2", BLOCK],
   ["Plano: Descrição", "/app/priv-a/finance/plans/ID"],
   ["Plano: Nome", DONE],
+  ["Recado para o aluno: Texto, matrícula 2", BLOCK],
   ["Resultado em campeonato: Observações, matrícula 2", BLOCK],
   ["Site da academia: Sobre a academia", "/platform/academies/priv-a/site"],
   ["Turma: Nome", "/app/priv-a/classes/ID/edit"],
@@ -137,10 +139,11 @@ const LEFT_OUT = [
   /^(students|guardians|portal_invitations)\./, // a ficha da pessoa e a do responsável: passos 2 a 6
   /^announcements\./, // o Mural: passo 7
   /^(instructors|profiles)\./, // a ficha e a conta de quem é da equipe
-  /^(academies|academy_settings|platform_\w+)\./, // a própria academia e o contrato dela com a BeltFlow
+  /^(academies|academy_settings|academy_app_looks|platform_\w+)\./, // a própria academia, o nome dela no celular e o contrato dela com a BeltFlow
   /^audit_logs\./, // as cópias: é onde a lista procura
   /^graduations\.(approver_name|voider_name|criteria_snapshot)$|^certificates\.snapshot$/, // cópias do dia
   /^alerts\.(details|evidence|dedupe_key)$|^alert_events\.evidence$/, // montado pelo sistema
+  /^push_devices\.(endpoint|p256dh|auth_secret)$|^notices\.ref$/, // o endereço de um aparelho e códigos
   /^support_messages\.page_path$|^public_rate_limits\.key_hash$/, // o endereço de uma tela e um código
 ];
 

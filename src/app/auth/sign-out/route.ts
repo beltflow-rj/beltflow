@@ -13,13 +13,23 @@ import { safeNextPath } from "@/lib/validations/schemas";
  */
 const SIGN_OUT_SERVER_WAIT_MS = 3_000;
 
-/** O `next` do formulário, se for um caminho deste site; senão null (sem corpo, também null). */
-async function readNext(request: NextRequest): Promise<string | null> {
+/** Quanto esperar para desligar os avisos deste aparelho. Sem isso, eles caem com a sessão. */
+const DEVICE_WAIT_MS = 1_000;
+
+/** O `next` do formulário, se for um caminho deste site, e o endereço dos avisos deste aparelho (sem corpo, null). */
+async function readForm(
+  request: NextRequest,
+): Promise<{ next: string | null; device: string | null }> {
   try {
-    const raw = (await request.formData()).get("next");
-    return typeof raw === "string" && raw ? safeNextPath(raw, "") || null : null;
+    const form = await request.formData();
+    const next = form.get("next");
+    const device = form.get("device");
+    return {
+      next: typeof next === "string" && next ? safeNextPath(next, "") || null : null,
+      device: typeof device === "string" && device && device.length <= 1000 ? device : null,
+    };
   } catch {
-    return null;
+    return { next: null, device: null };
   }
 }
 
@@ -41,7 +51,14 @@ export async function POST(request: NextRequest) {
   if (!fromThisSite(request)) {
     return new NextResponse("Pedido recusado.", { status: 403 });
   }
+  const { next, device } = await readForm(request);
   const supabase = await createClient();
+  // Antes de a sessão acabar (Sprint 20b). Falhou ou demorou: o aparelho só vale enquanto ela existir.
+  if (device)
+    await Promise.race([
+      Promise.resolve(supabase.rpc("remove_push_device", { p_endpoint: device })).catch(() => null),
+      new Promise((resolve) => setTimeout(resolve, DEVICE_WAIT_MS)),
+    ]);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const waited = await Promise.race([
     supabase.auth
@@ -65,7 +82,6 @@ export async function POST(request: NextRequest) {
   login.search = "";
   // "Sair e entrar com outra conta" (convite do portal): o login volta para o caminho pedido, se
   // ele for deste site (safeNextPath); qualquer outro valor é ignorado.
-  const next = await readNext(request);
   if (next) login.searchParams.set("next", next);
   const response = NextResponse.redirect(login, 303);
   // Expira com uma data no passado, e não com `maxAge: 0`: depois deste handler, o Next junta os

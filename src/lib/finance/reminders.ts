@@ -9,7 +9,7 @@ import { formatBRL } from "@/lib/finance/money";
 import { formatDateBR, isMinor } from "@/lib/students/domain";
 
 // O lembrete de "Vence em breve" e o recibo (Sprint 19a): para quem vai e o que diz. Sem dependência de servidor (testado
-// em tests/unit/finance-reminders.test.ts). NADA sai do app sozinho, e nada fica gravado: o link abre o WhatsApp do
+// em tests/unit/finance-reminders.test.ts). No WhatsApp NADA sai sozinho, e nada fica gravado: o link abre o WhatsApp do
 // aparelho com o texto, e quem aperta enviar é a pessoa. O texto só leva dado daquele aluno.
 
 type Reachable = { full_name: string; phone: string | null; contact_opt_out: boolean };

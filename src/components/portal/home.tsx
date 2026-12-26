@@ -17,18 +17,23 @@ import { StatCard, StatIcon } from "@/components/app/stat-card";
 import { InvoiceStatusBadge } from "@/components/finance/invoices/invoice-status-badge";
 import { BeltGraphic, beltLabel } from "@/components/students/belt-chip";
 import { Card } from "@/components/ui/card";
+import { NoticeInvite } from "@/components/notices/notice-invite";
 import type { PortalAnnouncement } from "@/lib/announcements/domain";
+import type { PortalStudentContext } from "@/lib/auth/portal";
 import type { FamilyOpen, PortalOverview } from "@/lib/data/portal";
 import { portalOffText } from "@/lib/days/domain";
 import { formatCompetence } from "@/lib/finance/domain";
 import { formatBRL } from "@/lib/finance/money";
+import { portalNoticesPath } from "@/lib/notices/domain";
 import type { SectionResult } from "@/lib/sections";
+import type { PortalMessage } from "@/lib/student-messages/domain";
 import { formatDateBR } from "@/lib/students/domain";
 import { cn } from "@/lib/utils";
 
 import { AcademyPhone } from "./academy-phone";
 import { AnnouncementItem } from "./announcement-list";
 import { FamilyOpenLine } from "./family-open";
+import { HomeStudentMessages } from "./student-messages";
 import {
   endTimeOf,
   firstName,
@@ -66,6 +71,8 @@ export function PortalHome({
   overview,
   announcements,
   family,
+  messages,
+  noticeInvite,
   today,
 }: {
   slug: string;
@@ -81,6 +88,10 @@ export function PortalHome({
   announcements: SectionResult<PortalAnnouncement[]>;
   /** O total em aberto de todos os filhos; null para quem tem um só. */
   family: SectionResult<FamilyOpen | null>;
+  /** Os recados recentes escritos para cada aluno que a conta vê (Sprint 20c), ou a falha da leitura. */
+  messages: SectionResult<{ student: PortalStudentContext; messages: PortalMessage[] }[]>;
+  /** O convite para ligar os avisos: o que chegaria; null, não convida. */
+  noticeInvite: string | null;
   /** Hoje (AAAA-MM-DD), para o tempo na faixa (em meses: um dia de diferença de fuso não muda). */
   today: string;
 }) {
@@ -126,6 +137,28 @@ export function PortalHome({
         }
         action={<HighlightLink href={link("graduacao")}>Ver graduação</HighlightLink>}
       />
+
+      {messages.ok ? (
+        messages.value.map(({ student, messages: recent }) => (
+          <HomeStudentMessages
+            key={student.studentId}
+            studentId={student.studentId}
+            studentName={student.studentName}
+            forGuardian={student.relation === "guardian"}
+            messages={recent}
+            href={portalPath(slug, "recados", linkStudentId === null ? null : student.studentId)}
+          />
+        ))
+      ) : (
+        <p className="text-muted-foreground flex items-start gap-2 text-sm">
+          <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
+          Não foi possível carregar agora os recados escritos para o aluno. Recarregue a página.
+        </p>
+      )}
+
+      {noticeInvite ? (
+        <NoticeInvite slug={slug} settingsHref={portalNoticesPath(slug)} text={noticeInvite} />
+      ) : null}
 
       <HomeAnnouncements announcements={announcements} href={link("recados")} />
 

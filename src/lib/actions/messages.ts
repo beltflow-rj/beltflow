@@ -14,7 +14,7 @@ import {
 import { formatBRL } from "@/lib/finance/money";
 import { formatDateBR } from "@/lib/students/domain";
 
-// Sprint 08a — mensagens dos avisos (plano, seção 3.4; D-S8-4 e D-S8-14). NADA sai do app sozinho:
+// Sprint 08a — mensagens dos avisos (plano, seção 3.4; D-S8-4 e D-S8-14). No WhatsApp NADA sai sozinho:
 // aqui só se monta o texto e o link que abre o WhatsApp ou o telefone do PRÓPRIO aparelho; quem
 // aperta enviar é a pessoa. Os textos padrão são provisórios (revisão do advogado antes do piloto)
 // e o dono pode editar cada um (save_message_template).

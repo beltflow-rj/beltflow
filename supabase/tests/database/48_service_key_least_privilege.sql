@@ -32,9 +32,10 @@ select results_eq(
      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public' and has_function_privilege('service_role', p.oid, 'execute')
      order by 1 $$,
-  $$ values ('anonymize_stale_leads(timestamp with time zone)'), ('purge_old_alerts()'),
-            ('refresh_alerts_nightly()'), ('submit_public_lead(text,jsonb,text,text)') $$,
-  'A4: executa só o formulário do site e as três rotinas da madrugada');
+  $$ values ('anonymize_stale_leads(timestamp with time zone)'), ('claim_notices(timestamp with time zone,boolean,integer,integer)'),
+            ('purge_old_alerts()'), ('refresh_alerts_nightly()'), ('report_notice(uuid,text,uuid[],integer)'),
+            ('stop_notice_emails(uuid,uuid)'), ('submit_public_lead(text,jsonb,text,text)') $$,
+  'A4: executa só o formulário do site, as três rotinas da madrugada e as três portas do envio de avisos');
 
 -- De verdade, como a chave de serviço --------------------------------------------------------
 set local role service_role;

@@ -106,6 +106,9 @@ select p.academy_id, p.id, c.id from public.no_class_periods p join public.class
 insert into public.student_planned_absences (academy_id, student_id, away_until) values
   (pg_temp.id('A'), pg_temp.id('kid_A'), current_date + 3), (pg_temp.id('B'), pg_temp.id('kid_B'), current_date + 4);
 
+insert into public.student_messages (academy_id, student_id, body) values
+  (pg_temp.id('A'), pg_temp.id('kid_A'), 'Recado Exclusivo A'), (pg_temp.id('B'), pg_temp.id('kid_B'), 'Recado Exclusivo B');
+
 create temporary table out (name text primary key, data jsonb) on commit drop;
 grant all on out to authenticated;
 
@@ -117,11 +120,11 @@ insert into out select 'A', public.export_academy_data(pg_temp.id('A'));
 reset role;
 select is((select array_agg(k order by k) from out, jsonb_object_keys(data) k where name = 'A'),
   array['announcements', 'attendance', 'certificates', 'classes', 'graduations', 'guardians', 'invoices', 'leads', 'meta', 'no_class_periods', 'payments',
-        'reported_baselines', 'student_guardians', 'student_planned_absences', 'students'],
+        'reported_baselines', 'student_guardians', 'student_messages', 'student_planned_absences', 'students'],
   'A1: um array por assunto (e o meta com a academia e a data)');
 select is((select array_agg(k order by k) from out, jsonb_each(data) e(k, v) where name = 'A' and k <> 'meta' and jsonb_typeof(v) = 'array'),
   array['announcements', 'attendance', 'certificates', 'classes', 'graduations', 'guardians', 'invoices', 'leads', 'no_class_periods', 'payments',
-        'reported_baselines', 'student_guardians', 'student_planned_absences', 'students'], 'A2: todo assunto é um array de linhas');
+        'reported_baselines', 'student_guardians', 'student_messages', 'student_planned_absences', 'students'], 'A2: todo assunto é um array de linhas');
 select is((select data -> 'meta' ->> 'academy_slug' from out where name = 'A'), 'exp-a', 'A3: o meta diz a academia');
 -- Linha a linha: os ids exportados são exatamente os da A.
 select set_eq($$ select (r ->> 'id')::uuid from out, jsonb_array_elements(data -> 'students') r where name = 'A' $$,

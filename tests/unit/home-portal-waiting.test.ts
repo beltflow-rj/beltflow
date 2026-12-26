@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   asked: [] as string[][],
 }));
 
+vi.mock("@/lib/data/notices", () => ({ noticeInviteText: async () => null }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/data/portal-access", () => ({
   countGuardiansWaiting: async (academyId: string, viewer: { id: string; email: string }) => {
