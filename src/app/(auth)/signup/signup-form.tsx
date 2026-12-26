@@ -80,17 +80,20 @@ function CheckEmail({
         <FormMessage state={state} />
         <div className="grid gap-2 text-sm">
           <h2 className="text-base font-bold">Não chegou?</h2>
-          <ul className="grid list-disc gap-1.5 pl-5">
-            <li>Veja também no spam.</li>
+          <ul className="grid list-disc gap-1.5 pl-5 text-pretty">
+            <li>Veja também no spam e confira se o endereço está certo.</li>
             <li>
-              O endereço está errado?{" "}
-              <button type="button" className={authLinkClass} onClick={onRestart}>
-                Corrigir o e-mail
-              </button>
+              Para quem já tem conta, esse <span className="whitespace-nowrap">e-mail</span> não
+              vai: use Entrar ou Esqueci minha senha.
             </li>
-            <li>Para quem já tem conta, esse e-mail não vai: use {children}.</li>
             <li>Passou de 1 hora? Esqueci minha senha manda outro link.</li>
           </ul>
+          <div className="flex flex-wrap gap-x-5">
+            {children}
+            <button type="button" className={authLinkClass} onClick={onRestart}>
+              Corrigir o e-mail
+            </button>
+          </div>
         </div>
       </CardContent>
     </>

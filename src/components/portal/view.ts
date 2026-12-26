@@ -185,16 +185,18 @@ export function familyOpenText({
   openCents: number;
   overdueCents: number;
 }): { total: string; overdue: string | null } {
+  // No celular estreito, o "R$" ficava numa linha e o número na outra.
+  const money = (cents: number) => formatBRL(cents).replace(/\s/, "\u00a0");
   if (openCents === 0)
     return { total: "Nenhuma mensalidade em aberto dos seus filhos.", overdue: null };
   return {
-    total: `Em aberto dos seus filhos: ${formatBRL(openCents)}.`,
+    total: `Em aberto dos seus filhos: ${money(openCents)}.`,
     overdue:
       overdueCents === 0
         ? "Nada venceu ainda."
         : overdueCents === openCents
           ? "Tudo isso já venceu."
-          : `Já venceu: ${formatBRL(overdueCents)}.`,
+          : `Já venceu: ${money(overdueCents)}.`,
   };
 }
 

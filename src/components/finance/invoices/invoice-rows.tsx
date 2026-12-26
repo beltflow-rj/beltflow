@@ -47,6 +47,7 @@ export function InvoiceRows({
   return (
     <RowResults
       present={present}
+      className="mx-4 mb-4 sm:mx-6"
       after={(state) => <StopChargingLink slug={slug} state={state as ActionState<CancelResult>} />}
     >
       {children}

@@ -578,7 +578,7 @@ describe("depois de Criar conta: Agora, abra o seu e-mail", () => {
     const text = read(screen.html);
     expect(text).toContain(`Se ${EMAIL} ainda não tem conta, o link de confirmação deve chegar`);
     expect(text).toContain("ele vale 1 hora.");
-    expect(text).toContain("Veja também no spam.");
+    expect(text).toContain("Veja também no spam e confira se o endereço está certo.");
     expect(text).toContain("Corrigir o e-mail");
     // O convite segue nas duas saídas de quem já tinha conta.
     expect(link(screen, "Entrar")).toBe(at("/login", INVITE));
