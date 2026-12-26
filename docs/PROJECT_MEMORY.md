@@ -12,7 +12,7 @@
 
 | Assunto | Situação |
 |---|---|
-| Código | Sprints 01 a 10a, 10b-1, 10c, 10d, 11 (a e b) e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #68), inclusive as Sprints 12 a 18, as correções do ensaio e os consertos da subida |
+| Código | Sprints 01 a 10a, 10b-1, 10c, 10d, 11 (a e b) e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #69), inclusive as Sprints 12 a 18, as correções do ensaio e os consertos da subida |
 | Próximo passo | **10b-2, o dia da subida:** `docs/CLOUD_RUNBOOK.md`. Só com o fundador, em **05/02/2027**. Primeiro dia do piloto: **15/02/2027**, **data limite** escolhida por ele em 24/12 ("se conseguirmos lançar antes vamos pra cima"); falta o mestre confirmar (`docs/PILOT_CALENDAR.md`) |
 | O que trava | A lista do fundador: `docs/FOUNDER_CHECKLIST.md` (domínio, Resend, advogado, mestre, data, Supabase Pro, Vercel Pro, repositório privado). Domínio e advogado são os que mais demoram |
 | Decisões para confirmar | As de 24 e 25/12/2026, numa lista só e em linguagem simples: `docs/PENDING_DECISIONS.md` (N, M, F, G, K, L, V, Q, P e S de `docs/DECISIONS.md`). As anteriores, até E6, ele já confirmou |

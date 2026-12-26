@@ -20,6 +20,8 @@
 - **Marcar todos presentes** não pergunta de quem já estava marcado.
 - **Academia suspensa:** a chamada aberta fica só para ver.
 - **"Pagou outro valor"** parava no alto da ficha para o dono.
+- **Aluno novo** demorava uns 35 segundos para sair quando uma página do menu não chegava (PR #69).
+- **Busca do Financeiro:** ao voltar no navegador, o campo podia ficar com um nome que a lista não usava (PR #69).
 - **Aluno novo sem resposta** não dizia por que os campos ficavam parados.
 - **Cópia da nuvem interrompida** não deixa mais um programa lendo o banco no Docker.
 
