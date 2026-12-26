@@ -438,7 +438,7 @@ describe("telefone com dígito a mais, que o banco aceita", () => {
     ["20999990001,00", "2099999000100"],
     ["Tel. 1: (20) 99999-0001", "120999990001"],
     ["(20) 89999-0001", "(20) 89999-0001"],
-    ["+55 (20) 3333-4444 (2)", "+55 (20) 33334-4442"],
+    ["+55 (20) 3333-4444 (2)", "(20) 33334-4442"],
     ["351 912 345 678", "351912345678"],
   ])("%s: a linha mostra o número que vai para a ficha", (cell, shown) => {
     const phone = normalizeImportPhone(cell);

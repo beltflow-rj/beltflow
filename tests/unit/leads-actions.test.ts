@@ -23,7 +23,7 @@ const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   rpcResult: { data: null as unknown, error: null as { message: string } | null },
   revalidated: [] as string[],
-  lead: { forMinor: false } as { forMinor: boolean } | null,
+  lead: { forMinor: false } as { forMinor: boolean; phone?: string } | null,
   sameStudents: [] as object[],
   guardianByEmail: null as object | null,
 }));
@@ -394,6 +394,23 @@ describe("convertLeadAction", () => {
         p_guardian_relationship: "mother",
         p_guardian_is_legal: true,
       }),
+    );
+  });
+
+  it("o telefone do interessado, gravado com o 55, vai como está gravado", async () => {
+    mocks.lead = { forMinor: true, phone: "5511977776666" };
+    mocks.rpcResult = { data: STUDENT, error: null };
+    await expect(
+      actions.convertLeadAction(
+        ACADEMY.slug,
+        LEAD,
+        idle,
+        form({ ...child, ...guardian, phone: "" }),
+      ),
+    ).rejects.toThrow("NEXT_REDIRECT");
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "convert_lead_to_student",
+      expect.objectContaining({ p_phone: "", p_guardian_phone: "5511977776666" }),
     );
   });
 

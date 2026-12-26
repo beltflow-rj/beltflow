@@ -53,8 +53,8 @@ describe("contatos do site", () => {
   });
 
   it("formata o número brasileiro e deixa os outros com +", () => {
-    expect(formatWhatsapp("5511912345678")).toBe("+55 (11) 91234-5678");
-    expect(formatWhatsapp("551133334444")).toBe("+55 (11) 3333-4444");
+    expect(formatWhatsapp("5511912345678")).toBe("(11) 91234-5678");
+    expect(formatWhatsapp("551133334444")).toBe("(11) 3333-4444");
     expect(formatWhatsapp("14155550100")).toBe("+14155550100");
   });
 

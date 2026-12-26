@@ -5,8 +5,11 @@ import { revalidatePath } from "next/cache";
 import { requireAcademy } from "@/lib/data/academies";
 import { instructorUpdatedAt } from "@/lib/data/instructors";
 import { repeatedSend } from "@/lib/data/repeated-send";
+import { getAcademySettings } from "@/lib/data/students";
 import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, sqlNullable, validationError } from "@/lib/forms";
+import { loadSection } from "@/lib/sections";
+import { keepBrazilCode } from "@/lib/students/domain";
 import { createClient } from "@/lib/supabase/server";
 import { uuidSchema } from "@/lib/validations/schemas";
 import { instructorSchema, settingsSchema } from "@/lib/validations/students";
@@ -21,12 +24,14 @@ export async function updateSettingsAction(
   const parsed = settingsSchema.safeParse(values);
   if (!parsed.success) return validationError(parsed.error, values);
   const d = parsed.data;
+  const saved = await loadSection(getAcademySettings(academy.id));
+  if (!saved.ok) return { status: "error", message: GENERIC_ERROR, values };
   const supabase = await createClient();
   const { error } = await supabase.rpc("update_academy_settings", {
     p_academy_id: academy.id,
     p_name: d.name,
     p_timezone: d.timezone,
-    p_phone: d.phone,
+    p_phone: keepBrazilCode(d.phone, saved.value.phone),
     p_city: d.city,
     p_state: d.state,
   });

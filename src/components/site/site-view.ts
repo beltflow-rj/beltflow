@@ -9,7 +9,7 @@ import {
   type Weekday,
 } from "@/lib/classes/domain";
 import { formatClassAudience } from "@/lib/classes/format";
-import { onlyDigits } from "@/lib/students/domain";
+import { formatPhoneBR, onlyDigits } from "@/lib/students/domain";
 
 // Dados e textos de exibição do site público da academia (/a/[slug]). Sem dependência de servidor;
 // testado em tests/unit/site-view.test.ts. Nada aqui fala de professor, número de alunos ou preço
@@ -68,12 +68,11 @@ export function whatsappHref(raw: string | null | undefined): string | null {
   return digits ? `https://wa.me/${digits}` : null;
 }
 
-/** "5511912345678" → "+55 (11) 91234-5678"; fora do padrão brasileiro, "+<dígitos>". */
+/** "5511912345678" → "(11) 91234-5678"; fora do padrão brasileiro, "+<dígitos>". */
 export function formatWhatsapp(raw: string | null | undefined): string | null {
   const digits = phoneDigits(raw);
   if (!digits) return null;
-  const br = /^55(\d{2})(\d{4,5})(\d{4})$/.exec(digits);
-  return br ? `+55 (${br[1]}) ${br[2]}-${br[3]}` : `+${digits}`;
+  return /^55\d{10,11}$/.test(digits) ? formatPhoneBR(digits) : `+${digits}`;
 }
 
 /** Usuário do Instagram sem "@" e sem URL; nulo quando não é um usuário válido. */

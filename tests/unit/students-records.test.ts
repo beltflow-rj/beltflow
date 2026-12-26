@@ -55,7 +55,7 @@ vi.mock("@/lib/data/students", () => {
     return value;
   };
   return {
-    getAcademySettings: async () => ({ timezone: "America/Sao_Paulo" }),
+    getAcademySettings: async () => ({ timezone: "America/Sao_Paulo", phone: "552133334444" }),
     findSameStudents: () => read(mocks.same),
     findGuardianByEmail: (_academy: string, email: string) => {
       mocks.ownerAskedFor.push(email);
@@ -80,6 +80,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 const actions = await import("@/features/students/actions");
+const { updateSettingsAction } = await import("@/features/academy/actions");
 const { repeatedRecordWarning } = await import("@/features/students/repeated-records");
 const { GENERIC_ERROR, translateDbError } = await import("@/lib/errors");
 const { initialActionState } = await import("@/lib/forms");
@@ -264,6 +265,16 @@ describe("editar aluno", () => {
     expect(rpcs()).toEqual(["update_student"]);
   });
 
+  it("o telefone gravado com o 55 aparece sem ele, e salvar não muda o gravado", async () => {
+    mocks.version = { updatedAt: READ_AT, belt: null, degree: null, phone: "5521988887777" };
+    await expect(update(READ_AT, { phone: "(21) 98888-7777" })).rejects.toThrow("NEXT_REDIRECT");
+    await expect(update(READ_AT, { phone: "(21) 97777-6666" })).rejects.toThrow("NEXT_REDIRECT");
+    expect(mocks.rpcCalls.map(([, args]) => args.p_phone)).toEqual([
+      "5521988887777",
+      "21977776666",
+    ]);
+  });
+
   it.each([
     ["mudou depois que a tela abriu", READ_AT],
     ["tela de antes desta versão, sem a data", null],
@@ -369,6 +380,9 @@ describe("cadastrar e vincular responsável: a resposta diz quem ficou vinculado
     expect(both).toContain("já era de Rui Lima (fictício)");
     expect(both).toContain("O nome e o telefone digitados não foram salvos.");
     expect(both).toContain("Se for outra pessoa, desvincule");
+    // O mesmo número, gravado com o 55: nada se perdeu.
+    const same = await create(links([]), links([linked({ phone: "5521999990000" })]));
+    expect(same.message).not.toContain("não foi salvo");
     const phone = (await create(links([]), links([linked({ phone: "21888880000" })]))).message!;
     expect(phone).toContain("O telefone digitado não foi salvo.");
     expect(phone).toContain("A ficha continua com (21) 88888-0000");
@@ -477,6 +491,15 @@ describe("cadastrar e vincular responsável: a resposta diz quem ficou vinculado
   });
 });
 
+describe("configurações da academia", () => {
+  it("o telefone gravado com o 55 aparece sem ele, e salvar não muda o gravado", async () => {
+    const values = { name: "Demo", timezone: "America/Sao_Paulo", city: "", state: "" };
+    for (const phone of ["(21) 3333-4444", "(21) 3333-5555"])
+      await updateSettingsAction(ACADEMY.slug, initialActionState, form({ ...values, phone }));
+    expect(mocks.rpcCalls.map(([, args]) => args.p_phone)).toEqual(["552133334444", "2133335555"]);
+  });
+});
+
 describe("editar responsável", () => {
   const FIELDS = { fullName: "Paula Lima (fictícia)", email: "paula@beltflow.test", phone: "" };
   /** A ficha que a tela mostrou ao abrir. */
@@ -516,6 +539,20 @@ describe("editar responsável", () => {
     await expect(save(`${back}&next=//evil.example.com`)).rejects.toThrow(
       new RegExp(`NEXT_REDIRECT /app/${ACADEMY.slug}/students$`),
     );
+  });
+
+  it("o telefone gravado com o 55 aparece sem ele, e salvar não muda o gravado", async () => {
+    const opened = record({ id: GUARDIAN, phone: "5521988887777" });
+    mocks.guardian = opened;
+    const typed = { phone: "(21) 98888-7777" };
+    await expect(update(typed, guardianVersion(opened))).rejects.toThrow("NEXT_REDIRECT");
+    // A resposta se perdeu, e a pessoa mandou de novo: a ficha já está como foi digitada.
+    mocks.guardian = { ...opened, fullName: FIELDS.fullName };
+    await expect(update(typed, guardianVersion(opened))).rejects.toThrow("NEXT_REDIRECT");
+    expect(mocks.rpcCalls.map(([, args]) => args.p_phone)).toEqual([
+      "5521988887777",
+      "5521988887777",
+    ]);
   });
 
   // "Não quer mensagens" e o acesso ao portal ficam na mesma tela e mudam só a data da ficha.

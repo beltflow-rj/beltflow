@@ -345,7 +345,7 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
       Igor: await shownGuardian(importRow(preview, 10)),
     };
     expect(shown.Davi).toBe(`Carla Prado (pai), (20) 99999-0001, ${family}`);
-    expect(shown.Neto).toBe(`Ficha Menor (avó ou avô), +55 (20) 91111-0002, ${record}`);
+    expect(shown.Neto).toBe(`Ficha Menor (avó ou avô), (20) 91111-0002, ${record}`);
     expect(shown.Igor).toBe("Ivo Nunes (pai), (20) 99999-0006");
 
     // O arquivo diz o motivo com a linha, e nada do responsável.

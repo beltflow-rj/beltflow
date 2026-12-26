@@ -437,17 +437,27 @@ export async function getStudentPhoto(academyId: string, studentId: string): Pro
 export async function getStudentVersion(
   academyId: string,
   studentId: string,
-): Promise<{ updatedAt: string; belt: BeltColor | null; degree: number | null } | null> {
+): Promise<{
+  updatedAt: string;
+  belt: BeltColor | null;
+  degree: number | null;
+  phone: string | null;
+} | null> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("students")
-    .select("updated_at, declared_belt, declared_degree")
+    .select("updated_at, declared_belt, declared_degree, phone")
     .eq("academy_id", academyId)
     .eq("id", studentId)
     .maybeSingle();
   if (error) throw new Error(STUDENT_LOAD_ERROR);
   return data
-    ? { updatedAt: data.updated_at, belt: data.declared_belt, degree: data.declared_degree }
+    ? {
+        updatedAt: data.updated_at,
+        belt: data.declared_belt,
+        degree: data.declared_degree,
+        phone: data.phone,
+      }
     : null;
 }
 

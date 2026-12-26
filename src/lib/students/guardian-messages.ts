@@ -1,4 +1,4 @@
-import { formatPhoneBR, nameKey } from "./domain";
+import { formatPhoneBR, nameKey, withBrazilCode } from "./domain";
 
 // Quem ficou vinculado, na resposta de "Cadastrar e vincular". O banco usa a ficha que a academia já
 // tem com o mesmo e-mail e não repete o responsável que o aluno já tem com o mesmo nome. Nos dois
@@ -37,7 +37,11 @@ export function lostFields(
 ): ("nome" | "telefone")[] {
   const lost: ("nome" | "telefone")[] = [];
   if (nameKey(typed.fullName) !== nameKey(record.fullName)) lost.push("nome");
-  if (typed.phone !== "" && record.phone !== null && typed.phone !== record.phone)
+  if (
+    typed.phone !== "" &&
+    record.phone !== null &&
+    withBrazilCode(typed.phone) !== withBrazilCode(record.phone)
+  )
     lost.push("telefone");
   return lost;
 }

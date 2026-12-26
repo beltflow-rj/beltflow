@@ -811,7 +811,7 @@ describe("e-mail repetido na planilha", () => {
       "Estes responsáveis da planilha usam o e-mail de outro e não entram:",
     );
     for (const line of [2, 3])
-      expect(rowText(html, line)).toContain("+55 (21) 97777-0003, familia@exemplo.test");
+      expect(rowText(html, line)).toContain("(21) 97777-0003, familia@exemplo.test");
   });
 
   it("a mesma pessoa com outro telefone: só a linha avisa", () => {

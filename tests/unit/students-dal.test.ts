@@ -185,6 +185,7 @@ describe("a ficha como está agora", () => {
       updatedAt: studentRow.updated_at,
       belt: "grey",
       degree: 5,
+      phone: studentRow.phone,
     });
   });
 
