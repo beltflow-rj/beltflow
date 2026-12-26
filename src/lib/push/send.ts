@@ -39,6 +39,9 @@ export function retryAfterSeconds(headers: Headers, now = Date.now()): number | 
   return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
 }
 
+/** Todo aviso sai com o mesmo tamanho. O maior de hoje tem uns 400 bytes. */
+const PAD_TO = 1024;
+
 export type PushTarget = PushKeys & { endpoint: string };
 export type PushMessage = {
   payload: string;
@@ -59,7 +62,7 @@ export async function sendPush(
   if (!url) return refused;
   let body: Buffer;
   try {
-    body = encryptPush(message.payload, target);
+    body = encryptPush(message.payload, target, { padTo: PAD_TO });
   } catch (error) {
     if (error instanceof RangeError) return { ...refused, outcome: "failed" };
     // A chave do aparelho não serve: nenhum aviso chegaria nele.

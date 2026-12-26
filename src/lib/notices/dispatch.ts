@@ -1,10 +1,8 @@
-import { createHash } from "node:crypto";
-
 import { noticePath, noticeText } from "@/lib/notices/domain";
 import type { EmailProvider } from "@/lib/notices/email";
 import type { NoticeDelivery, NoticeGateway, NoticeReport } from "@/lib/notices/gateway";
 import { sendPush, type SendResult } from "@/lib/push/send";
-import type { Vapid } from "@/lib/push/vapid";
+import { pushTopic, type Vapid } from "@/lib/push/vapid";
 
 // Uma rodada do envio: pega um lote pequeno, manda, conta ao banco o que houve e pega outro, até acabar ou até o tempo. O
 // banco já decidiu quem recebe; aqui só se escreve o texto e se manda.
@@ -85,7 +83,7 @@ async function deliver(d: NoticeDelivery, options: DispatchOptions): Promise<Not
   const message = {
     payload: JSON.stringify({ title: d.academy_name, body: `${body} ${action}`, url: path, tag }),
     ttl: d.ttl,
-    topic: createHash("sha256").update(tag).digest("base64url").slice(0, 32),
+    topic: pushTopic(vapid, [d.user_id, tag, d.today].join(" ")),
   };
   const results = await Promise.all(
     d.devices.map((device) => sendPush(device, message, vapid, { fetch: options.fetch })),

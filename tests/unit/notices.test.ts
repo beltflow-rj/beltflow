@@ -1,4 +1,4 @@
-import { createECDH, randomUUID } from "node:crypto";
+import { createECDH, createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -230,7 +230,34 @@ describe("a rodada", () => {
       tag: "aviso-a:student_message",
     });
     expect(service.received[0]?.headers.topic).toMatch(/^[\w-]{32}$/);
+    expect(service.received[0]?.headers.topic).not.toBe(
+      createHash("sha256").update("aviso-a:student_message").digest("base64url").slice(0, 32),
+    );
     expect(reports).toEqual([{ id: d.id, outcome: "sent", gone: [], retryAfter: null }]);
+  });
+
+  it("o serviço vê o mesmo tamanho em todo aviso, e o Topic não diz o assunto, a pessoa nem o dia", async () => {
+    const service = await fakePushService();
+    closers.push(service.close);
+    const devices = [
+      { id: randomUUID(), endpoint: "https://fcm.googleapis.com/a", ...fakePhone().keys },
+    ];
+    const user = { user_id: randomUUID(), devices };
+    const all = NOTICE_KINDS.map((kind) =>
+      delivery({ ...user, kind, on_date: "2027-01-20", student_id: randomUUID() }),
+    );
+    const same = delivery({ ...user, kind: "graduation" });
+    const again = { ...same, id: randomUUID() };
+    const others = [
+      { ...same, user_id: randomUUID() },
+      { ...same, today: "2027-01-19" },
+    ];
+    for (const d of [...all, same, again, ...others])
+      await dispatchNotices({ ...base, gateway: gateway([[d]]).fake, fetch: service.fetch });
+    expect(new Set(service.received.map((r) => r.body.length))).toEqual(new Set([1127]));
+    const topics = service.received.map((r) => r.headers.topic);
+    expect(topics.at(-4)).toBe(topics.at(-3));
+    expect(new Set(topics).size).toBe(topics.length - 1);
   });
 
   it("conta ao banco os aparelhos que não existem mais, e o aviso saiu se chegou em um", async () => {
