@@ -61,7 +61,7 @@ export default async function EmailLinkPage({ searchParams }: PageProps<"/email-
             }}
           />
         ) : null}
-        {installDevice((await headers()).get("user-agent")).startsWith("iphone") ? (
+        {["iphone", "ipad"].includes(installDevice((await headers()).get("user-agent")).device) ? (
           // No iPhone, o link abre no Safari, e o aplicativo instalado tem a própria sessão (Sprint 20a).
           <p className="text-muted-foreground text-sm text-pretty">
             Usa o ícone da academia na tela do celular? Termine aqui, volte a ele e entre com o seu

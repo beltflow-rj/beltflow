@@ -1,11 +1,11 @@
 "use client";
 
 import { CircleCheck, Download, Link2 } from "lucide-react";
-import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useState, useSyncExternalStore } from "react";
 
 import { CopyButton } from "@/components/copy-button";
 import { Button, buttonVariants } from "@/components/ui/button";
-import type { InstallDevice } from "@/lib/app-look/domain";
+import { type InstallDevice, installDevice } from "@/lib/app-look/domain";
 import { cn } from "@/lib/utils";
 
 import { isInstalledApp } from "./installed-app";
@@ -44,11 +44,10 @@ const TABS: { key: Tab; label: string }[] = [
   { key: "android", label: "Android" },
   { key: "computer", label: "Computador" },
 ];
-const TAB_OF: Record<InstallDevice, Tab> = {
+const TAB_OF: Record<InstallDevice["device"], Tab> = {
   iphone: "iphone",
-  "iphone-other": "iphone",
+  ipad: "iphone",
   android: "android",
-  "inside-app": "android",
   computer: "computer",
 };
 
@@ -200,17 +199,12 @@ export function InstallGuide({
     () => /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1,
     () => false,
   );
-  const device = tablet ? "iphone" : fromServer;
+  const { device, inside, otherBrowser } = tablet
+    ? installDevice(navigator.userAgent, { touchMac: true })
+    : fromServer;
   const [chosen, setChosen] = useState<Tab | null>(null);
   const tab = chosen ?? TAB_OF[device];
-  const [insideIphone, setInsideIphone] = useState(false);
-  useEffect(() => {
-    // Dentro do Instagram e parecidos, os passos de depois mudam entre iPhone e Android.
-    if (fromServer === "inside-app" && /iPhone|iPad/.test(navigator.userAgent)) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setInsideIphone(true);
-    }
-  }, [fromServer]);
+  const browser = device === "android" ? "Chrome" : "Safari";
 
   if (opened || justInstalled)
     return (
@@ -258,17 +252,18 @@ export function InstallGuide({
         ))}
       </div>
 
-      {device === "inside-app" && !chosen ? (
+      {/* Em qualquer aba: dali não dá para instalar, seja qual for o passo que a pessoa esteja lendo. */}
+      {inside ? (
         <WrongPlace
-          title={`Abra no ${insideIphone ? "Safari" : "Chrome"} primeiro`}
-          text={`Você abriu o link dentro de outro aplicativo, e daqui o celular não deixa instalar. Copie o link e cole no ${insideIphone ? "Safari" : "Chrome"}.`}
+          title={`Abra no ${browser} primeiro`}
+          text={`Você abriu o link dentro de outro aplicativo, e daqui não dá para instalar. Copie o link e cole no ${browser}.`}
           url={url}
         />
       ) : null}
 
       {tab === "iphone" ? (
         <>
-          {device === "iphone-other" ? (
+          {otherBrowser && !inside ? (
             <WrongPlace
               title="No Safari é mais fácil"
               text="Os passos abaixo são do Safari, o navegador que vem no iPhone. Copie o link e cole nele."

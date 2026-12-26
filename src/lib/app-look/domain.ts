@@ -97,22 +97,39 @@ export function buildAppManifest({
   };
 }
 
-/** O jeito de instalar em cada aparelho, pelo navegador que abriu a página. */
-export type InstallDevice = "iphone" | "iphone-other" | "android" | "inside-app" | "computer";
+/** De onde a pessoa abriu a página, pelo navegador: o aparelho decide os passos, e o resto, o que dizer antes deles. */
+export type InstallDevice = {
+  device: "iphone" | "ipad" | "android" | "computer";
+  /** Dentro de outro aplicativo (Instagram, WhatsApp, Facebook): dali não dá para instalar. */
+  inside: boolean;
+  /** iPhone ou iPad, num navegador que não é o Safari. */
+  otherBrowser: boolean;
+};
 
-/** Navegadores que vivem dentro de outro aplicativo (Instagram, Facebook): neles não dá para instalar. */
-const INSIDE_APP = /Instagram|FBAN|FBAV|FB_IAB|WhatsApp|Line\/|; wv\)/;
+const INSIDE_APP =
+  /Instagram|FBAN|FBAV|FB_IAB|WhatsApp|Line\/|LinkedInApp|Snapchat|musical_ly|BytedanceWebview|; wv\)/;
+const OTHER_ON_APPLE = /CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|DuckDuckGo|GSA\/|Brave/;
 
-export function installDevice(userAgent: string | null | undefined): InstallDevice {
+/** `touchMac`: o iPad se apresenta como um Mac, e só o toque na tela, visto no navegador, diz que não é. */
+export function installDevice(
+  userAgent: string | null | undefined,
+  { touchMac = false } = {},
+): InstallDevice {
   const ua = userAgent ?? "";
-  if (/iPhone|iPad|iPod/.test(ua)) {
-    if (INSIDE_APP.test(ua)) return "inside-app";
-    return /CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|DuckDuckGo|GSA\/|Brave/.test(ua) || !/Safari\//.test(ua)
-      ? "iphone-other"
-      : "iphone";
-  }
-  if (/Android/.test(ua)) return INSIDE_APP.test(ua) ? "inside-app" : "android";
-  return "computer";
+  const inside = INSIDE_APP.test(ua);
+  const mac = /Macintosh/.test(ua);
+  const device = /iPhone|iPod/.test(ua)
+    ? "iphone"
+    : // Nenhum desses aplicativos abre links num Mac.
+      /iPad/.test(ua) || (mac && (touchMac || inside))
+      ? "ipad"
+      : /Android/.test(ua)
+        ? "android"
+        : "computer";
+  if (device !== "iphone" && device !== "ipad") return { device, inside, otherBrowser: false };
+  const otherBrowser = OTHER_ON_APPLE.test(ua);
+  // Todo navegador do iPhone diz "Safari"; a janela dentro de um aplicativo, não.
+  return { device, inside: inside || (!otherBrowser && !/Safari\//.test(ua)), otherBrowser };
 }
 
 /** A mensagem que o mestre cola no grupo. O texto cabe numa tela, e o link fica sozinho no fim, para virar toque. */

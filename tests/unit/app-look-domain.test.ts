@@ -87,18 +87,43 @@ describe("o manifest de cada academia", () => {
 });
 
 describe("o aparelho de quem abriu", () => {
+  const [inside, otherBrowser] = [true, true];
   it.each([
-    ["iphone", "iphone"],
-    ["iphoneChrome", "iphone-other"],
-    ["iphoneInstagram", "inside-app"],
-    ["android", "android"],
-    ["androidInside", "inside-app"],
-    ["mac", "computer"],
-    ["windows", "computer"],
-  ] as const)("%s: %s", (ua, device) => expect(installDevice(UA[ua])).toBe(device));
+    ["iphone", { device: "iphone" }],
+    ["iphoneChrome", { device: "iphone", otherBrowser }],
+    ["iphoneInstagram", { device: "iphone", inside }],
+    ["android", { device: "android" }],
+    ["androidInside", { device: "android", inside }],
+    ["mac", { device: "computer" }],
+    ["windows", { device: "computer" }],
+  ] as const)("%s: %o", (ua, seen) =>
+    expect(installDevice(UA[ua])).toEqual({ inside: false, otherBrowser: false, ...seen }),
+  );
+
+  it("dentro de outro aplicativo, o aparelho continua sendo o dele", () => {
+    const apps = ["Instagram 390.0", "[FBAN/FBIOS;FBAV/480.0]", "WhatsApp/2.25", "LinkedInApp"];
+    for (const app of apps) {
+      expect(installDevice(`${UA.iphone} ${app}`), app).toMatchObject({ device: "iphone", inside });
+      expect(installDevice(`${UA.android} ${app}`)).toMatchObject({ device: "android", inside });
+      // O iPad se apresenta como Mac, também lá dentro.
+      expect(installDevice(`${UA.mac} ${app}`)).toMatchObject({ device: "ipad", inside });
+    }
+    // A janela que não se identifica: no iPhone, só o navegador de verdade diz Safari.
+    const bare = UA.iphone.replace(/ Version.*$/, " Mobile/15E148");
+    expect(installDevice(bare)).toMatchObject({ device: "iphone", inside });
+  });
+
+  it("iPad: pelo nome antigo ou, com cara de Mac, pelo toque na tela", () => {
+    const old = UA.iphone.replace("iPhone; CPU iPhone OS", "iPad; CPU OS");
+    expect(installDevice(old)).toEqual({ device: "ipad", inside: false, otherBrowser: false });
+    const touch = (ua: string) => installDevice(ua, { touchMac: true });
+    expect(touch(UA.mac)).toEqual({ device: "ipad", inside: false, otherBrowser: false });
+    expect(touch(UA.mac.replace("Version/26.0", "CriOS/140.0"))).toMatchObject({ otherBrowser });
+    expect(touch(UA.windows).device).toBe("computer");
+  });
 
   it("sem user-agent: computador, e não navegador da Apple", () => {
-    expect(installDevice(null)).toBe("computer");
+    expect(installDevice(null).device).toBe("computer");
     expect(isAppleBrowser(undefined)).toBe(false);
   });
 
