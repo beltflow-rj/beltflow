@@ -550,6 +550,7 @@ const endedSchema = z.object({
   cancelled: z.number(),
   open: z.number(),
   open_cents: z.number(),
+  paid_cents: z.number(),
 });
 
 /**
@@ -580,7 +581,8 @@ export async function cancelAcademySubscriptionAction(
     cancelled,
     open,
     open_cents: cents,
-  } = ended.success ? ended.data : { cancelled: 0, open: 0, open_cents: 0 };
+    paid_cents: paid,
+  } = ended.success ? ended.data : { cancelled: 0, open: 0, open_cents: 0, paid_cents: 0 };
   const n = (count: number) => (count === 1 ? "1 fatura" : `${count} faturas`);
   return {
     status: "success",
@@ -593,6 +595,11 @@ export async function cancelAcademySubscriptionAction(
         : []),
       ...(open > 0
         ? [`${open === 1 ? "Fica" : "Ficam"} ${n(open)} em aberto: ${formatBRL(cents)}.`]
+        : []),
+      ...(paid > 0
+        ? [
+            `Esta academia pagou ${formatBRL(paid)} durante o teste: combine a devolução com o dono.`,
+          ]
         : []),
     ].join(" "),
   };

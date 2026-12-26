@@ -1,4 +1,4 @@
-// Sprint 21c: a fatura automática, a personalização e os e-mails de cobrança (20270101003100 a 20270101003300, S1700 a S1776).
+// Sprint 21c: a fatura automática, a personalização e os e-mails de cobrança (20270101003100 a 20270101003300, S1700 a S1784).
 import { replaceInFunction } from "../lib/sabotage.mjs";
 
 export const sprint = "21c-faturas";
@@ -18,7 +18,7 @@ const inRun = inside("private.run_platform_invoices(timestamptz)");
 const inStatus = inside("public.platform_invoice_run_status()");
 const inAdd = inside("public.add_platform_customization(uuid)");
 const inRemoveDoor = inside("public.remove_platform_customization(uuid, text)");
-const inOutlook = inside("private.platform_invoice_outlook(date, uuid, integer)");
+const inOutlook = inside("private.platform_invoice_outlook(date, uuid, integer, date)");
 const inState = inside("private.invoice_run_state()");
 const inEnd = inside("public.cancel_academy_subscription(uuid, text, boolean)");
 const inCancelUnpaid = inside("private.platform_cancel_unpaid(uuid, text)");
@@ -213,10 +213,15 @@ export const sabotages = [
   inOutlook(
     "S1702",
     "gera com 2 dias de aviso",
-    "p_today + 3 then 'short'",
-    "p_today + 2 then 'short'",
+    "p_run_day, p_today) + 3 then 'short'",
+    "p_run_day, p_today) + 2 then 'short'",
   ),
-  inOutlook("S1706", "a fatura sai com 6 dias", "p_today + 7 then 'now'", "p_today + 6 then 'now'"),
+  inOutlook(
+    "S1706",
+    "a fatura sai com 6 dias",
+    "p_run_day, p_today) + 7 then 'now'",
+    "p_run_day, p_today) + 6 then 'now'",
+  ),
   inOutlook(
     "S1755",
     "o mês passado esquecido some do alerta",
@@ -376,5 +381,54 @@ export const sabotages = [
     "as 24 horas recomeçam a cada recusa",
     "coalesce(e.retry_since, e.claimed_at)",
     "now()",
+  ),
+  // A próxima rodada, antes e depois das 5h.
+  inside("private.platform_next_run_day()")(
+    "S1777",
+    "depois das 5h, conta com a rodada que já passou",
+    "then 0 else 1 end",
+    "then 0 else 0 end",
+  ),
+  inside("private.platform_next_run_day()")(
+    "S1778",
+    "às 5h em ponto ainda espera a de hoje",
+    "< '05:00'",
+    "<= '05:00'",
+  ),
+  inside("public.platform_missing_invoices()")(
+    "S1779",
+    "o alerta de 3 dias só aparece no dia seguinte",
+    "null, null, private.platform_next_run_day()",
+    "null, null, null",
+  ),
+  inside("public.platform_due_day_outlook(uuid)")(
+    "S1780",
+    "a tela promete o que a rodada não gera",
+    "v_run date := private.platform_next_run_day();",
+    "v_run date := v_today;",
+  ),
+  inside("public.set_subscription_terms(uuid, integer, integer, text, boolean)")(
+    "S1781",
+    "manter o mês não vê a próxima rodada",
+    "p_due_day, private.platform_next_run_day())",
+    "p_due_day)",
+  ),
+  inEnd(
+    "S1782",
+    "o que foi pago no teste não fica no registro",
+    "if v_paid > 0 then",
+    "if false then",
+  ),
+  inside("public.platform_next_invoice_run(date)")(
+    "S1783",
+    "o teste que vai longe some da prévia",
+    "where t.stored_status = any ('{trial,active}'::text[])",
+    "where false",
+  ),
+  inside("public.platform_next_invoice_run(date)")(
+    "S1784",
+    "a academia sem assinatura some da prévia",
+    "where s.academy_id is null or",
+    "where",
   ),
 ];

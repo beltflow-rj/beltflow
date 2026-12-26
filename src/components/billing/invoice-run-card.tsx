@@ -61,8 +61,8 @@ export function InvoiceRunCard({
             {list.length === 1 ? "1 fatura não saiu" : `${list.length} faturas não saíram`}
           </h3>
           <p className="text-pretty">
-            A rotina não cobra sozinha quando o vencimento já passou ou está a menos de 3 dias. Se
-            for para cobrar, abra a academia e gere a fatura do mês.
+            A rotina não cobra sozinha quando o vencimento já passou ou quando, na próxima rodada,
+            faltariam menos de 3 dias. Se for para cobrar, abra a academia e gere a fatura do mês.
           </p>
           <ul className="grid">
             {list.map((m) => (

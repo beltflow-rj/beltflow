@@ -852,7 +852,10 @@ describe("Sprint 21c: personalização e e-mails de cobrança", () => {
 
 describe("Sprint 21c: encerrar e mudar o vencimento", () => {
   it("encerrar manda a escolha e diz o que o banco fez", async () => {
-    mocks.rpcResult = { data: { cancelled: 1, open: 2, open_cents: 15980 }, error: null };
+    mocks.rpcResult = {
+      data: { cancelled: 1, open: 2, open_cents: 15980, paid_cents: 1000 },
+      error: null,
+    };
     const kept = await actions.cancelAcademySubscriptionAction(
       ACADEMY.slug,
       idle,
@@ -864,7 +867,7 @@ describe("Sprint 21c: encerrar e mudar o vencimento", () => {
       p_cancel_unpaid: false,
     });
     expect(kept.message).toBe(
-      "Contrato encerrado: a academia está somente leitura. 1 fatura sem pagamento foi cancelada. Ficam 2 faturas em aberto: R$ 159,80.",
+      "Contrato encerrado: a academia está somente leitura. 1 fatura sem pagamento foi cancelada. Ficam 2 faturas em aberto: R$ 159,80. Esta academia pagou R$ 10,00 durante o teste: combine a devolução com o dono.",
     );
     await actions.cancelAcademySubscriptionAction(
       ACADEMY.slug,

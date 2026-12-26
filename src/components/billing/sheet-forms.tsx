@@ -815,12 +815,14 @@ export function TermsForm({
               depois de salvar.
             </p>
           ) : null}
-          {changed && chosen && effect?.missing ? (
+          {chosen && effect?.missing ? (
             <SheetWarning>
               {effect.missing}{" "}
-              {chosen.keptDueOn
-                ? "Dá para manter o dia antigo só nesse mês:"
-                : "Ela já estava fora do prazo. Depois de salvar, gere pelo botão se for para cobrar."}
+              {!changed
+                ? "Se for para cobrar, gere pelo botão."
+                : chosen.keptDueOn
+                  ? "Dá para manter o dia antigo só nesse mês:"
+                  : "Ela já estava fora do prazo. Depois de salvar, gere pelo botão se for para cobrar."}
             </SheetWarning>
           ) : null}
           {changed && chosen?.missingPeriod && chosen.keptDueOn ? (

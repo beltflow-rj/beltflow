@@ -598,7 +598,7 @@ export type MissingInvoice = {
 export function missingInvoiceText({ period, dueOn, reason }: MissingInvoice): string {
   return reason === "past"
     ? `${formatPeriod(period)}: o vencimento, ${formatBillingDate(dueOn)}, já passou`
-    : `${formatPeriod(period)}: vence em ${formatBillingDate(dueOn)}, em menos de 3 dias`;
+    : `${formatPeriod(period)}: vence em ${formatBillingDate(dueOn)}, perto demais para a rotina gerar`;
 }
 
 /** A página da academia, com o mês já escolhido em "Gerar fatura". */
@@ -621,6 +621,8 @@ export type EndingInvoices = {
   unpaid: { count: number; cents: number };
   /** Pagas em parte: nunca são canceladas junto. */
   partial: { count: number; openCents: number; paidCents: number };
+  /** Tudo o que já entrou, também nas faturas pagas inteiras. */
+  paidCents: number;
 };
 
 /** O que acontece com as faturas se o contrato for encerrado agora (o banco confere de novo). */
@@ -631,6 +633,7 @@ export function endingInvoices(
 ): EndingInvoices {
   const unpaid = invoices.filter((i) => i.status === "open");
   const partial = invoices.filter((i) => i.status === "partial");
+  const live = invoices.filter((i) => i.status !== "cancelled");
   const sum = (list: typeof unpaid, of: (i: (typeof unpaid)[number]) => number) =>
     list.reduce((total, i) => total + of(i), 0);
   return {
@@ -644,6 +647,7 @@ export function endingInvoices(
       openCents: sum(partial, (i) => i.amountCents - i.paidCents),
       paidCents: sum(partial, (i) => i.paidCents),
     },
+    paidCents: sum(live, (i) => i.paidCents),
   };
 }
 
@@ -666,11 +670,19 @@ export function endingInvoicesText(e: EndingInvoices, cancelUnpaid: boolean): st
         `${e.unpaid.count === 1 ? "Fica" : "Ficam"} ${n(e.unpaid.count)} em aberto, sem pagamento: ${total}.`,
       );
   }
-  if (e.partial.count > 0)
+  if (e.partial.count > 0 && e.inTrial)
+    out.push(
+      `${n(e.partial.count)} com pagamento em parte não ${e.partial.count === 1 ? "é cancelada" : "são canceladas"}: ${formatBRL(e.partial.openCents)} em aberto.`,
+    );
+  else if (e.partial.count > 0)
     out.push(
       `${n(e.partial.count)} com pagamento em parte não ${e.partial.count === 1 ? "é cancelada" : "são canceladas"}: ${formatBRL(e.partial.paidCents)} já ${e.partial.count === 1 ? "pagos" : "pagos no total"}, ${formatBRL(e.partial.openCents)} em aberto. Combine com o dono o que fazer.`,
     );
   if (out.length === 0) out.push("Não há fatura em aberto.");
+  if (e.inTrial && e.paidCents > 0)
+    out.push(
+      `Esta academia pagou ${formatBRL(e.paidCents)} durante o teste. O app não devolve dinheiro: combine a devolução com o dono.`,
+    );
   return out;
 }
 
@@ -710,6 +722,7 @@ export const SUBSCRIPTION_EVENT_KINDS = [
   "payment_voided",
   "extra_added",
   "extra_removed",
+  "trial_payment",
   "invoice_emails_set",
 ] as const;
 export type SubscriptionEventKind = (typeof SUBSCRIPTION_EVENT_KINDS)[number];
@@ -725,6 +738,7 @@ export const SUBSCRIPTION_EVENT_LABELS: Record<SubscriptionEventKind, string> = 
   payment_voided: "Cancelou pagamento",
   extra_added: "Lançou a personalização",
   extra_removed: "Retirou a personalização",
+  trial_payment: "Pagou durante o teste e desistiu",
   invoice_emails_set: "Mudou os e-mails de cobrança",
 };
 
@@ -1015,7 +1029,10 @@ export function describeEventValue(
   if (isSubscriptionStatus(v)) return SUBSCRIPTION_STATUS_LABELS[v];
   const period = (ym: string) => formatPeriod(`${ym}-01`);
   if (/^\d{4}-\d{2}$/.test(v)) return `fatura de ${period(v)}`;
-  if ((kind === "payment_recorded" || kind === "payment_voided") && /^\d+$/.test(v)) {
+  if (
+    (kind === "payment_recorded" || kind === "payment_voided" || kind === "trial_payment") &&
+    /^\d+$/.test(v)
+  ) {
     return formatBRL(Number(v));
   }
   return v

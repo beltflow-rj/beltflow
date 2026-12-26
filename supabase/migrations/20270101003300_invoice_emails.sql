@@ -51,7 +51,7 @@ revoke all on public.platform_invoice_emails from public, anon, authenticated, s
 alter table public.platform_subscription_events drop constraint platform_subscription_events_kind;
 alter table public.platform_subscription_events add constraint platform_subscription_events_kind check (kind in (
   'status_change', 'plan_change', 'trial_extended', 'discount_set', 'terms_changed', 'invoice_generated',
-  'invoice_cancelled', 'payment_recorded', 'payment_voided', 'extra_added', 'extra_removed', 'invoice_emails_set'));
+  'invoice_cancelled', 'payment_recorded', 'payment_voided', 'extra_added', 'extra_removed', 'trial_payment', 'invoice_emails_set'));
 
 -- Quem recebe o quê, agora.
 create function private.platform_invoice_email_candidates(p_now timestamptz)

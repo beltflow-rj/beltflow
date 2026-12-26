@@ -32,9 +32,10 @@ Plano: `docs/sprints/SPRINT_21_PLAN.md` (itens 7, 8 e 12; VP1 a VP8). Migrations
 | O vencimento já passou, ou está a menos de 3 dias | No alerta "N faturas não saíram", com a academia, o mês, o motivo e o caminho para gerar. Vale para o mês anterior, este e o próximo |
 | Há fatura cancelada naquele mês | Na prévia da próxima rodada. Quem cancelou já decidiu, e o alerta não insiste |
 
+- **Os 3 dias contam da próxima rodada, e não de agora.** Depois das 5h, a de hoje já passou: quem vence em 3 dias não sai mais, porque amanhã faltarão 2. O alerta, a prévia, a tela do vencimento e a gravação usam o mesmo dia (`private.platform_next_run_day`). O piloto encerrado ou a academia reativada a 3 dias do vencimento aparecem no alerta na hora.
 - **O teste que acaba** sai sempre com 7 dias: o de 14 dias tem folga de sobra. O teste criado ou estendido com menos de 3 dias pela frente cai no alerta.
-- **Antes de ligar:** `select * from public.platform_next_invoice_run();` mostra o que a próxima rodada faria, academia por academia, com a mesma regra.
-- **Mudar o dia do vencimento:** a folha mostra a próxima fatura do dia escolhido e se algum mês ficaria sem. Nesse caso, vem marcada para gerar já a fatura daquele mês com o dia antigo. Desmarcada, o mês vai para o alerta.
+- **Antes de ligar:** `select * from public.platform_next_invoice_run();` mostra o que a próxima rodada faria, com a mesma regra. Toda academia aparece, com o motivo: também a que está em teste, em piloto, suspensa, encerrada ou sem assinatura.
+- **Mudar o dia do vencimento:** a folha mostra a próxima fatura do dia escolhido e se algum mês ficaria sem. Nesse caso, vem marcada para gerar já a fatura daquele mês com o dia antigo, que vale pela data de hoje, porque ela sai na hora. Desmarcada, o mês vai para o alerta.
 
 **Encerrar:**
 
@@ -42,6 +43,8 @@ Plano: `docs/sprints/SPRINT_21_PLAN.md` (itens 7, 8 e 12; VP1 a VP8). Migrations
 |---|---|---|
 | Com o teste valendo, até o último dia, também se estiver suspensa | São canceladas na mesma transação, com o motivo "Desistiu durante o teste" e a personalização junto | Ficam, e a tela avisa para combinar com o dono |
 | Depois do teste | Ficam, e a tela diz quantas e quanto. A equipe pode marcar para cancelar | Ficam |
+
+**Pagou durante o teste e desistiu:** o app não devolve dinheiro. A confirmação diz quanto entrou e manda combinar a devolução com o dono, e o valor fica no registro da assinatura ("Pagou durante o teste e desistiu").
 
 **Voltar ao piloto com o teste valendo** também cancela as sem pagamento. Com pagamento, ou depois do teste, continua recusado.
 
@@ -116,7 +119,7 @@ Onde o plano deixava dúvida e mexia em dinheiro, vale o mais seguro para o dono
 
 ## 6. Testes
 
-- pgTAP `80_platform_invoices.sql` (259), mais as linhas novas em `40`, `41`, `48`, `49`, `57`, `59`, `64` e `77`. Sabotagens S1700 a S1776 (grupo `21c-faturas`).
+- pgTAP `80_platform_invoices.sql` (275), mais as linhas novas em `40`, `41`, `48`, `49`, `57`, `59`, `64` e `77`. Sabotagens S1700 a S1784 (grupo `21c-faturas`).
 - Conexões de verdade: `supabase/tests/concurrency/platform_invoices.mjs`.
 - O arquivo de produção: `scripts/verify-production-sql.mjs`.
 - O envio de ponta a ponta, com um Resend de mentira: `scripts/rehearsal/invoice-emails.mjs`.

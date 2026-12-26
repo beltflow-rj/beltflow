@@ -212,21 +212,42 @@ test.describe("Sprint 21c — Faturas da BeltFlow", () => {
   });
 
   test("mudar o vencimento mostra a próxima fatura e o mês que ficaria sem", async ({ page }) => {
-    // Vence daqui a até 9 dias, e o dia novo é o de ontem. No fim do mês não dá para montar isso: o pgTAP cobre com data fixa.
+    // O cenário sai do dia de hoje. Até o dia 25: vence no 28, e o dia novo é o de hoje. Do 30 em diante: a cobrança começa no
+    // mês que vem, no 28, e o dia novo é o 1º. Nos dois, dá para manter o dia antigo. Do 26 ao 29 nenhum par de dias permite
+    // isso (o 28 já está perto demais, e o 1º ainda não está): o mês já estava fora do prazo, e o alerta o mostra.
     const day = Number(psql("select extract(day from private.platform_today());"));
-    test.skip(day < 2 || day > 25, "Só do dia 2 ao 25.");
-    psql(`update public.platform_subscriptions set stored_status = 'active', trial_ends_on = null, due_day = ${Math.min(day + 9, 28)},
-        billing_starts_on = private.platform_today() where academy_id = '${academy.academyId}';`);
+    const nextMonthStarts = day >= 30;
+    const keeps = day <= 25 || nextMonthStarts;
+    const newDay = nextMonthStarts ? 1 : day <= 25 ? day : 20;
+    const start = `date_trunc('month', private.platform_today()) + interval '${nextMonthStarts ? 1 : 0} month'`;
+    const missing = psql(`select to_char(${start}, 'YYYY-MM');`).trim();
+    psql(`update public.platform_subscriptions set stored_status = 'active', trial_ends_on = null, due_day = 28,
+        billing_starts_on = (${start})::date where academy_id = '${academy.academyId}';
+      insert into public.platform_invoice_runs (created_count) values (0);`);
     await page.goto(platformSubscriptionUrl(academy.slug));
     const sheet = await openBillingSheet(page, "Vencimento e carência");
     const effect = sheet.locator("[data-due-day-effect]");
     await expect(effect).toContainText("Próxima fatura:");
     await expect(effect.getByRole("checkbox")).toHaveCount(0);
-    await sheet.getByLabel("Dia do vencimento").fill(String(day - 1));
+    await sheet.getByLabel("Dia do vencimento").fill(String(newDay));
     await expect(effect).toContainText("fica sem fatura automática");
-    await expect(effect.getByRole("checkbox")).toBeChecked();
+    if (keeps) await expect(effect.getByRole("checkbox")).toBeChecked();
+    else {
+      await expect(effect).toContainText("já estava fora do prazo");
+      await expect(effect.getByRole("checkbox")).toHaveCount(0);
+    }
     await sheet.getByRole("button", { name: "Salvar vencimento e carência" }).click();
-    await expect(billingFeedback(page)).toContainText("saiu agora, com o dia antigo");
+    if (keeps) {
+      await expect(billingFeedback(page)).toContainText("saiu agora, com o dia antigo");
+      await expect(invoiceCard(page, missing)).toContainText("28/");
+      return;
+    }
+    await expect(billingFeedback(page)).toContainText("Vencimento e carência salvos.");
+    await expect(planSection(page)).toContainText("Todo dia 20");
+    await page.goto(PLATFORM_ACADEMIES_URL);
+    await expect(
+      page.locator("[data-missing-invoices]").getByRole("link", { name: new RegExp(academy.name) }),
+    ).toHaveAttribute("href", new RegExp(`mes=${missing}`));
   });
 
   test("os e-mails de cobrança desligam por academia, e a lista diz da geração automática", async ({

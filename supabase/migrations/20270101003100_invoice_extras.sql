@@ -98,7 +98,7 @@ revoke all on public.platform_invoice_extras from public, anon, authenticated, s
 alter table public.platform_subscription_events drop constraint platform_subscription_events_kind;
 alter table public.platform_subscription_events add constraint platform_subscription_events_kind check (kind in (
   'status_change', 'plan_change', 'trial_extended', 'discount_set', 'terms_changed', 'invoice_generated',
-  'invoice_cancelled', 'payment_recorded', 'payment_voided', 'extra_added', 'extra_removed'));
+  'invoice_cancelled', 'payment_recorded', 'payment_voided', 'extra_added', 'extra_removed', 'trial_payment'));
 
 -- -----------------------------------------------------------------------------
 -- O total, e a situação da fatura por ele
@@ -303,14 +303,27 @@ begin
 end
 $do$;
 
+-- O dia da próxima rodada das 5h: hoje, se ainda não deu a hora; senão, amanhã. É por ele que se diz o que a rotina ainda vai gerar:
+-- às 10h, quem vence em 3 dias já não sai, porque amanhã faltarão 2. beltflow.test_time: a hora dos testes, como beltflow.test_today.
+create function private.platform_next_run_day()
+returns date
+language sql stable set search_path = ''
+as $$
+  select private.platform_today() + case when coalesce(
+    case when session_user::text = any (array['postgres', 'supabase_admin']) then nullif(current_setting('beltflow.test_time', true), '')::time end,
+    (now() at time zone 'America/Sao_Paulo')::time) < '05:00' then 0 else 1 end;
+$$;
+
 -- O que acontece com cada mês ainda sem fatura, do anterior aos dois próximos. É a ÚNICA regra da rotina: ela gera o que está em
 -- 'now'; a lista do que falta, a prévia da próxima rodada e a tela do vencimento leem daqui.
 --   now: vence em 3 a 7 dias.                  later: ainda não é a hora.
 --   short: vence em menos de 3 dias, pouco aviso para cobrar sozinho.  past: o dia já passou.
 --   cancelled: há fatura cancelada no mês; quem cancelou decidiu.
 -- short e past ficam para a equipe: quem saiu do piloto no dia 28 não paga o mês inteiro por três dias, nem quem voltou da
--- suspensão paga o mês parado, sem alguém decidir. p_due_day: a mesma conta com outro dia de vencimento.
-create function private.platform_invoice_outlook(p_today date, p_academy_id uuid default null, p_due_day integer default null)
+-- suspensão paga o mês parado, sem alguém decidir. p_due_day: a mesma conta com outro dia de vencimento. p_run_day: a rodada que vai
+-- olhar, se não for a de p_today; quem mostra o que ainda vai sair passa platform_next_run_day.
+create function private.platform_invoice_outlook(p_today date, p_academy_id uuid default null, p_due_day integer default null,
+                                                 p_run_day date default null)
 returns table (academy_id uuid, period date, due_on date, amount_cents integer, outcome text)
 language sql stable security definer set search_path = ''
 as $$
@@ -318,8 +331,8 @@ as $$
          case when exists (select 1 from public.platform_invoices i
                            where i.academy_id = c.academy_id and i.period = m.period and i.status = 'cancelled') then 'cancelled'
               when d.due_on < p_today then 'past'
-              when d.due_on < p_today + 3 then 'short'
-              when d.due_on <= p_today + 7 then 'now'
+              when d.due_on < coalesce(p_run_day, p_today) + 3 then 'short'
+              when d.due_on <= coalesce(p_run_day, p_today) + 7 then 'now'
               else 'later' end
   from (select (date_trunc('month', p_today) + make_interval(months => n))::date as period from generate_series(-1, 2) n) m
   cross join lateral private.platform_invoice_candidates(m.period, p_academy_id, '-infinity') c
@@ -465,7 +478,8 @@ $$;
 
 -- Encerrar. Com o teste valendo (também o suspenso durante ele), as faturas sem pagamento são canceladas sempre: quem desiste
 -- dentro do teste não paga. Depois do teste, só se a equipe pedir. A que tem pagamento nunca é cancelada aqui: o que fazer com o
--- dinheiro é conversa da equipe com o dono. Devolve quantas cancelou e o que ficou em aberto.
+-- dinheiro é conversa da equipe com o dono. O que foi pago por quem desiste no teste fica no registro (trial_payment). Devolve quantas
+-- cancelou, o que ficou em aberto e quanto foi pago durante o teste.
 drop function public.cancel_academy_subscription(uuid, text);
 create function public.cancel_academy_subscription(p_academy_id uuid, p_reason text, p_cancel_unpaid boolean default false)
 returns jsonb
@@ -475,6 +489,7 @@ declare
   v_sub public.platform_subscriptions;
   v_reason text;
   v_cancelled integer := 0;
+  v_paid bigint := 0;
 begin
   perform private.require_platform_admin();
   v_reason := private.platform_reason(p_reason);
@@ -482,11 +497,16 @@ begin
   if v_sub.stored_status = 'cancelled' then raise exception 'platform_status_transition_invalid'; end if;
   if v_sub.stored_status = any ('{trial,suspended}'::text[]) and v_sub.trial_ends_on >= private.platform_today() then
     v_cancelled := private.platform_cancel_unpaid(p_academy_id, 'Desistiu durante o teste: ' || v_reason);
+    select coalesce(sum(p.amount_cents), 0) into v_paid from public.platform_payments p
+    where p.academy_id = p_academy_id and p.voided_at is null;
+    if v_paid > 0 then
+      perform private.platform_event(p_academy_id, 'trial_payment', null, v_paid::text, 'Desistiu durante o teste: combinar a devolução com o dono');
+    end if;
   elsif p_cancel_unpaid then
     v_cancelled := private.platform_cancel_unpaid(p_academy_id, 'Contrato encerrado: ' || v_reason);
   end if;
   perform private.platform_set_status(p_academy_id, 'cancelled', v_reason);
-  return (select jsonb_build_object('cancelled', v_cancelled, 'open', count(*),
+  return (select jsonb_build_object('cancelled', v_cancelled, 'paid_cents', v_paid, 'open', count(*),
             'open_cents', coalesce(sum(private.platform_invoice_total(i.id) - private.platform_invoice_paid(i.id)), 0))
           from public.platform_invoices i where i.academy_id = p_academy_id and i.status = any ('{open,partial}'::text[]));
 end;
@@ -682,7 +702,7 @@ revoke all on function private.platform_customization_cents(), private.platform_
   private.platform_invoice_total(uuid), private.platform_invoice_paid(uuid), private.platform_invoice_lines(uuid),
   private.platform_confirm_trial(uuid), private.platform_place_extra(uuid), private.platform_remove_extra(uuid, text, uuid),
   private.platform_lock_billing(uuid), private.create_platform_invoices(date, uuid, date, boolean), private.platform_due_on(date, date, integer),
-  private.platform_invoice_outlook(date, uuid, integer), private.platform_extra_target(uuid), private.platform_cancel_unpaid(uuid, text)
+  private.platform_invoice_outlook(date, uuid, integer, date), private.platform_next_run_day(), private.platform_extra_target(uuid), private.platform_cancel_unpaid(uuid, text)
 from public, anon, authenticated, service_role;
 revoke all on function public.cancel_academy_subscription(uuid, text, boolean), public.add_platform_customization(uuid), public.remove_platform_customization(uuid, text),
   public.my_platform_invoices(uuid), public.platform_academy_invoices(uuid), public.my_platform_subscription(uuid)

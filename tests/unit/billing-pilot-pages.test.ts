@@ -537,8 +537,17 @@ describe("Sprint 21c: a personalização, os e-mails e a geração automática",
     const form = text(
       await openEnding({ trialEndsOn: TODAY }, [{ ...invoice(1, "partial"), paidCents: 1000 }]),
     );
-    expect(form).toContain("1 fatura com pagamento em parte não é cancelada: R$ 10,00 já pagos");
-    expect(form).toContain("R$ 69,90 em aberto");
+    expect(form).toContain("1 fatura com pagamento em parte não é cancelada: R$ 69,90 em aberto.");
+    expect(form).toContain("Esta academia pagou R$ 10,00 durante o teste.");
+  });
+  it("pagou a fatura inteira no teste: a confirmação diz quanto e manda combinar a devolução", async () => {
+    const PAID =
+      "Esta academia pagou R$ 79,90 durante o teste. O app não devolve dinheiro: combine a devolução com o dono.";
+    const paid = [{ ...invoice(1, "paid"), paidCents: 7990 }];
+    expect(text(await openEnding({ trialEndsOn: TODAY }, paid))).toContain(PAID);
+    expect(
+      text(await openEnding({ storedStatus: "active", effectiveStatus: "active" }, paid)),
+    ).not.toContain("devolução");
   });
   it("fora do teste, diz quanto fica e deixa escolher, sem marcar", async () => {
     const form = await openEnding(
@@ -623,7 +632,9 @@ describe("Sprint 21c: a personalização, os e-mails e a geração automática",
     const html = renderToStaticMarkup(await AcademiesPage({ searchParams: Promise.resolve({}) }));
     expect(text(html)).toContain("2 faturas não saíram");
     expect(text(html)).toContain("dezembro de 2026: o vencimento, 10/12/2026, já passou");
-    expect(text(html)).toContain("janeiro de 2027: vence em 12/01/2027, em menos de 3 dias");
+    expect(text(html)).toContain(
+      "janeiro de 2027: vence em 12/01/2027, perto demais para a rotina gerar",
+    );
     expect(html).toContain(
       `href="/platform/academies/${ACADEMY.slug}/subscription?mes=2026-12#faturas"`,
     );

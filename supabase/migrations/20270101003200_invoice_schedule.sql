@@ -113,7 +113,7 @@ begin
   perform private.require_platform_admin();
   return query
   select a.id, a.name, a.slug, o.period, o.due_on, o.outcome
-  from private.platform_invoice_outlook(private.platform_today()) o join public.academies a on a.id = o.academy_id
+  from private.platform_invoice_outlook(private.platform_today(), null, null, private.platform_next_run_day()) o join public.academies a on a.id = o.academy_id
   where o.outcome in ('past', 'short')
   order by o.period, a.name, a.id;
 end;
@@ -126,13 +126,17 @@ returns table (academia text, endereco text, resultado text, mes text, venciment
 language plpgsql stable security definer set search_path = ''
 as $$
 declare
-  v_day date := coalesce(p_day, private.platform_today() + case when (now() at time zone 'America/Sao_Paulo')::time < '05:00' then 0 else 1 end);
+  v_day date := coalesce(p_day, private.platform_next_run_day());
 begin
   if (select auth.uid()) is not null or session_user <> 'postgres' then perform private.require_platform_admin(); end if;
   return query
   with o as (
     select x.*, row_number() over (partition by x.academy_id, x.outcome order by x.period) as n
     from private.platform_invoice_outlook(v_day) x
+  ), trial as (
+    select s.academy_id, s.stored_status,
+           case when s.stored_status = 'trial' and s.trial_ends_on >= v_day then 'Em teste até ' || to_char(s.trial_ends_on, 'DD/MM/YYYY') || '. ' else '' end as text
+    from public.platform_subscriptions s
   ), line as (
     select o.academy_id, 1 as place, 'Gera' as result, o.period, o.due_on,
            -- A personalização que espera entra na primeira que sair.
@@ -146,12 +150,18 @@ begin
                           else 'A fatura deste mês foi cancelada' end
     from o where o.outcome in ('past', 'short') or (o.outcome = 'cancelled' and o.period >= date_trunc('month', v_day)::date)
     union all
-    select o.academy_id, 3, 'Ainda não', o.period, o.due_on, o.amount_cents, 'Sai em ' || to_char(o.due_on - 7, 'DD/MM/YYYY') || ', 7 dias antes de vencer'
-    from o where o.outcome = 'later' and o.n = 1
+    select o.academy_id, 3, 'Ainda não', o.period, o.due_on, o.amount_cents, t.text || 'Sai em ' || to_char(o.due_on - 7, 'DD/MM/YYYY') || ', 7 dias antes de vencer'
+    from o join trial t on t.academy_id = o.academy_id where o.outcome = 'later' and o.n = 1
     union all
-    select s.academy_id, 4, 'Não recebe', null, null, null,
-           case s.stored_status when 'pilot' then 'Em piloto' when 'suspended' then 'Suspensa' else 'Contrato encerrado' end
-    from public.platform_subscriptions s where s.stored_status = any ('{pilot,suspended,cancelled}'::text[])
+    -- Quem não tem mês nenhum acima: o teste que vai longe, ou os próximos meses já gerados.
+    select t.academy_id, 3, 'Ainda não', null, null, null, coalesce(nullif(btrim(t.text), ''), 'Nenhuma fatura a gerar nos próximos dois meses')
+    from trial t where t.stored_status = any ('{trial,active}'::text[])
+      and not exists (select 1 from o where o.academy_id = t.academy_id and (o.outcome <> 'cancelled' or o.period >= date_trunc('month', v_day)::date))
+    union all
+    select a.id, 4, 'Não recebe', null, null, null,
+           case s.stored_status when 'pilot' then 'Em piloto' when 'suspended' then 'Suspensa' when 'cancelled' then 'Contrato encerrado' else 'Sem assinatura' end
+    from public.academies a left join public.platform_subscriptions s on s.academy_id = a.id
+    where s.academy_id is null or s.stored_status = any ('{pilot,suspended,cancelled}'::text[])
   )
   select a.name, a.slug, l.result, to_char(l.period, 'MM/YYYY'), l.due_on, private.audit_format(to_jsonb(l.cents), 'money', null, 'UTC'), l.why
   from line l join public.academies a on a.id = l.academy_id
@@ -162,14 +172,16 @@ $$;
 -- -----------------------------------------------------------------------------
 -- Mudar o dia do vencimento sem perder um mês calado
 -- -----------------------------------------------------------------------------
--- Para cada dia possível: a próxima fatura, o mês que ficaria sem (o dia novo já passou, ou está a menos de 3 dias) e, se der para
--- manter o dia de hoje naquele mês, quando ele venceria.
+-- Para cada dia possível: a próxima fatura, o mês que ficaria sem (na próxima rodada, o dia novo já passou ou está a menos de 3 dias) e, se der para
+-- manter o dia de hoje naquele mês, quando ele venceria. O dia novo é visto pela próxima rodada, que é quem geraria; o de hoje, pela
+-- data de hoje, porque a fatura mantida sai na hora.
 create function public.platform_due_day_outlook(p_academy_id uuid)
 returns table (due_day integer, next_period date, next_due_on date, missing_period date, kept_due_on date)
 language plpgsql stable security definer set search_path = ''
 as $$
 declare
   v_today date := private.platform_today();
+  v_run date := private.platform_next_run_day();
   v_month date := date_trunc('month', v_today)::date;
 begin
   perform private.require_platform_admin();
@@ -177,9 +189,9 @@ begin
   with old as (select * from private.platform_invoice_outlook(v_today, p_academy_id) o where o.period >= v_month)
   select d.day, n.period, n.due_on, m.period, k.due_on
   from generate_series(1, 28) d (day)
-  left join lateral (select o.period, o.due_on from private.platform_invoice_outlook(v_today, p_academy_id, d.day) o
+  left join lateral (select o.period, o.due_on from private.platform_invoice_outlook(v_today, p_academy_id, d.day, v_run) o
                      where o.period >= v_month and o.outcome in ('now', 'later') order by o.period limit 1) n on true
-  left join lateral (select o.period from private.platform_invoice_outlook(v_today, p_academy_id, d.day) o
+  left join lateral (select o.period from private.platform_invoice_outlook(v_today, p_academy_id, d.day, v_run) o
                      where o.period >= v_month and o.outcome in ('past', 'short') order by o.period limit 1) m on true
   left join old k on k.period = m.period and k.outcome in ('now', 'later')
   order by d.day;
@@ -210,7 +222,7 @@ begin
   if p_keep_month and p_due_day <> v_sub.due_day then
     for v_period in
       select o.period from private.platform_invoice_outlook(v_today, p_academy_id) o
-      join private.platform_invoice_outlook(v_today, p_academy_id, p_due_day) n on n.period = o.period
+      join private.platform_invoice_outlook(v_today, p_academy_id, p_due_day, private.platform_next_run_day()) n on n.period = o.period
       where o.outcome in ('now', 'later') and n.outcome in ('past', 'short') order by o.period
     loop
       v_count := v_count + private.create_platform_invoices(v_period, p_academy_id, v_today);
