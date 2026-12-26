@@ -26,8 +26,8 @@ As telas são do app local com a Academia Demo. Para refazer: `node docs/sprints
 ## Escolhas feitas na construção (a confirmar pelo fundador)
 | | Escolha | Por quê |
 |---|---|---|
-| **S1** | **"E depois dos 14 dias?"** O teste é grátis e não pede cartão. Se quiser continuar, a primeira mensalidade vence depois do teste. Se não quiser, é só avisar, e a BeltFlow encerra sem cobrar | O banco já faz assim: a primeira fatura vence no dia seguinte ao fim do teste. **Quem encerra é a equipe, à mão:** sem encerrar, a fatura pode sair |
-| **S2** | **"Suporte prioritário: respondemos primeiro"** | Diz o que é, sem prometer prazo. Depende de gente: o app não põe o Belt Elite na frente |
+| **S1** | (**confirmado pelo fundador em 26/12/2026**) **"E depois dos 14 dias?"** O teste é grátis e não pede cartão. Se quiser continuar, a primeira mensalidade vence depois do teste. Se não quiser, é só avisar, e a BeltFlow encerra sem cobrar | O banco já faz assim: a primeira fatura vence no dia seguinte ao fim do teste. **Quem encerra é a equipe, à mão:** sem encerrar, a fatura pode sair |
+| **S2** | (**confirmado pelo fundador em 26/12/2026**) **"Suporte prioritário: respondemos primeiro"** | Diz o que é, sem prometer prazo. Depende de gente: o app não põe o Belt Elite na frente |
 | S3 | Na página de vendas não há "Criar conta" | A academia começa por conversa (VP3). Continua na tela de entrar e nos convites |
 | S4 | A página de vendas pode aparecer no Google; a de antes, não | `/privacidade` só entra na busca quando deixar de ser rascunho |
 | S5 | Os preços ficam em `src/lib/sales/plans.ts`, e não vêm do banco | Visitante não lê o catálogo, e abrir isso pediria migration. Um teste compara com a migration `20261230000100` |
