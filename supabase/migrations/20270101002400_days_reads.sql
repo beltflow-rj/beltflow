@@ -4,7 +4,7 @@
 --
 --   1. O professor mexe na chamada até 72 horas depois do fim da aula (eram 48): a de sábado vence na terça.
 --   2. class_day_trials: quem vem para a experimental naquele dia e turma. Só o nome e a idade.
---   3. Novas matrículas e Retenção: a ficha repetida que foi arquivada sem uso não conta, nem quem saiu e voltou no
+--   3. Novas matrículas e Retenção: a ficha repetida, arquivada sem uso em até 7 dias, não conta, nem quem saiu e voltou no
 --      mesmo dia. No ensaio da primeira semana, a tela dizia 7, e o certo eram 5.
 --   4. planned_absences_on: quem está fora num dia, e quem já voltou antes do combinado.
 --   5. absent_all_sessions: quem faltou a todas as aulas do período. Sem dinheiro: o professor também vê.
@@ -53,20 +53,23 @@ grant execute on function public.class_day_trials(uuid, date) to authenticated;
 -- -----------------------------------------------------------------------------
 -- Resultados
 -- -----------------------------------------------------------------------------
--- A ficha arquivada sem nenhuma presença nem pagamento: quase sempre a repetida. A de quem pediu para sair do sistema
+-- A ficha arquivada em até 7 dias depois do cadastro, sem nenhuma presença nem pagamento: a repetida ou o engano. Quem
+-- ficou mais que isso foi matrícula de verdade, e continua contando no mês em que contou, também se nunca veio. A de quem pediu para sair do sistema
 -- (private.erase_student) não entra aqui: a exclusão não muda os números dos meses passados.
 create function private.archived_without_use(p_student public.students)
 returns boolean
 language sql stable security definer set search_path = ''
 as $$
   select p_student.archived_at is not null
+    and (p_student.archived_at at time zone z.tz)::date - (p_student.created_at at time zone z.tz)::date <= 7
     and not private.is_erased_student(p_student.id)
     and not exists (select 1 from public.attendance a
                     join public.class_sessions cs on cs.id = a.session_id
                     where a.student_id = p_student.id and a.status = 'present' and cs.status <> 'cancelled')
     and not exists (select 1 from public.invoices i
                     join public.payments p on p.invoice_id = i.id
-                    where i.student_id = p_student.id and p.reversed_at is null);
+                    where i.student_id = p_student.id and p.reversed_at is null)
+  from (select private.academy_timezone(p_student.academy_id) as tz) z;
 $$;
 revoke all on function private.archived_without_use(public.students) from public, anon, authenticated, service_role;
 
@@ -123,7 +126,7 @@ begin
     and (l.created_at at time zone v_tz)::date between p_month and v_end;
 
   -- Retenção: ativos (e não arquivados) no início do mês; numerador = os que ainda estão ativos e
-  -- não arquivados no fim (ou agora). O arquivado sai na data do arquivamento. A ficha arquivada sem uso (a repetida)
+  -- não arquivados no fim (ou agora). O arquivado sai na data do arquivamento. A ficha arquivada em seguida, sem uso (a repetida),
   -- não é saída de ninguém, e quem saiu e voltou no meio do mês continua dentro.
   return query
   select 'retention'::text, 'student'::text, s.id, s.full_name, p_month,
@@ -135,11 +138,7 @@ begin
            coalesce(private.student_status_at(s, v_end_at) = 'active', false)
              and (s.archived_at is null or s.archived_at >= v_end_at) as active_end
   ) y
-  where s.academy_id = p_academy_id and y.active_start
-    -- A que veio da planilha e nunca treinou aqui pode ser de gente de verdade: sair continua contando.
-    and (not private.archived_without_use(s) or exists (
-      select 1 from public.student_status_events i
-      where i.student_id = s.id and i.from_status is null and i.reason = 'Importação de planilha'));
+  where s.academy_id = p_academy_id and y.active_start and not private.archived_without_use(s);
 
   -- Reengajamento: avisos de ausência com a primeira ação no mês; numerador = o aluno treinou de
   -- novo em até 14 dias depois da ação. Com menos de 14 dias, em observação. Observação, não causa.
@@ -205,8 +204,8 @@ begin
   --   - experimental que virou ativo, e volta de inativo ou cancelado (rematrícula): o dia da mudança.
   -- Quem veio da planilha sem data de matrícula não conta por ela: o banco pôs o dia da importação na
   -- ficha, e quase sempre é aluno antigo (decisão R8). Só aqui o motivo do evento é lido.
-  -- Não contam (ensaio da primeira semana, M30 e M36): a ficha arquivada sem nenhuma presença nem pagamento, quase sempre
-  -- a repetida; a volta no mesmo dia da saída; e quem termina o dia fora de novo.
+  -- Não contam (ensaio da primeira semana, M30 e M36): a ficha arquivada em até 7 dias, sem presença nem pagamento, que é a
+  -- repetida; a volta no mesmo dia da saída; e quem termina o dia fora de novo.
   -- A volta de afastamento não conta. Cada aluno conta uma vez por mês, na primeira data que valeu
   -- nele, e a matrícula com data futura espera o dia (v_end nunca passa de hoje).
   return query

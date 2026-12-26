@@ -136,14 +136,16 @@ export const sabotages = [
   inRows(
     "S1274",
     "a ficha repetida é saída",
-    "and (not private.archived_without_use(s) or exists",
-    "and (true or exists",
+    "y.active_start and not private.archived_without_use(s)",
+    "y.active_start",
   ),
-  inRows(
-    "S1275",
-    "o aluno da planilha que saiu some das saídas",
-    "i.reason = 'Importação de planilha')",
-    "false)",
+  inUse("S1275", "arquivado a qualquer tempo some dos números", "::date <= 7", "::date <= 70000"),
+  inUse("S1349", "o sétimo dia já conta como matrícula", "::date <= 7", "::date <= 6"),
+  inUse(
+    "S1350",
+    "os 7 dias são contados em UTC",
+    "private.academy_timezone(p_student.academy_id)",
+    "'UTC'",
   ),
   inUse("S1276", "falta é uso", "and a.status = 'present'", ""),
   inUse("S1277", "presença em aula cancelada é uso", "and cs.status <> 'cancelled'", ""),

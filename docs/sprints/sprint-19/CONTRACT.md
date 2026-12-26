@@ -64,8 +64,8 @@ O e-mail inteiro do convite continua sem sair. Quem não está conectado continu
 
 ## 7. Resultados
 `academy_results` e `academy_results_rows` têm a mesma forma. Mudou a conta:
-- **Novas matrículas:** não conta a ficha arquivada sem nenhuma presença nem pagamento, nem quem saiu e voltou no mesmo dia (ou voltou e saiu no mesmo dia).
-- **Retenção (as saídas):** a mesma ficha arquivada sem uso também não conta como saída. Sair e voltar no mesmo dia já não contava.
+- **Novas matrículas:** não conta a ficha arquivada em até 7 dias depois do cadastro sem nenhuma presença nem pagamento, nem quem saiu e voltou no mesmo dia (ou voltou e saiu no mesmo dia).
+- **Retenção (as saídas):** a mesma ficha também não conta como saída. Quem ficou mais de 7 dias continua contando no mês em que contou. Sair e voltar no mesmo dia já não contava.
 
 ## 8. "Sua semana": de onde sai cada número
 | Número | De onde | Quem |

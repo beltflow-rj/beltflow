@@ -3,7 +3,7 @@
 -- 72 horas do professor está nos arquivos 14 (parte E) e 52 (C22 a C25).
 --   A. grants; B. portal; C. experimental do dia; D. novas matrículas e saídas; E. quem faltou a todas.
 begin;
-select plan(69);
+select plan(71);
 
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'leituras.dono@beltflow.test');
 select tests.create_user('22222222-2222-4222-8222-222222222222', 'leituras.dono.b@beltflow.test');
@@ -239,22 +239,28 @@ select pg_temp.event(15, 'active', 'cancelled', '2026-05-02 10:00-03');
 select pg_temp.event(15, 'cancelled', 'active', '2026-05-20 10:00-03');
 select pg_temp.event(15, 'active', 'cancelled', '2026-05-20 11:00-03');
 select is(pg_temp.new_in('2026-05-01'), null, 'D13: ativar por engano um cancelado e desfazer no mesmo dia também não conta');
+-- O prazo de 7 dias: quem ficou mais que isso e foi arquivado, mesmo sem treinar, foi matrícula e é saída.
+update public.students set archived_at = '2026-03-11 23:30-03' where id = pg_temp.student(16);
+select ok(pg_temp.new_in('2026-03-01') !~ 'Repetida', 'D14: arquivada no sétimo dia depois do cadastro, no fuso da academia, não conta');
+update public.students set archived_at = '2026-03-12 00:30-03' where id = pg_temp.student(16);
+select ok(pg_temp.new_in('2026-03-01') ~ 'Repetida', 'D15: no oitavo, continua contando no mês em que contou');
 -- As saídas (retenção de abril): dentro no dia 1º e fora no fim.
 create function pg_temp.left_in(p_month date) returns text language sql stable as $$
   select string_agg(r.label, ', ' order by r.label) from private.results_rows(pg_temp.a(), p_month, '2026-06-30', '2026-06-30 12:00-03') r
   where r.metric = 'retention' and not r.in_numerator $$;
-update public.students set archived_at = '2026-04-20 10:00-03' where id = pg_temp.student(16);
-select is(pg_temp.left_in('2026-04-01'), null, 'D9: sair e voltar não é saída, e arquivar a ficha repetida também não');
+update public.students set created_at = '2026-03-30 10:00-03', archived_at = '2026-04-03 10:00-03' where id = pg_temp.student(16);
+update public.students set created_at = '2026-03-05 10:00-03' where id = pg_temp.student(14);
+select is(pg_temp.left_in('2026-04-01'), null, 'D9: sair e voltar não é saída, e arquivar em seguida a ficha repetida também não');
 select ok(not exists (select 1 from private.results_rows(pg_temp.a(), '2026-04-01', '2026-06-30', '2026-06-30 12:00-03') r
                       where r.metric = 'retention' and r.row_id = pg_temp.student(16)), 'D10: a repetida nem entra na conta dos ativos');
-update public.students set archived_at = '2026-04-20 10:00-03' where id = pg_temp.student(14);
-insert into public.attendance (academy_id, session_id, student_id, status) values (pg_temp.a(), '5e000000-0000-4000-8000-000000000001', pg_temp.student(14), 'present');
-select is(pg_temp.left_in('2026-04-01'), 'Theo', 'D11: quem treinou e foi arquivado é saída');
-insert into public.students (id, academy_id, full_name, birth_date, status, registration_number, enrolled_on, data_notice_version, created_at, archived_at)
-values (pg_temp.student(18), pg_temp.a(), 'Veio Da Planilha', '1990-01-01', 'active', 18, '2026-03-01', 'v1', '2026-03-01 10:00-03', '2026-04-20 10:00-03');
-insert into public.student_status_events (academy_id, student_id, from_status, to_status, reason, changed_at)
-values (pg_temp.a(), pg_temp.student(18), null, 'active', 'Importação de planilha', '2026-03-01 10:00-03');
-select is(pg_temp.left_in('2026-04-01'), 'Theo, Veio Da Planilha', 'D12: o aluno antigo, da planilha, que saiu sem treinar aqui continua sendo saída');
+update public.students set archived_at = '2026-04-20 10:00-03' where id = pg_temp.student(16);
+select is(pg_temp.left_in('2026-04-01'), 'Repetida', 'D11: matriculada que nunca veio e foi arquivada depois é saída de verdade');
+update public.students set archived_at = '2026-04-03 10:00-03' where id = pg_temp.student(16);
+insert into public.class_sessions (id, academy_id, class_id, session_date, starts_at, duration_minutes)
+values ('5e000000-0000-4000-8000-000000000002', pg_temp.a(), pg_temp.class(1), '2026-04-02', '2026-04-02 19:00-03', 60);
+insert into public.attendance (academy_id, session_id, student_id, status) values (pg_temp.a(), '5e000000-0000-4000-8000-000000000002', pg_temp.student(16), 'present');
+select is(pg_temp.left_in('2026-04-01'), 'Repetida', 'D12: e quem treinou uma vez é saída, mesmo arquivado em seguida');
+update public.students set archived_at = '2026-06-01 10:00-03' where id = pg_temp.student(14);
 
 -- E. Quem faltou a todas ----------------------------------------------------------------------------------------
 delete from public.class_sessions;

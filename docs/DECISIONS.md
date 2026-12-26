@@ -928,7 +928,7 @@ T1 a T6 já estão aprovadas (`docs/sprints/SPRINT_19_PLAN.md`). Estas são as q
 | Z3 | Registrar um recesso depois fecha os avisos que não cabem mais e devolve "Possível abandono" para "Sem treinar" | No ensaio, 15 de 16 "sumidos" tinham perdido uma aula só |
 | Z4 | Depois da ausência combinada, o prazo começa do último dia fora, e não da última presença | Senão o aviso apareceria no dia seguinte à volta |
 | Z5 | O motivo do dia sem aula é só da equipe. A família vê de quando a quando não há aula | O motivo pode falar de alguém |
-| Z6 | A ficha arquivada sem presença nem pagamento também não conta como **saída**, menos a que veio da planilha | A repetida não é saída de ninguém. O aluno antigo importado que saiu sem treinar aqui é gente de verdade |
+| Z6 | A ficha arquivada sem presença nem pagamento só sai de Novas matrículas e das saídas se foi arquivada em **até 7 dias depois do cadastro** (mudou na revisão de 26/12; antes, valia a qualquer tempo) | Repetida e engano se percebem logo. Quem se matriculou, nunca veio e foi arquivado depois é saída de verdade, e o mês em que contou não pode mudar sozinho |
 | Z7 | A experimental sem turma escolhida não aparece para o professor | Não dá para saber em qual chamada mostrar. A tela de Interessados deve pedir a turma |
 | Z8 | A experimental aparece de hoje a 3 dias atrás | É o prazo da chamada. O professor não precisa de mais |
 

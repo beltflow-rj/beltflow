@@ -811,7 +811,7 @@ Contrato: `docs/sprints/sprint-10d/CONTRACT_10D.md`. Não destrutiva.
   - **`portal_overview`** pula os dias sem aula e ganhou `no_class_from` e `no_class_until` no fim. Nunca o motivo.
   - **`class_day_trials(turma, dia)`** (dono, admin e professor): o nome e a idade de quem vem para a experimental, de hoje a 3 dias atrás.
   - **`absent_all_sessions(academia, de, até)`** (dono, admin e professor): quem só teve falta no período.
-  - **`private.results_rows`:** Novas matrículas não conta a ficha arquivada sem presença nem pagamento (`private.archived_without_use`) nem quem saiu e voltou, ou voltou e saiu, no mesmo dia. A retenção também não conta essa ficha como saída, menos a que veio da planilha.
+  - **`private.results_rows`:** Novas matrículas não conta a ficha arquivada em até 7 dias depois do cadastro sem presença nem pagamento (`private.archived_without_use`) nem quem saiu e voltou, ou voltou e saiu, no mesmo dia. A retenção também não conta essa ficha como saída.
   - **Recriadas com as tabelas novas:** `export_academy_data` (assuntos `no_class_periods` e `student_planned_absences`), `private.erase_academy`, `private.erase_student`, `undo_student_import`, `private.audit_subject` e `private.audit_action_text`.
   - **`portal_overview.academy_phone`:** o telefone das Configurações, nulo quando vazio. Nada mais delas sai no portal.
   - **Convites (`20270101002500`):** `get_invitation_preview` e `get_portal_invitation_preview` ganharam `wrong_account`: o e-mail confirmado da conta conectada, inteiro e sem diferença de maiúsculas, contra o do convite; nulo sem e-mail confirmado.
