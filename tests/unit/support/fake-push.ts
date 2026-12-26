@@ -111,6 +111,7 @@ export async function fakePushService(
   };
   return {
     received,
+    port,
     fetch: send,
     close: () => {
       server.closeAllConnections();

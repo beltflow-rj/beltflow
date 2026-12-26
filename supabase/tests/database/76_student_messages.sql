@@ -30,7 +30,7 @@ select ('6a000000-0000-4000-8000-0000000000' || v.n)::uuid, pg_temp.a(), v.nm, '
 from (values (11, 'Mãe Conferida'), (12, 'Pai Sem Conferência'), (14, 'Tia Não Legal')) v (n, nm);
 insert into public.student_guardians (academy_id, student_id, guardian_id, relationship, is_legal_guardian, verified_at, verified_by)
 select pg_temp.a(), pg_temp.s(v.s), ('6a000000-0000-4000-8000-0000000000' || v.g)::uuid, 'other', v.legal, case when v.ok then now() end, case when v.ok then pg_temp.u(1) end
-from (values (2, 11, true, true), (4, 11, true, true), (5, 11, true, true), (2, 12, true, false), (2, 14, false, false), (3, 12, true, false)) v (s, g, legal, ok);
+from (values (2, 11, true, true), (4, 11, true, true), (5, 11, true, true), (2, 12, true, false), (2, 14, false, true), (3, 12, true, false)) v (s, g, legal, ok);
 insert into public.student_notes (academy_id, student_id, body, author_id) values (pg_temp.a(), pg_temp.s(1), 'Segredo da equipe', pg_temp.u(3));
 create temporary table ids (name text primary key, id uuid) on commit drop;
 grant all on ids to authenticated;

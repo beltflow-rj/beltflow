@@ -4,7 +4,7 @@
 --   K. limpeza, exclusão e Histórico.
 -- O relógio do envio é um parâmetro das funções private: as bordas do dia, do mês e do fuso são datas fixas.
 begin;
-select plan(165);
+select plan(166);
 
 create function pg_temp.u(p integer) returns uuid language sql immutable as $$ select ('00000000-0000-4000-8000-0000000000' || lpad(p::text, 2, '0'))::uuid $$;
 create function pg_temp.a() returns uuid language sql immutable as $$ select 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid $$;
@@ -92,6 +92,10 @@ select pg_temp.as_user(13);
 select public.register_push_device('aviso-a', pg_temp.ep('n3'), pg_temp.pk(), pg_temp.ak());
 reset role;
 select results_eq($$ select user_id from public.push_devices where endpoint = pg_temp.ep('n3') $$, $$ values (pg_temp.u(13)) $$, 'B10: outra pessoa entrou no mesmo celular: ele deixa de ser do anterior');
+select pg_temp.as_user(15);
+select public.register_push_device('aviso-b', pg_temp.ep('n2'), pg_temp.pk(), pg_temp.ak());
+reset role;
+select results_eq($$ select user_id, academy_id from public.push_devices where endpoint = pg_temp.ep('n2') $$, $$ values (pg_temp.u(15), pg_temp.b()) $$, 'B10b: nem que a outra pessoa seja de outra academia');
 select pg_temp.as_user(10);
 select lives_ok($$ select public.remove_push_device(pg_temp.ep('n3')) $$, 'B11: pedir para desligar o que é de outro não dá erro');
 reset role;
@@ -167,8 +171,8 @@ select is(pg_temp.who(pg_temp.sp('2027-02-27 01:59'), 'invoice_due_soon') || '|'
 update public.academy_settings set timezone = 'America/Sao_Paulo' where academy_id = pg_temp.a();
 select is(pg_temp.who(pg_temp.sp('2027-03-05 10:00'), 'invoice_overdue'), '', 'E4: o atraso para o aluno está desligado');
 insert into public.academy_notice_settings (academy_id, invoice_overdue) values (pg_temp.a(), true) on conflict (academy_id) do update set invoice_overdue = true;
-select results_eq($$ select pg_temp.who(pg_temp.sp(d + time '10:00'), 'invoice_overdue') from unnest(array[date '2027-03-03', '2027-03-04', '2027-03-08', '2027-03-09']) d $$,
-  $$ values (''), ('10:push'), ('10:push'), ('') $$, 'E5: ligado, do 3º ao 7º dia');
+select results_eq($$ select pg_temp.who(pg_temp.sp(d + time '10:00'), 'invoice_overdue') from unnest(array[date '2027-03-01', '2027-03-03', '2027-03-04', '2027-03-08', '2027-03-09']) d $$,
+  $$ values (''), (''), ('10:push'), ('10:push'), ('') $$, 'E5: ligado, do 3º ao 7º dia');
 create function pg_temp.late() returns text language sql stable as $$ select pg_temp.who(pg_temp.sp('2027-03-04 10:00'), 'invoice_overdue') || '|' || pg_temp.who(pg_temp.sp('2027-03-04 10:00'), 'staff_overdue') $$;
 savepoint paid;
 update public.invoices set status = 'paid', paid_cents = 10000 where id = pg_temp.i(1);
