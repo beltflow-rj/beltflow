@@ -347,6 +347,150 @@ test("a resposta se perde: só o mesmo envio sai de novo, e o dinheiro não dobr
   expect((await payments(made)).map((p) => p.amount_cents)).toEqual([4000]);
 });
 
+test("outra pessoa recebeu uma parte com a tela aberta: o que falta vem do banco", async ({
+  page,
+  isMobile,
+}) => {
+  const made = await scene(true);
+  const { academy, teacher, ana } = made;
+  await small(page, isMobile);
+  await loginAs(page, teacher, PASSWORD);
+  await page.goto(receiveUrl(academy.slug));
+  await search(page, "anabela");
+  await button(page, `Receber ${formatCompetence(month)}`).click();
+  ok(
+    await academy.owner.rpc("record_payment", {
+      ...{ p_invoice_id: await invoiceOf(made, ana.id, month), p_amount_cents: 6000 },
+      ...{ p_paid_on: today, p_method: "pix" as const, p_reference: none },
+    }),
+  );
+  await page.getByLabel("Valor recebido (R$)").fill("40");
+  await page.getByRole("radio", { name: "Dinheiro" }).check();
+  await button(page, "Registrar R$ 40,00").click();
+  await expect(page.getByText("Ainda faltam R$ 10,00 deste mês.")).toBeVisible();
+});
+
+test("a tela ficou aberta de ontem para hoje: Hoje é o dia de agora, e nada entra com a data errada", async ({
+  page,
+  isMobile,
+}) => {
+  const made = await scene(true);
+  const { academy, teacher } = made;
+  await small(page, isMobile);
+  await loginAs(page, teacher, PASSWORD);
+  // A página como o servidor a mandou ontem.
+  const yesterday = addDaysIso(today, -1);
+  let served = 0;
+  await page.route("**/receive", async (route) => {
+    if (route.request().method() !== "GET" || served > 0) return route.fallback();
+    served += 1;
+    const response = await route.fetch();
+    const body = (await response.text())
+      .replaceAll(yesterday, "@@")
+      .replaceAll(today, yesterday)
+      .replaceAll("@@", addDaysIso(today, -2));
+    await route.fulfill({ response, body });
+  });
+  // A aba escondida: ela só confere o dia quando a pessoa volta.
+  await page.addInitScript(() => {
+    const state = { hidden: true };
+    Object.defineProperty(document, "visibilityState", {
+      get: () => (state.hidden ? "hidden" : "visible"),
+    });
+    Object.assign(window, { showTab: () => (state.hidden = false) });
+  });
+  await page.goto(receiveUrl(academy.slug));
+  await search(page, "anabela");
+  await button(page, `Receber ${formatCompetence(month)}`).click();
+  await page.getByRole("radio", { name: "Dinheiro" }).check();
+  const days = page.getByRole("group", { name: "Quando pagou" });
+  await expect(days).toContainText(`Hoje, ${formatDateBR(yesterday).slice(0, 5)}`);
+
+  // Sem voltar pela aba, o servidor recusa, e a tela se acerta.
+  await button(page, "Registrar R$ 110,00").click();
+  await expect(page.getByText(/^O dia mudou com a tela aberta\./).first()).toBeVisible();
+  await expect(days).toContainText(`Hoje, ${formatDateBR(today).slice(0, 5)}`);
+  expect(await payments(made)).toEqual([]);
+  await button(page, "Registrar R$ 110,00").click();
+  await expect(page.getByText(/^Pagamento registrado\./)).toBeVisible();
+  expect((await payments(made)).map((p) => p.paid_on)).toEqual([today]);
+
+  // Voltando para a aba: atualiza sozinha.
+  served = 0;
+  await page.goto(receiveUrl(academy.slug));
+  await search(page, "bruno");
+  await button(page, `Receber ${formatCompetence(month)}`).click();
+  await expect(days).toContainText(`Hoje, ${formatDateBR(yesterday).slice(0, 5)}`);
+  await page.evaluate(() => {
+    (window as unknown as { showTab(): void }).showTab();
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect(days).toContainText(`Hoje, ${formatDateBR(today).slice(0, 5)}`);
+  await expect(page.getByText(/^O dia mudou com a tela aberta\./)).toBeVisible();
+});
+
+test("no Caixa: o nome trocado aparece com o papel e o e-mail, no Histórico, e quem saiu continua com nome", async ({
+  page,
+  isMobile,
+}) => {
+  const made = await scene(true);
+  const { academy, teacher, ana, bruno } = made;
+  await small(page, isMobile);
+  const api = await supabaseAs(teacher, PASSWORD);
+  const pay = async (studentId: string, client = api, on = today) =>
+    ok(
+      await client.rpc("record_payment", {
+        ...{ p_invoice_id: await invoiceOf(made, studentId, month), p_amount_cents: 1000 },
+        ...{ p_paid_on: on, p_method: "cash" as const, p_reference: none },
+      }),
+    );
+  await pay(ana.id);
+  await pay(bruno.id, api, addDaysIso(today, -1));
+  await pay(ana.id, academy.owner);
+  const ownerId = (await academy.owner.auth.getUser()).data.user!.id;
+  const teacherId = (await api.auth.getUser()).data.user!.id;
+  const nameOf = (id: string) => psql(`select full_name from public.profiles where id = '${id}'`);
+  const [ownerName, before] = [nameOf(ownerId), nameOf(teacherId)];
+  expect(
+    (await api.from("profiles").update({ full_name: ownerName }).eq("id", teacherId)).error,
+  ).toBeNull();
+
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  const cash = `/app/${academy.slug}/finance/cash`;
+  await page.goto(cash);
+  const people = page.getByRole("list", { name: "Quem registrou" }).getByRole("listitem");
+  await expect(people.filter({ hasText: `${ownerName} (professor, ${teacher})` })).toHaveCount(1);
+  await expect(
+    people.filter({ hasText: `${ownerName} (dono, ${academy.ownerEmail})` }),
+  ).toHaveCount(1);
+  await expectNoHorizontalScroll(page);
+
+  // Registrado hoje com a data de ontem: a linha leva ao dia.
+  const late = page.locator("[data-cash-late]");
+  await expect(late).toContainText("Registrados hoje com data de outro dia: R$ 10,00");
+  const yesterday = formatDateBR(addDaysIso(today, -1));
+  await late.getByRole("link", { name: `${yesterday}: R$ 10,00` }).click();
+  await expect(page.locator("[data-cash-total]")).toHaveText("R$ 10,00");
+  await expect(late).toHaveCount(0);
+
+  await page.goto(`/app/${academy.slug}/settings/history`);
+  await expect(page.getByText("mudou o próprio nome").first()).toBeVisible();
+  const { data: feed } = await academy.owner.rpc("audit_feed", { p_academy_id: academy.academyId });
+  expect(feed!.find((f) => f.entity === "profiles")!.changes).toMatchObject([
+    { from: before, to: ownerName },
+  ]);
+
+  const { error } = await academy.owner.rpc("remove_member", {
+    p_membership_id: made.membershipId,
+  });
+  expect(error, error?.message).toBeNull();
+  await page.goto(cash);
+  await expect(
+    people.filter({ hasText: `${ownerName} (professor, saiu da equipe, ${teacher})` }),
+  ).toHaveCount(1);
+  await expect(page.getByRole("main")).not.toContainText("conta removida");
+});
+
 async function enterElsewhere(context: BrowserContext, email: string) {
   await context.clearCookies();
   const other = await context.newPage();

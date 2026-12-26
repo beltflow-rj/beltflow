@@ -76,7 +76,7 @@ vi.mock("@/lib/data/students", () => ({
 }));
 
 const { parseCashPeriod } = await import("@/lib/finance/cash");
-const { getCash, getCashView } = await import("@/lib/data/cash");
+const { getCash, getCashView, getRecordedLate } = await import("@/lib/data/cash");
 const { paymentReceiptAction } = await import("@/features/finance/receipt");
 const { POST } = await import("@/app/app/[academySlug]/finance/cash/download/route");
 
@@ -231,6 +231,30 @@ describe("getCashView: a tela", () => {
     const empty = await getCashView(ACADEMY.id, day, "America/Sao_Paulo");
     expect(empty.totals).toMatchObject({ cents: 0, count: 0 });
     expect(mocks.queries.filter((q) => q.table === "payments")).toHaveLength(2);
+  });
+});
+
+describe("getRecordedLate: registrados hoje com data de outro dia", () => {
+  it("soma por dia, no fuso da academia, sem estornado nem outra academia", async () => {
+    mocks.answers.payments = [
+      [],
+      [
+        // 01h30 de 23/12 em UTC ainda é 22/12 em São Paulo; 02h de 22/12 em UTC ainda é 21/12.
+        row({ id: "a", paid_on: "2026-12-21", recorded_at: "2026-12-23T01:30:00+00:00" }),
+        row({ id: "b", paid_on: "2026-12-21", recorded_at: "2026-12-22T15:00:00+00:00" }),
+        row({ id: "c", paid_on: "2026-12-10", recorded_at: "2026-12-22T15:00:00+00:00" }),
+        row({ id: "ontem", paid_on: "2026-12-20", recorded_at: "2026-12-22T02:00:00+00:00" }),
+        row({ id: "amanha", paid_on: "2026-12-20", recorded_at: "2026-12-23T03:30:00+00:00" }),
+      ],
+    ];
+    expect(await getRecordedLate(ACADEMY.id, "2026-12-22", "America/Sao_Paulo")).toEqual([
+      { day: "2026-12-21", cents: 36000 },
+      { day: "2026-12-10", cents: 18000 },
+    ]);
+    const { calls } = mocks.queries[0]!;
+    expect(calls).toContainEqual(["eq", "academy_id", ACADEMY.id]);
+    expect(calls).toContainEqual(["is", "reversed_at", null]);
+    expect(calls).toContainEqual(["lt", "paid_on", "2026-12-22"]);
   });
 });
 

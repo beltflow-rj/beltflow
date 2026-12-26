@@ -13,6 +13,8 @@ import {
   cashTotals,
   type CashView,
   groupCash,
+  type LateDay,
+  lateDays,
 } from "@/lib/finance/cash";
 import type { PaymentMethod } from "@/lib/finance/domain";
 import { fetchAllAfter, PAGE_ROWS, type RowsPage } from "@/lib/paging";
@@ -128,6 +130,39 @@ export async function getCashTotals(academyId: string, days: Days): Promise<Cash
     rows
       .filter((p) => p.reversed_at === null)
       .map((p) => ({ method: p.method, amountCents: p.amount_cents })),
+  );
+}
+
+/**
+ * O que foi registrado hoje com a data de outro dia, por dia: já soma no dia do pagamento, e quem só olha o Caixa de hoje não
+ * o vê. O estornado não conta. Só o Caixa de hoje pede.
+ */
+export async function getRecordedLate(
+  academyId: string,
+  today: string,
+  timezone: string,
+): Promise<LateDay[]> {
+  const supabase = await createClient();
+  // O registro guarda o instante, em UTC: lê um dia a mais de cada lado, e fica com o dia da academia.
+  const rows = await fetchAllAfter<
+    Pick<TotalRow, "id" | "amount_cents" | "paid_on" | "recorded_at">
+  >((last) => {
+    const read = supabase
+      .from("payments")
+      .select("id, amount_cents, paid_on, recorded_at", last ? undefined : { count: "exact" })
+      .eq("academy_id", academyId)
+      .is("reversed_at", null)
+      .lt("paid_on", today)
+      .gte("recorded_at", `${addDaysIso(today, -1)}T00:00:00Z`)
+      .lt("recorded_at", `${addDaysIso(today, 2)}T00:00:00Z`)
+      .order("id")
+      .limit(PAGE_ROWS);
+    return last ? read.gt("id", last.id) : read;
+  }, CASH_ERROR);
+  return lateDays(
+    rows
+      .filter((p) => todayIn(timezone, new Date(p.recorded_at)) === today)
+      .map((p) => ({ paidOn: p.paid_on, amountCents: p.amount_cents })),
   );
 }
 
