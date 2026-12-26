@@ -62,6 +62,7 @@ import {
   customizationText,
   discountedPriceCents,
   discountLabel,
+  endingInvoices,
   formatBillingDate,
   formatBRL,
   formatPeriod,
@@ -71,6 +72,7 @@ import {
   invoiceBalanceCents,
   isOverStudentLimit,
   isPilotDatePassed,
+  monthToGenerate,
   openInvoicesSentence,
   openInvoicesSummary,
   pilotDateText,
@@ -86,9 +88,11 @@ import {
   platformAcademyEvents,
   platformAcademyInvoices,
   platformAcademySubscription,
+  platformDueDayOutlook,
   resolvePlatformAcademy,
 } from "@/lib/data/platform-billing";
 import { translateDbError } from "@/lib/errors";
+import { loadSection } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Assinatura da academia" };
@@ -119,8 +123,10 @@ function Row({
  */
 export default async function PlatformSubscriptionPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { slug } = await params;
   const nextPath = platformSubscriptionPath(slug);
@@ -129,13 +135,16 @@ export default async function PlatformSubscriptionPage({
 
   const academy = await resolvePlatformAcademy(slug);
   if (!academy) notFound();
-  const [subscription, invoices, events, plans] = await Promise.all([
+  const [subscription, invoices, events, plans, outlook] = await Promise.all([
     platformAcademySubscription(academy.id),
     platformAcademyInvoices(academy.id),
     platformAcademyEvents(academy.id),
     listPlatformPlans(),
+    loadSection(platformDueDayOutlook(academy.id)),
   ]);
   const today = billingToday();
+  // O alerta de Assinaturas traz o mês que falta (generateInvoicePath).
+  const month = monthToGenerate((await searchParams)?.mes, today);
   const period = currentPeriod();
 
   const back = (
@@ -178,6 +187,7 @@ export default async function PlatformSubscriptionPage({
   const discounted = hasDiscount(s.discount);
   const name = academy.name;
   const cancelled = s.effectiveStatus === "cancelled";
+  const ending = endingInvoices(s, invoices, today);
   const customization = customizationText(s.customization);
   const unpaidCustomization =
     s.customization.state === "pending" || s.customization.state === "invoiced";
@@ -346,7 +356,7 @@ export default async function PlatformSubscriptionPage({
                           title="Colocar em piloto"
                           description="Durante o piloto a academia não é cobrada e não tem limite de alunos."
                         >
-                          {hasInvoiceBlockingPilot(invoices) ? (
+                          {hasInvoiceBlockingPilot(invoices, ending.inTrial) ? (
                             <p className="text-sm text-pretty">
                               {translateDbError({ message: "platform_pilot_has_invoices" })} Se a
                               fatura tem pagamento, cancele antes o pagamento.
@@ -355,6 +365,7 @@ export default async function PlatformSubscriptionPage({
                             <StartPilotForm
                               action={startAcademyPilotAction.bind(null, academy.slug)}
                               academyName={name}
+                              unpaidInvoices={ending.inTrial ? ending.unpaid.count : 0}
                               today={today}
                             />
                           )}
@@ -397,6 +408,7 @@ export default async function PlatformSubscriptionPage({
                             dueDay={s.dueDay}
                             graceDays={s.graceDays}
                             notes={s.notes}
+                            outlook={outlook.ok ? outlook.value : null}
                           />
                         </BillingSheet>
                       ) : null}
@@ -408,7 +420,7 @@ export default async function PlatformSubscriptionPage({
                         >
                           <AddCustomizationForm
                             action={addCustomizationAction.bind(null, academy.slug)}
-                            amountCents={s.customization.amountCents}
+                            customization={s.customization}
                           />
                         </BillingSheet>
                       ) : null}
@@ -479,6 +491,7 @@ export default async function PlatformSubscriptionPage({
                             <CancelContractForm
                               action={cancelAcademySubscriptionAction.bind(null, academy.slug)}
                               academyName={name}
+                              ending={ending}
                             />
                           </BillingSheet>
                         ) : null}
@@ -505,7 +518,7 @@ export default async function PlatformSubscriptionPage({
                       <GenerateInvoicesForm
                         previewAction={previewPlatformInvoicesAction.bind(null, academy.slug)}
                         action={generatePlatformInvoicesAction.bind(null, academy.slug)}
-                        defaultMonth={period.slice(0, 7)}
+                        defaultMonth={month}
                         maxMonth={addPeriods(period, 1).slice(0, 7)}
                       />
                     </BillingSheet>

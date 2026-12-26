@@ -6,8 +6,12 @@ import { dbDate, dbNumeric, dbTimestamp, dbUuid, parseRows, untyped } from "@/li
 import {
   type Customization,
   CUSTOMIZATION_STATES,
+  type DueDayOutlook,
+  INVOICE_EMAIL_KINDS,
   INVOICE_RUN_STATES,
   type InvoiceRunStatus,
+  MISSING_INVOICE_REASONS,
+  type MissingInvoice,
   isPlanCode,
   isSubscriptionStatus,
   PLAN_CODES,
@@ -356,6 +360,11 @@ const subscriptionRowSchema = z
         state: z.enum(CUSTOMIZATION_STATES),
         amount_cents: dbCount,
         period: nullableDate,
+        target_period: nullableDate,
+        target_email: z
+          .enum(INVOICE_EMAIL_KINDS)
+          .nullish()
+          .transform((v) => v ?? null),
       })
       .nullish(),
   })
@@ -391,8 +400,16 @@ const subscriptionRowSchema = z
           state: r.customization.state,
           amountCents: r.customization.amount_cents,
           period: r.customization.period,
+          targetPeriod: r.customization.target_period,
+          targetEmail: r.customization.target_email,
         }
-      : { state: "unavailable", amountCents: 0, period: null },
+      : {
+          state: "unavailable",
+          amountCents: 0,
+          period: null,
+          targetPeriod: null,
+          targetEmail: null,
+        },
   }));
 
 /** Um pagamento dentro do jsonb `payments` (as chaves do banco, em snake_case). */
@@ -518,7 +535,7 @@ const runRowSchema = z
     created_count: nullableInt,
     error_code: text,
     last_ok_at: dbTimestamp.nullish(),
-    left_out: dbCount,
+    scheduled: z.boolean().nullish(),
   })
   .transform((r): InvoiceRunStatus => ({
     state: r.state,
@@ -526,7 +543,41 @@ const runRowSchema = z
     createdCount: r.created_count,
     errorCode: r.error_code,
     lastOkAt: r.last_ok_at ?? null,
-    leftOut: r.left_out,
+    scheduled: r.scheduled ?? null,
+  }));
+
+const missingRowSchema = z
+  .object({
+    academy_id: dbUuid,
+    name: z.string().min(1),
+    slug: z.string().min(1),
+    period: dbDate,
+    due_on: dbDate,
+    reason: z.enum(MISSING_INVOICE_REASONS),
+  })
+  .transform((r): MissingInvoice => ({
+    academyId: r.academy_id,
+    name: r.name,
+    slug: r.slug,
+    period: r.period,
+    dueOn: r.due_on,
+    reason: r.reason,
+  }));
+
+const dueDayRowSchema = z
+  .object({
+    due_day: dbNumeric,
+    next_period: nullableDate,
+    next_due_on: nullableDate,
+    missing_period: nullableDate,
+    kept_due_on: nullableDate,
+  })
+  .transform((r): DueDayOutlook => ({
+    dueDay: Math.trunc(r.due_day),
+    nextPeriod: r.next_period,
+    nextDueOn: r.next_due_on,
+    missingPeriod: r.missing_period,
+    keptDueOn: r.kept_due_on,
   }));
 
 /** Recusa nossa de "não existe". */
@@ -597,6 +648,21 @@ export async function platformInvoiceRunStatus(): Promise<InvoiceRunStatus> {
   const [row] = parseRows(runRowSchema, data, RUN_ERROR);
   if (!row) throw new Error(RUN_ERROR);
   return row;
+}
+
+/** Os meses sem fatura que a rotina não gera sozinha (platform_missing_invoices): o anterior, este e o próximo. */
+export async function platformMissingInvoices(): Promise<MissingInvoice[]> {
+  const { data, error } = await rpc("platform_missing_invoices");
+  if (error) throw new Error(RUN_ERROR);
+  return parseRows(missingRowSchema, data, RUN_ERROR);
+}
+
+/** O que cada dia de vencimento faria com as próximas faturas da academia (platform_due_day_outlook). */
+export async function platformDueDayOutlook(academyId: string): Promise<DueDayOutlook[]> {
+  if (!isUuid(academyId)) return [];
+  const { data, error } = await rpc("platform_due_day_outlook", { p_academy_id: academyId });
+  if (error) throw new Error(INVOICES_ERROR);
+  return parseRows(dueDayRowSchema, data, INVOICES_ERROR);
 }
 
 /** A assinatura de uma academia (platform_academy_subscription); null se não existe. */

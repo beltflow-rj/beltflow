@@ -26,21 +26,22 @@ A Academia assina o direito de usar o BeltFlow, um sistema pela internet para cu
 | Belt Pro | até 200 | R$ 149,90 |
 | Belt Elite | até 500 | R$ 299,90 |
 
-- **Suporte prioritário no Belt Elite:** respondemos primeiro. [Proposta: o fundador confirma.]
+- **Suporte prioritário no Belt Elite** (o plano de R$ 299,90): respondemos primeiro.
 - **Passou do limite:** ninguém é desativado e o cadastro não trava. O BeltFlow avisa o dono, e a troca de plano é combinada.
 - **Troca de plano:** é combinada entre as duas partes e fica registrada no sistema. O preço novo vale a partir da próxima fatura. **Não é preciso aceitar este contrato de novo.**
 - [Mais de 500 alunos: condição combinada à parte.]
 
 ### 3. Teste de 14 dias
-A Academia nova usa o BeltFlow de graça por 14 dias. A BeltFlow pode dar mais dias. O teste não pede cartão.
+A Academia nova usa o BeltFlow de graça por 14 dias. A BeltFlow pode dar mais dias. **O teste é grátis e não pede cartão. Se não quiser continuar, é só avisar, e a gente encerra sem cobrar.**
 
-- **Se não quiser continuar,** a Academia avisa até o fim do teste, por escrito, inclusive pelo "Fale com a BeltFlow", e a BeltFlow encerra sem cobrar nada.
+- **Se não quiser continuar,** a Academia avisa até o fim do teste, por escrito, inclusive pelo "Fale com a BeltFlow", e a BeltFlow encerra sem cobrar. A fatura que já tiver saído, sem pagamento, é cancelada junto.
 - **Se não avisar até o fim do teste, a assinatura começa e a primeira fatura vence no dia seguinte.**
 - A data do fim do teste e a da primeira fatura aparecem na tela do aceite. [Confirmar: ver a pergunta 4.]
 
 ### 4. Personalização
 - No plano de R$ 79,90, pôr o nome e o ícone da Academia no aplicativo custa **R$ 100,00, uma vez só**, numa linha da fatura.
-- Quem personalizar depois de pagar a primeira fatura paga os R$ 100,00 na **próxima** fatura.
+- A cobrança só é feita **a pedido do dono**. Ela pode entrar numa fatura já emitida, ainda sem pagamento e não vencida, que passa a ter essa linha a mais. Se não houver uma assim, entra na **próxima**.
+- **Pagamento em parte** cobre primeiro a mensalidade, e depois a personalização.
 - Se a Academia subir de plano **antes** de pagar, essa linha sai. Se subir **depois** de pagar, os R$ 100,00 não são devolvidos.
 - Nos outros planos, a personalização está incluída. [Confirmar.]
 
@@ -133,7 +134,8 @@ O dono da Academia aceita este contrato dentro do sistema, marcando que leu e to
 | Ponto | Origem |
 |---|---|
 | Preços e limites de alunos | `platform_plans` (`20261230000100_platform_billing.sql`); VP1 |
-| Todos os recursos em todos os planos | VP1; tela da Assinatura. O suporte prioritário do Elite está no catálogo; "respondemos primeiro" é proposta |
+| Todos os recursos em todos os planos | VP1; tela da Assinatura. O suporte prioritário do Elite está no catálogo; "respondemos primeiro" foi decidido pelo fundador em 26/12/2026 |
+| Teste grátis, sem cartão, e desistência sem cobrança | Decidido pelo fundador em 26/12/2026; `cancel_academy_subscription` cancela a fatura sem pagamento de quem encerra dentro do teste |
 | Plano, preço, desconto e datas do aceite | `private.platform_contract_terms`, gravadas em `platform_contract_acceptances.terms` |
 | Google Drive e serviços de aviso | `docs/legal/DATA_INVENTORY.md`, 4.10b, 4.11 e 4.15 |
 | Passar do limite não trava | VP2; `academy_billing_banner` só avisa o dono |

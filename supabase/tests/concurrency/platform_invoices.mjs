@@ -6,6 +6,8 @@
 //   B. duas pessoas lançam a personalização na mesma academia: uma só vale;
 //   C. o pagamento da mensalidade e a retirada da linha juntos: a fatura termina certa, em qualquer ordem;
 //   D. a troca de plano e a geração juntas: a personalização nunca entra na fatura de quem subiu;
+//   F. encerrar no teste e registrar um pagamento juntos: ou a fatura é cancelada e o pagamento recusado, ou ela fica com ele;
+//   G. quatro processos querem avisar as mesmas três atrasadas: um e-mail só;
 //   E. dez envios de e-mail juntos, com limite de 4 no dia: nenhum repetido e nunca passa do limite.
 //
 // Troca private.notice_hour por "sempre". Por isso só aceita uma cópia:
@@ -193,6 +195,61 @@ const keys = claims.map((out) => out.split("\n")[0]).filter((key) => key !== "-"
 check(
   keys.length === 4 && new Set(keys).size === 4,
   `dez envios juntos, com limite de 4: ${keys.length} saíram, ${new Set(keys).size} diferentes`,
+);
+
+// F.
+psqlSync(
+  `update public.platform_subscriptions s set stored_status = 'trial', trial_ends_on = private.platform_today() + 5 from public.academies a where a.id = s.academy_id and a.slug in ('junto-10', 'junto-11');`,
+);
+for (const [n, first] of [
+  [10, "o pagamento"],
+  [11, "o encerramento"],
+]) {
+  const academy = id(n);
+  const invoice = line(n, "i.id");
+  const wait = "select pg_sleep(0.2) \\g /dev/null";
+  const [paid, ended] = await Promise.all([
+    psqlAsync(
+      asAdmin(
+        `select public.record_platform_payment('${invoice}', 1000, (now() at time zone 'America/Sao_Paulo')::date, 'pix');`,
+        n === 10 ? "" : wait,
+      ),
+    ),
+    psqlAsync(
+      asAdmin(
+        `select public.cancel_academy_subscription('${academy}', 'Desistiu') ->> 'cancelled';`,
+        n === 11 ? "" : wait,
+      ),
+    ),
+  ]);
+  const status = psqlSync(`select status from public.platform_invoices where id = '${invoice}';`);
+  check(
+    n === 10
+      ? !paid.startsWith("ERRO") && ended === "0" && status === "partial"
+      : paid === "ERRO platform_invoice_invalid" && ended === "1" && status === "cancelled",
+    `encerrar no teste e pagar juntos, ${first} antes: a fatura fica ${status}`,
+  );
+}
+
+// G.
+psqlSync(`delete from public.platform_invoice_emails;
+update public.platform_subscriptions s set invoice_emails = (a.slug = 'junto-12') from public.academies a where a.id = s.academy_id;
+insert into public.platform_invoices (academy_id, period, amount_cents, due_on)
+select '${id(12)}', p, 7990, private.platform_today() - 30 from unnest(array['2026-01-01', '2026-02-01', '2026-03-01']::date[]) p;`);
+const late = (
+  await Promise.all(
+    [1, 2, 3, 4].map(() =>
+      psqlAsync(
+        "begin; set local role service_role; select coalesce((select c ->> 'kind' || ' ' || jsonb_array_length(c -> 'invoices') from public.claim_platform_invoice_email(40) c), '-'); select pg_sleep(0.1); commit;",
+      ),
+    ),
+  )
+)
+  .map((out) => out.split("\n")[0])
+  .filter((out) => out.startsWith("overdue"));
+check(
+  late.length === 1 && late[0] === "overdue 3",
+  `três atrasadas e quatro processos: ${late.length} e-mail, com ${late[0]?.split(" ")[1]} faturas`,
 );
 
 console.log(problems === 0 ? "\nConferido." : `\n${problems} problema(s).`);

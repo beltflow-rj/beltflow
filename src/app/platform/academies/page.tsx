@@ -51,6 +51,7 @@ import {
   platformAcademiesOverview,
   platformBillingSummary,
   platformInvoiceRunStatus,
+  platformMissingInvoices,
 } from "@/lib/data/platform-billing";
 import { loadSection } from "@/lib/sections";
 import { cn } from "@/lib/utils";
@@ -164,10 +165,11 @@ export default async function PlatformAcademiesPage({ searchParams }: Props) {
   const status = isSubscriptionStatus(rawStatus) ? rawStatus : null;
   const plan = isPlanCode(rawPlan) ? rawPlan : null;
 
-  const [summary, academies, run] = await Promise.all([
+  const [summary, academies, run, missing] = await Promise.all([
     platformBillingSummary(),
     platformAcademiesOverview({ status, planCode: plan }),
     loadSection(platformInvoiceRunStatus()),
+    loadSection(platformMissingInvoices()),
   ]);
   const period = currentPeriod();
   const today = billingToday();
@@ -213,7 +215,7 @@ export default async function PlatformAcademiesPage({ searchParams }: Props) {
             }
           />
 
-          <InvoiceRunCard run={run} />
+          <InvoiceRunCard run={run} missing={missing} />
 
           <section aria-label="Números da plataforma" className="grid gap-4 max-md:order-last">
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

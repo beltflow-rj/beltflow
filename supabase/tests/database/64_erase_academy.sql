@@ -103,8 +103,8 @@ begin
   select v_a, v.version, v.sha256, private.platform_contract_terms(v_a), v_owner, p_mark || ' Dono', p_mark || '.dono@beltflow.test' from public.platform_contract_versions v where v.version = 1;
   insert into public.platform_invoice_extras (academy_id, invoice_id, description, amount_cents)
   select v_a, i.id, 'Personalização do aplicativo', 10000 from public.platform_invoices i where i.academy_id = v_a;
-  insert into public.platform_invoice_emails (academy_id, invoice_id, user_id, kind, status, claimed_at)
-  select v_a, i.id, v_owner, 'overdue', 'sent', now() from public.platform_invoices i where i.academy_id = v_a;
+  insert into public.platform_invoice_emails (academy_id, invoice_id, user_id, kind, delivery_id, status, claimed_at)
+  select v_a, i.id, v_owner, 'overdue', gen_random_uuid(), 'sent', now() from public.platform_invoices i where i.academy_id = v_a;
   insert into public.academy_app_looks (academy_id, short_name, app_name, color, icon_set, status, submitted_by)
   values (v_a, left(p_mark, 12), p_mark || ' aplicativo', '#1b3a6b', gen_random_uuid(), 'waiting', v_owner);
   insert into public.student_imports (academy_id, created_count, inactive_minor_count, skipped_count, error_count, notice_version) values (v_a, 1, 0, 0, 0, 'v1');

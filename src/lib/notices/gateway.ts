@@ -9,8 +9,8 @@ import { NOTICE_KINDS } from "@/lib/notices/domain";
 import type { Database } from "@/types/database";
 
 // Sprint 20b — o segundo e último arquivo que usa a chave de serviço (o outro é src/lib/public/lead-intake.ts). Só chama as
-// portas do envio: as três dos avisos (pegar, contar o resultado e parar os e-mails de uma conta) e, na 21c, as duas dos e-mails de
-// cobrança ao dono da academia (pegar um e contar o resultado). O teste estático
+// portas do envio: as três dos avisos (pegar, contar o resultado e parar os e-mails de uma conta) e, na 21c, as dos e-mails de cobrança
+// ao dono da academia (pegar um e contar o resultado) e a que diz se a rotina das faturas parou. O teste estático
 // tests/unit/lead-intake-static.test.ts prende os dois arquivos e quem os importa. Nada daqui vai para o log.
 
 const delivery = z.object({
@@ -62,10 +62,22 @@ const invoiceEmail = z.object({
   kind: z.enum(INVOICE_EMAIL_KINDS),
   academy_name: z.string(),
   academy_slug: z.string(),
-  period: z.string(),
-  due_on: z.string(),
   today: z.string(),
-  balance_cents: z.number().int().positive(),
+  /** Só com o teste ainda valendo. */
+  trial_ends_on: z.string().nullable(),
+  /** Uma; na atrasada, todas as da academia. */
+  invoices: z
+    .array(
+      z.object({
+        period: z.string(),
+        due_on: z.string(),
+        monthly_cents: z.number().int(),
+        extras: z.array(z.object({ description: z.string(), amount_cents: z.number().int() })),
+        paid_cents: z.number().int(),
+        balance_cents: z.number().int().positive(),
+      }),
+    )
+    .min(1),
   email: z.string().min(3),
   dedupe_key: z.string().min(1),
 });
@@ -75,9 +87,11 @@ export type InvoiceEmailGateway = {
   claimInvoiceEmail(dailyLimit: number): Promise<InvoiceEmail | null>;
   reportInvoiceEmail(
     id: string,
-    outcome: "sent" | "unknown" | "retry" | "failed",
+    outcome: "sent" | "unknown" | "retry" | "failed" | "unsent",
     retryAfter: number | null,
   ): Promise<boolean>;
+  /** A rotina das faturas falhou ou parou: o que dizer à equipe. null: em dia, ou desligada. */
+  invoiceAlarm(): Promise<string | null>;
 };
 
 /** Null sem a chave de serviço. */
@@ -121,6 +135,11 @@ export function noticeGateway(): (NoticeGateway & InvoiceEmailGateway) | null {
         ...(retryAfter ? { p_retry_after: Math.min(retryAfter, 86_400) } : {}),
       });
       return !error;
+    },
+    async invoiceAlarm() {
+      const { data, error } = await client.rpc("platform_invoice_alarm");
+      if (error) throw new Error("platform_invoice_alarm");
+      return data || null;
     },
     async stopEmails(academyId, userId) {
       const { error } = await client.rpc("stop_notice_emails", {

@@ -6,7 +6,7 @@
 --   e-mail; M. o envio; N. a chave por academia; O. Histórico e exclusões.
 -- Relógio: o da rotina e o de quem recebe é um parâmetro; o da cobrança é beltflow.test_today. Nada depende do seed.
 begin;
-select plan(206);
+select plan(259);
 select set_config('beltflow.test_today', '2027-01-10', true);
 
 create function pg_temp.u(p integer) returns uuid language sql immutable as $$ select ('00000000-0000-4000-8000-0000000080' || lpad(p::text, 2, '0'))::uuid $$;
@@ -62,7 +62,7 @@ select ok(bool_and(has_function_privilege('authenticated', oid, 'execute') = not
                    and not has_function_privilege('anon', oid, 'execute')), 'A5: o envio é só da chave de serviço; o resto, só de conta logada') from fns;
 select ok(not has_function_privilege(r.role, f.sig, 'execute'), 'A6: ' || r.role || ' não executa ' || f.sig)
 from unnest(array['authenticated', 'service_role']) r (role),
-     unnest(array['private.run_platform_invoices(timestamptz)', 'private.create_platform_invoices(date, uuid, date, date)', 'private.platform_place_extra(uuid)']) f (sig)
+     unnest(array['private.run_platform_invoices(timestamptz)', 'private.create_platform_invoices(date, uuid, date, boolean)', 'private.platform_place_extra(uuid)']) f (sig)
 order by f.sig, r.role;
 
 -- B. A rotina, dia a dia ------------------------------------------------------------------------------
@@ -131,7 +131,7 @@ select lives_ok($$ select public.cancel_platform_invoice((pg_temp.inv('B', '2027
 reset role;
 select is(private.run_platform_invoices(pg_temp.at('2027-06-22')), 0, 'C9: a rotina não cobra de novo o mês cancelado');
 select is((pg_temp.inv('SAIU', '2027-06-01')).id, null, 'C10: quem começou a pagar no dia 20, com vencimento no dia 10, não recebe junho');
-select is(private.run_platform_invoices(pg_temp.at('2027-07-05')), 2, 'C11: cinco dias sem rodar: a do dia 7, que era de 30/06, e a primeira de quem começou em junho');
+select is(private.run_platform_invoices(pg_temp.at('2027-07-04')), 2, 'C11: quatro dias sem rodar: a do dia 7, que era de 30/06 e ainda tem 3 dias, e a primeira de quem começou em junho');
 select is((pg_temp.inv('A', '2027-07-01')).due_on, '2027-07-07'::date, 'C12: a atrasada pela rotina sai com o vencimento certo');
 select is((pg_temp.inv('A', '2027-06-01')).id, null, 'C13: a do dia 7 de junho, que já tinha passado na primeira rodada, não sai sozinha');
 select is(private.run_platform_invoices(pg_temp.at('2027-07-31')), 1, 'C14: quase um mês sem rodar: só a do dia 7 de agosto');
@@ -158,17 +158,8 @@ reset role;
 create function pg_temp.status() returns text language sql stable security definer as $$ select state from public.platform_invoice_run_status() $$;
 delete from public.platform_invoice_runs;
 select tests.authenticate_as(pg_temp.u(9));
-select results_eq($$ select state, ran_at, created_count, error_code, last_ok_at from public.platform_invoice_run_status() $$,
-  $$ values ('never', null::timestamptz, null::integer, null::text, null::timestamptz) $$, 'D1: sem agendamento, nunca rodou');
--- B e C vencem no dia 25; SAIU ainda não paga em janeiro. Só a D9, do dia 9, ficou para trás em 10/01.
-reset role;
-select pg_temp.academy('D9', 'active', 9) \g /dev/null
-select tests.authenticate_as(pg_temp.u(9));
-select is((select left_out from public.platform_invoice_run_status()), 1, 'D2: uma academia sem a fatura deste mês, com o dia já passado');
-select public.generate_platform_invoices('2027-01-01', pg_temp.id('D9')) \g /dev/null
-select is((select left_out from public.platform_invoice_run_status()), 0, 'D3: gerou pelo botão, some da conta');
-select public.cancel_platform_invoice((pg_temp.inv('D9', '2027-01-01')).id, 'Combinado') \g /dev/null
-select is((select left_out from public.platform_invoice_run_status()), 0, 'D4: cancelada de propósito também não conta');
+select results_eq($$ select * from public.platform_invoice_run_status() $$,
+  $$ values ('never', null::timestamptz, null::integer, null::text, null::timestamptz, false) $$, 'D1: sem agendamento, nunca rodou');
 reset role; insert into public.platform_invoice_runs (ran_at, created_count) values (clock_timestamp() - interval '25 hours', 3);
 select tests.authenticate_as(pg_temp.u(9));
 select results_eq($$ select state, created_count from public.platform_invoice_run_status() $$, $$ values ('ok', 3) $$, 'D5: rodou ontem: em dia');
@@ -179,7 +170,8 @@ reset role; update public.platform_invoice_runs set ran_at = ran_at - interval '
 select tests.authenticate_as(pg_temp.u(9));
 select is((select state from public.platform_invoice_run_status()), 'late', 'D7: mais de 26 horas sem rodar');
 select tests.authenticate_as(pg_temp.u(1));
-select throws_ok($$ select * from public.platform_invoice_run_status() $$, 'P0001', 'forbidden', 'D8: o dono não vê');
+select throws_ok(format('select * from public.%s', f), 'P0001', 'forbidden', 'D8: o dono não vê ' || f)
+from unnest(array['platform_invoice_run_status()', 'platform_missing_invoices()', 'platform_next_invoice_run()', 'platform_due_day_outlook(pg_temp.id(''A''))']) f;
 
 -- E. Pôr a personalização ---------------------------------------------------------------------------------
 -- N: nova, sem fatura. U: com duas em aberto. Q: a primeira paga. R: paga em parte. Z: 100% de desconto.
@@ -197,7 +189,7 @@ select throws_ok(format($q$ select public.add_platform_customization(%L) $q$, pg
 from unnest(array['PRO', 'ELI', 'PI2', 'SU2', 'CA2']) n;
 select is((select customization ->> 'state' from public.platform_academy_subscription(pg_temp.id(n))), 'unavailable', 'E2: e a tela nem oferece para ' || n)
 from unnest(array['PRO', 'ELI', 'PI2', 'SU2', 'CA2']) n;
-select is((select customization from public.platform_academy_subscription(pg_temp.id('N'))), '{"state": "available", "period": null, "amount_cents": 10000}'::jsonb, 'E3: oferece no plano de R$ 79,90, com o valor do banco');
+select is((select customization from public.platform_academy_subscription(pg_temp.id('N'))), '{"state": "available", "period": null, "amount_cents": 10000, "target_period": null, "target_email": null}'::jsonb, 'E3: oferece no plano de R$ 79,90, com o valor do banco');
 select throws_ok($$ select public.add_platform_customization(gen_random_uuid()) $$, 'P0001', 'not_found', 'E4: academia que não existe');
 select is(public.add_platform_customization(pg_temp.id('N')), null, 'E5: sem fatura, a linha espera');
 select throws_ok($$ select public.add_platform_customization(pg_temp.id('N')) $$, 'P0001', 'platform_extra_taken', 'E6: a segunda é recusada');
@@ -417,15 +409,17 @@ create function pg_temp.claim(p_limit integer default 40) returns text language 
   insert into claims (c) values (v); return v ->> 'kind'; end $$;
 create function pg_temp.report(p_outcome text, p_retry integer default null) returns void language sql as $$
   select public.report_platform_invoice_email(((select c ->> 'id' from claims where c is not null order by n desc limit 1))::uuid, p_outcome, p_retry) $$;
+create function pg_temp.mails() returns setof public.platform_invoice_emails language sql stable security definer as $$ select * from public.platform_invoice_emails $$;
 create function pg_temp.sent() returns text language sql stable security definer as $$ select string_agg(kind || ':' || status || ':' || attempts, ' ' order by claimed_at) from public.platform_invoice_emails $$;
 grant execute on all functions in schema pg_temp to service_role;
 set local role service_role;
 select is(pg_temp.claim(0), null, 'M2: com o limite em zero, nada');
 select is(pg_temp.claim(), 'due_soon', 'M3: pega o que vence amanhã');
-select is((select c - array['id', 'dedupe_key', 'today', 'due_on'] from claims where c is not null),
-  '{"kind": "due_soon", "email": "fatura1@beltflow.test", "period": "2026-02-01", "academy_name": "Fatura M", "academy_slug": "fatura-m", "balance_cents": 17000}'::jsonb,
-  'M4: leva a academia, o mês e o que falta pagar com a linha, e mais nada');
-select is((select c ->> 'dedupe_key' from claims where c is not null), 'platform-invoice/' || pg_temp.id('M_now') || '/' || pg_temp.u(1) || '/due_soon', 'M5: a chave é da fatura, da pessoa e do tipo');
+select is((select (c - array['id', 'dedupe_key', 'today', 'invoices']) || ((c #> '{invoices,0}') - array['due_on', 'extras']) || (c #> '{invoices,0,extras,0}') - 'id' || jsonb_build_object('n', jsonb_array_length(c -> 'invoices')) from claims where c is not null),
+  '{"kind": "due_soon", "email": "fatura1@beltflow.test", "academy_name": "Fatura M", "academy_slug": "fatura-m", "trial_ends_on": null, "n": 1,
+    "period": "2026-02-01", "monthly_cents": 7990, "paid_cents": 990, "balance_cents": 17000, "description": "Personalização do aplicativo", "amount_cents": 10000}'::jsonb,
+  'M4: leva a academia, o mês, as linhas e o que falta pagar, e mais nada');
+select is((select c ->> 'dedupe_key' from claims where c is not null), 'platform-invoice/due_soon/' || pg_temp.u(1) || '/' || md5(pg_temp.id('M_now')::text), 'M5: a chave é da fatura, da pessoa e do tipo');
 select is(pg_temp.claim(), null, 'M6: enquanto sai, ninguém pega de novo');
 select throws_ok($$ select public.report_platform_invoice_email(gen_random_uuid(), 'talvez') $$, 'P0001', 'invalid_outcome', 'M7: resultado fora da lista');
 select pg_temp.report('retry', 0) \g /dev/null
@@ -449,11 +443,26 @@ select is(pg_temp.claim(), null, 'M14: pagou antes da nova tentativa: não sai')
 reset role;
 update public.platform_payments set voided_at = now(), void_reason = 'teste' where amount_cents = 17000 and academy_id = pg_temp.id('M');
 select private.platform_refresh_invoice(pg_temp.id('M_now')) \g /dev/null
-update public.platform_invoice_emails set attempts = 2;
+-- O provedor recusa por horas: a espera cresce, e para em 24 horas.
+update public.platform_invoice_emails set attempts = 0, retry_since = null;
 set local role service_role;
 select pg_temp.claim() \g /dev/null
-select pg_temp.report('retry') \g /dev/null
-select is(pg_temp.sent(), 'due_soon:failed:3', 'M15: três tentativas, e para');
+select pg_temp.report('unsent') \g /dev/null
+select results_eq($$ select status, attempts::int, retry_since from pg_temp.mails() $$, $$ values ('retry', 0, null::timestamptz) $$, 'M15a: a chave recusada não gasta tentativa nem começa a contar as 24 horas');
+reset role;
+select is(private.service_emails_today(clock_timestamp()), 0, 'M15b: nem o limite do dia');
+create function pg_temp.waits(p_retry integer default null) returns text language plpgsql as $$ declare v text := ''; r record; n integer; begin
+  for n in 1..12 loop
+    update public.platform_invoice_emails set next_try_at = clock_timestamp() where status = 'retry';
+    exit when pg_temp.claim() is null;
+    perform pg_temp.report('retry', p_retry);
+    select * into r from public.platform_invoice_emails;
+    exit when r.status = 'failed';
+    v := v || round(extract(epoch from r.next_try_at - now()) / 60) || ' ';
+    -- O tempo passa: a recusa começou há mais tempo.
+    update public.platform_invoice_emails set retry_since = retry_since - (next_try_at - now());
+  end loop; return v || (select status from public.platform_invoice_emails); end $$;
+select is(pg_temp.waits(), '5 15 45 135 360 360 360 failed', 'M15: 5, 15 e 45 minutos, 2h15 e de 6 em 6 horas, por até 24 horas');
 reset role;
 -- O servidor que pegou e sumiu.
 update public.platform_invoice_emails set status = 'sending', claimed_at = clock_timestamp() - interval '11 minutes';
@@ -492,6 +501,168 @@ select is((select private.audit_subject(pg_temp.id('Q'), 'platform_invoice_extra
 delete from public.academy_memberships where academy_id = pg_temp.id('M') and user_id = pg_temp.u(1);
 select private.erase_accounts(pg_temp.id('M'), array[pg_temp.u(1)]) \g /dev/null
 select is((select count(*)::int from public.platform_invoice_emails where user_id = pg_temp.u(1)), 0, 'O4: a conta que saiu não deixa registro de e-mail');
+
+-- P. Encerrar, e voltar ao piloto (o dono que desiste no teste não paga) -------------------------------------------------
+reset role;
+-- TD: em teste, com fatura e a personalização. TS: igual, suspensa durante o teste. TM: teste, uma paga em parte. TF: o teste acabou ontem. AT: em dia.
+select pg_temp.academy(n, 'trial', 15, '2027-01-14', 'start', '2026-12-31') from unnest(array['TD', 'TS', 'TM', 'TV', 'TW', 'TB']) n \g /dev/null
+select pg_temp.academy('TF', 'trial', 10, '2027-01-09', 'start', '2026-12-26') \g /dev/null
+select pg_temp.academy('AT', 'active', 20) \g /dev/null
+select tests.authenticate_as(pg_temp.u(9));
+select public.generate_platform_invoices('2027-01-01', pg_temp.id(n)) from unnest(array['TD', 'TS', 'TM', 'TV', 'TW', 'TB', 'TF', 'AT']) n \g /dev/null
+select public.generate_platform_invoices('2027-02-01', pg_temp.id(n)) from unnest(array['TM', 'AT']) n \g /dev/null
+select public.add_platform_customization(pg_temp.id(n)) from unnest(array['TD', 'TV', 'AT']) n \g /dev/null
+select public.suspend_academy(pg_temp.id('TS'), 'academy_request') \g /dev/null
+select pg_temp.pay('TM', '2027-01-01', 1000) \g /dev/null
+select pg_temp.pay('TW', '2027-01-01', 1000) \g /dev/null
+select is(public.cancel_academy_subscription(pg_temp.id('TD'), 'Não quis continuar'), '{"cancelled": 1, "open": 0, "open_cents": 0}'::jsonb, 'P1: desistiu no teste: a fatura sem pagamento é cancelada junto');
+select is((pg_temp.inv('TD', '2027-01-01')).cancel_reason, 'Desistiu durante o teste: Não quis continuar', 'P2: com o motivo próprio');
+select is(pg_temp.line('TD'), '2027-01 saiu', 'P3: e a personalização sai com ela');
+select is((pg_temp.last_event('TD', 'invoice_cancelled')).actor_id, pg_temp.u(9), 'P4: no registro, com quem encerrou');
+select is(public.cancel_academy_subscription(pg_temp.id('TS'), 'Não quis continuar'), '{"cancelled": 1, "open": 0, "open_cents": 0}'::jsonb, 'P5: a suspensa durante o teste também');
+select is(public.cancel_academy_subscription(pg_temp.id('TM'), 'Não quis continuar'), '{"cancelled": 1, "open": 1, "open_cents": 6990}'::jsonb, 'P6: a paga em parte não é cancelada, e a resposta diz o que ficou');
+select is((pg_temp.inv('TM', '2027-01-01')).status, 'partial', 'P7: ela fica como estava');
+select is(public.cancel_academy_subscription(pg_temp.id('TF'), 'Fechou as portas'), '{"cancelled": 0, "open": 1, "open_cents": 7990}'::jsonb, 'P8: o teste acabou ontem: sem pedir, a fatura fica');
+select is(public.cancel_academy_subscription(pg_temp.id('AT'), 'Fechou as portas', true), '{"cancelled": 2, "open": 0, "open_cents": 0}'::jsonb, 'P9: a equipe pediu: as sem pagamento saem');
+select is((pg_temp.inv('AT', '2027-02-01')).cancel_reason, 'Contrato encerrado: Fechou as portas', 'P10: com outro motivo');
+select lives_ok($$ select public.start_academy_pilot(pg_temp.id('TV'), null, 'Vai participar do piloto') $$, 'P11: em teste, a fatura sem pagamento não impede mais o piloto');
+select is((pg_temp.inv('TV', '2027-01-01')).cancel_reason || ' / ' || pg_temp.line('TV'), 'Entrou no piloto durante o teste: Vai participar do piloto / 2027-01 saiu', 'P12: ela é cancelada junto, com a linha');
+select throws_ok($$ select public.start_academy_pilot(pg_temp.id('TW'), null, 'Vai participar do piloto') $$, 'P0001', 'platform_pilot_has_invoices', 'P13: com pagamento, continua recusado');
+reset role;
+-- O último dia do teste ainda é teste.
+select set_config('beltflow.test_today', '2027-01-14', true) \g /dev/null
+select tests.authenticate_as(pg_temp.u(9));
+select is((public.cancel_academy_subscription(pg_temp.id('TB'), 'No último dia') ->> 'cancelled')::int, 1, 'P14: no último dia do teste ainda não paga');
+reset role;
+select set_config('beltflow.test_today', '2027-01-10', true) \g /dev/null
+
+-- Q. O mês que a rotina não gera, a próxima rodada e o dia do vencimento -------------------------------------------------------
+update public.platform_subscriptions set stored_status = 'pilot', trial_ends_on = null, suspended_reason = null, billing_starts_on = null;
+select pg_temp.academy('F9', 'active', 9) \g /dev/null
+select pg_temp.academy('F12', 'active', 12) \g /dev/null
+select pg_temp.academy('F13', 'active', 13) \g /dev/null
+select pg_temp.academy('F17', 'active', 17) \g /dev/null
+select pg_temp.academy('F18', 'active', 18) \g /dev/null
+select pg_temp.academy('FT', 'trial', 12, '2027-01-11', 'start', '2027-01-09') \g /dev/null
+-- Dezembro pago, menos o da F17, que ficou esquecido.
+insert into public.platform_invoices (academy_id, period, amount_cents, due_on, status) select pg_temp.id(n), '2026-12-01', 7990, '2026-12-20', 'paid' from unnest(array['F9', 'F12', 'F13', 'F18']) n;
+insert into public.platform_invoice_extras (academy_id, description, amount_cents) values (pg_temp.id('F13'), 'Personalização do aplicativo', 10000);
+select tests.authenticate_as(pg_temp.u(9));
+select results_eq($$ select name, period, due_on, reason from public.platform_missing_invoices() $$,
+  $$ values ('Fatura F17', date '2026-12-01', date '2026-12-17', 'past'), ('Fatura F12', date '2027-01-01', date '2027-01-12', 'short'),
+            ('Fatura F9', date '2027-01-01', date '2027-01-09', 'past'), ('Fatura FT', date '2027-01-01', date '2027-01-12', 'short') $$,
+  'Q1: o que falta, com o mês e o motivo: o de dezembro esquecido, o já vencido, os a menos de 3 dias e o teste de 2 dias');
+select results_eq($$ select academia, resultado, mes, vencimento, valor, motivo from public.platform_next_invoice_run('2027-01-10') where endereco ~ '^fatura-f(9|1.|t)$' $$,
+  $$ values ('Fatura F13', 'Gera', '01/2027', date '2027-01-13', 'R$ 179,90', null),
+            ('Fatura F17', 'Gera', '01/2027', date '2027-01-17', 'R$ 79,90', null),
+            ('Fatura F12', 'Fica de fora', '01/2027', date '2027-01-12', 'R$ 79,90', 'Faltam menos de 3 dias para vencer: a equipe decide'),
+            ('Fatura F17', 'Fica de fora', '12/2026', date '2026-12-17', 'R$ 79,90', 'O dia do vencimento já passou: a equipe decide'),
+            ('Fatura F9', 'Fica de fora', '01/2027', date '2027-01-09', 'R$ 79,90', 'O dia do vencimento já passou: a equipe decide'),
+            ('Fatura FT', 'Fica de fora', '01/2027', date '2027-01-12', 'R$ 79,90', 'Faltam menos de 3 dias para vencer: a equipe decide'),
+            ('Fatura F12', 'Ainda não', '02/2027', date '2027-02-12', 'R$ 79,90', 'Sai em 05/02/2027, 7 dias antes de vencer'),
+            ('Fatura F13', 'Ainda não', '02/2027', date '2027-02-13', 'R$ 79,90', 'Sai em 06/02/2027, 7 dias antes de vencer'),
+            ('Fatura F17', 'Ainda não', '02/2027', date '2027-02-17', 'R$ 79,90', 'Sai em 10/02/2027, 7 dias antes de vencer'),
+            ('Fatura F18', 'Ainda não', '01/2027', date '2027-01-18', 'R$ 79,90', 'Sai em 11/01/2027, 7 dias antes de vencer'),
+            ('Fatura F9', 'Ainda não', '02/2027', date '2027-02-09', 'R$ 79,90', 'Sai em 02/02/2027, 7 dias antes de vencer'),
+            ('Fatura FT', 'Ainda não', '02/2027', date '2027-02-12', 'R$ 79,90', 'Sai em 05/02/2027, 7 dias antes de vencer') $$,
+  'Q2: a próxima rodada, academia por academia, com o motivo de quem fica de fora');
+select is((select count(*)::int from public.platform_academies_overview() o where o.slug not in (select endereco from public.platform_next_invoice_run())), 0, 'Q3: nenhuma academia some da lista');
+select is((select motivo from public.platform_next_invoice_run() where endereco = 'fatura-m'), 'Em piloto', 'Q4: a do piloto aparece como quem não recebe');
+reset role;
+select ok((select count(*) from public.platform_next_invoice_run('2027-01-10')) > 0, 'Q5: o SQL Editor, como postgres, também lê');
+create temporary table planned on commit drop as select endereco, mes, vencimento, valor from public.platform_next_invoice_run('2027-01-10') where resultado = 'Gera';
+select is(private.run_platform_invoices(pg_temp.at('2027-01-10')), 2, 'Q6: a rodada');
+select results_eq($$ select a.slug, to_char(i.period, 'MM/YYYY'), i.due_on, private.audit_format(to_jsonb(private.platform_invoice_total(i.id)), 'money', null, 'UTC')
+    from public.platform_invoices i join public.academies a on a.id = i.academy_id where i.academy_id in (pg_temp.id('F13'), pg_temp.id('F17')) and i.period = '2027-01-01' order by 1 $$,
+  'select * from planned order by 1', 'Q7: gerou exatamente o que a lista dizia');
+-- O dia do vencimento da F18, que hoje venceria em 18/01.
+select tests.authenticate_as(pg_temp.u(9));
+select results_eq($$ select * from public.platform_due_day_outlook(pg_temp.id('F18')) where due_day in (5, 12, 13, 18, 28) $$,
+  $$ values (5, date '2027-02-01', date '2027-02-05', date '2027-01-01', date '2027-01-18'), (12, date '2027-02-01', date '2027-02-12', date '2027-01-01', date '2027-01-18'),
+            (13, date '2027-01-01', date '2027-01-13', null, null), (18, date '2027-01-01', date '2027-01-18', null, null), (28, date '2027-01-01', date '2027-01-28', null, null) $$,
+  'Q8: a próxima fatura de cada dia, o mês que ficaria sem e quando venceria com o dia antigo');
+select results_eq($$ select missing_period, kept_due_on from public.platform_due_day_outlook(pg_temp.id('F9')) where due_day = 5 $$, $$ values (date '2027-01-01', null::date) $$, 'Q9: o mês que já estava perdido não dá para manter');
+select is(public.set_subscription_terms(pg_temp.id('F18'), 5, 5, null, true), 1, 'Q10: manter o dia antigo neste mês gera a fatura já');
+select is((pg_temp.inv('F18', '2027-01-01')).due_on, '2027-01-18'::date, 'Q11: com o vencimento antigo');
+select is((select next_due_on from public.platform_due_day_outlook(pg_temp.id('F18')) where due_day = 5), '2027-02-05'::date, 'Q12: e a seguinte já é do dia novo');
+select is(public.set_subscription_terms(pg_temp.id('F18'), 6, 5, null, true), 0, 'Q13: mudar de novo não gera outra');
+select is(public.set_subscription_terms(pg_temp.id('F12'), 28, 5, null, true), 0, 'Q14: para um dia que ainda vem, nada a manter');
+select is(public.set_subscription_terms(pg_temp.id('F12'), 5, 5, null), 0, 'Q15: sem manter, nada sai');
+select ok(exists (select 1 from public.platform_missing_invoices() where slug = 'fatura-f12' and period = '2027-01-01'), 'Q16: e o mês que ficou sem aparece no alerta');
+
+-- R. As atrasadas num e-mail só -----------------------------------------------------------------------------------------------------
+reset role;
+update public.platform_invoices set status = 'cancelled', cancel_reason = 'x' where status in ('open', 'partial');
+delete from public.platform_invoice_emails; delete from public.notices;
+select pg_temp.academy('AR', 'active', 20) \g /dev/null
+insert into public.academy_memberships (academy_id, user_id, role) values (pg_temp.id('AR'), pg_temp.u(1), 'owner');
+create function pg_temp.late(p_period date, p_days integer) returns void language sql as $$
+  insert into public.platform_invoices (academy_id, period, amount_cents, due_on) values (pg_temp.id('AR'), p_period, 7990, (now() at time zone 'America/Sao_Paulo')::date - p_days) $$;
+create function pg_temp.months() returns text language sql stable security definer as $$
+  select c ->> 'kind' || ' ' || (select string_agg(i ->> 'period', ' ' order by n) from jsonb_array_elements(c -> 'invoices') with ordinality x (i, n)) from claims where c is not null order by claims.n desc limit 1 $$;
+grant execute on all functions in schema pg_temp to service_role;
+select pg_temp.late('2026-03-01', 70) \g /dev/null
+select pg_temp.late('2026-04-01', 40) \g /dev/null
+select pg_temp.late('2026-05-01', 10) \g /dev/null
+select pg_temp.claim() \g /dev/null
+select is(pg_temp.months(), 'overdue 2026-03-01 2026-04-01 2026-05-01', 'R1: três atrasadas, um e-mail, com os três meses');
+select is(private.service_emails_today(clock_timestamp()), 1, 'R2: e conta um no limite do dia');
+select is(pg_temp.claim(), null, 'R3: nenhum outro enquanto ele sai');
+select pg_temp.report('sent') \g /dev/null
+select is(pg_temp.claim(), null, 'R4: nem depois');
+select is((select count(*)::int || ' ' || count(distinct delivery_id) from public.platform_invoice_emails where status = 'sent'), '3 1', 'R5: as três ficam marcadas, num envio só');
+select pg_temp.late('2026-06-01', 6) \g /dev/null
+select pg_temp.claim() \g /dev/null
+select is(pg_temp.months(), 'overdue 2026-03-01 2026-04-01 2026-05-01 2026-06-01', 'R6: a que atrasou depois gera outro, com tudo o que está atrasado');
+select pg_temp.report('retry', 0) \g /dev/null
+select pg_temp.late('2026-07-01', 6) \g /dev/null
+select pg_temp.claim() \g /dev/null
+select is((select count(*)::int from public.platform_invoice_emails where status = 'sending'), 2, 'R7: a que esperava nova tentativa vai junto com a nova: não sai um segundo logo depois');
+select pg_temp.report('sent') \g /dev/null
+select is(pg_temp.claim(), null, 'R8: e acabou');
+
+-- S. O teste e a fatura já avisada -----------------------------------------------------------------------------------------------------
+select pg_temp.academy('ET', 'trial', 28, (now() at time zone 'America/Sao_Paulo')::date + 6) \g /dev/null
+insert into public.academy_memberships (academy_id, user_id, role) values (pg_temp.id('ET'), pg_temp.u(6), 'owner');
+insert into public.platform_invoices (academy_id, period, amount_cents, due_on) values (pg_temp.id('ET'), '2026-08-01', 7990, (now() at time zone 'America/Sao_Paulo')::date + 7);
+select is(pg_temp.claim(), 'new_invoice', 'S1: a fatura nova de quem está em teste');
+select is((select (c ->> 'trial_ends_on')::date from claims where c is not null order by n desc limit 1), (now() at time zone 'America/Sao_Paulo')::date + 6, 'S2: leva até quando o teste vai');
+select pg_temp.report('sent') \g /dev/null
+-- As leituras da equipe usam o dia de hoje de verdade aqui.
+select set_config('beltflow.test_today', '', true) \g /dev/null
+select is((private.platform_customization(pg_temp.id('ET'))) - 'amount_cents', '{"state": "available", "period": null, "target_period": "2026-08-01", "target_email": "new_invoice"}'::jsonb, 'S3: a tela sabe que essa fatura já foi por e-mail');
+select private.platform_place_extra(pg_temp.id('ET')) \g /dev/null
+update public.platform_subscriptions set trial_ends_on = (now() at time zone 'America/Sao_Paulo')::date - 1 where academy_id = pg_temp.id('ET');
+alter table public.platform_invoices disable trigger platform_invoices_guard;
+update public.platform_invoices set due_on = (now() at time zone 'America/Sao_Paulo')::date + 2 where academy_id = pg_temp.id('ET');
+alter table public.platform_invoices enable trigger platform_invoices_guard;
+select pg_temp.claim() \g /dev/null
+select results_eq($$ select c ->> 'kind', (c #>> '{invoices,0,balance_cents}')::int, c ->> 'trial_ends_on' from claims where c is not null order by n desc limit 1 $$,
+  $$ values ('due_soon', 17990, null) $$, 'S4: o de 2 dias antes leva o valor novo; e, acabado o teste, não promete mais nada');
+-- F8: nunca numa fatura já vencida.
+select pg_temp.academy('VE', 'active', 20) \g /dev/null
+insert into public.platform_invoices (academy_id, period, amount_cents, due_on) values (pg_temp.id('VE'), '2026-08-01', 7990, (now() at time zone 'America/Sao_Paulo')::date - 1);
+select is(private.platform_place_extra(pg_temp.id('VE')), null, 'S5: com a fatura já vencida, a personalização espera a próxima');
+
+-- T. A rotina parada avisa a equipe --------------------------------------------------------------------------------------------------------
+delete from public.platform_invoice_runs;
+select is(public.platform_invoice_alarm(), null, 'T1: nunca rodou: nada a avisar');
+insert into public.platform_invoice_runs (ran_at, created_count) values (clock_timestamp() - interval '25 hours', 0);
+select is(public.platform_invoice_alarm(), null, 'T2: rodou ontem: nada');
+update public.platform_invoice_runs set ran_at = clock_timestamp() - interval '27 hours';
+select is(public.platform_invoice_alarm(), 'late', 'T3: parou há mais de 26 horas');
+update public.platform_invoice_runs set ran_at = clock_timestamp() - interval '4 days';
+select is(public.platform_invoice_alarm(), null, 'T4: desligada de propósito há 4 dias: o e-mail para');
+create or replace function private.invoice_job_scheduled() returns boolean language sql stable security definer set search_path = '' as $$ select true $$;
+select is(public.platform_invoice_alarm(), 'late', 'T5: com o agendamento de pé, continua avisando');
+insert into public.platform_invoice_runs (ran_at, error_code) values (clock_timestamp(), '40P01');
+select is(public.platform_invoice_alarm(), 'failed 40P01', 'T6: a última falhou, com o código');
+set local role service_role;
+select is(public.platform_invoice_alarm(), 'failed 40P01', 'T7: quem pergunta é a chave de serviço');
+reset role;
+select tests.authenticate_as(pg_temp.u(9));
+select throws_ok($$ select public.platform_invoice_alarm() $$, '42501', null, 'T8: e mais ninguém');
+reset role;
 
 select * from finish();
 rollback;

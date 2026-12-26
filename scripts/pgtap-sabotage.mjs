@@ -3616,7 +3616,7 @@ create unique index competition_entries_unique_division on public.competition_en
 // academia suspensa (20261230000100_platform_billing.sql e 000200_academy_write_guard.sql).
 const SUB_STATUS = "private.platform_subscription_status(uuid, date)";
 // A regra da geração mora numa função só, da equipe e da rotina automática (20270101003100).
-const GENERATE = "private.create_platform_invoices(date, uuid, date, date)";
+const GENERATE = "private.create_platform_invoices(date, uuid, date, boolean)";
 const RECORD = "public.record_platform_payment(uuid, integer, date, text, text, uuid)";
 // Correções das revisões (20261230000300): as regras da geração moram em platform_invoice_candidates.
 const EFFECTIVE = "private.platform_effective_status(text, date, integer, date, date)";
@@ -3788,9 +3788,9 @@ create policy student_photos_insert on storage.objects for insert to authenticat
     "S476 primeira fatura depois do teste no dia de sempre",
     replaceInFunction(
       "S476",
-      BILLING_CANDIDATES,
-      "then s.trial_ends_on + 1",
-      "then make_date(extract(year from p_period)::integer, extract(month from p_period)::integer, s.due_day)",
+      "private.platform_due_on(date, date, integer)",
+      "then p_trial_ends_on + 1",
+      "then make_date(extract(year from p_period)::integer, extract(month from p_period)::integer, p_due_day)",
     ),
   ],
   [

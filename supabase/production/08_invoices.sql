@@ -6,8 +6,12 @@
 --   - beltflow-generate-invoices: 08:00 UTC, 05:00 em São Paulo, todo dia. Gera a fatura de quem vence nos próximos 7 dias.
 --     Piloto, suspensa e encerrada não recebem. Rodar duas vezes não duplica.
 --
--- Depois de ligar, Plataforma, Assinaturas mostra a última rodada. Antes de ligar, confira em "Gerar faturas do mês" a lista de
--- quem seria cobrado: ligar é começar a cobrar.
+-- ANTES DE LIGAR, rode só esta linha e confira academia por academia. Ligar é começar a cobrar:
+--   select * from public.platform_next_invoice_run();
+-- "Gera" é o que sairia na próxima rodada, das 5h, com o valor e o vencimento. "Fica de fora" pede uma decisão sua. A linha não
+-- grava nada. As academias do piloto têm de aparecer como "Não recebe".
+--
+-- Depois de ligar, Plataforma, Assinaturas mostra a última rodada.
 -- PARAR (as faturas voltam a sair só pelo botão):
 --   select cron.unschedule('beltflow-generate-invoices');
 -- =============================================================================

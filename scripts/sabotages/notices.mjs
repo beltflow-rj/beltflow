@@ -220,11 +220,11 @@ export const sabotages = [
     "p_email_limit - private.service_emails_today(v_now)",
     "p_email_limit - 0 * private.service_emails_today(v_now)",
   ),
-  inReport(
+  inside("private.next_send_try(timestamptz, integer, integer)")(
     "S1553",
     "tenta para sempre",
-    "n.attempts >= 3 then 'failed'",
-    "n.attempts >= 300 then 'failed'",
+    "p_since + interval '24 hours'",
+    "p_since + interval '24000 hours'",
   ),
   inReport("S1554", "o enviado volta para a fila", "and n.status = 'sending'", ""),
   inReport(

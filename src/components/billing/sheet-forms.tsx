@@ -16,8 +16,14 @@ import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
 import type { PreviewInvoicesState } from "@/features/billing/actions";
 import {
+  type Customization,
+  customizationTargetText,
   DUE_DAY_MAX,
   DUE_DAY_MIN,
+  type DueDayOutlook,
+  dueDayText,
+  type EndingInvoices,
+  endingInvoicesText,
   formatBillingDate,
   formatBRL,
   formatPeriod,
@@ -564,26 +570,41 @@ export function ChangePlanForm({
   );
 }
 
+/** Um aviso no meio da folha, antes do botão. */
+function SheetWarning({ children }: { children: ReactNode }) {
+  return (
+    <p
+      role="note"
+      className="bg-warning-soft rounded-2xl px-4 py-3 text-sm text-pretty"
+      data-sheet-warning
+    >
+      {children}
+    </p>
+  );
+}
+
 /** Lançar a personalização: sem campo nenhum. O valor é o do banco, e aqui só aparece. */
 export function AddCustomizationForm({
   action,
-  amountCents,
+  customization,
 }: {
   action: FormAction;
-  amountCents: number;
+  customization: Customization;
 }) {
   const form = useSheetForm(action, ADD_CUSTOMIZATION_FIELDS, "Personalização lançada.");
+  const target = customizationTargetText(customization);
   return (
     <form key={formKey(form.state)} action={form.action} noValidate className="grid gap-4">
       <FormMessage state={form.state} />
       <ul className="grid list-disc gap-1.5 pl-5 text-sm text-pretty">
-        <li>Entra na primeira fatura ainda sem pagamento. Se não houver, espera a próxima.</li>
-        <li>É cobrada uma vez só. As outras faturas não mudam.</li>
-        <li>O dono vê a linha na fatura.</li>
+        <li>{target.text}</li>
+        <li>É cobrada uma vez só, e o dono vê a linha na fatura.</li>
+        <li>Lance só a pedido do dono.</li>
       </ul>
+      {target.warning ? <SheetWarning>{target.warning}</SheetWarning> : null}
       <SimpleFooter
         form={form}
-        label={`Lançar ${formatBRL(amountCents)}`}
+        label={`Lançar ${formatBRL(customization.amountCents)}`}
         pendingLabel="Lançando…"
       />
     </form>
@@ -739,13 +760,20 @@ export function TermsForm({
   dueDay,
   graceDays,
   notes,
+  outlook,
 }: {
   action: FormAction;
   dueDay: number;
   graceDays: number;
   notes: string | null;
+  /** O que cada dia faria com as próximas faturas. null: não deu para carregar, e a folha diz. */
+  outlook: DueDayOutlook[] | null;
 }) {
   const form = useSheetForm(action, TERMS_FIELDS, "Vencimento e carência salvos.");
+  const [day, setDay] = useState(form.value("dueDay", String(dueDay)));
+  const chosen = outlook?.find((o) => String(o.dueDay) === day.trim()) ?? null;
+  const effect = chosen ? dueDayText(chosen) : null;
+  const changed = day.trim() !== String(dueDay);
   return (
     <form key={formKey(form.state)} action={form.action} noValidate className="grid gap-4">
       <FormMessage state={form.state} />
@@ -762,6 +790,7 @@ export function TermsForm({
             hint={`De ${DUE_DAY_MIN} a ${DUE_DAY_MAX}.`}
             required
             defaultValue={form.value("dueDay", String(dueDay))}
+            onChange={(e) => setDay(e.currentTarget.value)}
             errors={form.errors("dueDay")}
           />
           <Field
@@ -777,6 +806,31 @@ export function TermsForm({
             defaultValue={form.value("graceDays", String(graceDays))}
             errors={form.errors("graceDays")}
           />
+        </div>
+        <div className="grid gap-2" aria-live="polite" data-due-day-effect>
+          {effect ? <p className="text-sm text-pretty">{effect.next}</p> : null}
+          {outlook === null ? (
+            <p className="text-sm text-pretty">
+              Não foi possível calcular as próximas faturas agora. Confira na lista de Assinaturas
+              depois de salvar.
+            </p>
+          ) : null}
+          {changed && chosen && effect?.missing ? (
+            <SheetWarning>
+              {effect.missing}{" "}
+              {chosen.keptDueOn
+                ? "Dá para manter o dia antigo só nesse mês:"
+                : "Ela já estava fora do prazo. Depois de salvar, gere pelo botão se for para cobrar."}
+            </SheetWarning>
+          ) : null}
+          {changed && chosen?.missingPeriod && chosen.keptDueOn ? (
+            <CheckboxField
+              name="keepMonth"
+              id="terms-keepMonth"
+              defaultChecked
+              label={`Gerar já a fatura de ${formatPeriod(chosen.missingPeriod)}, com o dia antigo (vence em ${formatBillingDate(chosen.keptDueOn)}). O dia novo vale a partir da seguinte.`}
+            />
+          ) : null}
         </div>
         <TextareaField
           name="notes"
@@ -835,10 +889,13 @@ export function StartPilotForm({
   action,
   academyName,
   today,
+  unpaidInvoices = 0,
 }: {
   action: FormAction;
   academyName: string;
   today: string;
+  /** Faturas sem pagamento que o banco cancela junto, porque o teste ainda vale. */
+  unpaidInvoices?: number;
 }) {
   const form = useSheetForm(action, PILOT_FIELDS, "Academia em piloto.");
   return (
@@ -852,6 +909,13 @@ export function StartPilotForm({
             Colocar <strong>{academyName}</strong> em piloto? Ela fica sem cobrança e sem limite de
             alunos até alguém encerrar o piloto.
           </span>
+          {unpaidInvoices > 0 ? (
+            <strong className="block font-semibold">
+              {unpaidInvoices === 1
+                ? "A fatura em aberto, sem pagamento, é cancelada junto."
+                : `As ${unpaidInvoices} faturas em aberto, sem pagamento, são canceladas junto.`}
+            </strong>
+          ) : null}
           <Echo label="Fim do piloto" value={pilotEndEcho(v.until)} />
           <Echo label="Motivo" value={v.reason} />
         </>
@@ -1062,11 +1126,15 @@ export function ReactivateForm({
 export function CancelContractForm({
   action,
   academyName,
+  ending,
 }: {
   action: FormAction;
   academyName: string;
+  /** O que há em aberto agora (endingInvoices). */
+  ending: EndingInvoices;
 }) {
   const form = useSheetForm(action, CANCEL_CONTRACT_FIELDS, "Contrato encerrado.");
+  const choose = !ending.inTrial && ending.unpaid.count > 0;
   return (
     <ConfirmForm
       form={form}
@@ -1079,13 +1147,35 @@ export function CancelContractForm({
             Encerrar o contrato de <strong>{academyName}</strong>? A academia fica somente leitura e
             a assinatura não muda mais. Nenhum dado é apagado agora.
           </span>
+          {endingInvoicesText(ending, v.cancelUnpaid === "on").map((line) => (
+            <strong key={line} className="block font-semibold" data-ending-invoices>
+              {line}
+            </strong>
+          ))}
           <Echo label="Motivo" value={v.reason} />
         </>
       )}
       confirmLabel="Confirmar encerramento"
       pendingLabel="Encerrando…"
     >
-      {(errors) => <ReasonField form={form} errors={errors("reason")} idPrefix="cancel-contract" />}
+      {(errors) => (
+        <>
+          <div className="grid gap-1 text-sm text-pretty">
+            {endingInvoicesText(ending, false).map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </div>
+          {choose ? (
+            <CheckboxField
+              name="cancelUnpaid"
+              id="cancel-contract-cancelUnpaid"
+              defaultChecked={form.value("cancelUnpaid", "") === "on"}
+              label="Cancelar também as faturas sem pagamento. Sem marcar, elas continuam em aberto."
+            />
+          ) : null}
+          <ReasonField form={form} errors={errors("reason")} idPrefix="cancel-contract" />
+        </>
+      )}
     </ConfirmForm>
   );
 }

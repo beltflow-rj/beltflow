@@ -3,12 +3,15 @@
 --
 --   new_invoice: a fatura saiu nos últimos 3 dias e ainda faltam mais de 2 para vencer.
 --   due_soon: vence hoje, amanhã ou em 2 dias.
---   overdue: passou do vencimento e da carência, a mesma conta que o app chama de "Atrasada".
+--   overdue: passou do vencimento e da carência, a mesma conta que o app chama de "Atrasada". Um só por academia, com todas as
+--   atrasadas e o total; a que atrasar depois gera outro.
 --
--- Cada um sai uma vez por fatura e por dono. Não há fila: claim_platform_invoice_email entrega UM por vez, na hora de mandar, e
+-- Cada fatura entra uma vez em cada um, por dono. Não há fila: claim_platform_invoice_email entrega UM por vez, na hora de mandar, e
 -- refaz a conta: quem pagou, foi suspensa, encerrou, entrou em piloto ou teve os e-mails desligados não aparece nela.
 -- Quem manda é a rota dos avisos (/notices/dispatch), com o agendamento e as chaves que já existem. O limite do dia é um só para
 -- os avisos e para estes (private.service_emails_today), debaixo da mesma trava.
+-- O provedor que recusa por enquanto (429 ou 5xx): a espera cresce, por até 24 horas, e só enquanto o e-mail ainda cabe. Vale também
+-- para os avisos (report_notice). Com a chave ou o domínio recusados, o envio volta sem gastar tentativa nem limite ('unsent').
 -- É cobrança do serviço, não propaganda: não leva "parar de receber". A equipe BeltFlow desliga por academia.
 -- =============================================================================
 alter table public.platform_subscriptions add column invoice_emails boolean not null default true;
@@ -21,9 +24,13 @@ create table public.platform_invoice_emails (
   invoice_id   uuid not null,
   user_id      uuid not null references public.profiles (id) on delete cascade,
   kind         text not null,
+  -- Um envio. As atrasadas da mesma academia dividem o mesmo.
+  delivery_id  uuid not null,
   status       text not null default 'sending',
   attempts     smallint not null default 1,
   claimed_at   timestamptz not null,
+  -- Desde quando o provedor recusa.
+  retry_since  timestamptz,
   next_try_at  timestamptz,
   finished_at  timestamptz,
   constraint platform_invoice_emails_once unique (invoice_id, user_id, kind),
@@ -36,6 +43,7 @@ comment on table public.platform_invoice_emails is
   'Sprint 21c: os e-mails de cobrança que já saíram, um por fatura, dono e tipo, sem endereço nem texto. É ela que impede '
   'repetir: fica enquanto a academia existir. Fechada para a API.';
 create index platform_invoice_emails_claimed_idx on public.platform_invoice_emails (claimed_at);
+create index platform_invoice_emails_delivery_idx on public.platform_invoice_emails (delivery_id);
 create index platform_invoice_emails_user_idx on public.platform_invoice_emails (user_id);
 alter table public.platform_invoice_emails enable row level security;
 revoke all on public.platform_invoice_emails from public, anon, authenticated, service_role;
@@ -73,12 +81,37 @@ language sql stable security definer set search_path = ''
 as $$
   select ((select count(distinct n.delivery_id) from public.notices n
            where n.channel = 'email' and n.status <> 'retry' and n.claimed_at >= date_trunc('day', p_now, 'UTC'))
-        + (select count(*) from public.platform_invoice_emails e
+        + (select count(distinct e.delivery_id) from public.platform_invoice_emails e
            where e.status <> 'retry' and e.claimed_at >= date_trunc('day', p_now, 'UTC')))::integer;
 $$;
 
+-- Quando tentar de novo: 5 minutos, 15, 45, 2 horas e 15 e, dali em diante, de 6 em 6 horas, ou o que o provedor pedir. Nulo: passaria
+-- de 24 horas desde a primeira recusa, que é também quanto vale a chave de repetição do Resend.
+create function private.next_send_try(p_since timestamptz, p_attempts integer, p_retry_after integer)
+returns timestamptz
+language sql stable set search_path = ''
+as $$
+  select case when t.at <= p_since + interval '24 hours' then t.at end
+  from (select now() + make_interval(secs => least(greatest(coalesce(p_retry_after, 0),
+          300 * power(3, least(greatest(p_attempts, 1), 6) - 1)::integer), 21600)) as at) t;
+$$;
+
+alter table public.notices add column retry_since timestamptz;
+comment on column public.notices.retry_since is 'Desde quando o serviço recusa este envio (Sprint 21c): a nova tentativa para em 24 horas.';
+
 do $do$
 begin
+  perform private.patch_function('public.report_notice(uuid, text, uuid[], integer)',
+    $p$    status = case when p_outcome = 'retry' and n.attempts >= 3 then 'failed' else p_outcome end,
+    next_try_at = case when p_outcome = 'retry' and n.attempts < 3
+      then clock_timestamp() + make_interval(secs => least(greatest(coalesce(p_retry_after, 0), 300 * power(3, n.attempts - 1)::integer), 21600)) end,
+    finished_at = case when p_outcome <> 'retry' or n.attempts >= 3 then clock_timestamp() end$p$,
+    $p$    status = case when p_outcome = 'retry' and private.next_send_try(coalesce(n.retry_since, n.claimed_at), n.attempts, p_retry_after) is null
+      then 'failed' else p_outcome end,
+    retry_since = case when p_outcome = 'retry' then coalesce(n.retry_since, n.claimed_at) end,
+    next_try_at = case when p_outcome = 'retry' then private.next_send_try(coalesce(n.retry_since, n.claimed_at), n.attempts, p_retry_after) end,
+    finished_at = case when p_outcome <> 'retry' or private.next_send_try(coalesce(n.retry_since, n.claimed_at), n.attempts, p_retry_after) is null
+      then clock_timestamp() end$p$);
   perform private.patch_function('public.claim_notices(timestamptz, boolean, integer, integer)',
     $p$    select greatest(least(p_email_limit - count(distinct n.delivery_id), 5), 0)::integer into v_email_left
     from public.notices n
@@ -95,8 +128,11 @@ language plpgsql volatile security definer set search_path = ''
 as $$
 declare
   v_now timestamptz := clock_timestamp();
+  v_today date := (v_now at time zone 'America/Sao_Paulo')::date;
   v_next record;
-  v_id uuid;
+  v_new uuid[];
+  v_shown uuid[];
+  v_id uuid := gen_random_uuid();
 begin
   if coalesce(p_daily_limit, 0) <= 0 or not private.notice_hour(v_now, 'America/Sao_Paulo') then return null; end if;
   perform pg_advisory_xact_lock(hashtextextended('notices:email', 0));
@@ -114,37 +150,57 @@ begin
   limit 1;
   if not found then return null; end if;
 
-  insert into public.platform_invoice_emails as e (academy_id, invoice_id, user_id, kind, claimed_at)
-  values (v_next.academy_id, v_next.invoice_id, v_next.user_id, v_next.kind, v_now)
+  -- Fatura nova e "vence em 2 dias" são de uma fatura. A atrasada leva todas as da academia: v_shown é o que o texto mostra, e
+  -- v_new, as que ainda não tinham sido avisadas (também a que esperava uma nova tentativa, para não sair outro logo depois).
+  select array_agg(c.invoice_id order by c.due_on, c.invoice_id),
+         array_agg(c.invoice_id order by c.invoice_id) filter (where e.id is null or e.status = 'retry')
+    into v_shown, v_new
+  from private.platform_invoice_email_candidates(v_now) c
+  left join public.platform_invoice_emails e on e.invoice_id = c.invoice_id and e.user_id = c.user_id and e.kind = c.kind
+  where c.academy_id = v_next.academy_id and c.user_id = v_next.user_id and c.kind = v_next.kind
+    and (v_next.kind = 'overdue' or c.invoice_id = v_next.invoice_id);
+
+  insert into public.platform_invoice_emails as e (academy_id, invoice_id, user_id, kind, delivery_id, claimed_at)
+  select v_next.academy_id, n.id, v_next.user_id, v_next.kind, v_id, v_now from unnest(v_new) n (id)
   on conflict (invoice_id, user_id, kind) do update
-    set status = 'sending', attempts = e.attempts + 1, claimed_at = excluded.claimed_at, next_try_at = null
-    where e.status = 'retry'
-  returning e.id into v_id;
+    set status = 'sending', delivery_id = excluded.delivery_id, attempts = e.attempts + 1, claimed_at = excluded.claimed_at, next_try_at = null
+    where e.status = 'retry';
   return (
-    select jsonb_build_object('id', v_id, 'kind', v_next.kind, 'academy_name', a.name, 'academy_slug', a.slug, 'period', i.period,
-      'due_on', i.due_on, 'today', (v_now at time zone 'America/Sao_Paulo')::date,
-      'balance_cents', private.platform_invoice_total(i.id) - private.platform_invoice_paid(i.id),
+    select jsonb_build_object('id', v_id, 'kind', v_next.kind, 'academy_name', a.name, 'academy_slug', a.slug, 'today', v_today,
       'email', (select u.email from auth.users u where u.id = v_next.user_id),
-      -- A mesma em toda tentativa: em 24 horas, o Resend não manda de novo o que tem a mesma chave.
-      'dedupe_key', concat_ws('/', 'platform-invoice', i.id, v_next.user_id, v_next.kind))
-    from public.platform_invoices i join public.academies a on a.id = i.academy_id
-    where i.id = v_next.invoice_id);
+      -- Quem está em teste ainda pode desistir sem pagar.
+      'trial_ends_on', case when s.stored_status = 'trial' and s.trial_ends_on >= v_today then s.trial_ends_on end,
+      'invoices', (select jsonb_agg(jsonb_build_object('period', i.period, 'due_on', i.due_on, 'monthly_cents', i.amount_cents,
+                     'extras', private.platform_invoice_lines(i.id), 'paid_cents', private.platform_invoice_paid(i.id),
+                     'balance_cents', private.platform_invoice_total(i.id) - private.platform_invoice_paid(i.id)) order by i.due_on, i.id)
+                   from public.platform_invoices i where i.id = any (v_shown)),
+      -- A mesma em toda tentativa do mesmo envio: em 24 horas, o Resend não manda de novo o que tem a mesma chave.
+      'dedupe_key', concat_ws('/', 'platform-invoice', v_next.kind, v_next.user_id, md5(array_to_string(v_new, ' '))))
+    from public.academies a join public.platform_subscriptions s on s.academy_id = a.id
+    where a.id = v_next.academy_id);
 end;
 $$;
 
--- O que o provedor respondeu. Só vale para o envio que ainda está aberto.
+-- O que o provedor respondeu, por envio. Só vale para o que ainda está aberto. 'unsent': nada foi mandado, volta como estava.
 create function public.report_platform_invoice_email(p_id uuid, p_outcome text, p_retry_after integer default null)
 returns void
 language plpgsql volatile security definer set search_path = ''
 as $$
 begin
-  if p_outcome is null or p_outcome not in ('sent', 'unknown', 'retry', 'failed') then raise exception 'invalid_outcome'; end if;
+  if p_outcome is null or p_outcome not in ('sent', 'unknown', 'retry', 'failed', 'unsent') then raise exception 'invalid_outcome'; end if;
+  if p_outcome = 'unsent' then
+    update public.platform_invoice_emails e set status = 'retry', attempts = e.attempts - 1, next_try_at = clock_timestamp()
+    where e.delivery_id = p_id and e.status = 'sending';
+    return;
+  end if;
   update public.platform_invoice_emails e set
-    status = case when p_outcome = 'retry' and e.attempts >= 3 then 'failed' else p_outcome end,
-    next_try_at = case when p_outcome = 'retry' and e.attempts < 3
-      then clock_timestamp() + make_interval(secs => least(greatest(coalesce(p_retry_after, 0), 300 * power(3, e.attempts - 1)::integer), 21600)) end,
-    finished_at = case when p_outcome <> 'retry' or e.attempts >= 3 then clock_timestamp() end
-  where e.id = p_id and e.status = 'sending';
+    status = case when p_outcome = 'retry' and private.next_send_try(coalesce(e.retry_since, e.claimed_at), e.attempts, p_retry_after) is null
+      then 'failed' else p_outcome end,
+    retry_since = case when p_outcome = 'retry' then coalesce(e.retry_since, e.claimed_at) end,
+    next_try_at = case when p_outcome = 'retry' then private.next_send_try(coalesce(e.retry_since, e.claimed_at), e.attempts, p_retry_after) end,
+    finished_at = case when p_outcome <> 'retry' or private.next_send_try(coalesce(e.retry_since, e.claimed_at), e.attempts, p_retry_after) is null
+      then clock_timestamp() end
+  where e.delivery_id = p_id and e.status = 'sending';
 end;
 $$;
 
@@ -166,6 +222,29 @@ begin
   perform private.platform_event(p_academy_id, 'invoice_emails_set', case when v_sub.invoice_emails then 'ligados' else 'desligados' end,
                                  case when p_enabled then 'ligados' else 'desligados' end, null);
 end;
+$$;
+
+-- O que a tela da equipe oferece: available (lançar), pending e invoiced (retirar), paid (nada) ou unavailable (nem aparece).
+-- target: a fatura que receberia a linha, e o último e-mail dela que já saiu, com o valor de antes.
+create function private.platform_customization(p_academy_id uuid)
+returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+  select jsonb_build_object('amount_cents', coalesce(x.amount_cents, private.platform_customization_cents()), 'period', i.period,
+    'state', case
+      when x.id is null then case when s.stored_status = any ('{trial,active}'::text[]) and p.code = 'start' then 'available' else 'unavailable' end
+      when x.invoice_id is null then 'pending'
+      when private.platform_invoice_paid(i.id) > i.amount_cents then 'paid'
+      else 'invoiced' end,
+    'target_period', t.period,
+    'target_email', (select e.kind from public.platform_invoice_emails e
+                     where e.invoice_id = t.id and e.status in ('sending', 'sent', 'unknown') order by e.claimed_at desc limit 1))
+  from public.platform_subscriptions s
+  join public.platform_plans p on p.id = s.plan_id
+  left join public.platform_invoice_extras x on x.academy_id = s.academy_id and x.withdrawn_at is null
+  left join public.platform_invoices i on i.id = x.invoice_id
+  left join lateral private.platform_extra_target(s.academy_id) t on true
+  where s.academy_id = p_academy_id;
 $$;
 
 -- A tela da equipe: a personalização e a chave dos e-mails.
@@ -213,7 +292,8 @@ begin
 end
 $do$;
 
-revoke all on function private.platform_invoice_email_candidates(timestamptz), private.service_emails_today(timestamptz)
+revoke all on function private.platform_invoice_email_candidates(timestamptz), private.service_emails_today(timestamptz),
+  private.next_send_try(timestamptz, integer, integer), private.platform_customization(uuid)
 from public, anon, authenticated, service_role;
 revoke all on function public.claim_platform_invoice_email(integer), public.report_platform_invoice_email(uuid, text, integer),
   public.set_platform_invoice_emails(uuid, boolean), public.platform_academy_subscription(uuid)

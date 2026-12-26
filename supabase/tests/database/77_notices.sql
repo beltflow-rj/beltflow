@@ -4,7 +4,7 @@
 --   K. limpeza, exclusão e Histórico.
 -- O relógio do envio é um parâmetro das funções private: as bordas do dia, do mês e do fuso são datas fixas.
 begin;
-select plan(190);
+select plan(192);
 
 create function pg_temp.u(p integer) returns uuid language sql immutable as $$ select ('00000000-0000-4000-8000-0000000000' || lpad(p::text, 2, '0'))::uuid $$;
 create function pg_temp.a() returns uuid language sql immutable as $$ select 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid $$;
@@ -333,7 +333,15 @@ do $$ declare v record; begin
   end loop;
 end $$;
 select results_eq($$ select n, attempts::int, status, round(wait / 100.0)::int from tries order by n $$,
-  $$ values (1, 1, 'retry', 3), (2, 2, 'retry', 40), (3, 3, 'failed', null), (4, 3, 'failed', null) $$, 'F7: 3 tentativas: 5 minutos, depois o que o serviço pedir, e desiste');
+  $$ values (1, 1, 'retry', 3), (2, 2, 'retry', 40), (3, 3, 'retry', 27), (4, 4, 'retry', 81) $$, 'F7: 5 minutos, o que o serviço pedir, 45 minutos, 2h15: a espera cresce');
+-- A recusa que já dura quase um dia: a próxima passaria de 24 horas.
+update public.notices set retry_since = now() - interval '23 hours' where kind = 'student_message';
+select public.report_notice(c.delivery, 'retry') from pg_temp.claim(pg_temp.at(0, '11:06')) c;
+select is((select status from public.notices where kind = 'student_message'), 'failed', 'F7b: e para em 24 horas');
+delete from public.notices where kind = 'student_message';
+select public.report_notice(c.delivery, 'unsent') from pg_temp.claim(pg_temp.at(0, '11:07')) c;
+select results_eq($$ select status, attempts::int, retry_since from public.notices where kind = 'student_message' $$, $$ values ('retry', 0, null::timestamptz) $$,
+  'F7c: a chave recusada pelo provedor não gasta tentativa nem começa a contar as 24 horas');
 delete from public.notices where kind = 'student_message';
 select public.report_notice(delivery, 'retry') from pg_temp.claim(pg_temp.at(0, '11:20'));
 select is((select string_agg(who || kind, ' ') from pg_temp.claim(pg_temp.at(0, '11:21') - interval '1 day') where kind = 'student_message'), null, 'F8: antes da hora marcada, espera');

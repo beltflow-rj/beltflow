@@ -170,9 +170,9 @@ O mesmo erro manda no máximo dois e-mails por dia (um até o meio-dia e um depo
 
 | # | Quem | Passo | Esperado |
 |---|---|---|---|
-| 6e.1 | Você | Plataforma → Assinaturas: confira a situação de cada academia. As do piloto têm de estar em "Piloto". Depois, **Gerar faturas do mês** → **Ver prévia**, e feche sem gerar | A lista é quem seria cobrado, com o valor e o vencimento. Alguém não devia estar ali? Resolva antes |
+| 6e.1 | Você | SQL Editor do `beltflow-prod`: `select * from public.platform_next_invoice_run();`. Não grava nada | Toda academia aparece. **Gera:** o que sairia na próxima rodada, com valor e vencimento. **Fica de fora:** decida e gere pelo botão, se for para cobrar. **Não recebe:** aqui têm de estar as do piloto. Alguém no lugar errado? Resolva antes de seguir |
 | 6e.2 | Você | SQL Editor do `beltflow-prod`: colar `supabase/production/08_invoices.sql` e rodar | O agendamento `beltflow-generate-invoices`, ativo, do `postgres` |
-| 6e.3 | Você | No dia seguinte, depois das 5h: Plataforma → Assinaturas | "Geração automática das faturas" diz a hora da última rodada e quantas saíram |
+| 6e.3 | Você | No dia seguinte, depois das 5h: Plataforma → Assinaturas | "Geração automática das faturas" diz a hora da última rodada e quantas saíram: as mesmas da lista "Gera". Antes da primeira rodada, ela diz que está ligada e ainda não rodou |
 | 6e.4 | Você | Os e-mails usam a chave, o remetente e o agendamento da 6b (`RESEND_API_KEY`, `NOTICE_EMAIL_FROM`, `NOTICE_DISPATCH_SECRET` e o `07_notices.sql`). **Se a 6b já está ligada, eles começam assim que o app novo for publicado.** Não quer para uma academia: Plataforma → a academia → **E-mails de cobrança** → **Desligar** | Entre 9h e 19h30, o dono recebe a fatura nova em até 5 minutos |
 
 **Voltar atrás:** `select cron.unschedule('beltflow-generate-invoices');`. As faturas já geradas ficam; a que não devia sair, cancele na Plataforma: a rotina não gera de novo o mês cancelado.

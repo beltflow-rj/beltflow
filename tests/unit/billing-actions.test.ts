@@ -184,7 +184,13 @@ const ACADEMY_CASES = [
     run: (slug: string, fd: FormData) => actions.setSubscriptionTermsAction(slug, idle, fd),
     fields: { dueDay: "10", graceDays: "5", notes: "" },
     rpc: "set_subscription_terms",
-    args: { p_academy_id: ACADEMY.id, p_due_day: 10, p_grace_days: 5, p_notes: null },
+    args: {
+      p_academy_id: ACADEMY.id,
+      p_due_day: 10,
+      p_grace_days: 5,
+      p_notes: null,
+      p_keep_month: false,
+    },
   },
   {
     name: "suspendAcademyAction",
@@ -205,7 +211,7 @@ const ACADEMY_CASES = [
     run: (slug: string, fd: FormData) => actions.cancelAcademySubscriptionAction(slug, idle, fd),
     fields: { reason },
     rpc: "cancel_academy_subscription",
-    args: { p_academy_id: ACADEMY.id, p_reason: reason },
+    args: { p_academy_id: ACADEMY.id, p_reason: reason, p_cancel_unpaid: false },
   },
   {
     name: "cancelPlatformInvoiceAction",
@@ -841,5 +847,47 @@ describe("Sprint 21c: personalização e e-mails de cobrança", () => {
     ])
       expect((await run()).status).toBe("error");
     expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("Sprint 21c: encerrar e mudar o vencimento", () => {
+  it("encerrar manda a escolha e diz o que o banco fez", async () => {
+    mocks.rpcResult = { data: { cancelled: 1, open: 2, open_cents: 15980 }, error: null };
+    const kept = await actions.cancelAcademySubscriptionAction(
+      ACADEMY.slug,
+      idle,
+      form({ reason: "Fechou as portas" }),
+    );
+    expect(mocks.rpc).toHaveBeenLastCalledWith("cancel_academy_subscription", {
+      p_academy_id: ACADEMY.id,
+      p_reason: "Fechou as portas",
+      p_cancel_unpaid: false,
+    });
+    expect(kept.message).toBe(
+      "Contrato encerrado: a academia está somente leitura. 1 fatura sem pagamento foi cancelada. Ficam 2 faturas em aberto: R$ 159,80.",
+    );
+    await actions.cancelAcademySubscriptionAction(
+      ACADEMY.slug,
+      idle,
+      form({ reason: "Fechou as portas", cancelUnpaid: "on" }),
+    );
+    expect(mocks.rpc).toHaveBeenLastCalledWith(
+      "cancel_academy_subscription",
+      expect.objectContaining({ p_cancel_unpaid: true }),
+    );
+  });
+
+  it("o vencimento: manter o mês com o dia antigo gera a fatura, e a tela diz", async () => {
+    mocks.rpcResult = { data: 1, error: null };
+    const state = await actions.setSubscriptionTermsAction(
+      ACADEMY.slug,
+      idle,
+      form({ dueDay: "5", graceDays: "5", notes: "", keepMonth: "on" }),
+    );
+    expect(mocks.rpc).toHaveBeenLastCalledWith(
+      "set_subscription_terms",
+      expect.objectContaining({ p_due_day: 5, p_keep_month: true }),
+    );
+    expect(state.message).toContain("saiu agora, com o dia antigo");
   });
 });

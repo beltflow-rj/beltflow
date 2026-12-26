@@ -99,9 +99,10 @@ describe("chave de serviço isolada (Sprint 07b)", () => {
       "report_notice",
       "claim_platform_invoice_email",
       "report_platform_invoice_email",
+      "platform_invoice_alarm",
       "stop_notice_emails",
     ]);
-    expect(body.match(/\.rpc\(/g)?.length).toBe(5);
+    expect(body.match(/\.rpc\(/g)?.length).toBe(6);
     expect(body).not.toMatch(
       /\.from\(|\.storage\b|\.auth\.|\.schema\(|\.channel\(|\.functions\b|console\./,
     );

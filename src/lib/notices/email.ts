@@ -91,6 +91,11 @@ export function resendSender(
     if (response.ok) return { outcome: "sent", status, retryAfter: null };
     if (status === 429 || status >= 500)
       return { outcome: "retry", status, retryAfter: retryAfterSeconds(response.headers) };
+    // A chave ou o domínio foram recusados: nenhum e-mail sairia. Só o log diz: o aviso à equipe usa a mesma chave.
+    if (status === 401 || status === 403) {
+      console.error(`e-mail: Resend refused the key or the domain, status ${status}`);
+      return { outcome: "blocked", status, retryAfter: null };
+    }
     // A chave já foi usada, com outro texto: a primeira tentativa pode ter saído.
     if (status === 409) return { outcome: "unknown", status, retryAfter: null };
     return { outcome: "failed", status, retryAfter: null };

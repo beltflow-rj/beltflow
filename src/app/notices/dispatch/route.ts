@@ -2,11 +2,12 @@ import { createHash, timingSafeEqual } from "node:crypto";
 
 import { type NextRequest, NextResponse } from "next/server";
 
+import { reportFailure } from "@/lib/alerts/hook";
 import { siteUrl } from "@/lib/env";
 import { dispatchNotices } from "@/lib/notices/dispatch";
 import { emailDailyLimit, resendProvider, resendSender } from "@/lib/notices/email";
 import { noticeGateway } from "@/lib/notices/gateway";
-import { dispatchInvoiceEmails } from "@/lib/notices/invoice-email";
+import { dispatchInvoiceEmails, reportInvoiceAlarm } from "@/lib/notices/invoice-email";
 import { linkSecret, unsubscribeToken } from "@/lib/notices/unsubscribe";
 import { loadVapid } from "@/lib/push/vapid";
 
@@ -60,6 +61,11 @@ export async function POST(request: NextRequest) {
     console.error("notices: no service key");
     return answer({ error: "unavailable" }, 503);
   }
+  // A rotina das faturas parada ou com falha: quem conta à equipe é esta rota, que já roda a cada 5 minutos.
+  await gateway.invoiceAlarm().then(
+    (alarm) => reportInvoiceAlarm(alarm, reportFailure),
+    () => console.error("invoices: alarm unavailable"),
+  );
   // A falha de um dos dois não para o outro.
   let invoices: Awaited<ReturnType<typeof dispatchInvoiceEmails>> | null = null;
   if (sendMail)

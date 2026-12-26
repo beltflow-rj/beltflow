@@ -7,9 +7,12 @@
 --   3. platform_invoices.amount_cents continua sendo a mensalidade daquele mês, e nunca muda. O total é ela mais a linha
 --      (private.platform_invoice_total), e é ele que vale no saldo, na situação, nos números e nas telas: nas leituras,
 --      amount_cents passa a ser o total, e monthly_cents, a mensalidade. A receita mensal (MRR) não inclui a linha.
---   4. private.create_platform_invoices: a geração, uma só, para a equipe e para a rotina da próxima migration.
+--   4. private.create_platform_invoices: a geração, uma só, para a equipe e para a rotina da próxima migration. O que a rotina
+--      gera sai de private.platform_invoice_outlook.
+--   5. Quem desiste dentro do teste não deve nada: encerrar (ou voltar ao piloto) com o teste valendo cancela as faturas sem
+--      pagamento na mesma transação.
 --
--- A linha entra na fatura mais antiga em aberto e sem pagamento; sem nenhuma, espera a próxima que for gerada.
+-- A linha entra na fatura mais antiga em aberto, sem pagamento e não vencida; sem nenhuma, espera a próxima que for gerada.
 -- O pagamento cobre primeiro a mensalidade. Enquanto não passou dela, a linha sai (subiu de plano, ou a equipe retirou).
 -- Passou, parte da personalização já foi paga: a linha fica.
 --
@@ -167,25 +170,31 @@ $$;
 -- -----------------------------------------------------------------------------
 -- Pôr e tirar a linha. Quem chama já tem as três travas
 -- -----------------------------------------------------------------------------
--- Na fatura mais antiga em aberto e sem pagamento; sem nenhuma, espera a próxima. Devolve a fatura, ou nulo.
+-- A fatura que recebe a linha: a mais antiga em aberto, sem pagamento e ainda não vencida. Nula: espera a próxima.
+create function private.platform_extra_target(p_academy_id uuid)
+returns public.platform_invoices
+language sql stable security definer set search_path = ''
+as $$
+  select i from public.platform_invoices i
+  where i.academy_id = p_academy_id and i.status = 'open' and private.platform_invoice_paid(i.id) = 0
+    and i.due_on >= private.platform_today()
+  order by i.period, i.id limit 1;
+$$;
+
 create function private.platform_place_extra(p_academy_id uuid)
 returns uuid
 language plpgsql volatile security definer set search_path = ''
 as $$
 declare
   v_cents constant integer := private.platform_customization_cents();
-  v_invoice uuid;
-  v_period date;
+  v_target public.platform_invoices := private.platform_extra_target(p_academy_id);
 begin
-  select i.id, i.period into v_invoice, v_period from public.platform_invoices i
-  where i.academy_id = p_academy_id and i.status = 'open' and private.platform_invoice_paid(i.id) = 0
-  order by i.period, i.id limit 1;
   insert into public.platform_invoice_extras (academy_id, invoice_id, description, amount_cents, created_by)
-  values (p_academy_id, v_invoice, 'Personalização do aplicativo', v_cents, (select auth.uid()));
-  perform private.platform_refresh_invoice(v_invoice);
+  values (p_academy_id, v_target.id, 'Personalização do aplicativo', v_cents, (select auth.uid()));
+  perform private.platform_refresh_invoice(v_target.id);
   perform private.platform_event(p_academy_id, 'extra_added', null,
-                                 coalesce(to_char(v_period, 'YYYY-MM'), 'próxima fatura') || ' (' || v_cents || ')', null);
-  return v_invoice;
+                                 coalesce(to_char(v_target.period, 'YYYY-MM'), 'próxima fatura') || ' (' || v_cents || ')', null);
+  return v_target.id;
 end;
 $$;
 
@@ -274,10 +283,52 @@ $$;
 -- -----------------------------------------------------------------------------
 -- A geração, uma só
 -- -----------------------------------------------------------------------------
--- p_due_until: só da rotina automática. Ela gera o que vence de hoje até esse dia. Fica de fora, para a equipe decidir, o mês
--- em que há fatura cancelada e o que já teria vencido (a academia que saiu do piloto ou voltou da suspensão depois do dia dela):
--- por isso pede aos candidatos o vencimento sem o empurrão de 7 dias. Nulo: o pedido da equipe, com a regra de sempre.
-create function private.create_platform_invoices(p_period date, p_academy_id uuid, p_today date, p_due_until date default null)
+-- O vencimento de um mês, sem empurrão: o dia combinado, ou o dia seguinte ao fim do teste no mês em que ele acaba. Estava dentro
+-- de platform_invoice_candidates; saiu para a tela mostrar o que mudaria com outro dia.
+create function private.platform_due_on(p_period date, p_trial_ends_on date, p_due_day integer)
+returns date
+language sql immutable set search_path = ''
+as $$
+  select case
+    when p_trial_ends_on is not null and date_trunc('month', p_trial_ends_on + 1)::date = p_period then p_trial_ends_on + 1
+    else make_date(extract(year from p_period)::integer, extract(month from p_period)::integer, p_due_day) end;
+$$;
+do $do$
+begin
+  perform private.patch_function('private.platform_invoice_candidates(date, uuid, date)', $p$           case
+             when s.trial_ends_on is not null and date_trunc('month', s.trial_ends_on + 1)::date = p_period
+               then s.trial_ends_on + 1
+             else make_date(extract(year from p_period)::integer, extract(month from p_period)::integer, s.due_day)
+           end as due$p$, '           private.platform_due_on(p_period, s.trial_ends_on, s.due_day) as due');
+end
+$do$;
+
+-- O que acontece com cada mês ainda sem fatura, do anterior aos dois próximos. É a ÚNICA regra da rotina: ela gera o que está em
+-- 'now'; a lista do que falta, a prévia da próxima rodada e a tela do vencimento leem daqui.
+--   now: vence em 3 a 7 dias.                  later: ainda não é a hora.
+--   short: vence em menos de 3 dias, pouco aviso para cobrar sozinho.  past: o dia já passou.
+--   cancelled: há fatura cancelada no mês; quem cancelou decidiu.
+-- short e past ficam para a equipe: quem saiu do piloto no dia 28 não paga o mês inteiro por três dias, nem quem voltou da
+-- suspensão paga o mês parado, sem alguém decidir. p_due_day: a mesma conta com outro dia de vencimento.
+create function private.platform_invoice_outlook(p_today date, p_academy_id uuid default null, p_due_day integer default null)
+returns table (academy_id uuid, period date, due_on date, amount_cents integer, outcome text)
+language sql stable security definer set search_path = ''
+as $$
+  select c.academy_id, m.period, d.due_on, c.amount_cents,
+         case when exists (select 1 from public.platform_invoices i
+                           where i.academy_id = c.academy_id and i.period = m.period and i.status = 'cancelled') then 'cancelled'
+              when d.due_on < p_today then 'past'
+              when d.due_on < p_today + 3 then 'short'
+              when d.due_on <= p_today + 7 then 'now'
+              else 'later' end
+  from (select (date_trunc('month', p_today) + make_interval(months => n))::date as period from generate_series(-1, 2) n) m
+  cross join lateral private.platform_invoice_candidates(m.period, p_academy_id, '-infinity') c
+  join public.platform_subscriptions s on s.academy_id = c.academy_id
+  cross join lateral (select private.platform_due_on(m.period, s.trial_ends_on, coalesce(p_due_day, s.due_day)) as due_on) d;
+$$;
+
+-- p_automatic: a rotina. Sem ele, o pedido da equipe, com a regra de sempre.
+create function private.create_platform_invoices(p_period date, p_academy_id uuid, p_today date, p_automatic boolean default false)
 returns integer
 language plpgsql volatile security definer set search_path = ''
 as $$
@@ -293,11 +344,9 @@ begin
     select c.academy_id, p_period, c.amount_cents, c.due_on, case when c.amount_cents = 0 then 'paid' else 'open' end,
            (select auth.uid())
     from private.platform_invoice_candidates(p_period, p_academy_id,
-           case when p_due_until is null then p_today else '-infinity'::date end) c
-    where p_due_until is null
-       or (c.due_on between p_today and p_due_until
-           and not exists (select 1 from public.platform_invoices i
-                           where i.academy_id = c.academy_id and i.period = p_period and i.status = 'cancelled'))
+           case when p_automatic then '-infinity'::date else p_today end) c
+    where not p_automatic or c.academy_id in (
+      select o.academy_id from private.platform_invoice_outlook(p_today) o where o.period = p_period and o.outcome = 'now')
     order by c.academy_id
     on conflict (academy_id, period) where status <> 'cancelled' do nothing
     returning id
@@ -316,7 +365,7 @@ begin
   insert into public.platform_subscription_events (academy_id, kind, from_value, to_value, reason, actor_id)
   select i.academy_id, 'invoice_generated', null,
          to_char(p_period, 'YYYY-MM') || ' (' || private.platform_invoice_total(i.id) || ')',
-         case when p_due_until is not null then 'Geração automática' end, (select auth.uid())
+         case when p_automatic then 'Geração automática' end, (select auth.uid())
   from public.platform_invoices i where i.id = any (v_ids) order by i.academy_id;
   return cardinality(v_ids);
 end;
@@ -391,8 +440,69 @@ begin
 end;
 $$;
 
+-- Cancela as faturas em aberto sem nenhum pagamento, com a linha junto. Devolve quantas. Quem chama já tem as três travas.
+create function private.platform_cancel_unpaid(p_academy_id uuid, p_reason text)
+returns integer
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  v_reason constant text := btrim(left(p_reason, 300));
+  v_invoice record;
+  v_count integer := 0;
+begin
+  for v_invoice in
+    select i.id, i.period from public.platform_invoices i
+    where i.academy_id = p_academy_id and i.status = 'open' and private.platform_invoice_paid(i.id) = 0 order by i.period, i.id
+  loop
+    update public.platform_invoices i set status = 'cancelled', cancel_reason = v_reason where i.id = v_invoice.id;
+    perform private.platform_event(p_academy_id, 'invoice_cancelled', to_char(v_invoice.period, 'YYYY-MM'), 'cancelled', v_reason);
+    perform private.platform_remove_extra(p_academy_id, v_reason, v_invoice.id);
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+
+-- Encerrar. Com o teste valendo (também o suspenso durante ele), as faturas sem pagamento são canceladas sempre: quem desiste
+-- dentro do teste não paga. Depois do teste, só se a equipe pedir. A que tem pagamento nunca é cancelada aqui: o que fazer com o
+-- dinheiro é conversa da equipe com o dono. Devolve quantas cancelou e o que ficou em aberto.
+drop function public.cancel_academy_subscription(uuid, text);
+create function public.cancel_academy_subscription(p_academy_id uuid, p_reason text, p_cancel_unpaid boolean default false)
+returns jsonb
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  v_sub public.platform_subscriptions;
+  v_reason text;
+  v_cancelled integer := 0;
+begin
+  perform private.require_platform_admin();
+  v_reason := private.platform_reason(p_reason);
+  v_sub := private.platform_lock_billing(p_academy_id);
+  if v_sub.stored_status = 'cancelled' then raise exception 'platform_status_transition_invalid'; end if;
+  if v_sub.stored_status = any ('{trial,suspended}'::text[]) and v_sub.trial_ends_on >= private.platform_today() then
+    v_cancelled := private.platform_cancel_unpaid(p_academy_id, 'Desistiu durante o teste: ' || v_reason);
+  elsif p_cancel_unpaid then
+    v_cancelled := private.platform_cancel_unpaid(p_academy_id, 'Contrato encerrado: ' || v_reason);
+  end if;
+  perform private.platform_set_status(p_academy_id, 'cancelled', v_reason);
+  return (select jsonb_build_object('cancelled', v_cancelled, 'open', count(*),
+            'open_cents', coalesce(sum(private.platform_invoice_total(i.id) - private.platform_invoice_paid(i.id)), 0))
+          from public.platform_invoices i where i.academy_id = p_academy_id and i.status = any ('{open,partial}'::text[]));
+end;
+$$;
+
 do $do$
 begin
+  -- Voltar ao piloto com o teste valendo: a rotina já pode ter gerado a primeira fatura. Sem pagamento, ela sai junto. Com
+  -- pagamento, ou depois do teste, continua a recusa de sempre.
+  perform private.patch_function('public.start_academy_pilot(uuid, date, text)',
+    '  -- Piloto não tem cobrança: a fatura que existir',
+    $p$  if v_sub.stored_status = 'trial' and v_sub.trial_ends_on >= v_today then
+    perform private.platform_cancel_unpaid(p_academy_id, 'Entrou no piloto durante o teste: ' || v_reason);
+  end if;
+  -- Piloto não tem cobrança: a fatura que existir$p$);
+
   -- No piloto é grátis, e a encerrada não terá outra fatura: a que esperava sai. A que já está numa fatura segue com ela.
   perform private.patch_function('private.platform_set_status(uuid, text, text, text)',
     'perform private.platform_event(p_academy_id, ''status_change'', v_from, p_to, p_reason);',
@@ -528,24 +638,6 @@ begin
 end;
 $$;
 
--- O que a tela da equipe oferece: available (lançar), pending e invoiced (retirar), paid (nada) ou unavailable (nem aparece).
-create function private.platform_customization(p_academy_id uuid)
-returns jsonb
-language sql stable security definer set search_path = ''
-as $$
-  select jsonb_build_object('amount_cents', coalesce(x.amount_cents, private.platform_customization_cents()), 'period', i.period,
-    'state', case
-      when x.id is null then case when s.stored_status = any ('{trial,active}'::text[]) and p.code = 'start' then 'available' else 'unavailable' end
-      when x.invoice_id is null then 'pending'
-      when private.platform_invoice_paid(i.id) > i.amount_cents then 'paid'
-      else 'invoiced' end)
-  from public.platform_subscriptions s
-  join public.platform_plans p on p.id = s.plan_id
-  left join public.platform_invoice_extras x on x.academy_id = s.academy_id and x.withdrawn_at is null
-  left join public.platform_invoices i on i.id = x.invoice_id
-  where s.academy_id = p_academy_id;
-$$;
-
 -- -----------------------------------------------------------------------------
 -- Histórico e exclusão da academia
 -- -----------------------------------------------------------------------------
@@ -589,10 +681,11 @@ $do$;
 revoke all on function private.platform_customization_cents(), private.platform_invoice_extras_guard(),
   private.platform_invoice_total(uuid), private.platform_invoice_paid(uuid), private.platform_invoice_lines(uuid),
   private.platform_confirm_trial(uuid), private.platform_place_extra(uuid), private.platform_remove_extra(uuid, text, uuid),
-  private.platform_lock_billing(uuid), private.create_platform_invoices(date, uuid, date, date), private.platform_customization(uuid)
+  private.platform_lock_billing(uuid), private.create_platform_invoices(date, uuid, date, boolean), private.platform_due_on(date, date, integer),
+  private.platform_invoice_outlook(date, uuid, integer), private.platform_extra_target(uuid), private.platform_cancel_unpaid(uuid, text)
 from public, anon, authenticated, service_role;
-revoke all on function public.add_platform_customization(uuid), public.remove_platform_customization(uuid, text),
+revoke all on function public.cancel_academy_subscription(uuid, text, boolean), public.add_platform_customization(uuid), public.remove_platform_customization(uuid, text),
   public.my_platform_invoices(uuid), public.platform_academy_invoices(uuid), public.my_platform_subscription(uuid)
 from public, anon, authenticated, service_role;
-grant execute on function public.add_platform_customization(uuid), public.remove_platform_customization(uuid, text),
+grant execute on function public.cancel_academy_subscription(uuid, text, boolean), public.add_platform_customization(uuid), public.remove_platform_customization(uuid, text),
   public.my_platform_invoices(uuid), public.platform_academy_invoices(uuid), public.my_platform_subscription(uuid) to authenticated;

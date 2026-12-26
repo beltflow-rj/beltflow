@@ -1241,14 +1241,14 @@ isOneToOne: true
                   ]
                 },"notices": {
                   Row: {
-                    "academy_id": string,"attempts": number,"channel": string,"claimed_at": string,"delivery_id": string,"finished_at": string | null,"id": string,"kind": string,"next_try_at": string | null,"ref": string,"status": string,"student_id": string | null,"user_id": string
+                    "academy_id": string,"attempts": number,"channel": string,"claimed_at": string,"delivery_id": string,"finished_at": string | null,"id": string,"kind": string,"next_try_at": string | null,"ref": string,"retry_since": string | null,"status": string,"student_id": string | null,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "academy_id": string,"attempts"?: number,"channel": string,"claimed_at": string,"delivery_id": string,"finished_at"?: string | null,"id"?: string,"kind": string,"next_try_at"?: string | null,"ref": string,"status": string,"student_id"?: string | null,"user_id": string
+                    "academy_id": string,"attempts"?: number,"channel": string,"claimed_at": string,"delivery_id": string,"finished_at"?: string | null,"id"?: string,"kind": string,"next_try_at"?: string | null,"ref": string,"retry_since"?: string | null,"status": string,"student_id"?: string | null,"user_id": string
                   }
                   Update: {
-                    "academy_id"?: string,"attempts"?: number,"channel"?: string,"claimed_at"?: string,"delivery_id"?: string,"finished_at"?: string | null,"id"?: string,"kind"?: string,"next_try_at"?: string | null,"ref"?: string,"status"?: string,"student_id"?: string | null,"user_id"?: string
+                    "academy_id"?: string,"attempts"?: number,"channel"?: string,"claimed_at"?: string,"delivery_id"?: string,"finished_at"?: string | null,"id"?: string,"kind"?: string,"next_try_at"?: string | null,"ref"?: string,"retry_since"?: string | null,"status"?: string,"student_id"?: string | null,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -1397,14 +1397,14 @@ isOneToOne: false
                   ]
                 },"platform_invoice_emails": {
                   Row: {
-                    "academy_id": string,"attempts": number,"claimed_at": string,"finished_at": string | null,"id": string,"invoice_id": string,"kind": string,"next_try_at": string | null,"status": string,"user_id": string
+                    "academy_id": string,"attempts": number,"claimed_at": string,"delivery_id": string,"finished_at": string | null,"id": string,"invoice_id": string,"kind": string,"next_try_at": string | null,"retry_since": string | null,"status": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "academy_id": string,"attempts"?: number,"claimed_at": string,"finished_at"?: string | null,"id"?: string,"invoice_id": string,"kind": string,"next_try_at"?: string | null,"status"?: string,"user_id": string
+                    "academy_id": string,"attempts"?: number,"claimed_at": string,"delivery_id": string,"finished_at"?: string | null,"id"?: string,"invoice_id": string,"kind": string,"next_try_at"?: string | null,"retry_since"?: string | null,"status"?: string,"user_id": string
                   }
                   Update: {
-                    "academy_id"?: string,"attempts"?: number,"claimed_at"?: string,"finished_at"?: string | null,"id"?: string,"invoice_id"?: string,"kind"?: string,"next_try_at"?: string | null,"status"?: string,"user_id"?: string
+                    "academy_id"?: string,"attempts"?: number,"claimed_at"?: string,"delivery_id"?: string,"finished_at"?: string | null,"id"?: string,"invoice_id"?: string,"kind"?: string,"next_try_at"?: string | null,"retry_since"?: string | null,"status"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -2265,7 +2265,7 @@ isOneToOne: false
             }[]
                            },
 "cancel_academy_subscription":
-{ Args: { "p_academy_id": string,"p_reason": string }; Returns: undefined
+{ Args: { "p_academy_id": string,"p_cancel_unpaid"?: boolean,"p_reason": string }; Returns: Json
                            },
 "cancel_invoice":
 { Args: { "p_invoice_id": string,"p_reason": string }; Returns: undefined
@@ -2596,9 +2596,27 @@ isOneToOne: false
               "academy_id": string,"acceptances": Json,"contract_state": string,"effective_status": string,"name": string,"slug": string
             }[]
                            },
+"platform_due_day_outlook":
+{ Args: { "p_academy_id": string }; Returns: {
+              "due_day": number,"kept_due_on": string,"missing_period": string,"next_due_on": string,"next_period": string
+            }[]
+                           },
+"platform_invoice_alarm":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
 "platform_invoice_run_status":
 { Args: Record<PropertyKey, never>; Returns: {
-              "created_count": number,"error_code": string,"last_ok_at": string,"left_out": number,"ran_at": string,"state": string
+              "created_count": number,"error_code": string,"last_ok_at": string,"ran_at": string,"scheduled": boolean,"state": string
+            }[]
+                           },
+"platform_missing_invoices":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "academy_id": string,"due_on": string,"name": string,"period": string,"reason": string,"slug": string
+            }[]
+                           },
+"platform_next_invoice_run":
+{ Args: { "p_day"?: string }; Returns: {
+              "academia": string,"endereco": string,"mes": string,"motivo": string,"resultado": string,"valor": string,"vencimento": string
             }[]
                            },
 "platform_owner_invitations":
@@ -2872,7 +2890,7 @@ isOneToOne: false
 { Args: { "p_academy_id": string,"p_discount_cents": number,"p_discount_percent": number,"p_reason": string,"p_until": string }; Returns: undefined
                            },
 "set_subscription_terms":
-{ Args: { "p_academy_id": string,"p_due_day": number,"p_grace_days": number,"p_notes": string }; Returns: undefined
+{ Args: { "p_academy_id": string,"p_due_day": number,"p_grace_days": number,"p_keep_month"?: boolean,"p_notes": string }; Returns: number
                            },
 "set_support_message_status":
 { Args: { "p_id": string,"p_status": string }; Returns: undefined
