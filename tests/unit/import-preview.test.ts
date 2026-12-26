@@ -553,7 +553,7 @@ describe("depois de importar: o que ficou pronto e o próximo passo", () => {
       );
     const { step, html } = steps(priced(["R$ 150,00", "R$ 130,00", "R$ 130,00"]));
     expect(step("discounts")).toBe(
-      "2 alunos têm na planilha um valor diferente do preço do plano: Aluno 2 e Aluno 3. Se há desconto, antes de gerar as mensalidades, anule a ligação na ficha de cada um e ligue de novo com o desconto e a mesma data de início.",
+      "2 alunos têm na planilha um valor diferente do preço do plano: Aluno 2 e Aluno 3. Se há desconto, antes de gerar as mensalidades, anule a ligação na ficha de cada um e ligue de novo com o desconto, a mesma data de início e o mesmo vencimento, que já vêm preenchidos.",
     );
     expect(html.indexOf('data-import-next-step="discounts"')).toBeLessThan(
       html.indexOf("Gerar mensalidades"),
@@ -588,7 +588,7 @@ describe("depois de importar: o que ficou pronto e o próximo passo", () => {
     it("vai para a lista com o texto da planilha, antes de gerar, e não como valor diferente", () => {
       const { step, html } = steps(priced(["Mensal", "BOLSA", "R$ 130,00"]));
       expect(step("scholarships")).toBe(
-        "A planilha diz “BOLSA”, e o plano ligou sem desconto: Aluno 2. Antes de gerar, dê o desconto Bolsa na ficha dele: anule a ligação e ligue de novo com o desconto e a mesma data de início.",
+        "A planilha diz “BOLSA”, e o plano ligou sem desconto: Aluno 2. Antes de gerar, dê o desconto Bolsa na ficha dele: anule a ligação e ligue de novo com o desconto, a mesma data de início e o mesmo vencimento, que já vêm preenchidos.",
       );
       expect(step("discounts")).toContain("1 aluno tem na planilha um valor diferente");
       expect(step("discounts")).toContain(": Aluno 3. Se há desconto");
@@ -600,7 +600,7 @@ describe("depois de importar: o que ficou pronto e o próximo passo", () => {
     it("vários, com cada texto uma vez; quem paga uma parte fica no outro item", () => {
       const { step } = steps(priced(["BOLSA", "Isento", "BOLSA", "Bolsa 50%"]));
       expect(step("scholarships")).toBe(
-        "A planilha diz “BOLSA” e “Isento”, e o plano ligou sem desconto em 3 alunos: Aluno 1, Aluno 2 e Aluno 3. Antes de gerar, dê o desconto Bolsa na ficha de cada um: anule a ligação e ligue de novo com o desconto e a mesma data de início.",
+        "A planilha diz “BOLSA” e “Isento”, e o plano ligou sem desconto em 3 alunos: Aluno 1, Aluno 2 e Aluno 3. Antes de gerar, dê o desconto Bolsa na ficha de cada um: anule a ligação e ligue de novo com o desconto, a mesma data de início e o mesmo vencimento, que já vêm preenchidos.",
       );
       expect(step("discounts")).toContain(": Aluno 4. Se há desconto");
     });

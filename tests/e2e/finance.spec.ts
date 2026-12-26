@@ -1216,9 +1216,18 @@ test.describe("Sprint 05 — Mensalidades na ficha do aluno", () => {
     await expect(section.getByRole("status")).toHaveText("Ligação anulada.");
     await expect(section.getByText("Sem plano: o aluno não recebe mensalidade.")).toBeVisible();
 
-    // No mesmo dia, que antes era recusado.
-    await section.getByRole("button", { name: "Ligar a um plano" }).click();
+    // No mesmo dia, que antes era recusado. O formulário traz o que era da ligação anulada, também depois de recarregar.
+    await page.reload();
+    const again = section.getByRole("button", { name: "Ligar a um plano" });
+    await waitForHydration(again);
+    await again.click();
     const link = section.getByRole("form", { name: "Ligar a um plano" });
+    await expect(link).toContainText("vieram da ligação anulada. Mude o que precisar.");
+    await expect(link).toContainText("Ela tinha bolsa integral: escolha o desconto de novo.");
+    await expect(link.getByLabel("Plano", { exact: true }).locator("option:checked")).toContainText(
+      SEED_PLAN.adult.name,
+    );
+    await expect(link.getByLabel("Desconto", { exact: true })).toHaveValue("none");
     await link.getByLabel("Plano", { exact: true }).selectOption({
       label: `${SEED_PLAN.twice.name} (R$ 140,00)`,
     });

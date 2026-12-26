@@ -1444,7 +1444,7 @@ function discountItems(data: ImportPreviewData, { rows, preview }: ImportCommitD
       text: `A planilha diz ${listText(listed)}, e o plano ligou sem desconto${one ? "" : ` em ${n(free.length)} alunos`}: ${namesSentence(
         rows,
         free.map(([rowNumber]) => rowNumber),
-      )} Antes de gerar, dê o desconto Bolsa na ficha ${one ? "dele" : "de cada um"}: anule a ligação e ligue de novo com o desconto e a mesma data de início.`,
+      )} Antes de gerar, dê o desconto Bolsa na ficha ${one ? "dele" : "de cada um"}: anule a ligação e ligue de novo com o desconto, a mesma data de início e o mesmo vencimento, que já vêm preenchidos.`,
     });
   }
   if (other.length > 0) {
@@ -1454,7 +1454,7 @@ function discountItems(data: ImportPreviewData, { rows, preview }: ImportCommitD
       text: `${one ? "1 aluno tem" : `${n(other.length)} alunos têm`} na planilha um valor diferente do preço do plano: ${namesSentence(
         rows,
         other.map(([rowNumber]) => rowNumber),
-      )} Se há desconto, antes de gerar as mensalidades, anule a ligação na ficha ${one ? "dele" : "de cada um"} e ligue de novo com o desconto e a mesma data de início.`,
+      )} Se há desconto, antes de gerar as mensalidades, anule a ligação na ficha ${one ? "dele" : "de cada um"} e ligue de novo com o desconto, a mesma data de início e o mesmo vencimento, que já vêm preenchidos.`,
     });
   }
   return items;

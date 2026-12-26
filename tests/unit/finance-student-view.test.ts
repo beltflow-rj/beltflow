@@ -13,6 +13,7 @@ import {
   lastDayHint,
   lastDayLimits,
   lastEndedPlan,
+  linkToRedo,
   type NoticeText,
   openPlanWarning,
   periodText,
@@ -103,6 +104,77 @@ describe("previewAmountCents", () => {
   });
 });
 
+describe("linkToRedo", () => {
+  const PLANS: PlanOption[] = [plan];
+  const redo = (
+    history: Parameters<typeof linkToRedo>[0]["history"],
+    over: Partial<Parameters<typeof linkToRedo>[0]> = {},
+  ) =>
+    linkToRedo(
+      { today: "2026-12-10", defaultDueDay: 10, current: null, history, ...over },
+      PLANS,
+      "America/Sao_Paulo",
+    );
+  const voided = (over: object = {}) => ({
+    ...link("Mensal adulto", "2027-01-01", null, true),
+    planId: "p1",
+    dueDay: 15 as number | null,
+    discountKind: "none" as const,
+    discountValue: null,
+    createdAt: "2026-12-01T10:00:00Z",
+    voidedAt: "2026-12-10T10:00:00Z",
+    ...over,
+  });
+  const ended = (startsOn: string, endsOn: string) =>
+    voided({ planName: "Kids", startsOn, endsOn, voidedAt: null });
+
+  it("brings the plan, the start and the due day of the link just voided, and says so", () => {
+    expect(redo([voided()])).toEqual({
+      planId: "p1",
+      startsOn: "2027-01-01",
+      dueDay: 15,
+      note: "O plano, a data de início e o vencimento (dia 15) vieram da ligação anulada. Mude o que precisar.",
+    });
+    expect(redo([voided({ dueDay: null })])?.note).toContain(
+      "o vencimento (o padrão da academia, dia 10)",
+    );
+  });
+
+  it("the discount does not come, and the note says which one it was", () => {
+    expect(redo([voided({ discountKind: "percent", discountValue: 20 })])?.note).toMatch(
+      / Ela tinha 20% de desconto: escolha o desconto de novo\.$/,
+    );
+  });
+
+  it("an archived plan and a date still taken by another plan do not come", () => {
+    expect(redo([voided({ planId: "gone" })])).toMatchObject({
+      planId: "",
+      note: "A data de início e o vencimento (dia 15) vieram da ligação anulada. O plano dela foi arquivado: escolha outro. Mude o que precisar.",
+    });
+    expect(redo([voided(), ended("2026-06-01", "2027-01-31")])).toMatchObject({
+      startsOn: "2027-02-01",
+      note: "O plano e o vencimento (dia 15) vieram da ligação anulada. Mude o que precisar.",
+    });
+    expect(redo([voided(), ended("2026-06-01", "2026-12-31")])?.startsOn).toBe("2027-01-01");
+  });
+
+  it("only the last one voided, and only while nothing came after it", () => {
+    const older = voided({ dueDay: 5, voidedAt: "2026-12-09T10:00:00Z" });
+    expect(redo([older, voided()])?.dueDay).toBe(15);
+    expect(redo([voided()], { current: voided({ voidedAt: null }) })).toBeNull();
+    // Someone linked again and that plan has already ended.
+    const after = { ...ended("2026-12-10", "2026-12-10"), createdAt: "2026-12-10T11:00:00Z" };
+    expect(redo([after, voided()])).toBeNull();
+    expect(redo([ended("2026-06-01", "2026-11-30")])).toBeNull();
+  });
+
+  it("up to a week, by the academy's calendar: later, an old start would bill the months in between", () => {
+    // 23:30 of 03/12 in São Paulo.
+    expect(redo([voided({ voidedAt: "2026-12-04T02:30:00Z" })])).not.toBeNull();
+    expect(redo([voided({ voidedAt: "2026-12-03T02:30:00Z" })])).toBeNull();
+  });
+});
+
 describe("subscriptionDefaults", () => {
   it("starts a new subscription today, without discount and with the academy due day", () => {
     expect(subscriptionDefaults("2026-12-19", null)).toEqual({
@@ -113,6 +185,16 @@ describe("subscriptionDefaults", () => {
       discountAmount: "",
       dueDay: "",
       notes: "",
+    });
+  });
+
+  it("starts from the link just voided, ready for the discount", () => {
+    const voided = { planId: "p1", discountKind: "none", discountValue: null, dueDay: 15 } as const;
+    expect(subscriptionDefaults("2027-01-01", voided)).toMatchObject({
+      planId: "p1",
+      startsOn: "2027-01-01",
+      discountKind: "none",
+      dueDay: "15",
     });
   });
 
@@ -1080,18 +1162,18 @@ describe("voidNotice", () => {
     for (const studentStatus of ["active", "experimental"] as const)
       expect(notice(wrong, [], { studentStatus })).toEqual({
         effect,
-        next: "Depois de anular, ligue o aluno de novo.",
+        next: "Depois de anular, ligue o aluno de novo. A data de início e o vencimento já vêm preenchidos.",
       });
     // An old plan that left room before this one does not limit the date.
     expect(notice(wrong, [full("Kids", "2026-01-01", "2026-05-31")]).next).toBe(
-      "Depois de anular, ligue o aluno de novo.",
+      "Depois de anular, ligue o aluno de novo. A data de início e o vencimento já vêm preenchidos.",
     );
   });
 
   it("the plan ended by the switch stays ended: from when to link again, and how to go earlier", () => {
     expect(notice(wrong, [full("Adulto", "2026-06-01", "2026-11-30")])).toEqual({
       effect,
-      next: "O plano anterior, Adulto, terminou em 30/11/2026 e continua encerrado. Depois de anular, ligue o aluno de novo a partir de 01/12/2026. Para uma data anterior, corrija primeiro o último dia do plano Adulto, em Planos anteriores.",
+      next: "O plano anterior, Adulto, terminou em 30/11/2026 e continua encerrado. Depois de anular, ligue o aluno de novo a partir de 01/12/2026. O vencimento já vem preenchido. Para uma data anterior, corrija primeiro o último dia do plano Adulto, em Planos anteriores.",
     });
   });
 
@@ -1102,7 +1184,7 @@ describe("voidNotice", () => {
     ] as const) {
       const others = [full("Adulto", "2026-06-01", endsOn)];
       expect(notice({ ...wrong, startsOn }, others).next).toBe(
-        `O plano anterior, Adulto, continua valendo só até ${shown}. Depois de anular, ligue o aluno de novo a partir de ${next}. Para uma data anterior, corrija primeiro o último dia do plano Adulto, em Planos anteriores.`,
+        `O plano anterior, Adulto, continua valendo só até ${shown}. Depois de anular, ligue o aluno de novo a partir de ${next}. O vencimento já vem preenchido. Para uma data anterior, corrija primeiro o último dia do plano Adulto, em Planos anteriores.`,
       );
     }
   });
@@ -1110,7 +1192,7 @@ describe("voidNotice", () => {
   it("does not point to a fix that is not there", () => {
     const oneDay = [full("Adulto", "2026-11-30", "2026-11-30")];
     expect(notice(wrong, oneDay).next).toBe(
-      "O plano anterior, Adulto, terminou em 30/11/2026 e continua encerrado. Depois de anular, ligue o aluno de novo a partir de 01/12/2026.",
+      "O plano anterior, Adulto, terminou em 30/11/2026 e continua encerrado. Depois de anular, ligue o aluno de novo a partir de 01/12/2026. O vencimento já vem preenchido.",
     );
   });
 
@@ -1121,7 +1203,7 @@ describe("voidNotice", () => {
       full("Adulto", "2026-06-01", "2026-11-30"),
     ];
     expect(notice(middle, [middle, ...others], { current: null }).next).toMatch(
-      /ligue o aluno de novo a partir de 01\/04\/2027\. Para uma data anterior, corrija primeiro o último dia do plano Livre,/,
+      /ligue o aluno de novo a partir de 01\/04\/2027\. O vencimento já vem preenchido\. Para uma data anterior, corrija primeiro o último dia do plano Livre,/,
     );
   });
 

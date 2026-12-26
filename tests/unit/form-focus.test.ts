@@ -252,6 +252,7 @@ const subscription = (current = false) =>
         }
       : null,
     lastEnded: null,
+    redo: null,
     plans: [{ id: "p1", name: "Adulto", amountCents: 15000 }],
     today: "2026-12-25",
     defaultDueDay: 10,

@@ -17,6 +17,7 @@ import {
   endingPlanText,
   lastDayLimits,
   lastEndedPlan,
+  linkToRedo,
   openPlanWarning,
   periodText,
   planLabel,
@@ -398,6 +399,7 @@ export function FinanceSection({
                   }
                 : null
             }
+            redo={linkToRedo(finance, plans, timeZone)}
             lastEnded={lastEnded && { endsOn: lastEnded.endsOn, canCorrect: lastDay !== null }}
             plans={plans}
             today={today}

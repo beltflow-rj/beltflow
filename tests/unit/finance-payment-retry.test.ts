@@ -368,6 +368,7 @@ const plan = (current: boolean) =>
         }
       : null,
     lastEnded: null,
+    redo: null,
     plans: [{ id: "p1", name: "Adulto", amountCents: 15000 }],
     today: "2026-12-22",
     defaultDueDay: 10,

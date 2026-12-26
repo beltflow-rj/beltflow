@@ -38,6 +38,7 @@ import { useAttemptAction } from "./use-attempt-action";
 import {
   endPlanForm,
   firstStartDate,
+  type LinkToRedo,
   type PlanOption,
   subscriptionDefaults,
   type VoidNotice,
@@ -71,6 +72,8 @@ type Props = {
   studentId: string;
   current: CurrentPlan | null;
   lastEnded: LastEnded | null;
+  /** O que "Ligar a um plano" traz da ligação que acabou de ser anulada. */
+  redo: LinkToRedo | null;
   /** Planos ativos da academia (vazio: a academia ainda não cadastrou nenhum). */
   plans: PlanOption[];
   today: string;
@@ -100,6 +103,7 @@ export function SubscriptionControls({
   studentId,
   current,
   lastEnded,
+  redo,
   plans,
   today,
   defaultDueDay,
@@ -185,6 +189,7 @@ export function SubscriptionControls({
           sent={subSent}
           current={current}
           lastEnded={lastEnded}
+          redo={redo}
           plans={plans}
           today={today}
           defaultDueDay={defaultDueDay}
@@ -294,6 +299,7 @@ function SubscribeForm({
   sent,
   current,
   lastEnded,
+  redo,
   plans,
   today,
   defaultDueDay,
@@ -303,6 +309,7 @@ function SubscribeForm({
 }: SendingProps & {
   current: CurrentPlan | null;
   lastEnded: LastEnded | null;
+  redo: LinkToRedo | null;
   plans: PlanOption[];
   today: string;
   defaultDueDay: number;
@@ -311,8 +318,14 @@ function SubscribeForm({
   onCancel: () => void;
 }) {
   const initial = subscriptionDefaults(
-    current ? today : firstStartDate(today, lastEnded?.endsOn ?? null),
-    current,
+    current ? today : (redo?.startsOn ?? firstStartDate(today, lastEnded?.endsOn ?? null)),
+    current ??
+      (redo && {
+        planId: redo.planId,
+        dueDay: redo.dueDay,
+        discountKind: "none",
+        discountValue: null,
+      }),
     sent ?? error?.values,
   );
   const [values, setValues] = useState<PlanValues>(() => ({
@@ -330,6 +343,9 @@ function SubscribeForm({
       aria-label={current ? "Trocar de plano" : "Ligar a um plano"}
     >
       {message}
+      {!current && redo ? (
+        <p className="bg-muted rounded-lg p-3 text-sm wrap-anywhere">{redo.note}</p>
+      ) : null}
       <FormFields locked={pending} legend="Dados do plano">
         <PlanFields
           plans={plans}

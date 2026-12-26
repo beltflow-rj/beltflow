@@ -634,7 +634,7 @@ describe("formulário de anulação", () => {
     expect(text(html)).toContain("Confirmar anulação");
     expect(text(html)).toContain("Voltar");
     expect(noticeOf(html)).toBe(
-      "Anular desfaz a ligação com o plano Adulto livre desde o início, em 01/12/2026. Ela fica em Planos anteriores como anulada, com o motivo. O plano anterior, Kids, terminou em 30/11/2026 e continua encerrado. Depois de anular, ligue o aluno de novo a partir de 01/12/2026. Para uma data anterior, corrija primeiro o último dia do plano Kids, em Planos anteriores.",
+      "Anular desfaz a ligação com o plano Adulto livre desde o início, em 01/12/2026. Ela fica em Planos anteriores como anulada, com o motivo. O plano anterior, Kids, terminou em 30/11/2026 e continua encerrado. Depois de anular, ligue o aluno de novo a partir de 01/12/2026. O vencimento já vem preenchido. Para uma data anterior, corrija primeiro o último dia do plano Kids, em Planos anteriores.",
     );
   });
 
@@ -646,7 +646,7 @@ describe("formulário de anulação", () => {
         /com o motivo\. O aluno fica sem plano e não recebe mensalidade\. Se ele voltar, dá para ligar um plano quando o status for Ativo\.$/,
       );
     expect(noticeOf(render({ studentStatus: "active", current }))).toMatch(
-      /Depois de anular, ligue o aluno de novo\.$/,
+      /Depois de anular, ligue o aluno de novo\. A data de início e o vencimento já vêm preenchidos\.$/,
     );
   });
 
@@ -691,6 +691,22 @@ describe("formulário de anulação", () => {
     const html = render({ current: plan() }, { kind: "suspended" });
     expect(html).not.toContain("Confirmar anulação");
     expect(html).toContain(readOnlyNoticeText("suspended"));
+  });
+});
+
+describe("ligar de novo depois de anular", () => {
+  it("o plano, a data e o vencimento da ligação anulada já vêm no formulário, com o porquê", () => {
+    opened.current = "subscribe";
+    const history = [voided({ planId: "p1", startsOn: "2027-01-01", dueDay: 15 })];
+    const form = formOf(render({ history }), "Ligar a um plano");
+    expect(form).toMatch(/<option(?=[^>]*selected)[^>]*value="p1"/);
+    expect(form).toMatch(/<input(?=[^>]*name="startsOn")(?=[^>]*value="2027-01-01")/);
+    expect(form).toMatch(/<input(?=[^>]*name="dueDay")(?=[^>]*value="15")/);
+    expect(text(form)).toContain("vieram da ligação anulada. Mude o que precisar.");
+    // Sem ligação anulada, nada vem de lugar nenhum.
+    const fresh = formOf(render({ history: [past()] }), "Ligar a um plano");
+    expect(text(fresh)).not.toContain("vieram da ligação anulada");
+    expect(fresh).toMatch(/<input(?=[^>]*name="startsOn")(?=[^>]*value="2026-12-10")/);
   });
 });
 
