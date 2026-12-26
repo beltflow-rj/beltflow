@@ -5,6 +5,7 @@ import { Fragment, Suspense } from "react";
 
 import { WritableOnly } from "@/components/app/academy-read-only";
 import { GROUP_ORDER, readyText } from "@/components/actions/view";
+import { DoneNotice } from "@/components/app/done-notice";
 import { HighlightCard, HighlightLink } from "@/components/app/highlight-card";
 import { ActionLink, PageHeader } from "@/components/app/page-header";
 import { RowResults } from "@/components/app/row-results";
@@ -43,6 +44,7 @@ import {
 import { formatDateLong, formatTimeRange, formatWeekdayDate } from "@/lib/classes/format";
 import { attendancePath, classesPath, missedRollsPath, rollPath } from "@/lib/classes/paths";
 import { pickHomeSlots, zonedInstant } from "@/lib/classes/slots";
+import { CONTRACT_DONE_PARAM, CONTRACT_DONE_TEXT } from "@/lib/contract/domain";
 import { getTeam, requireAcademy } from "@/lib/data/academies";
 import { alertCounts, linkedInstructorId, listAlerts, refreshAlerts } from "@/lib/data/actions";
 import {
@@ -497,6 +499,9 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
           ) : null
         }
       />
+      {can.seeAcademySubscription(role) ? (
+        <DoneNotice param={CONTRACT_DONE_PARAM} text={CONTRACT_DONE_TEXT} />
+      ) : null}
 
       {/* Na hora da aula, e quando uma ficou sem chamada, ela vem antes dos avisos: no celular pequeno, o botão cabe na
           primeira tela. Com aula hoje, o dia vem antes dos "Primeiros passos"; sem aula, a lista é o mais útil. A ordem é a do documento, a

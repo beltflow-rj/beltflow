@@ -1,12 +1,23 @@
-import { ArrowLeft, Check, FileText, Info, Landmark, MessageCircle } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  Download,
+  FileSignature,
+  FileText,
+  Info,
+  Landmark,
+  MessageCircle,
+} from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { DoneNotice } from "@/components/app/done-notice";
 import { PageHeader } from "@/components/app/page-header";
 import { SectionCard } from "@/components/app/section-card";
 import { InvoiceCard } from "@/components/billing/invoice-card";
 import { SubscriptionStatusPill } from "@/components/billing/pills";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
   billingToday,
@@ -23,9 +34,22 @@ import {
   SUSPENSION_REASON_LABELS,
   trialDaysLeftLabel,
 } from "@/lib/billing/domain";
+import {
+  CONTRACT_DONE_PARAM,
+  CONTRACT_DONE_TEXT,
+  contractCopyPath,
+  contractPath,
+  formatContractMoment,
+} from "@/lib/contract/domain";
 import { requireAcademy } from "@/lib/data/academies";
+import {
+  academyContractAcceptances,
+  type ContractAcceptance,
+  contractStatus,
+} from "@/lib/data/contract";
 import { myInvoices, mySubscription } from "@/lib/data/subscription";
 import { can } from "@/lib/permissions/roles";
+import { loadSection, type SectionResult } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Assinatura" };
@@ -48,6 +72,71 @@ function Row({
 }
 
 /**
+ * O contrato que a academia aceitou (Sprint 21b): quem, quando, o código do texto e a cópia. Sem contrato publicado e sem
+ * nada aceito, não aparece.
+ */
+function ContractCard({
+  slug,
+  acceptances,
+  outdated,
+}: {
+  slug: string;
+  acceptances: SectionResult<ContractAcceptance[]>;
+  outdated: boolean;
+}) {
+  if (acceptances.ok && acceptances.value.length === 0) return null;
+  return (
+    <SectionCard
+      id="contrato"
+      icon={<FileSignature />}
+      title="Contrato"
+      description="O que a academia aceitou, com o texto exato para baixar."
+      action={
+        outdated ? (
+          <Button asChild variant="outline" className="bg-card h-11 rounded-full px-4">
+            <Link href={contractPath(slug)}>Ler a versão nova</Link>
+          </Button>
+        ) : null
+      }
+    >
+      {acceptances.ok ? (
+        <ul className="divide-border/70 grid divide-y" data-contract-acceptances>
+          {acceptances.value.map((a) => (
+            <li key={a.version} className="grid min-w-0 gap-2 py-4 first:pt-0 last:pb-0">
+              <p className="grid min-w-0 gap-0.5 text-sm">
+                <strong className="font-bold">Versão {a.version}</strong>
+                <span className="break-words">
+                  Aceita por {a.acceptedName ?? "quem era o dono"}
+                  {a.acceptedEmail ? ` (${a.acceptedEmail})` : ""} em{" "}
+                  {formatContractMoment(a.acceptedAt)}
+                </span>
+                <span className="text-muted-foreground text-xs break-all">
+                  Código do texto: <span className="font-mono">{a.sha256}</span>
+                </span>
+              </p>
+              <Button asChild variant="outline" className="bg-card h-11 w-fit rounded-full px-4">
+                <a
+                  href={contractCopyPath(slug, a.version)}
+                  download
+                  aria-label={`Baixar a cópia da versão ${a.version}`}
+                >
+                  <Download aria-hidden />
+                  Baixar a cópia
+                </a>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-muted-foreground text-sm">
+          Não foi possível carregar o contrato agora. Atualize a página.
+        </p>
+      )}
+    </SectionCard>
+  );
+}
+
+/**
  * Configurações, Assinatura (Sprint 09a): a conta da academia com a BeltFlow, só para o dono
  * (D-S9-11). Plano, situação, dias de teste, uso do limite de alunos, faturas e "Como pagar" com o
  * texto da equipe BeltFlow. Sem botão "Pagar": não há pagamento online na 09a (B10); a equipe
@@ -63,9 +152,11 @@ export default async function SubscriptionSettingsPage({
   // Só o dono. Para os outros papéis a página não existe (404); o banco recusa de novo.
   if (!can.seeAcademySubscription(membership.role)) notFound();
 
-  const [subscription, invoices] = await Promise.all([
+  const [subscription, invoices, contract, acceptances] = await Promise.all([
     mySubscription(academy.id),
     myInvoices(academy.id),
+    contractStatus(academy.id),
+    loadSection(academyContractAcceptances(academy.id)),
   ]);
   const today = billingToday();
 
@@ -103,6 +194,7 @@ export default async function SubscriptionSettingsPage({
     <div className="grid gap-6 lg:gap-8">
       {back}
       <PageHeader title="Assinatura" description="A conta da academia com a BeltFlow." />
+      <DoneNotice param={CONTRACT_DONE_PARAM} text={CONTRACT_DONE_TEXT} />
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="grid min-w-0 gap-6">
@@ -218,33 +310,40 @@ export default async function SubscriptionSettingsPage({
           </SectionCard>
         </div>
 
-        <SectionCard
-          id="como-pagar"
-          icon={<MessageCircle />}
-          tone="orange"
-          title="Como pagar"
-          description="O pagamento é registrado pela equipe BeltFlow quando ele chega."
-        >
-          <div className="grid gap-4 text-sm">
-            {s.paymentInstructions ? (
-              <p className="break-words whitespace-pre-line" data-payment-instructions>
-                {s.paymentInstructions}
-              </p>
-            ) : (
-              <p data-payment-instructions>
-                {s.supportContact
-                  ? "Fale com a equipe BeltFlow pelo contato abaixo."
-                  : "Fale com a equipe BeltFlow."}
-              </p>
-            )}
-            {s.supportContact ? (
-              <p className="text-muted-foreground break-words">
-                Contato da equipe BeltFlow:{" "}
-                <span className="text-foreground font-semibold">{s.supportContact}</span>
-              </p>
-            ) : null}
-          </div>
-        </SectionCard>
+        <div className="grid min-w-0 gap-6">
+          <SectionCard
+            id="como-pagar"
+            icon={<MessageCircle />}
+            tone="orange"
+            title="Como pagar"
+            description="O pagamento é registrado pela equipe BeltFlow quando ele chega."
+          >
+            <div className="grid gap-4 text-sm">
+              {s.paymentInstructions ? (
+                <p className="break-words whitespace-pre-line" data-payment-instructions>
+                  {s.paymentInstructions}
+                </p>
+              ) : (
+                <p data-payment-instructions>
+                  {s.supportContact
+                    ? "Fale com a equipe BeltFlow pelo contato abaixo."
+                    : "Fale com a equipe BeltFlow."}
+                </p>
+              )}
+              {s.supportContact ? (
+                <p className="text-muted-foreground break-words">
+                  Contato da equipe BeltFlow:{" "}
+                  <span className="text-foreground font-semibold">{s.supportContact}</span>
+                </p>
+              ) : null}
+            </div>
+          </SectionCard>
+          <ContractCard
+            slug={academy.slug}
+            acceptances={acceptances}
+            outdated={contract.state === "outdated"}
+          />
+        </div>
       </div>
     </div>
   );

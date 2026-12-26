@@ -1343,6 +1343,58 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
+                },"platform_contract_acceptances": {
+                  Row: {
+                    "academy_id": string,"accepted_at": string,"accepted_by": string | null,"accepted_email": string | null,"accepted_name": string | null,"id": string,"sha256": string,"version": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"accepted_at"?: string,"accepted_by"?: string | null,"accepted_email"?: string | null,"accepted_name"?: string | null,"id"?: string,"sha256": string,"version": number
+                  }
+                  Update: {
+                    "academy_id"?: string,"accepted_at"?: string,"accepted_by"?: string | null,"accepted_email"?: string | null,"accepted_name"?: string | null,"id"?: string,"sha256"?: string,"version"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "platform_contract_acceptances_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: false
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "platform_contract_acceptances_accepted_by_fkey"
+      columns: ["accepted_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "platform_contract_acceptances_text"
+      columns: ["version","sha256"]
+isOneToOne: false
+      referencedRelation: "platform_contract_versions"
+      referencedColumns: ["version","sha256"]
+    }
+                  ]
+                },"platform_contract_versions": {
+                  Row: {
+                    "body": string,"change_summary": string | null,"published_at": string,"published_by": string | null,"sha256": string,"title": string,"version": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "body": string,"change_summary"?: string | null,"published_at"?: string,"published_by"?: string | null,"sha256": string,"title": string,"version": number
+                  }
+                  Update: {
+                    "body"?: string,"change_summary"?: string | null,"published_at"?: string,"published_by"?: string | null,"sha256"?: string,"title"?: string,"version"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "platform_contract_versions_published_by_fkey"
+      columns: ["published_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"platform_invoices": {
                   Row: {
                     "academy_id": string,"amount_cents": number,"cancel_reason": string | null,"created_at": string,"created_by": string | null,"due_on": string,"id": string,"period": string,"status": string
@@ -2070,6 +2122,9 @@ isOneToOne: false
 "accept_invitation":
 { Args: { "p_token": string }; Returns: string
                            },
+"accept_platform_contract":
+{ Args: { "p_academy_id": string,"p_sha256": string,"p_version": number }; Returns: string
+                           },
 "accept_portal_invitation":
 { Args: { "p_terms_version": string,"p_token": string }; Returns: string
                            },
@@ -2317,6 +2372,11 @@ isOneToOne: false
               "age_division": string,"belt": Database["public"]['Enums']["belt_color"],"can_manage": boolean,"championship_id": string,"created_at": string,"entry_id": string,"is_open_class": boolean,"placement": string,"recorded_at": string,"result_notes": string,"status": string,"student_id": string,"student_name": string,"updated_at": string,"weight_division": string
             }[]
                            },
+"list_platform_contract_versions":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "accepted_count": number,"body": string,"change_summary": string,"published_at": string,"published_by_name": string,"sha256": string,"title": string,"version": number
+            }[]
+                           },
 "list_platform_plans":
 { Args: Record<PropertyKey, never>; Returns: {
               "code": string,"created_at": string,"features": (string)[],"id": string,"is_current": boolean,"name": string,"price_cents": number,"student_limit": number,"version": number
@@ -2325,6 +2385,21 @@ isOneToOne: false
 "medal_board":
 { Args: { "p_academy_id": string,"p_year": number }; Returns: {
               "bronze": number,"championship_id": string,"gold": number,"name": string,"participated": number,"silver": number,"starts_on": string
+            }[]
+                           },
+"my_contract":
+{ Args: { "p_academy_id": string,"p_version"?: number }; Returns: {
+              "accepted_at": string,"accepted_email": string,"accepted_name": string,"body": string,"change_summary": string,"published_at": string,"sha256": string,"title": string,"version": number
+            }[]
+                           },
+"my_contract_acceptances":
+{ Args: { "p_academy_id": string }; Returns: {
+              "accepted_at": string,"accepted_email": string,"accepted_name": string,"sha256": string,"title": string,"version": number
+            }[]
+                           },
+"my_contract_status":
+{ Args: { "p_academy_id": string }; Returns: {
+              "accepted_version": number,"changes": Json,"state": string,"version": number
             }[]
                            },
 "my_notice_preferences":
@@ -2426,6 +2501,11 @@ isOneToOne: false
               "active_count": number,"cancelled_count": number,"mrr_cents": number,"open_cents": number,"past_due_count": number,"pilot_count": number,"received_this_month_cents": number,"suspended_count": number,"trial_count": number,"trials_ending_7d": number
             }[]
                            },
+"platform_contract_overview":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "academy_id": string,"acceptances": Json,"contract_state": string,"effective_status": string,"name": string,"slug": string
+            }[]
+                           },
 "platform_owner_invitations":
 { Args: Record<PropertyKey, never>; Returns: {
               "academy_id": string,"email": string,"expires_at": string,"state": string
@@ -2516,6 +2596,9 @@ isOneToOne: false
                            },
 "public_site":
 { Args: { "p_slug": string }; Returns: Json
+                           },
+"publish_platform_contract":
+{ Args: { "p_body": string,"p_change_summary": string,"p_title": string,"p_version": number }; Returns: number
                            },
 "purge_old_alerts":
 { Args: Record<PropertyKey, never>; Returns: number
