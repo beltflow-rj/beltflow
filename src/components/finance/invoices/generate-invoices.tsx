@@ -61,6 +61,12 @@ type Props = {
   past: boolean;
 };
 
+/** Depois do nome de quem parou: "(aluno afastado)". */
+const situationNote = ({ status }: GenerationStudent) => {
+  const situation = studentSituation(status, false);
+  return situation ? `(${situation})` : "";
+};
+
 /** Os nomes, separados por vírgula, com o link da ficha e a situação de quem não está treinando. */
 function StudentLinks({
   slug,
@@ -176,6 +182,7 @@ export function GenerateInvoices({
   // contagem "0 mensalidades serão geradas" não aparece; o resto da prévia e os sem plano, sim.
   const nothing = nothingToGenerate && !succeeded;
   const compact = nothing && cancelled.length === 0;
+  const names = preview?.students ?? [];
   const [countLine, ...noteLines] = preview ? generationPreviewLines(preview) : [];
   const texts = reviewTexts(`${month}-01`, { left, onLeave, past, canChangeStatus });
 
@@ -220,21 +227,16 @@ export function GenerateInvoices({
                 </dd>
               </div>
             </dl>
-            <div className="mb-2 text-sm">
-              {preview.students.length <= NAMES_LISTED ? (
-                <p className="text-muted-foreground">
-                  {generationStudentsLine(preview)}{" "}
-                  <StudentLinks slug={slug} students={preview.students} />
-                </p>
+            <div className="mb-1 text-sm">
+              {names.length <= NAMES_LISTED || preview.alreadyGenerated > 0 ? (
+                <p className="text-muted-foreground">{generationStudentsLine(preview)}</p>
+              ) : null}
+              {names.length <= NAMES_LISTED ? (
+                <Names slug={slug} students={names} note={situationNote} />
               ) : (
-                <>
-                  {preview.alreadyGenerated > 0 ? (
-                    <p className="text-muted-foreground">{generationStudentsLine(preview)}</p>
-                  ) : null}
-                  <MoreNames label="Ver nomes">
-                    <Names slug={slug} students={preview.students} />
-                  </MoreNames>
-                </>
+                <MoreNames label="Ver nomes">
+                  <Names slug={slug} students={names} note={situationNote} />
+                </MoreNames>
               )}
             </div>
           </>

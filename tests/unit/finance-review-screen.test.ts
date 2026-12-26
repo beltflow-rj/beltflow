@@ -575,7 +575,7 @@ describe("De quem são as mensalidades a gerar", () => {
       subscription(41, "Só Depois", { starts_on: "2027-04-01" }),
     ];
     const html = generate(await open());
-    expect(text(html)).toContain("De quem: Aluno A, Aluno B.");
+    expect(text(html)).toContain("De quem: Aluno A Aluno B ");
     expect(html).toContain('href="/app/academia-a/students/s20#mensalidades"');
     expect(html).not.toMatch(/Bolsista|Só Depois|Ver nomes/);
     db.subscriptions = roster(10);
@@ -596,7 +596,7 @@ describe("De quem são as mensalidades a gerar", () => {
     db.invoices = [{ id: "i1", subscription_id: "sub20", student_id: "s20", status: "open" }];
     db.subscriptions = roster(2);
     expect(text(generate(await open()))).toContain(
-      "Só quem ainda não tem a mensalidade deste mês: Aluno B.",
+      "Só quem ainda não tem a mensalidade deste mês: Aluno B ",
     );
     db.subscriptions = roster(12);
     expect(text(generate(await open()))).toContain(

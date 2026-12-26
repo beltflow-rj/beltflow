@@ -132,7 +132,7 @@ test("quem parou aparece com o que deve; cancelada a mensalidade, a tela leva ao
   await expect(invoiceRow(page, name("Vinícius"))).toContainText("aluno afastado");
   // Só falta o Jonas, e a tela diz o nome.
   await expect(page.getByRole("region", { name: `Gerar mensalidades de ${LABEL}` })).toContainText(
-    `Só quem ainda não tem a mensalidade deste mês: ${name("Jonas")}.`,
+    `Só quem ainda não tem a mensalidade deste mês:${name("Jonas")}`,
   );
   await expect(
     page.getByText("Conta pelo mês da mensalidade, e não pelo dia em que o dinheiro entrou."),
