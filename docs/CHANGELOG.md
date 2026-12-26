@@ -1,7 +1,7 @@
 # Changelog
 
 ## Não lançado — Sprint 19a: o dinheiro do dia
-> 26/12/2026. Relatório: `docs/sprints/SPRINT_19.md`. Escolhas T7 a T15 em `docs/DECISIONS.md`. Sem migration.
+> 26/12/2026. Relatório: `docs/sprints/SPRINT_19.md`. Escolhas T7 a T16 em `docs/DECISIONS.md`. Sem migration.
 ### Adicionado
 - **Caixa,** no Financeiro: quanto entrou hoje, na semana, no mês ou entre duas datas, pelo dia do pagamento, com o total de cada forma, quem pagou e quem registrou. Baixa em planilha e imprime.
 - **Vence em breve,** nas mensalidades: quem vence em até 7 dias, de qualquer mês, com o WhatsApp e a mensagem prontos.

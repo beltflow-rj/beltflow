@@ -902,7 +902,7 @@ Escolhas de detalhe do contrato, tomadas sem ele; **a confirmar**:
 | T15 | O menu do app não sai mais no papel, em tela nenhuma | No ensaio, a folha impressa vinha com o menu e o mascote |
 | T16 | Ao refazer uma ligação anulada, a tela não pergunta "Este mês" ou "Mês que vem": fica a data de lá (Y1). Embaixo da data, ela diz o primeiro mês cobrado, o valor e o vencimento | Quando o plano de antes já acabou, a data sugerida é hoje, e isso cobra este mês. Assim ninguém cobra sem ver |
 
-**Decisão do fundador, 26/12/2026:** a BeltFlow não recebe dinheiro de aluno. Ele paga a academia, e a equipe dá baixa. Os textos do Caixa e do guia do financeiro dizem isso.
+Os textos do Caixa e do guia do financeiro seguem a PG1: o aluno paga a academia, e a equipe dá baixa.
 
 ## Quem pede para ver os próprios dados (25/12/2026, tomadas sem o fundador; **a confirmar**)
 | # | Decisão | Por quê |

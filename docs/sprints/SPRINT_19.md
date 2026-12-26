@@ -3,7 +3,7 @@
 > Plano em `docs/sprints/SPRINT_19_PLAN.md`, aprovado pelo fundador em 25/12/2026 ("Aprovo com todas"). Dividida em duas partes: a 19a, abaixo, e a 19b (dias da academia), com relatório próprio nesta mesma página quando terminar.
 
 ## 19a — O dinheiro do dia
-> 26/12/2026. Sem migration. Escolhas T7 a T15 em `docs/DECISIONS.md`, **a confirmar**.
+> 26/12/2026. Sem migration. Escolhas T7 a T16 em `docs/DECISIONS.md`, **a confirmar**.
 
 ### O que entrou
 - **Caixa** (Financeiro → Caixa): quanto entrou hoje, nesta semana, neste mês ou entre duas datas, até 366 dias. Vale o dia em que o dinheiro entrou, e não o mês da mensalidade. Mostra o total, o de cada forma, quantos pagamentos, e quem pagou, com o mês, a forma, o dia e quem registrou.
@@ -20,7 +20,8 @@
 - **Nada sai sozinho.** O toque só abre o WhatsApp, e o app não anota contato.
 - **O recibo** diz o que falta da mensalidade no momento em que é tirado. Estornado não tem recibo.
 - **O telefone e o texto do recibo** só vão ao navegador quando a pessoa pede.
-- **Refazer uma ligação anulada e trocar de plano** continuam com a data de lá.
+- **Refazer uma ligação anulada e trocar de plano** continuam com a data de lá. Ao refazer, a tela diz embaixo da data o primeiro mês cobrado, o valor e o vencimento.
+- **O dinheiro é da academia:** o aluno paga a ela, e a equipe dá baixa. A BeltFlow não recebe.
 
 ### A conta, feita à mão
 | Dia | Entrou | Estornado | Total |
@@ -40,6 +41,8 @@
 - **Capturas olhadas** em 320, 390 e 1280 px, no Claro e no Escuro, e a folha impressa em PDF A4. Delas saíram três ajustes: o valor ao lado do nome no celular, as duas datas numa linha em 320 px e as letras cortadas no canto do papel.
 - **Dois testes antigos mudaram de valor esperado** por causa da T3: a cobrança do aluno novo e a data sugerida ao ligar um plano eram de hoje, e agora são do mês que vem.
 - **Rodadas repetidas:** a máquina estava cheia, e o servidor de teste caiu duas vezes no meio. O que falhou nessa hora passou depois, com o servidor de pé.
+
+- **Depois de juntar a `feature/pilot-week-joined`** (26/12/2026): 7.608 unitários, build, e no computador e no celular `cash`, `finance`, `finance-mobile`, `finance-search`, `new-student`, `invoice-review`, `pilot-week`, `pilot-week-finance` e `own-account`, sem falha.
 
 ### Limites
 - **O texto de Vence em breve não se edita** em Prazos e mensagens: um modelo a mais pede mudar o banco.
