@@ -780,7 +780,7 @@ describe("e-mail repetido na planilha", () => {
     );
     expect(marks(html, 2)).toEqual([]);
     expect(rowText(html, 3)).toContain(
-      "Responsável: Carla Prado (pai), (21) 99999-0001, familia@exemplo.test Jorge Rocha, (21) 98888-0002, não entra: este e-mail é de Carla Prado, na linha 2.",
+      "Responsável: Carla Prado (pai), (21) 99999-0001, familia@exemplo.test Jorge Rocha, (21) 98888-0002, não entra: este e-mail é de Carla Prado, na linha 2. O parentesco que fica, pai, é o de Jorge Rocha: confira o de Carla Prado.",
     );
     expect(marks(html, 3)).toHaveLength(1);
     // Os dois números que a pessoa compara não quebram no meio.
@@ -852,7 +852,9 @@ describe("e-mail repetido na planilha", () => {
     expect(items[5]).toBe("E mais 2 e-mails, marcados nas linhas: veja em Com aviso.");
     // E o filtro tem mesmo os sete.
     expect(filters(seven)["Com aviso"]).toBe(7);
-    expect(marks(seven, 15)).toEqual(["Bia 6 não entra: este e-mail é de Ana 6, na linha 14."]);
+    expect(marks(seven, 15)).toEqual([
+      "Bia 6 não entra: este e-mail é de Ana 6, na linha 14. O parentesco que fica, mãe, é o de Bia 6: confira o de Ana 6.",
+    ]);
     const six = render(sheet(Array.from({ length: 6 }, (_, i) => pair(i)).flat()));
     expect(repeated(six)!.items[5]).toBe("E mais 1 e-mail, marcado nas linhas: veja em Com aviso.");
   });
@@ -953,7 +955,7 @@ describe("e-mail repetido na planilha", () => {
       const html = result(sheet([LIA, DAVI]));
       expect(rowText(html, 3)).toContain("Responsável: Carla Prado (pai), (21) 99999-0001");
       expect(marks(html, 3)).toEqual([
-        "Jorge Rocha, (21) 98888-0002, não entrou: este e-mail era de Carla Prado, na linha 2.",
+        "Jorge Rocha, (21) 98888-0002, não entrou: este e-mail era de Carla Prado, na linha 2. O parentesco que ficou, pai, é o de Jorge Rocha: confira o de Carla Prado.",
       ]);
       expect(step(html)).toBe(
         "1 aluno ficou com um responsável de outro nome, porque o e-mail era o mesmo: Davi Rocha. Se não for a mesma pessoa, na ficha do aluno abra Cadastrar novo responsável, ponha o certo, com outro e-mail ou só o telefone, e marque “É responsável legal pelo aluno”: só então o outro ganha o botão Desvincular. No irmão, use “Vincular responsável já cadastrado”. Não troque o nome em Editar: ele vale para todos os alunos desse responsável.",
@@ -1019,7 +1021,7 @@ describe("e-mail repetido na planilha", () => {
           "Responsável: Jorge Rocha (mãe), (21) 98888-0002, familia@exemplo.test",
         );
         expect(marks(html, 2)).toEqual([
-          "Carla Prado, (21) 99999-0001, não entrou: este e-mail era de Jorge Rocha, que já tinha ficha na academia.",
+          "Carla Prado, (21) 99999-0001, não entrou: este e-mail era de Jorge Rocha, que já tinha ficha na academia. O parentesco que ficou, mãe, é o de Carla Prado: confira o de Jorge Rocha.",
         ]);
         expect(step(html)).toContain(
           "1 aluno ficou com um responsável de outro nome, porque o e-mail era o mesmo: Lia Prado.",
@@ -1036,7 +1038,7 @@ describe("e-mail repetido na planilha", () => {
         expect(text(html)).not.toContain("Adelia");
         expect(rowText(html, 2)).toContain("Responsável: Carla Prado (mãe), (21) 99999-0001");
         expect(marks(html, 3)).toEqual([
-          "Jorge Rocha, (21) 98888-0002, não entrou: este e-mail era de Carla Prado, na linha 2.",
+          "Jorge Rocha, (21) 98888-0002, não entrou: este e-mail era de Carla Prado, na linha 2. O parentesco que ficou, pai, é o de Jorge Rocha: confira o de Carla Prado.",
         ]);
       });
 
@@ -1060,7 +1062,7 @@ describe("e-mail repetido na planilha", () => {
         expect(rowText(html, 2)).toContain("Responsável: Rosa Reis (avó ou avô), (21) 97777-0003");
         expect(marks(html, 2)).toEqual([]);
         expect(marks(html, 3)).toEqual([
-          "Zilda Nunes não entrou: este e-mail era de Rosa Reis, na linha 2.",
+          "Zilda Nunes não entrou: este e-mail era de Rosa Reis, na linha 2. O parentesco que ficou, avó ou avô, é o de Zilda Nunes: confira o de Rosa Reis.",
         ]);
         // Na prévia, quem foi lido já tinha ficha.
         expect(repeated(render(sheet(lines, [rosa])))!.items).toEqual([

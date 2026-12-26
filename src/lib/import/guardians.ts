@@ -14,10 +14,12 @@ import {
 import {
   ageOn,
   formatPhoneBR,
+  type GuardianRelationship,
   isMinor,
   nameKey,
   onlyDigits,
   phoneHref,
+  RELATIONSHIP_LABELS,
   todayIn,
 } from "@/lib/students/domain";
 
@@ -466,10 +468,12 @@ export function teamOwner({ name, you }: Pick<TeamEmail, "name" | "you">): strin
 type NoteOptions = { done: boolean; lineOf: LineOf };
 
 /**
- * "Jorge Rocha, (21) 98888-0002, não entra: este e-mail é de Carla Prado, na linha 12." `ofTeam`: o e-mail é de alguém
+ * "Jorge Rocha, (21) 98888-0002, não entra: este e-mail é de Carla Prado, na linha 12. O parentesco que fica, pai, é o de
+ * Jorge Rocha: confira o de Carla Prado." O banco grava o parentesco da linha, que é o de quem não entrou. `ofTeam`: o e-mail é de alguém
  * da equipe, e então não dá para dizer que é de quem fica.
  */
 function lostText(
+  row: ImportRow,
   kept: RowGuardian,
   { done, lineOf }: NoteOptions,
   ofTeam: boolean,
@@ -481,7 +485,12 @@ function lostText(
     const who = phone ? `${kept.lostName}, ${phone},` : kept.lostName;
     const where = line ? `na ${line}` : `que já ${done ? "tinha" : "tem"} ficha na academia`;
     const owner = ofTeam ? `já ${done ? "estava" : "está"} com` : `${done ? "era" : "é"} de`;
-    return `${who} ${out}: este e-mail ${owner} ${kept.fullName}, ${where}.`;
+    const relationship =
+      RELATIONSHIP_LABELS[cell(row.guardian_relationship) as GuardianRelationship];
+    const check = relationship
+      ? ` O parentesco que ${done ? "ficou" : "fica"}, ${relationship.toLowerCase()}, é o de ${kept.lostName}: confira o de ${kept.fullName}${finalDot(kept.fullName)}`
+      : "";
+    return `${who} ${out}: este e-mail ${owner} ${kept.fullName}, ${where}.${check}`;
   }
   if (!phone) return null;
   const stays = done ? "ficou" : "fica";
@@ -587,7 +596,7 @@ export function rowNotes(
   else if (kept)
     notes.push(
       personal
-        ? lostText(kept, options, memberWith(emails.guardian) !== undefined)
+        ? lostText(row, kept, options, memberWith(emails.guardian) !== undefined)
         : lostReason(kept, options),
     );
   if (!done || recorded) {
