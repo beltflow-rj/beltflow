@@ -79,7 +79,7 @@ async function deliver(d: NoticeDelivery, options: DispatchOptions): Promise<Not
   }
   const { vapid } = options;
   if (!vapid) return { id: d.id, outcome: "failed", gone: [], retryAfter: null };
-  const tag = `${d.academy_slug}:${d.kind}`;
+  const tag = [d.academy_slug, d.kind, ...(d.student_id ? [d.student_id] : [])].join(":");
   const message = {
     payload: JSON.stringify({ title: d.academy_name, body: `${body} ${action}`, url: path, tag }),
     ttl: d.ttl,

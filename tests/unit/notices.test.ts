@@ -239,6 +239,16 @@ describe("a rodada", () => {
       url: "/portal/aviso-a/recados#para-voce",
       tag: "aviso-a:student_message",
     });
+    const child = randomUUID();
+    await dispatchNotices({
+      ...base,
+      gateway: gateway([[{ ...d, student_id: child }]]).fake,
+      fetch: service.fetch,
+    });
+    const second = JSON.parse(phone.open(service.received[1]?.body ?? Buffer.alloc(0)));
+    expect(second.tag, "o recado de um filho não toma o lugar do outro").toBe(
+      `aviso-a:student_message:${child}`,
+    );
     expect(service.received[0]?.headers.topic).toMatch(/^[\w-]{32}$/);
     expect(service.received[0]?.headers.topic).not.toBe(
       createHash("sha256").update("aviso-a:student_message").digest("base64url").slice(0, 32),

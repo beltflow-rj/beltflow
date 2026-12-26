@@ -60,8 +60,9 @@ self.addEventListener("push", (event) => {
   let n = {};
   try { n = event.data?.json() ?? {}; } catch {}
   // Sempre mostrar: sem aviso na tela, o iPhone tira a permissão.
+  // renotify só com tag: sem ela, o navegador dá erro e nada aparece.
   event.waitUntil(self.registration.showNotification(n.title || "BeltFlow", {
-    body: n.body || "Você tem um aviso novo.", tag: n.tag, data: { url: n.url } }));
+    body: n.body || "Você tem um aviso novo.", tag: n.tag, renotify: Boolean(n.tag), data: { url: n.url } }));
 });
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
@@ -69,6 +70,8 @@ self.addEventListener("notificationclick", (event) => {
   event.waitUntil(url.origin === self.location.origin ? self.clients.openWindow(url.href) : undefined);
 });
 ```
+   - **`tag`** é `<academia>:<tipo>`, com `:<id do aluno>` no fim quando o aviso é de um aluno só. O novo troca o igual que ainda está na tela; o de um filho não apaga o do outro. Use como veio, sem montar outra.
+   - **`renotify: true` é obrigatório:** sem ele, o aviso que troca outro chega mudo, e a pessoa não percebe.
 6. **Destinos** (`url`): `/app/<slug>/finance/overdue` (a lista de quem atrasou, **página a criar**), `/portal/<slug>/mensalidades`, `/recados`, `/horarios`, `/graduacao` e, no recado, `/portal/<slug>/recados#para-voce`. Com `?aluno=<id>` quando é de um aluno só.
 7. **Recado para o aluno:** mostrar quem vai ler antes de enviar e o aviso "Não escreva sobre saúde. O recado não pode ser editado, só retirado." As observações da equipe ficam em outro bloco.
 8. **Atraso para o aluno:** ao ligar, avisar que sai no 3º dia e que a baixa precisa estar em dia.
