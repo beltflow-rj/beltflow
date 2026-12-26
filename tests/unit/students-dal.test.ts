@@ -402,6 +402,34 @@ describe("cadastro repetido", () => {
     expect(await found(null)).toEqual([["teo", false]]);
   });
 
+  it("outro nome, com o mesmo telefone ou e-mail do próprio aluno: o adulto cadastrado de novo", async () => {
+    const row = (id: string, over: object) => ({
+      ...{ ...studentRow, id, full_name: "Carlos Eduardo Pacheco", student_guardians: [] },
+      ...over,
+    });
+    db.results.set("students", {
+      data: [
+        row("carlos", { phone: "5521988887777", email: "carlos@beltflow.test" }),
+        row("outro", { full_name: "Rui Lima" }),
+      ],
+      error: null,
+    });
+    const found = async (contact: { email: string; phone: string }, name = "Carlos E. Pacheco") =>
+      (await dal.findSameStudents(ACADEMY, name, "1990-05-10", null, contact)).map((s) => [
+        s.id,
+        s.sameContact,
+      ]);
+    expect(await found({ email: "", phone: "21988887777" })).toEqual([["carlos", true]]);
+    expect(await found({ email: "carlos@beltflow.test", phone: "" })).toEqual([["carlos", true]]);
+    // Campo em branco não é igual a campo em branco.
+    expect(await found({ email: "", phone: "" })).toEqual([]);
+    expect(await found({ email: "x@beltflow.test", phone: "21911112222" })).toEqual([]);
+    // Com o mesmo nome, o aviso é o de sempre.
+    expect(await found({ email: "", phone: "21988887777" }, "carlos eduardo pacheco")).toEqual([
+      ["carlos", false],
+    ]);
+  });
+
   it("e-mail de mais de uma ficha: primeiro a que tem conta, como o banco escolhe", async () => {
     await dal.findGuardianByEmail(ACADEMY, "ana@beltflow.test");
     const [call] = db.calls;
