@@ -36,6 +36,15 @@ export function InvoiceListSection({
   /** O que a pessoa tocou aqui, até a lista responder. */
   const asked = useRef<"search" | "link" | null>(null);
 
+  // Buscar de novo o mesmo não muda a lista, e o toque ficaria valendo para o voltar do navegador.
+  useEffect(() => {
+    const forget = () => {
+      asked.current = null;
+    };
+    window.addEventListener("popstate", forget);
+    return () => window.removeEventListener("popstate", forget);
+  }, []);
+
   // O campo guarda o que foi digitado: sem isto, limpar ou voltar deixava nele a busca de antes.
   const shownQuery = useRef(query);
   useEffect(() => {

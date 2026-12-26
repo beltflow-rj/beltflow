@@ -20,6 +20,7 @@ import {
   todayInAcademy,
   uniqueSuffix,
   waitForHydration,
+  openAppMenu,
 } from "./helpers";
 import { holdActions } from "./missed-rolls-helpers";
 import {
@@ -162,6 +163,25 @@ test("o dono cadastra a criança com mãe, turma e plano num envio só, com meno
   await page.goto(`/app/${academy.slug}/finance?month=${monthParam(currentCompetence())}`);
   const generate = page.getByRole("region", { name: /^Gerar mensalidades de / });
   await expect(definition(generate, "Total")).toContainText(formatBRL(13500));
+});
+
+test("com uma página do menu que não chega, o cadastro sai na hora", async ({ page }) => {
+  const id = uniqueSuffix();
+  const academy = await createEnrollAcademy(id);
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  // Turmas não responde, nem o começo dela, que o Next busca adiantado.
+  await page.route(/\/classes(\?|$)/, () => undefined);
+  await openForm(page, academy.slug);
+  const menu = await openAppMenu(page);
+  await menu.getByRole("link", { name: "Turmas" }).click();
+  if (await page.getByRole("dialog").isVisible()) await page.keyboard.press("Escape");
+  await fillStudent(page, `Davi Rocha ${id}`, 30);
+  await situation(page, "Já se matriculou").check();
+  // Antes, o envio só saía uns 35 segundos depois, quando a página pedida vencia.
+  const sent = page.waitForRequest((r) => r.method() === "POST", { timeout: 10_000 });
+  await submitButton(page).click();
+  await sent;
+  await expect(page).toHaveURL(/\/students\/[0-9a-f-]{36}/);
 });
 
 test("com bolsa e turma desde antes: entra na turma na data certa e não é cobrado", async ({

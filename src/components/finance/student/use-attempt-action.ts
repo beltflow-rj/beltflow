@@ -17,8 +17,8 @@ export type AttemptState<T> = ActionState<T> & { attempt: number };
  * O quarto valor é o que está no ar agora (`fields`), ou null: fechado e aberto de novo no meio do envio, o formulário
  * mostra o que foi enviado, e não o valor sugerido ao lado de "Registrando…".
  *
- * `limitMs: null`: a ação já tem o próprio limite e a própria frase (o cadastro do aluno). Com os dois, vence este, que
- * começa antes, e a frase dela não aparecia.
+ * `limitMs: null`: a ação já passa pelo settleFormAction, com a própria frase (o cadastro do aluno). Com os dois, vence
+ * o de fora, que começa antes: a frase dela não aparecia, e o de dentro não soltava a página que não chegou.
  */
 export function useAttemptAction<T>(
   action: (prev: ActionState<T>, formData: FormData) => Promise<ActionState<T>>,
@@ -31,9 +31,11 @@ export function useAttemptAction<T>(
       const values = formValues(formData, [...fields]);
       setSent(values);
       return {
-        ...(await settleFormAction(() => action(prev, formData), values, {
-          limitMs: limitMs === null ? null : limitMs + uploadMs(formData),
-        })),
+        ...(limitMs === null
+          ? await action(prev, formData)
+          : await settleFormAction(() => action(prev, formData), values, {
+              limitMs: limitMs + uploadMs(formData),
+            })),
         attempt: prev.attempt + 1,
       };
     },

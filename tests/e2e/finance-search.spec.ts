@@ -164,6 +164,17 @@ test("buscar, filtrar, limpar e voltar deixam a pessoa na lista, com o resultado
   await expect(rows(page)).toHaveCount(1);
   await expect(search).toHaveValue("beto lima");
 
+  // Buscar de novo o mesmo nome não muda a lista. O voltar seguinte ainda devolve o campo de antes.
+  await submit.click();
+  await expect(submit).toBeEnabled();
+  await expect(rows(page)).toHaveCount(1);
+  await page.goBack();
+  await expect(rows(page)).toHaveCount(12);
+  await expect(search).toHaveValue("");
+  await search.fill("beto lima");
+  await submit.click();
+  await expect(rows(page)).toHaveCount(1);
+
   // Limpar tira o link que tinha o foco: ele vai para o título da lista, e não para o começo da página.
   await page.getByRole("link", { name: "Limpar filtros" }).click();
   await expect(rows(page)).toHaveCount(12);
