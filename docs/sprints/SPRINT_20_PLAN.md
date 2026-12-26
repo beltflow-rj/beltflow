@@ -12,6 +12,8 @@ Um sistema só, a BeltFlow, que se instala no celular com **o ícone, o nome e a
 | 2 | **Instalável por academia:** cada uma tem o próprio endereço, nome e ícone, e abre direto no portal dela | Duas academias no mesmo celular viram dois ícones diferentes |
 | 3 | **Página "Baixe o aplicativo"** da academia, com o passo a passo para iPhone e Android e o QR Code para o mural do tatame | Uma mãe instala sozinha em até 1 minuto |
 | 4 | **Mensagem pronta** para o mestre colar no grupo | Um toque para copiar |
+| 4b | **O pedido de material** ao mestre: logo em boa qualidade, nome curto do aplicativo, cor e quem aprova | Uma mensagem só, com o que falta marcado na Plataforma |
+| 4c | **Personalização na primeira fatura** da academia, como valor único, com motivo | R$ 179,90 no primeiro mês e R$ 79,90 nos outros, sem mexer na mensalidade |
 
 ## 20b — As notificações
 | # | O quê | Pronto quando |
@@ -45,7 +47,9 @@ Pede migration (aparelhos, preferências e registro de envio) e uma tarefa agend
 | A4 | A equipe da academia também usa o ícone dela? | Sim, o mesmo aplicativo |
 | A5 | E-mail de reserva? | Sim, para quem não ligou as notificações |
 | A6 | Quem escreve recado ao aluno? | Dono, administrador e professor. O aluno não responde por ali: evita virar outro chat |
-| A7 | Entra antes do piloto? | Sim, logo depois da 19. É o que mais ajuda a vender |
+| A7 | Quanto custa a personalização? | **R$ 100, uma vez só,** no plano de R$ 79,90. Grátis nos de R$ 149,90 e R$ 299,90, para puxar a academia para cima, e grátis no piloto. Ideia do fundador, valor a confirmar |
+| A8 | E quem não quer pagar por ela? | Usa o aplicativo com o ícone e o nome da BeltFlow, com os mesmos avisos |
+| A9 | Entra antes do piloto? | Sim, logo depois da 19. É o que mais ajuda a vender |
 
 ## Limites
 - **Não fica na App Store nem na Play Store.** Na loja, o ícone seria o mesmo para todas as academias; um por academia pediria uma publicação para cada.
