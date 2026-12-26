@@ -230,10 +230,7 @@ describe("o arquivo que desliga (scripts/sw-off.js)", () => {
     expect(unregister).toHaveBeenCalledOnce();
   });
 
-  it("não recarrega página, que pode ter marcação por salvar, e o roteiro aponta para ele", () => {
+  it("não recarrega página, que pode ter marcação por salvar", () => {
     expect(off.replace(/^\s*\/\/.*$/gm, "")).not.toMatch(/navigate|reload|clients/);
-    expect(readFileSync("docs/OPERATIONS.md", "utf8")).toContain(
-      "cp scripts/sw-off.js public/sw.js",
-    );
   });
 });

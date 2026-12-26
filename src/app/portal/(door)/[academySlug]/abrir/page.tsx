@@ -69,8 +69,8 @@ function OtherAccount({ name, email, next }: { name: string; email: string; next
             <AuthTitle>Esta conta não é da {name}</AuthTitle>
           </CardTitle>
           <CardDescription className="text-base text-pretty wrap-anywhere">
-            Você está na conta <strong className="text-foreground">{email}</strong>. Para entrar na{" "}
-            {name}, toque em Sair e use a conta de lá.
+            Você está na conta <strong className="text-foreground block">{email}</strong>
+            Para entrar na {name}, toque em Sair e use a conta de lá.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3">
