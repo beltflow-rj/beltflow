@@ -22,6 +22,7 @@ import {
   statusNotice,
   type StudentPlans,
   subscriptionDefaults,
+  switchPlanForm,
   voidBlockedText,
   voidNotice,
 } from "@/components/finance/student/view";
@@ -134,6 +135,8 @@ describe("linkToRedo", () => {
       startsOn: "2027-01-01",
       dueDay: 15,
       note: "O plano, a data de início e o vencimento (dia 15) vieram da ligação anulada. Mude o que precisar.",
+      switchNote:
+        "Passo 2 de 2: escolha o plano novo. A ligação com o plano Mensal adulto foi anulada, e o aluno fica sem plano até você salvar. O início, 01/01/2027, e o vencimento (dia 15) são os de antes.",
     });
     expect(redo([voided({ dueDay: null })])?.note).toContain(
       "o vencimento (o padrão da academia, dia 10)",
@@ -141,9 +144,9 @@ describe("linkToRedo", () => {
   });
 
   it("the discount does not come, and the note says which one it was", () => {
-    expect(redo([voided({ discountKind: "percent", discountValue: 20 })])?.note).toMatch(
-      / Ela tinha 20% de desconto: escolha o desconto de novo\.$/,
-    );
+    const link = redo([voided({ discountKind: "percent", discountValue: 20 })]);
+    for (const note of [link?.note, link?.switchNote])
+      expect(note).toMatch(/ Ela tinha 20% de desconto: escolha o desconto de novo\.$/);
   });
 
   it("an archived plan and a date still taken by another plan do not come", () => {
@@ -172,6 +175,42 @@ describe("linkToRedo", () => {
     // 23:30 of 03/12 in São Paulo.
     expect(redo([voided({ voidedAt: "2026-12-04T02:30:00Z" })])).not.toBeNull();
     expect(redo([voided({ voidedAt: "2026-12-03T02:30:00Z" })])).toBeNull();
+  });
+});
+
+describe("switchPlanForm: never a date that the database refuses", () => {
+  const form = (startsOn: string, billedCompetences: string[], today = "2026-12-23") =>
+    switchPlanForm({ startsOn, billedCompetences }, today);
+
+  it("a plan that has not started, or starts today, and was never billed restarts from its own start", () => {
+    expect(form("2027-01-01", [])).toMatchObject({ restart: true, kept: null });
+    expect(form("2026-12-23", [])).toMatchObject({ restart: true, kept: null });
+    expect(form("2026-12-22", [])).toEqual({
+      restart: false,
+      suggested: "2026-12-23",
+      kept: null,
+    });
+  });
+
+  it("already billed ahead: the month after the last one that stays, and which month that is", () => {
+    const january = { restart: false, suggested: "2027-02-01", kept: "2027-01-01" };
+    expect(form("2027-01-01", ["2027-01-01"])).toEqual(january);
+    expect(form("2027-01-15", ["2027-01-01"])).toEqual(january);
+    expect(form("2026-10-01", ["2026-12-01", "2027-01-01"])).toEqual(january);
+    expect(form("2026-10-01", ["2026-12-01"])).toMatchObject({ suggested: "2026-12-23" });
+    // On the first of the month, the month itself was already billed.
+    expect(form("2026-10-01", ["2027-01-01"], "2027-01-01")).toEqual(january);
+  });
+
+  it("every suggestion passes the two checks of subscribe_student", () => {
+    for (const startsOn of ["2026-10-01", "2026-12-23", "2027-01-01", "2027-01-20"])
+      for (const billed of [[], ["2026-12-01"], ["2027-01-01"], ["2026-12-01", "2027-01-01"]])
+        for (const today of ["2026-12-01", "2026-12-23", "2027-01-01"]) {
+          const { suggested } = form(startsOn, billed, today);
+          expect(suggested > startsOn, `${startsOn} ${today}`).toBe(true);
+          expect(billed.every((month) => month < suggested)).toBe(true);
+          expect(suggested >= today).toBe(true);
+        }
   });
 });
 

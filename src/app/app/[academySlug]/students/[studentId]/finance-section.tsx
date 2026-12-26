@@ -15,6 +15,7 @@ import {
   discountText,
   dueDayText,
   endingPlanText,
+  lastCancelReason,
   lastDayLimits,
   lastEndedPlan,
   linkToRedo,
@@ -22,6 +23,7 @@ import {
   periodText,
   planLabel,
   type PlanOption,
+  stopShortcut,
   voidNotice,
 } from "@/components/finance/student/view";
 import { VoidPastSubscription } from "@/components/finance/student/void-subscription";
@@ -299,6 +301,7 @@ export function FinanceSection({
   plans,
   timeZone,
   canManage,
+  stopping = false,
 }: {
   slug: string;
   studentId: string;
@@ -308,6 +311,8 @@ export function FinanceSection({
   timeZone: string;
   /** Dono e financeiro (can.manageFinance). O admin só consulta. */
   canManage: boolean;
+  /** Veio de cancelar a mensalidade de quem parou (STOP_PARAM). */
+  stopping?: boolean;
 }) {
   const { current, history, invoices, today } = finance;
   const canSubscribe = canSubscribeStudent(finance.studentStatus, finance.studentArchived);
@@ -406,6 +411,8 @@ export function FinanceSection({
             defaultDueDay={finance.defaultDueDay}
             canSubscribe={canSubscribe}
             plansHref={financePlansPath(slug)}
+            arrival={stopping ? stopShortcut(finance) : null}
+            cancelReason={lastCancelReason(finance)}
           />
         ) : (
           <p className="text-muted-foreground text-sm">

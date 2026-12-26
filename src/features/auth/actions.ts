@@ -96,11 +96,11 @@ export async function signUpAction(_prev: ActionState, formData: FormData): Prom
   }
 
   // Quem já tem conta não recebe e-mail nenhum do Supabase, e dizer qual dos dois é o caso contaria
-  // a qualquer um quem tem conta. Por isso a frase é a mesma, traz a saída de cada um e não promete o
-  // e-mail. O endereço digitado vai junto, para um erro de digitação aparecer.
+  // a qualquer um quem tem conta. Por isso a frase é a mesma e não promete o e-mail, e a tela traz a
+  // saída de cada um. O endereço digitado vai junto, para um erro de digitação aparecer.
   return {
     status: "success",
-    message: `Se ${parsed.data.email} ainda não tem conta, o link de confirmação deve chegar em alguns minutos. Se não chegar, veja o spam e tente de novo mais tarde. Se você já tem conta, use Entrar ou Esqueci minha senha.`,
+    message: `Se ${parsed.data.email} ainda não tem conta, o link de confirmação deve chegar nesse endereço em alguns minutos. Toque nele para entrar: ele vale 1 hora.`,
   };
 }
 

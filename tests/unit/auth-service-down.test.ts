@@ -118,7 +118,7 @@ describe("criar conta", () => {
   /** O que o Supabase devolve no cadastro: uma conta à espera da confirmação, sem sessão. */
   const pending: Answer = { status: 200, body: { id: "1", email: EMAIL, identities: [{}] } };
 
-  it("a resposta é a mesma para e-mail novo e já cadastrado, e traz a saída dos dois", async () => {
+  it("a resposta é a mesma para e-mail novo e já cadastrado", async () => {
     const answers: Answer[] = [
       pending,
       // Já cadastrado: conta de mentira, sem identidade, e nenhum e-mail sai.
@@ -133,7 +133,7 @@ describe("criar conta", () => {
     }
     expect(states[0]).toEqual({
       status: "success",
-      message: `Se ${EMAIL} ainda não tem conta, o link de confirmação deve chegar em alguns minutos. Se não chegar, veja o spam e tente de novo mais tarde. Se você já tem conta, use Entrar ou Esqueci minha senha.`,
+      message: `Se ${EMAIL} ainda não tem conta, o link de confirmação deve chegar nesse endereço em alguns minutos. Toque nele para entrar: ele vale 1 hora.`,
     });
     expect(states[1]).toEqual(states[0]);
     expect(states[2]).toEqual(states[0]);

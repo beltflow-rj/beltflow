@@ -48,3 +48,4 @@ brand/mascot/beltinho/07_PSD/
 
 # Cópias do banco local (scripts/backup-local.mjs): nunca no repositório
 /backups/
+scripts/rehearsal/shift.txt

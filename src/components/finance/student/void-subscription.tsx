@@ -31,6 +31,10 @@ export function VoidSubscriptionForm({
   reasonId,
   label,
   notice,
+  intro,
+  reason = "",
+  reasonNote,
+  submitLabel = "Confirmar anulação",
   error,
   message,
   onCancel,
@@ -44,6 +48,13 @@ export function VoidSubscriptionForm({
   reasonId: string;
   label: string;
   notice: VoidNotice;
+  /** Por que esta tela abriu, quando a pessoa não tocou em "Anular ligação". */
+  intro?: string;
+  /** O motivo que já vem escrito. */
+  reason?: string;
+  /** De onde ele veio. */
+  reasonNote?: string;
+  submitLabel?: string;
   error: ActionState<undefined> | null;
   message: ReactNode;
   onCancel: () => void;
@@ -58,16 +69,17 @@ export function VoidSubscriptionForm({
       aria-label={label}
     >
       {message}
+      {intro ? <p className="bg-muted rounded-lg p-3 text-sm wrap-anywhere">{intro}</p> : null}
       <FormFields locked={pending} legend="Anulação">
         <TextareaField
           id={reasonId}
           name="reason"
           label="Motivo da anulação"
-          hint={`De ${L.voidReasonMin} a ${L.voidReasonMax} caracteres. Não registre dados de saúde.`}
+          hint={`${reasonNote ? `${reasonNote} ` : ""}De ${L.voidReasonMin} a ${L.voidReasonMax} caracteres. Não registre dados de saúde.`}
           minLength={L.voidReasonMin}
           maxLength={L.voidReasonMax}
           rows={2}
-          defaultValue={(sent ?? error?.values)?.reason ?? ""}
+          defaultValue={(sent ?? error?.values)?.reason ?? reason}
           errors={error?.fieldErrors?.reason}
         />
       </FormFields>
@@ -82,7 +94,7 @@ export function VoidSubscriptionForm({
           sending={pending}
           aria-describedby={descriptionId}
         >
-          Confirmar anulação
+          {submitLabel}
         </SubmitButton>
         <CloseButton pending={pending} onClick={onCancel}>
           Voltar

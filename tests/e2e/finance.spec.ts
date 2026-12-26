@@ -1008,7 +1008,7 @@ test.describe("Sprint 05 — Mensalidades na ficha do aluno", () => {
     await form.getByRole("button", { name: "Salvar troca de plano" }).click();
     await expect(
       form.getByText(
-        "Este plano já tem mensalidade gerada depois dessa data. Escolha uma data dentro do último mês cobrado ou cancele a mensalidade antes.",
+        "O plano atual já tem mensalidade gerada depois dessa data. Para o plano novo valer nesse mês, cancele antes a mensalidade dele. Se esse mês fica no plano atual, escolha o mês seguinte.",
       ),
     ).toBeVisible();
     form = section.getByRole("form", { name: "Trocar de plano" });

@@ -12,6 +12,7 @@ import {
 
 import { FormMessage, focusReply } from "@/components/forms/form-parts";
 import type { ActionState } from "@/lib/forms";
+import { cn } from "@/lib/utils";
 
 type RowResult = { id: string; state: ActionState<unknown> };
 
@@ -36,10 +37,16 @@ export function goneRowResult(
  */
 export function RowResults({
   present,
+  after,
+  className = "mb-4",
   children,
 }: {
   /** Os ids das linhas na tela agora, vindos do servidor. */
   present: readonly string[];
+  /** O próximo passo, embaixo da resposta. */
+  after?: (state: ActionState<unknown>) => ReactNode;
+  /** O espaço em volta da resposta que saiu da linha. */
+  className?: string;
   children: ReactNode;
 }) {
   const [last, setLast] = useState<RowResult | null>(null);
@@ -56,8 +63,9 @@ export function RowResults({
   return (
     <ReportContext value={report}>
       {shown ? (
-        <div ref={ref} tabIndex={-1} className="mb-4 rounded-lg">
+        <div ref={ref} tabIndex={-1} className={cn("rounded-lg", className)}>
           <FormMessage state={shown} />
+          {after?.(shown)}
         </div>
       ) : null}
       {children}
