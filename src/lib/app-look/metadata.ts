@@ -15,6 +15,10 @@ export async function appMetadata(slug: string, { team = false } = {}): Promise<
   return {
     manifest: appManifestPath(slug, team),
     appleWebApp: { capable: true, title: look.shortName, statusBarStyle: "default" },
-    icons: { apple: { url: look.icons["apple-180"], sizes: "180x180", type: "image/png" } },
+    // O `icons` daqui toma o lugar do da raiz inteiro: o da aba do navegador vai de novo.
+    icons: {
+      icon: { url: "/icon.svg", type: "image/svg+xml" },
+      apple: { url: look.icons["apple-180"], sizes: "180x180", type: "image/png" },
+    },
   };
 }

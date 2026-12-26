@@ -48,7 +48,7 @@ export default async function AcademyAppShare({
       </Link>
       <PageHeader
         title="Aplicativo da academia"
-        description="Fica no celular do aluno com um toque, sem loja. Quem já tem conta no portal entra com a mesma senha."
+        description="Fica no celular do aluno, sem loja. Quem já tem conta no portal entra com a mesma senha."
       />
     </>
   );

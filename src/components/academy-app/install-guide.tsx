@@ -247,7 +247,7 @@ export function InstallGuide({
             aria-pressed={tab === key}
             onClick={() => setChosen(key)}
             className={cn(
-              "focus-visible:ring-ring/50 min-h-11 min-w-0 flex-1 rounded-full px-2 text-sm font-semibold outline-none focus-visible:ring-3",
+              "focus-visible:ring-ring/50 min-h-11 flex-auto rounded-full px-1.5 text-sm font-semibold outline-none focus-visible:ring-3",
               tab === key ? "bg-card shadow-card" : "text-muted-foreground",
             )}
           >

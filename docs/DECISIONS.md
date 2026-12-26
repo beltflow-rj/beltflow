@@ -929,3 +929,19 @@ O teto de gasto é dele: `docs/FOUNDER_CHECKLIST.md`, item 8c.
 | PG2 | **A assinatura das academias será cobrada pela Stripe** (Sprint 09b, depois do piloto). Fecha a D-S9-10 | Conta da Stripe só da BeltFlow, criada pelo fundador. A Stripe entra na lista de suboperadores do contrato. **Conferido em 26/12/2026 na documentação dela:** conta brasileira aceita Pix só avulso, e o Pix Automático não está disponível. Assinatura que se renova sozinha é no cartão; no Pix, a academia paga cada mês. Taxas a conferir na contratação |
 | PG0 | **Personalização do aplicativo: R$ 100, uma vez só,** no plano de R$ 79,90. Grátis nos de R$ 149,90 e R$ 299,90. Quem não quer pagar usa o ícone e o nome da BeltFlow, com os mesmos avisos | Primeira fatura de R$ 179,90 e as outras de R$ 79,90. Pede cobrança avulsa na assinatura (Sprint 20) |
 | PG3 | **Quem dá baixa:** o dono, o financeiro **e os professores que o dono liberar** | Muda a regra da Sprint 05 só para o professor liberado. Entra na Sprint 19c: ele registra e vê o que ele mesmo recebeu, sem totais, caixa nem estorno |
+
+## Sprint 20a: o aplicativo da academia (26/12/2026, tomadas sem o fundador; **a confirmar**)
+A1 a A9 estão no plano (`docs/sprints/SPRINT_20_PLAN.md`). Contrato com as fontes: `docs/sprints/sprint-20/CONTRACT.md`.
+
+| # | Decisão | Por quê |
+|---|---|---|
+| A10 | **No iPhone, um aplicativo só para aluno e equipe. No Android, o mesmo ícone por dois links:** o do aluno, em tela cheia no portal, e o da equipe, em tela cheia no painel | No Android, um aplicativo que cobrisse o site inteiro impediria o da segunda academia. **Custo:** quem é da equipe e instala pelo link do aluno vê uma barra fina com o endereço no painel; o aluno a vê só ao entrar e na conta. **Alternativa:** um endereço por academia, quando houver domínio |
+| A11 | O manifest geral da BeltFlow deixa de ser instalável no Chrome. Instala-se sempre o de uma academia, mesmo com o ícone da BeltFlow | O geral cobriria os de todas. Quem já o instalou continua com ele |
+| A12 | A versão publicada continua valendo enquanto a nova espera o dono, e mudar algo já enviado desfaz o pedido. O dono aprova a versão que viu | Sem isso, mexer na cor tiraria o ícone do ar, ou o dono aprovaria outra coisa |
+| A13 | O visitante sem conta passa a executar uma segunda função no banco, `public_app`: só o nome da academia, os nomes do aplicativo, a cor e o ícone. Vale para academia ativa, com ou sem site | É o que a página "Baixe o aplicativo" mostra. **Custo:** quem adivinha o endereço descobre que a academia usa a BeltFlow, mesmo sem site publicado |
+| A14 | A tela "Sem internet" só existe no aplicativo instalado, e nada fica guardado no aparelho | ADR-0003. No navegador, a chamada sem internet continua como estava |
+| A15 | O iPhone avisa na página do link de e-mail: termine aqui, volte ao aplicativo e entre com a senha | O link abre no Safari, e o aplicativo tem sessão separada |
+| A16 | A BeltFlow pode voltar a academia ao ícone da BeltFlow sem o dono; para pôr de novo o dela, o dono aprova | É o caso de quem não quer pagar (PG0) ou de um ícone com problema |
+| A17 | A página "Aplicativo da academia" é do dono e do administrador, que já convidam para o portal. Aprovar é só do dono | O professor não convida hoje (D-S7-4) |
+
+**Migration futura:** quem repetir `revoke execute on all functions in schema public from public, anon` devolve ao `anon` a `public_site(text)` **e a `public_app(text)`**. O teste 01 falha se uma sumir.
