@@ -8,20 +8,47 @@ import { LinkPending } from "@/components/app/link-pending";
 import { PageHeader } from "@/components/app/page-header";
 import { SectionCard } from "@/components/app/section-card";
 import { saveAnnouncementAction } from "@/features/announcements/actions";
+import type { AnnouncementValues } from "@/features/announcements/form-values";
 import { announcementsPath, expiryRange } from "@/lib/announcements/domain";
 import { requireAcademy } from "@/lib/data/academies";
 import { listClassOptions } from "@/lib/data/classes";
+import { listNoClassPeriods, noClassGrid } from "@/lib/data/days";
 import { getAcademySettings } from "@/lib/data/students";
+import { NO_CLASS_PARAM, nextClassDay, noClassAnnouncement } from "@/lib/days/domain";
 import { can } from "@/lib/permissions/roles";
+import { loadSection } from "@/lib/sections";
 import { todayIn } from "@/lib/students/domain";
 
 export const metadata: Metadata = { title: "Novo recado" };
 
+/** O recado dos dias sem aula (Sprint 19b), que vale até o último deles; null se o registro não existe ou já passou. */
+async function noClassDraft(
+  academyId: string,
+  periodId: string,
+  today: string,
+): Promise<Partial<AnnouncementValues> | null> {
+  const [periods, { grid }] = await Promise.all([
+    listNoClassPeriods(academyId, { from: today }),
+    noClassGrid(academyId, today),
+  ]);
+  const period = periods.find((p) => p.id === periodId);
+  if (!period) return null;
+  const { max } = expiryRange(today);
+  return {
+    ...noClassAnnouncement(period, nextClassDay(period, grid, periods)),
+    audience: period.classIds ? "classes" : "all",
+    classIds: period.classIds?.join(",") ?? "",
+    expiresOn: period.endsOn < max ? period.endsOn : max,
+  };
+}
+
 /** Escrever um recado no Mural (Sprint 14): dono e administrador. */
 export default async function NewAnnouncementPage({
   params,
+  searchParams,
 }: PageProps<"/app/[academySlug]/announcements/new">) {
   const { academySlug } = await params;
+  const { [NO_CLASS_PARAM]: noClassId } = await searchParams;
   const { academy, membership } = await requireAcademy(academySlug);
   if (!can.manageAnnouncements(membership.role)) notFound();
   const [{ timezone }, classes] = await Promise.all([
@@ -29,7 +56,13 @@ export default async function NewAnnouncementPage({
     listClassOptions(academy.id),
   ]);
   const listHref = announcementsPath(academy.slug);
-  const expiry = expiryRange(todayIn(timezone));
+  const today = todayIn(timezone);
+  const expiry = expiryRange(today);
+  // Vindo de Dias sem aula: o texto já escrito. Falha sozinho, e o recado começa em branco.
+  const draft =
+    typeof noClassId === "string"
+      ? await loadSection(noClassDraft(academy.id, noClassId, today))
+      : null;
 
   return (
     <div className="grid gap-6 lg:gap-8">
@@ -54,6 +87,7 @@ export default async function NewAnnouncementPage({
             audience: "all",
             classIds: "",
             expiresOn: expiry.initial,
+            ...(draft?.ok ? draft.value : null),
           }}
           classes={classes}
           expiry={expiry}

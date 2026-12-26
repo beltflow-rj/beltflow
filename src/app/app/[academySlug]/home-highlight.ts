@@ -221,6 +221,7 @@ export function homeHighlight({
   readOnly = false,
   instructorId = null,
   missedBefore = [],
+  offToday = null,
 }: {
   role: AcademyRole;
   fullName: string;
@@ -242,6 +243,8 @@ export function homeHighlight({
   instructorId?: string | null;
   /** Só para o professor: as aulas dele de outros dias, sem chamada, que ele ainda pode fazer (a de prazo mais curto antes). */
   missedBefore?: readonly MissedBefore[];
+  /** Hoje é dia sem aula (Sprint 19b), já em palavras; null: não é. */
+  offToday?: string | null;
 }): HomeHighlight {
   const title = homeGreeting(role, fullName);
   // A hora nova de uma aula já respondida não é outra aula.
@@ -476,7 +479,7 @@ export function homeHighlight({
 
   return {
     title,
-    description: "Nenhuma aula na grade para hoje.",
+    description: offToday ?? "Nenhuma aula na grade para hoje.",
     action: can.manageClasses(role)
       ? { kind: "link", href: paths.classes, label: "Ver turmas" }
       : { kind: "link", href: paths.students, label: "Ver alunos" },

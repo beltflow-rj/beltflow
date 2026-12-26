@@ -11,6 +11,7 @@ import {
   formatEnrollmentCount,
   instructorName,
 } from "@/components/classes/class-view";
+import { NoClassLink } from "@/components/days/no-class-link";
 import { ScheduleSummary } from "@/components/classes/time-range";
 import { formatClassAudience } from "@/lib/classes/format";
 import { classesPath, classPath, newClassPath } from "@/lib/classes/paths";
@@ -44,6 +45,14 @@ export default async function ClassesPage({
           canManage ? <ActionLink href={newClassPath(academy.slug)}>Nova turma</ActionLink> : null
         }
       />
+
+      {archived || classes.length === 0 ? null : (
+        <NoClassLink
+          slug={academy.slug}
+          canManage={can.manageNoClassDays(membership.role)}
+          className="-mt-3"
+        />
+      )}
 
       {classes.length === 0 ? (
         <div className="bg-card shadow-card ring-foreground/[0.06] grid justify-items-center gap-1 rounded-(--radius-card) p-8 text-center ring-1">

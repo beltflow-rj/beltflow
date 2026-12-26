@@ -54,7 +54,9 @@ import {
   type SupabaseServerClient,
   toInstructor,
 } from "@/lib/data/classes";
+import { listNoClassPeriods } from "@/lib/data/days";
 import { getAcademySettings } from "@/lib/data/students";
+import { isOffSlot, type NoClassPeriod, periodFor } from "@/lib/days/domain";
 import { fetchAllRows } from "@/lib/paging";
 import { type AcademyRole, can } from "@/lib/permissions/roles";
 import { isMinor, type StudentStatus } from "@/lib/students/domain";
@@ -96,8 +98,12 @@ export type DaySlot = ScreenSlot & {
 /** Aulas de uma data e, quando não há nenhuma, o motivo (para o texto da tela vazia). */
 export type DaySlots = {
   slots: DaySlot[];
-  /** null quando há aula; senão, por que o dia está vazio (ver emptyDayReason). */
-  emptyReason: EmptyDayReason | null;
+  /** Os horários que a grade teria, fora de `slots` porque a turma está sem aula no dia (Sprint 19b). */
+  off: DaySlot[];
+  /** Os registros que tiraram os horários de `off`. */
+  offPeriods: NoClassPeriod[];
+  /** null quando há aula; "no_class": havia, e todas saíram; senão, por que o dia está vazio (ver emptyDayReason). */
+  emptyReason: EmptyDayReason | "no_class" | null;
 };
 
 /** Aula ainda aberta de um dia anterior (seção "Chamadas em aberto"). */
@@ -421,15 +427,18 @@ export async function listDaySlots(
   if (!isCalendarDate(isoDate)) throw new RangeError(`Data inválida: ${JSON.stringify(isoDate)}.`);
   const now = opts.now ?? new Date();
   const supabase = await createClient();
-  const { sessions, schedules } = await readGrid(
-    supabase,
-    academyId,
-    timeZone,
-    { from: isoDate, days: 1 },
-    SLOTS_ERROR,
-  );
+  const [{ sessions, schedules }, periods] = await Promise.all([
+    readGrid(supabase, academyId, timeZone, { from: isoDate, days: 1 }, SLOTS_ERROR),
+    listNoClassPeriods(academyId, { from: isoDate, to: isoDate }),
+  ]);
   const merged = dayScreenSlots({ isoDate, timeZone, sessions, schedules, now });
-  if (merged.length === 0) return { slots: [], emptyReason: emptyDayReason(schedules, isoDate) };
+  if (merged.length === 0)
+    return {
+      slots: [],
+      off: [],
+      offPeriods: [],
+      emptyReason: emptyDayReason(schedules, isoDate),
+    };
 
   const withCounts = can.seeAttendanceDetails(opts.role);
   const sessionIds = merged.flatMap((s) => (s.session ? [s.session.id] : []));
@@ -443,7 +452,7 @@ export async function listDaySlots(
   ]);
   const today = todayIn(timeZone, now);
 
-  const slots = merged.map((slot) => {
+  const all = merged.map((slot) => {
     const roll = new Set<string>();
     for (const [id, status] of members.get(slot.classId) ?? []) {
       if (inMainRoll(status, statusOn(status, changes.get(id), slot.startsAt))) roll.add(id);
@@ -466,7 +475,15 @@ export async function listDaySlots(
       action: slotAction(slot, { role: opts.role, today, now }),
     };
   });
-  return { slots, emptyReason: null };
+  const off = all.filter((slot) => isOffSlot(slot, periods, sessions));
+  const slots = all.filter((slot) => !off.includes(slot));
+  const used = new Set(off.map((slot) => periodFor(periods, slot.classId, isoDate)));
+  return {
+    slots,
+    off,
+    offPeriods: periods.filter((period) => used.has(period)),
+    emptyReason: slots.length === 0 ? "no_class" : null,
+  };
 }
 
 /**
@@ -607,14 +624,18 @@ export async function listMissedRolls(
     createClient(),
     getAcademySettings(academyId),
   ]);
-  const [since, grid] = await Promise.all([
+  const to = addDaysIso(today, -1);
+  const [since, grid, periods] = await Promise.all([
     firstRollDay(supabase, academyId, timezone, from),
     readGrid(supabase, academyId, timezone, { from, days }, MISSED_ROLLS_ERROR),
+    listNoClassPeriods(academyId, { from, to }),
   ]);
   if (since === null) return [];
   const inGrid = new Set(grid.schedules.flatMap((s) => (s.active ? [s.id] : [])));
-  const to = addDaysIso(today, -1);
-  const missed = missedRollSlots({ from: since, to, timeZone: timezone, ...grid });
+  // O dia sem aula não deixou chamada por fazer.
+  const missed = missedRollSlots({ from: since, to, timeZone: timezone, ...grid }).filter(
+    (slot) => !isOffSlot(slot, periods, grid.sessions),
+  );
   return missed.flatMap((slot) => {
     const action = slotAction(slot, { role: opts.role, today, now });
     // Horário da grade de um dia que já passou: slotAction só devolve "open" ou "expired".

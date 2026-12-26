@@ -51,6 +51,8 @@ export function ExtraSessionForm({ slug, classes, defaultDate, bounds, dateHint 
   // Aqui o erro já aparece no campo: a mensagem geral só pede a revisão.
   const message =
     errors && Object.keys(errors).length > 0 ? "Revise os campos destacados." : state.message;
+  // A turma está sem aula no dia: o aviso vem antes, e só vale para a turma e o dia dele (openSessionAction).
+  const evenSo = failed && state.code === "no_class_day" ? sent?.evenSo : undefined;
   const classId = sent?.classId && classes.some((c) => c.id === sent.classId) ? sent.classId : "";
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -73,6 +75,7 @@ export function ExtraSessionForm({ slug, classes, defaultDate, bounds, dateHint 
         <FormMessage state={{ ...state, message }} focus={false} />
       </div>
 
+      {evenSo ? <input type="hidden" name="evenSo" value={evenSo} /> : null}
       {/* <select> nativo só lê o padrão ao montar: a key remonta com o valor enviado. */}
       <SelectField
         key={`extra-class:${classId}`}
@@ -132,7 +135,7 @@ export function ExtraSessionForm({ slug, classes, defaultDate, bounds, dateHint 
 
       <SubmitButton pendingLabel="Abrindo…" className="justify-self-start">
         <CalendarPlus aria-hidden />
-        Abrir aula extra
+        {evenSo ? "Abrir mesmo assim" : "Abrir aula extra"}
       </SubmitButton>
     </form>
   );

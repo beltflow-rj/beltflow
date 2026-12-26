@@ -23,6 +23,8 @@ const mocks = vi.hoisted(() => ({
   openFails: false,
   day: vi.fn(),
   slots: [] as unknown[],
+  off: [] as unknown[],
+  offPeriods: [] as unknown[],
   classes: [] as unknown[],
   answer: { status: "idle" } as object,
 }));
@@ -50,7 +52,13 @@ vi.mock("@/lib/data/academies", () => ({
 vi.mock("@/lib/data/attendance", () => ({
   listDaySlots: async (...args: unknown[]) => {
     mocks.day(...args);
-    return { slots: mocks.slots, emptyReason: mocks.slots.length === 0 ? "no_schedule" : null };
+    return {
+      slots: mocks.slots,
+      off: mocks.off,
+      offPeriods: mocks.offPeriods,
+      emptyReason:
+        mocks.slots.length > 0 ? null : mocks.off.length > 0 ? "no_class" : "no_schedule",
+    };
   },
   listOpenSessionsBefore: async () => {
     if (mocks.openFails) throw new Error("Falha ao carregar as chamadas em aberto.");
