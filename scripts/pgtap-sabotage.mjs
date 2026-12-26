@@ -59,7 +59,7 @@ if (!/^(postgres|bf_[a-z0-9_]+)$/.test(DATABASE)) {
 
 const SPRINT_03 = [
   [
-    "S1 chamada sem a janela de 48 h do professor",
+    "S1 chamada sem o prazo do professor",
     replaceInFunction(
       "S1",
       "public.record_attendance(uuid, jsonb)",
@@ -1946,8 +1946,8 @@ const ACTIONS = [
     replaceInFunction(
       "S253",
       CORE,
-      "and p_today - r.ref_on >= v_s.absence_short_days",
-      "and p_today - r.ref_on > v_s.absence_short_days",
+      "where d.days >= v_s.absence_short_days",
+      "where d.days > v_s.absence_short_days",
     ),
   ],
   [
@@ -1955,8 +1955,8 @@ const ACTIONS = [
     replaceInFunction(
       "S254",
       CORE,
-      "select case when p_today - r.ref_on >= v_s.absence_long_days",
-      "select case when p_today - r.ref_on > v_s.absence_long_days",
+      "select case when d.days >= v_s.absence_long_days",
+      "select case when d.days > v_s.absence_long_days",
     ),
   ],
   [
@@ -1964,8 +1964,8 @@ const ACTIONS = [
     replaceInFunction(
       "S255",
       CORE,
-      "then 'absence_long' else a2.kind end as new_kind",
-      "then 'absence_short' else a2.kind end as new_kind",
+      "then 'absence_long'\n                when a2.kind",
+      "then 'absence_short'\n                when a2.kind",
     ),
   ],
   [
@@ -1973,7 +1973,7 @@ const ACTIONS = [
     replaceInFunction(
       "S256",
       CORE,
-      "'absence:' || s.id || ':' || to_char(r.ref_on, 'YYYY-MM-DD'),",
+      "'absence:' || s.id || ':' || to_char(s.ref_on, 'YYYY-MM-DD'),",
       "'absence:' || s.id,",
     ),
   ],
@@ -2586,7 +2586,7 @@ const ACTIONS = [
   ],
   [
     "S327 chave da ausência depende do DateStyle",
-    replaceInFunction("S327", CORE, "to_char(r.ref_on, 'YYYY-MM-DD')", "r.ref_on::text"),
+    replaceInFunction("S327", CORE, "to_char(s.ref_on, 'YYYY-MM-DD')", "s.ref_on::text"),
   ],
   [
     "S328 arquivado sem a evidência do arquivamento",

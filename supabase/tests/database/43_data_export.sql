@@ -7,7 +7,7 @@
 -- G. Limite de 3 por hora por academia.
 -- Cada academia, usuário e dado nasce aqui; nada depende do seed.
 begin;
-select plan(55);
+select plan(56);
 
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'exp.dono.a@beltflow.test');
 select tests.create_user('22222222-2222-4222-8222-222222222222', 'exp.admin.a@beltflow.test');
@@ -99,6 +99,12 @@ where id = pg_temp.id('adult_A');
 insert into public.reported_baselines (academy_id, new_enrollments) values (pg_temp.id('A'), 5), (pg_temp.id('B'), 9);
 insert into public.announcements (academy_id, title, body, audience, expires_on) values
   (pg_temp.id('A'), 'Recado Exclusivo A', 'x', 'all', current_date), (pg_temp.id('B'), 'Recado Exclusivo B', 'x', 'all', current_date);
+insert into public.no_class_periods (academy_id, starts_on, ends_on, audience, reason) values
+  (pg_temp.id('A'), current_date, current_date, 'classes', 'Feriado Exclusivo A'), (pg_temp.id('B'), current_date, current_date, 'classes', 'Feriado Exclusivo B');
+insert into public.no_class_period_classes (academy_id, period_id, class_id)
+select p.academy_id, p.id, c.id from public.no_class_periods p join public.classes c on c.academy_id = p.academy_id;
+insert into public.student_planned_absences (academy_id, student_id, away_until) values
+  (pg_temp.id('A'), pg_temp.id('kid_A'), current_date + 3), (pg_temp.id('B'), pg_temp.id('kid_B'), current_date + 4);
 
 create temporary table out (name text primary key, data jsonb) on commit drop;
 grant all on out to authenticated;
@@ -110,12 +116,12 @@ select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
 insert into out select 'A', public.export_academy_data(pg_temp.id('A'));
 reset role;
 select is((select array_agg(k order by k) from out, jsonb_object_keys(data) k where name = 'A'),
-  array['announcements', 'attendance', 'certificates', 'classes', 'graduations', 'guardians', 'invoices', 'leads', 'meta', 'payments',
-        'reported_baselines', 'student_guardians', 'students'],
+  array['announcements', 'attendance', 'certificates', 'classes', 'graduations', 'guardians', 'invoices', 'leads', 'meta', 'no_class_periods', 'payments',
+        'reported_baselines', 'student_guardians', 'student_planned_absences', 'students'],
   'A1: um array por assunto (e o meta com a academia e a data)');
 select is((select array_agg(k order by k) from out, jsonb_each(data) e(k, v) where name = 'A' and k <> 'meta' and jsonb_typeof(v) = 'array'),
-  array['announcements', 'attendance', 'certificates', 'classes', 'graduations', 'guardians', 'invoices', 'leads', 'payments',
-        'reported_baselines', 'student_guardians', 'students'], 'A2: todo assunto é um array de linhas');
+  array['announcements', 'attendance', 'certificates', 'classes', 'graduations', 'guardians', 'invoices', 'leads', 'no_class_periods', 'payments',
+        'reported_baselines', 'student_guardians', 'student_planned_absences', 'students'], 'A2: todo assunto é um array de linhas');
 select is((select data -> 'meta' ->> 'academy_slug' from out where name = 'A'), 'exp-a', 'A3: o meta diz a academia');
 -- Linha a linha: os ids exportados são exatamente os da A.
 select set_eq($$ select (r ->> 'id')::uuid from out, jsonb_array_elements(data -> 'students') r where name = 'A' $$,
@@ -141,6 +147,12 @@ select set_eq($$ select r ->> 'number' as n, (r ->> 'student_id')::uuid as st fr
      where c.academy_id = pg_temp.id('A') $$, 'A13: certificados = os da A (número e aluno)');
 select set_eq($$ select (r ->> 'id')::uuid from out, jsonb_array_elements(data -> 'leads') r where name = 'A' $$,
   $$ select id from public.leads where academy_id = pg_temp.id('A') $$, 'A14: interessados = os da A');
+select is((select jsonb_build_array((data -> 'no_class_periods' -> 0) - array['id', 'created_at'], (data -> 'student_planned_absences' -> 0) - 'created_at')
+           from out where name = 'A'),
+  jsonb_build_array(jsonb_build_object('starts_on', current_date, 'ends_on', current_date, 'audience', 'classes',
+      'class_names', array['Turma Exclusiva A'], 'reason', 'Feriado Exclusivo A'),
+    jsonb_build_object('student_id', pg_temp.id('kid_A'), 'student_name', 'Criança Exclusiva A', 'away_until', current_date + 3)),
+  'A14b: dias sem aula com a turma e o motivo, e a ausência combinada (Sprint 19b)');
 select ok((select bool_and(jsonb_array_length(v) > 0) from out, jsonb_each(data) e(k, v) where name = 'A' and k <> 'meta'),
   'A15: a A tem linha em todo assunto (o teste de isolamento não passa por vazio)');
 -- Nenhum identificador, nome ou referência da B aparece no arquivo da A.
@@ -153,6 +165,7 @@ select is((select count(*) from (
              select id from public.invoices where academy_id = pg_temp.id('B') union all
              select id from public.payments where academy_id = pg_temp.id('B') union all
              select id from public.leads where academy_id = pg_temp.id('B') union all
+             select id from public.no_class_periods where academy_id = pg_temp.id('B') union all
              select id from public.announcements where academy_id = pg_temp.id('B')) b
            where position(b.id::text in (select data::text from out where name = 'A')) > 0), 0::bigint,
   'A16: nenhum id da B no arquivo da A');

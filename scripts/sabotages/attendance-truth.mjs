@@ -112,7 +112,7 @@ export const sabotages = [
     replaceInFunction("S813", REOPEN, "if v_role = 'instructor' and", "if false and"),
   ],
   [
-    "S814 a janela de 48 horas vale também para o dono",
+    "S814 o prazo do professor vale também para o dono",
     replaceInFunction("S814", REOPEN, "if v_role = 'instructor' and", "if"),
   ],
   [

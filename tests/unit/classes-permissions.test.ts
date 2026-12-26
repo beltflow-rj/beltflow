@@ -109,14 +109,14 @@ describe("canChooseAttendancePeriod (student_attendance_summary, D-S3-10)", () =
 
 describe("canEditSession (janela de correção, D-S3-4)", () => {
   // Aula das 19:00 em São Paulo (22:00 UTC), 90 minutos: termina 23:30 UTC; o professor
-  // mexe até 48 h depois do FIM, 20/12 às 23:30 UTC (inclusive).
+  // mexe até 72 h depois do FIM, 21/12 às 23:30 UTC (inclusive).
   const session = (status: SessionStatus = "open"): EditableSession => ({
     startsAt: "2026-12-18T22:00:00Z",
     durationMinutes: 90,
     status,
   });
   const at = (iso: string) => new Date(iso);
-  const windowEnd = "2026-12-20T23:30:00.000Z";
+  const windowEnd = "2026-12-21T23:30:00.000Z";
 
   it("professor: pode antes, durante e logo depois da aula", () => {
     expect(canEditSession("instructor", session(), at("2026-12-18T12:00:00Z"))).toBe(true);
@@ -125,33 +125,33 @@ describe("canEditSession (janela de correção, D-S3-4)", () => {
     expect(canEditSession("instructor", session(), at("2026-12-19T10:00:00Z"))).toBe(true);
   });
 
-  it("professor: pode exatamente 48 h depois do fim da aula", () => {
+  it("professor: pode exatamente 72 h depois do fim da aula", () => {
     expect(canEditSession("instructor", session(), at(windowEnd))).toBe(true);
   });
 
   it("professor: não pode um minuto (nem um milissegundo) depois", () => {
-    expect(canEditSession("instructor", session(), at("2026-12-20T23:31:00.000Z"))).toBe(false);
-    expect(canEditSession("instructor", session(), at("2026-12-20T23:30:00.001Z"))).toBe(false);
+    expect(canEditSession("instructor", session(), at("2026-12-21T23:31:00.000Z"))).toBe(false);
+    expect(canEditSession("instructor", session(), at("2026-12-21T23:30:00.001Z"))).toBe(false);
   });
 
-  it("professor: as 48 h contam do fim, não do início da aula", () => {
-    // 48 h depois do início (20/12 22:00 UTC) ainda está dentro da janela.
-    expect(canEditSession("instructor", session(), at("2026-12-20T22:00:00Z"))).toBe(true);
+  it("professor: as 72 h contam do fim, não do início da aula", () => {
+    // 72 h depois do início (21/12 22:00 UTC) ainda está dentro da janela.
+    expect(canEditSession("instructor", session(), at("2026-12-21T22:00:00Z"))).toBe(true);
     // Uma aula de 300 minutos estende a janela na mesma medida.
     const long = { ...session(), durationMinutes: 300 };
-    expect(canEditSession("instructor", long, at("2026-12-21T03:00:00Z"))).toBe(true);
-    expect(canEditSession("instructor", long, at("2026-12-21T03:01:00Z"))).toBe(false);
+    expect(canEditSession("instructor", long, at("2026-12-22T03:00:00Z"))).toBe(true);
+    expect(canEditSession("instructor", long, at("2026-12-22T03:01:00Z"))).toBe(false);
   });
 
   it("professor: a janela vale também para corrigir uma chamada já fechada", () => {
     expect(canEditSession("instructor", session("closed"), at(windowEnd))).toBe(true);
-    expect(canEditSession("instructor", session("closed"), at("2026-12-20T23:31:00Z"))).toBe(false);
+    expect(canEditSession("instructor", session("closed"), at("2026-12-21T23:31:00Z"))).toBe(false);
   });
 
   it("dono e admin corrigem a qualquer tempo, aberta ou fechada", () => {
     for (const role of ["owner", "admin"] as const) {
       for (const status of ["open", "closed"] as const) {
-        expect(canEditSession(role, session(status), at("2026-12-20T23:31:00Z"))).toBe(true);
+        expect(canEditSession(role, session(status), at("2026-12-21T23:31:00Z"))).toBe(true);
         expect(canEditSession(role, session(status), at("2027-12-18T00:00:00Z"))).toBe(true);
       }
     }
@@ -183,7 +183,7 @@ describe("canEditSession (janela de correção, D-S3-4)", () => {
     const fromDate = { ...session(), startsAt: new Date("2026-12-18T22:00:00Z") };
     for (const value of [fromSupabase, fromDate]) {
       expect(canEditSession("instructor", value, at(windowEnd))).toBe(true);
-      expect(canEditSession("instructor", value, at("2026-12-20T23:31:00Z"))).toBe(false);
+      expect(canEditSession("instructor", value, at("2026-12-21T23:31:00Z"))).toBe(false);
     }
   });
 

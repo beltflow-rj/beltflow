@@ -5,7 +5,7 @@ import { WINDOW_EXPIRED_ASK, WINDOW_EXPIRED_TEXT } from "@/lib/classes/format";
 import { cn } from "@/lib/utils";
 
 /**
- * No lugar de "Abrir chamada", quando já passaram as 48 horas do professor: o aviso e a quem pedir. Na academia suspensa
+ * No lugar de "Abrir chamada", quando já passaram as 72 horas do professor: o aviso e a quem pedir. Na academia suspensa
  * ou encerrada, só o aviso: ninguém abre.
  */
 export function WindowExpired({ className }: { className?: string }) {

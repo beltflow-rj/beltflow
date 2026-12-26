@@ -243,7 +243,7 @@ export type RollPermissions = {
 
 /**
  * O que o papel pode fazer na chamada agora. Espelho das RPCs: aula cancelada só aceita ser
- * reaberta; o professor só mexe até 48 h depois do fim da aula; dono e admin sempre.
+ * reaberta; o professor só mexe até 72 h depois do fim da aula; dono e admin sempre.
  */
 export function rollPermissions(
   role: AcademyRole,

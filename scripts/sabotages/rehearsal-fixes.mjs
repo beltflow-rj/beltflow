@@ -75,8 +75,8 @@ export const sabotages = [
     replaceInFunction(
       "S1133",
       CORE,
-      "e.from_status <> 'active'\n          and",
-      "e.from_status is distinct from 'active'\n          and",
+      "e.from_status <> 'active'\n              and",
+      "e.from_status is distinct from 'active'\n              and",
     ),
   ],
   [
@@ -93,8 +93,8 @@ export const sabotages = [
     replaceInFunction(
       "S1135",
       CORE,
-      "e.from_status <> 'active'\n          and",
-      "false\n          and",
+      "e.from_status <> 'active'\n              and",
+      "false\n              and",
     ),
   ],
   [

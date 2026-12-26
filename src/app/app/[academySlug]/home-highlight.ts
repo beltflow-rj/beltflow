@@ -119,7 +119,7 @@ function dayDoneText(slots: readonly DaySlot[], nowMs: number): string {
 /**
  * Mensagem do cartão de destaque. Para quem faz a chamada: na hora da aula (Sprint 18, S2), a chamada dela, e o
  * aviso das Ações vira o link ao lado. Fora dela, primeiro uma chamada aberta de hoje (continuar, é trabalho começado); para o dono e o administrador, depois as chamadas de outros
- * dias que ninguém fechou (sem fechar, a falta não nasce, e passadas 48 h o professor não fecha
+ * dias que ninguém fechou (sem fechar, a falta não nasce, e passadas 72 h o professor não fecha
  * mais); depois o aviso mais urgente das Ações (Sprint 08a), para todos os papéis; depois a próxima
  * aula de hoje (ou a que está acontecendo) para abrir, ou para conferir, se a turma já tem uma
  * chamada que pode ser a dela; sem aula por abrir, as que terminaram sem chamada, ou a frequência do

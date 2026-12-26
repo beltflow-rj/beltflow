@@ -5,7 +5,7 @@ const CORE = "private.refresh_alerts_core(uuid, date, timestamptz, boolean, bool
 const ROWS = "private.results_rows(uuid, date, date, timestamptz)";
 const ARCHIVE = "public.set_student_archived(uuid, boolean)";
 const MISSED_FROM = `where cs.academy_id = p_academy_id and cs.status <> 'cancelled'
-          and cs.session_date > r.ref_on`;
+          and cs.session_date > s.ref_on`;
 const ENROLLED =
   "where e.class_id = cs.class_id and e.student_id = s.id and e.starts_on <= cs.session_date";
 
@@ -31,7 +31,7 @@ export const sabotages = [
   ],
   [
     "S823 a aula do dia da última presença conta como perdida",
-    replaceInFunction("S823", CORE, "cs.session_date > r.ref_on", "cs.session_date >= r.ref_on"),
+    replaceInFunction("S823", CORE, "cs.session_date > s.ref_on", "cs.session_date >= s.ref_on"),
   ],
   [
     "S824 a aula de qualquer turma conta para quem tem turma",
@@ -44,14 +44,14 @@ export const sabotages = [
   ],
   [
     "S825a quem não tem turma nunca abre",
-    replaceInFunction("S825a", CORE, "cs.session_date > coalesce(t.last_day, r.ref_on)", "false"),
+    replaceInFunction("S825a", CORE, "cs.session_date > coalesce(t.last_day, s.ref_on)", "false"),
   ],
   [
     "S825b quem ficou sem turma no caminho nunca mais abre",
     replaceInFunction(
       "S825b",
       CORE,
-      "cs.session_date > coalesce(t.last_day, r.ref_on)",
+      "cs.session_date > coalesce(t.last_day, s.ref_on)",
       "t.last_day is null",
     ),
   ],
@@ -60,8 +60,8 @@ export const sabotages = [
     replaceInFunction(
       "S825c",
       CORE,
-      "cs.session_date > coalesce(t.last_day, r.ref_on)",
-      "coalesce(t.last_day, r.ref_on) < p_today",
+      "cs.session_date > coalesce(t.last_day, s.ref_on)",
+      "coalesce(t.last_day, s.ref_on) < p_today",
     ),
   ],
   [
@@ -112,8 +112,8 @@ export const sabotages = [
     replaceInFunction(
       "S830",
       CORE,
-      "and p_today - r.ref_on >= v_s.absence_short_days);",
-      "and p_today - r.ref_on >= v_s.absence_short_days and m.missed);",
+      "where d.days >= v_s.absence_short_days);",
+      "where d.days >= v_s.absence_short_days and m.missed);",
     ),
   ],
   [
@@ -122,9 +122,9 @@ export const sabotages = [
       "S831a",
       CORE,
       `,
-        case when (s.unarchived_at at time zone v_tz)::date <= p_today
-             then (s.unarchived_at at time zone v_tz)::date end) as ref_on`,
-      ") as ref_on",
+            case when (s.unarchived_at at time zone v_tz)::date <= p_today
+                 then (s.unarchived_at at time zone v_tz)::date end`,
+      "",
     ),
   ],
   [

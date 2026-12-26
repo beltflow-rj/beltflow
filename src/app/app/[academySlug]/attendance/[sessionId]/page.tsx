@@ -44,7 +44,7 @@ function ReadOnlyNotice({ roll, role }: { roll: SessionRoll; role: AcademyRole }
           {/* O professor fora do prazo não tem o "Reabrir aula": diz a quem pedir. */}
           {can.takeAttendance(role) && !roll.canReopen ? (
             <RollNotice tone="info">
-              O prazo de 48 horas para o professor terminou. O dono ou um administrador ainda podem
+              O prazo de 72 horas para o professor terminou. O dono ou um administrador ainda podem
               reabrir a aula.
             </RollNotice>
           ) : null}
@@ -54,7 +54,7 @@ function ReadOnlyNotice({ roll, role }: { roll: SessionRoll; role: AcademyRole }
     case "correction_window_expired":
       return (
         <RollNotice tone="warning">
-          O prazo de 48 horas para o professor terminou. O dono ou um administrador ainda podem
+          O prazo de 72 horas para o professor terminou. O dono ou um administrador ainda podem
           corrigir.
         </RollNotice>
       );
@@ -77,7 +77,7 @@ function ReadOnlyNotice({ roll, role }: { roll: SessionRoll; role: AcademyRole }
 function EditNotice({ roll, role }: { roll: SessionRoll; role: AcademyRole }) {
   if (roll.readOnlyReason !== null) return null;
   const deadline = formatWindowDeadline(roll.correctionWindowEndsAt, roll.timezone);
-  // Professor: prazo de 48 h depois do fim da aula; dono e admin, sem prazo.
+  // Professor: prazo de 72 h depois do fim da aula; dono e admin, sem prazo.
   const instructor = role === "instructor";
   if (roll.session.status === "closed") {
     return (

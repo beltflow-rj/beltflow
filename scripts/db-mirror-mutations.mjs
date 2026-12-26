@@ -76,6 +76,9 @@ const MIGRATIONS = [
   "supabase/migrations/20270101001800_rehearsal_fixes.sql",
   "supabase/migrations/20270101001900_announcements.sql",
   "supabase/migrations/20270101002100_portal_invitation_validity.sql",
+  "supabase/migrations/20270101002200_no_class_days.sql",
+  "supabase/migrations/20270101002300_absence_rules.sql",
+  "supabase/migrations/20270101002400_days_reads.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -131,7 +134,9 @@ const MIGRATIONS = [
 // conversão (L04); SQLGRAD, step_criteria (G32). SQLPHOTO recria
 // certificate_candidates (C12). SQLERASE recria os guardas (G20). SQLARCH recria set_student_photo (C25).
 // SQLBASE (Sprint 12) cria os números de antes (N01 a N03).
-// SQLMURAL (Sprint 14) cria o Mural (N04 a N12) e recria a exportação (M73).
+// SQLMURAL (Sprint 14) cria o Mural (N04 a N12).
+// SQLDAYS, SQLABS e SQLREADS (Sprint 19b): dias sem aula, ausência combinada e as leituras (N13 a N19); a exportação
+// (M73) e o prazo do professor (S01, S02) mutam a versão em vigor, nelas.
 const [
   SQL,
   SQL04,
@@ -181,6 +186,9 @@ const [
   SQLREH,
   SQLMURAL,
   SQLINVITE,
+  SQLDAYS,
+  SQLABS,
+  SQLREADS,
 ] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
@@ -195,8 +203,8 @@ const OFFICIAL = "src/lib/graduation/official-rules.ts";
 /** [nome, arquivo, trecho original (aparece uma vez só), trecho mutado] */
 const MUTATIONS = [
   // Migration da Sprint 03: janela, papéis, policies, CHECKs, enums, JSON e regras das RPCs.
-  ["S01 janela 48 h vira 49 h", SQL, "+ interval '48 hours';", "+ interval '49 hours';"],
-  ["S02 janela <= vira <", SQL, "select now() <= p_starts_at", "select now() < p_starts_at"],
+  ["S01 janela 72 h vira 73 h", SQLREADS, "+ interval '72 hours';", "+ interval '73 hours';"],
+  ["S02 janela <= vira <", SQLREADS, "select now() <= p_starts_at", "select now() < p_starts_at"],
   [
     "S03 save_class aceita professor",
     SQL,
@@ -818,10 +826,10 @@ const MUTATIONS = [
   ],
   // TypeScript: domínio, papéis, validações, erros e tipos gerados.
   [
-    "T01 janela de correção 47 h",
+    "T01 janela de correção 71 h",
     DOMAIN,
-    "export const CORRECTION_WINDOW_HOURS = 48;",
-    "export const CORRECTION_WINDOW_HOURS = 47;",
+    "export const CORRECTION_WINDOW_HOURS = 72;",
+    "export const CORRECTION_WINDOW_HOURS = 71;",
   ],
   [
     "T02 todos veem o detalhe das presenças",
@@ -1870,7 +1878,7 @@ const MUTATIONS = [
   // exportação ao admin tem de ser pego pela comparação com can.exportAcademyData.
   [
     "M73 o admin exporta os dados da academia",
-    SQLMURAL,
+    SQLDAYS,
     "perform private.require_unguarded_role(p_academy_id, array['owner']::public.academy_role[]);",
     "perform private.require_unguarded_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);",
   ],
@@ -1931,6 +1939,49 @@ const MUTATIONS = [
     DOMAIN,
     "export const ENROLLMENT_BACKDATE_DAYS = 30;",
     "export const ENROLLMENT_BACKDATE_DAYS = 31;",
+  ],
+  // Sprint 19b: dias sem aula, ausência combinada e as leituras novas.
+  [
+    "N13 o professor registra dia sem aula",
+    SQLDAYS,
+    "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  v_today := private.today_in(p_academy_id);\n  if p_starts_on",
+    "perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  v_today := private.today_in(p_academy_id);\n  if p_starts_on",
+  ],
+  [
+    "N14 o financeiro lê a ausência combinada",
+    SQLDAYS,
+    "using (private.has_academy_role(academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]));",
+    "using (private.is_academy_member(academy_id));",
+  ],
+  [
+    "N15 o motivo do dia sem aula aparece no histórico",
+    SQLDAYS,
+    "('no_class_periods', 'reason', 'Motivo', false, true, 'text', null),",
+    "('no_class_periods', 'reason', 'Motivo', true, true, 'text', null),",
+  ],
+  [
+    "N16 chave nova sem tradução",
+    SQLDAYS,
+    "raise exception 'planned_absence_date';",
+    "raise exception 'planned_absence_day';",
+  ],
+  [
+    "N17 o professor vê quem ainda não veio",
+    SQLABS,
+    "perform private.require_read_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);",
+    "perform private.require_read_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);",
+  ],
+  [
+    "N18 o financeiro vê quem vem para a experimental",
+    SQLREADS,
+    "perform private.require_read_role(v_academy, array['owner', 'admin', 'instructor']::public.academy_role[]);",
+    "perform private.require_read_role(v_academy, array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);",
+  ],
+  [
+    "N19 a tela mostra o dia sem aula para o professor editar",
+    ROLES,
+    "manageNoClassDays: (r: AcademyRole) => MANAGERS.includes(r),",
+    "manageNoClassDays: (r: AcademyRole) => STAFF_WRITERS.includes(r),",
   ],
 ];
 

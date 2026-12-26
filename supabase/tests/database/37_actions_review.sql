@@ -666,6 +666,14 @@ values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.id('s_r_arch'), null, 'a
        ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.id('s_r_back'), null, 'active', 'Teste', '2025-01-01 10:00-03'),
        ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.id('s_r_back'), 'active', 'inactive', 'Teste', '2025-10-01 10:00-03'),
        ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.id('s_r_back'), 'inactive', 'active', 'Teste', '2026-03-12 10:00-03');
+-- Ele treinou: a ficha arquivada sem nenhum uso não conta como saída (20270101002400, teste 73).
+with c as (
+  insert into public.classes (academy_id, name) values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Turma do Arquivado') returning id, academy_id
+), s as (
+  insert into public.class_sessions (academy_id, class_id, session_date, starts_at, duration_minutes)
+  select c.academy_id, c.id, '2025-01-10', '2025-01-10 19:00-03', 60 from c returning id, academy_id
+)
+insert into public.attendance (academy_id, session_id, student_id, status) select s.academy_id, s.id, pg_temp.id('s_r_arch'), 'present' from s;
 select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
 select results_eq($$ select in_numerator from public.academy_results_rows('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2026-03-01', 'retention')
                      where row_id = pg_temp.id('s_r_arch') $$,

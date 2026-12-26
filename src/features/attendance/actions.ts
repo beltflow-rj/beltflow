@@ -29,7 +29,7 @@ import { uuidSchema } from "@/lib/validations/schemas";
 
 // Aulas e chamada. Regra de todas as ações: o slug vem da URL e a academia é resolvida no
 // servidor (requireAcademy); can.takeAttendance só evita trabalho e dá a mensagem certa, a
-// autorização final (papel, prazo de 48 h do professor, aula cancelada ou futura) é das RPCs.
+// autorização final (papel, prazo de 72 h do professor, aula cancelada ou futura) é das RPCs.
 // Todo id vem do cliente (inclusive os argumentos do .bind()) e passa pelo Zod, e o id da aula ou
 // da turma é conferido contra a academia da URL antes da RPC (inScope). Os caminhos revalidados e
 // o redirecionamento usam o slug canônico da academia, nunca o recebido. Marcar, fechar e buscar

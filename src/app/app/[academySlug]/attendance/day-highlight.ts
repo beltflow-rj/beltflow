@@ -261,7 +261,7 @@ export function dayHighlight({
       action: null,
     };
   }
-  // Depois de 48 horas, o professor não abre mais: o texto diz a quem pedir, como a lista.
+  // Depois de 72 horas, o professor não abre mais: o texto diz a quem pedir, como a lista.
   const expired = notOpen.filter((slot) => slot.action === "expired").length;
   const openable = notOpen.length - expired;
   const parts = [

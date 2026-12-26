@@ -150,7 +150,7 @@ describe("a seção", () => {
     expect(textOf(html(many(7)))).toContain("Mais 1 aula Turma 7 ");
   });
 
-  it("professor depois das 48 horas: a aula fica na lista, sem botão, com a quem pedir", () => {
+  it("professor depois das 72 horas: a aula fica na lista, sem botão, com a quem pedir", () => {
     const markup = html([item(), item({ key: "velha", className: "Adulto", action: "expired" })]);
     expect(markup.match(/type="submit"/g)).toHaveLength(1);
     expect(textOf(markup)).toContain(
@@ -613,7 +613,7 @@ describe("a página da Frequência", () => {
     mocks.role = "instructor";
     const text = textOf(await page());
     expect(text).toContain(
-      "Hoje ou até 48 horas depois do fim da aula. Passou disso, peça ao dono ou a um administrador.",
+      "Hoje ou até 72 horas depois do fim da aula. Passou disso, peça ao dono ou a um administrador.",
     );
     expect(text).not.toContain("30 dias atrás");
   });

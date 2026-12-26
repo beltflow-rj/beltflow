@@ -110,6 +110,15 @@ from (values
 ) v (n, full_name, f, t, at)
 join public.students s on s.full_name = v.full_name
 order by v.n;
+-- O arquivado treinou: a ficha arquivada sem nenhum uso, quase sempre a repetida, não conta (20270101002400, teste 73).
+with c as (
+  insert into public.classes (academy_id, name) values (pg_temp.id('A'), 'Turma do Arquivado') returning id, academy_id
+), se as (
+  insert into public.class_sessions (academy_id, class_id, session_date, starts_at, duration_minutes)
+  select c.academy_id, c.id, '2026-03-09', '2026-03-09 19:00-03', 60 from c returning id, academy_id
+)
+insert into public.attendance (academy_id, session_id, student_id, status)
+select se.academy_id, se.id, s.id, 'present' from se join public.students s on s.full_name = 'Arquivado Depois' and s.academy_id = se.academy_id;
 
 -- A data em que o aluno conta como matrícula nova naquele mês (nulo = não conta), com "hoje" fixo.
 create function pg_temp.counts_on(p_name text, p_month date, p_today date default '2026-06-30') returns date language sql stable as $$

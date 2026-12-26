@@ -280,7 +280,7 @@ describe("o que entra", () => {
     // O prazo do professor é o da hora em que a aula era.
     expect((await missed({ role: "instructor" })).map((item) => item.action)).toEqual([
       "open",
-      "expired",
+      "open",
       "expired",
     ]);
   });
@@ -370,23 +370,25 @@ describe("de onde começa: o dia em que a academia abriu a primeira chamada", ()
 });
 
 describe("o que cada papel recebe", () => {
-  it("dono e administrador abrem todas; o professor, até 48 horas depois do fim da aula", async () => {
+  it("dono e administrador abrem todas; o professor, até 72 horas depois do fim da aula", async () => {
     for (const role of ["owner", "admin"] as const) {
       expect((await missed({ role })).map((item) => item.action)).toEqual(["open", "open", "open"]);
     }
     expect((await missed({ role: "instructor" })).map((item) => item.action)).toEqual([
       "open",
-      "expired",
+      "open",
       "expired",
     ]);
     // A de 23/12 acaba às 20:00 (23:00Z): no último instante do prazo ainda abre, e no seguinte, não.
     const wednesday = async (now: string) =>
-      (await missed({ role: "instructor", today: "2026-12-25", now: new Date(now) }))[0];
-    expect(await wednesday("2026-12-25T23:00:00Z")).toMatchObject({
+      (await missed({ role: "instructor", today: "2026-12-26", now: new Date(now) })).find(
+        (item) => item.sessionDate === "2026-12-23",
+      );
+    expect(await wednesday("2026-12-26T23:00:00Z")).toMatchObject({
       sessionDate: "2026-12-23",
       action: "open",
     });
-    expect(await wednesday("2026-12-25T23:00:01Z")).toMatchObject({ action: "expired" });
+    expect(await wednesday("2026-12-26T23:00:01Z")).toMatchObject({ action: "expired" });
   });
 
   it("o financeiro não recebe nada, e nem consulta", async () => {

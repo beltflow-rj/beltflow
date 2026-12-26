@@ -132,7 +132,7 @@ export type MissedRoll = {
   maybeDoneAt: string | null;
   /** Professor padrão da turma, se ainda estiver ativo (o que open_session usaria). */
   instructor: SlotInstructor | null;
-  /** "open" (abrir a chamada ou dizer que não houve) ou "expired" (professor depois das 48 h). */
+  /** "open" (abrir a chamada ou dizer que não houve) ou "expired" (professor depois das 72 h). */
   action: Extract<SlotAction, "open" | "expired">;
 };
 
@@ -196,7 +196,7 @@ export type SessionRoll = {
    * navegador compara com o instante de cada gravação confirmada: vale o mais novo.
    */
   renderedAt: number;
-  /** Fim do prazo do professor (fim da aula + 48 h), instante ISO. Dono e admin não têm prazo. */
+  /** Fim do prazo do professor (fim da aula + 72 h), instante ISO. Dono e admin não têm prazo. */
   correctionWindowEndsAt: string;
   /** Registrar e corrigir marcações, incluir e remover avulso. */
   canEdit: boolean;

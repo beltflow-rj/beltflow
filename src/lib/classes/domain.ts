@@ -64,7 +64,7 @@ export function isWeekday(value: unknown): value is Weekday {
 }
 
 /** Prazo do professor para mexer na chamada, contado do FIM da aula (D-S3-4). */
-export const CORRECTION_WINDOW_HOURS = 48;
+export const CORRECTION_WINDOW_HOURS = 72;
 
 /**
  * Frequência da ficha do aluno: os últimos 30 dias até hoje (plano da Sprint 03, seção 6), ou
@@ -243,7 +243,7 @@ export function sessionEndsAt(startsAt: string | Date, durationMinutes: number):
 }
 
 /**
- * Até quando o professor mexe na chamada: fim da aula + 48 h (private.session_window_open,
+ * Até quando o professor mexe na chamada: fim da aula + 72 h (private.session_window_open,
  * D-S3-4). Até esse instante, inclusive, vale; depois, só o dono ou o admin.
  */
 export function sessionWindowEndsAt(startsAt: string | Date, durationMinutes: number): Date {

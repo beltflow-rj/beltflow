@@ -106,9 +106,16 @@ const SPRINT_14: Permission[] = ["manageAnnouncements", "seeAnnouncements"];
 const SPRINT_15: Permission[] = ["seeNeverCame"];
 /** Sprint 18: alunos para completar, testada em home-page.test.ts (sem RPC no db-mirror). */
 const SPRINT_18: Permission[] = ["seeToComplete"];
+/** Sprint 19b: dias sem aula, ausência combinada e as leituras novas, testada abaixo e no db-mirror. */
+const SPRINT_19: Permission[] = [
+  "manageNoClassDays",
+  "managePlannedAbsence",
+  "seeDayTrials",
+  "seeAbsentAll",
+];
 
 describe("can.* (matriz da Sprint 04)", () => {
-  it("can tem exatamente as permissões das Sprints 02, 03, 04, 05, 06a, 06b, 07a, 07b, 08a, 08b, 09a, 10a, 10c, 12, 14, 15 e 18", () => {
+  it("can tem exatamente as permissões das Sprints 02, 03, 04, 05, 06a, 06b, 07a, 07b, 08a, 08b, 09a, 10a, 10c, 12, 14, 15, 18 e 19", () => {
     expect(Object.keys(can).sort()).toEqual(
       [
         ...SPRINT_02,
@@ -128,8 +135,18 @@ describe("can.* (matriz da Sprint 04)", () => {
         ...SPRINT_14,
         ...SPRINT_15,
         ...SPRINT_18,
+        ...SPRINT_19,
       ].sort(),
     );
+  });
+
+  it("dias da academia (19b): dia sem aula só dono e admin; o resto, também o professor; o financeiro, nada", () => {
+    expect(ROLES.filter((role) => can.manageNoClassDays(role))).toEqual(["owner", "admin"]);
+    for (const permission of ["managePlannedAbsence", "seeDayTrials", "seeAbsentAll"] as const)
+      expect(
+        ROLES.filter((role) => can[permission](role)),
+        permission,
+      ).toEqual(["owner", "admin", "instructor"]);
   });
 
   it("campeonatos (08b): ver e atletas sem o financeiro; evento da academia só dono e admin", () => {

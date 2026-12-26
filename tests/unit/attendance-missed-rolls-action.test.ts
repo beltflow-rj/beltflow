@@ -246,7 +246,7 @@ describe("uma das duas gravações falha", () => {
 
   it("a primeira: o motivo do banco, sem tentar cancelar", async () => {
     for (const [key, text] of [
-      ["correction_window_expired", /48 horas/],
+      ["correction_window_expired", /72 horas/],
       ["class_archived", /arquivada/],
       ["academy_suspended", /suspensa/],
     ] as const) {

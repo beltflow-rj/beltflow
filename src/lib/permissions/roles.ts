@@ -126,7 +126,15 @@ export const can = {
   // Sprint 14 (M2): save_announcement e withdraw_announcement; a leitura é da equipe inteira (RLS).
   manageAnnouncements: (r: AcademyRole) => MANAGERS.includes(r),
   seeAnnouncements: (r: AcademyRole) => EVERY_ROLE.includes(r),
-  // Sprint 15 (D-S15-3): a lista "Ainda não vieram", nas Ações. Sem RPC: ver o bloco do fim do arquivo.
+  // Sprint 19b: add_no_class_days e remove_no_class_days; a leitura é da equipe inteira (RLS).
+  manageNoClassDays: (r: AcademyRole) => MANAGERS.includes(r),
+  // Sprint 19b: set_planned_absence, clear_planned_absence e a leitura da tabela (RLS). O financeiro, não.
+  managePlannedAbsence: (r: AcademyRole) => STAFF_WRITERS.includes(r),
+  // Sprint 19b (T5): class_day_trials, só o nome e a idade de quem vem para a experimental.
+  seeDayTrials: (r: AcademyRole) => STAFF_WRITERS.includes(r),
+  // Sprint 19b: absent_all_sessions, quem faltou a todas as aulas do período. Sem dinheiro.
+  seeAbsentAll: (r: AcademyRole) => STAFF_WRITERS.includes(r),
+  // Sprint 15 (D-S15-3): a lista "Ainda não vieram", nas Ações. Desde a Sprint 19b, never_came_students.
   seeNeverCame: (r: AcademyRole) => MANAGERS.includes(r),
   // Sprint 18: os alunos Ativos sem turma ou sem plano, na Visão geral e em Alunos. Sem RPC: ver o fim do arquivo.
   seeToComplete: (r: AcademyRole) => MANAGERS.includes(r),
@@ -168,7 +176,7 @@ export type EditableSession = {
 /**
  * O papel pode mexer na chamada desta aula agora (registrar ou corrigir presenças, fechar,
  * trocar o professor)? Aula cancelada não aceita chamada. Dono e admin mexem a qualquer
- * tempo; o professor só até 48 h depois do FIM da aula, inclusive (private.session_window_open,
+ * tempo; o professor só até 72 h depois do FIM da aula, inclusive (private.session_window_open,
  * D-S3-4), com a aula aberta ou já fechada. O banco confere de novo: isto só decide o que a
  * interface oferece.
  */
@@ -432,8 +440,9 @@ export function alertKindsForMembership(
 
 // ---------------------------------------------------------------------------
 // Sprint 15 — "Ainda não vieram", nas Ações (contrato em docs/sprints/sprint-15/CONTRACT.md, parte B;
-// D-S15-3). Não há RPC: a leitura é pela RLS de students, class_enrollments e attendance.
-//   seeNeverCame   listNeverCame (src/lib/data/never-came.ts)                 dono, admin
+// D-S15-3).
+//   seeNeverCame   never_came_students (20270101002300)                       dono, admin
+// listNeverCame (src/lib/data/never-came.ts) ainda lê direto, pela RLS, até a tela trocar pela função.
 // O banco também deixa o professor ler as presenças (seeAttendanceDetails): quem o deixa fora da lista é a
 // página, que nem chama a leitura. O financeiro não lê presença nenhuma.
 // ---------------------------------------------------------------------------
