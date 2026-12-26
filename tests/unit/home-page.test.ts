@@ -297,7 +297,7 @@ describe("na hora da aula (Sprint 18)", () => {
     mocks.slots = [seven];
     const cardFirst = async () => {
       const html = await render();
-      return html.indexOf('data-slot="highlight-card"') < html.indexOf("2 alunos Ativos");
+      return html.indexOf('data-slot="highlight-card"') < html.indexOf("2 alunos para completar");
     };
     at("2027-02-15T21:45:00Z");
     expect(await cardFirst()).toBe(true);
@@ -310,13 +310,18 @@ describe("na hora da aula (Sprint 18)", () => {
     mocks.toComplete.mockResolvedValue(2);
     const order = async () => {
       const html = await render();
-      return ["2 alunos Ativos", 'data-slot="highlight-card"', "Agenda de hoje", "first-steps"]
+      return [
+        "2 alunos para completar",
+        'data-slot="highlight-card"',
+        "Agenda de hoje",
+        "first-steps",
+      ]
         .map((text) => [html.indexOf(text), text] as const)
         .sort(([a], [b]) => a - b)
         .map(([, text]) => text);
     };
     const [notice, card, agenda, steps] = [
-      ...["2 alunos Ativos", 'data-slot="highlight-card"', "Agenda de hoje", "first-steps"],
+      ...["2 alunos para completar", 'data-slot="highlight-card"', "Agenda de hoje", "first-steps"],
     ];
     at("2027-02-15T18:00:00Z");
     expect(await order()).toEqual([notice, steps, card, agenda]);
@@ -389,19 +394,23 @@ describe("na hora da aula (Sprint 18)", () => {
 });
 
 describe("alunos para completar (Sprint 18)", () => {
-  it("o dono pede turma e plano; o administrador, só turma; professor e financeiro, nada", async () => {
+  it("o dono pede turma, plano e responsável; o administrador, tudo menos o plano; professor e financeiro, nada", async () => {
     mocks.toComplete.mockResolvedValue(3);
-    expect(await render()).toMatch(/3 alunos Ativos estão<\/strong> sem turma ou sem plano\./);
+    expect(await render()).toMatch(
+      /3 alunos para completar:<\/strong> Ativo sem turma ou sem plano, ou menor sem responsável legal\./,
+    );
     expect(mocks.toComplete).toHaveBeenLastCalledWith("a", { plan: true });
     mocks.role = "admin";
     const admin = await render();
-    expect(admin).toMatch(/3 alunos Ativos estão<\/strong> sem turma\./);
+    expect(admin).toMatch(
+      /3 alunos para completar:<\/strong> Ativo sem turma, ou menor sem responsável legal\./,
+    );
     expect(admin).not.toMatch(/plano/i);
     expect(mocks.toComplete).toHaveBeenLastCalledWith("a", { plan: false });
     mocks.toComplete.mockClear();
     for (const role of ["instructor", "financial"]) {
       mocks.role = role;
-      expect(await render(), role).not.toMatch(/Ativos? est/);
+      expect(await render(), role).not.toMatch(/para completar/);
     }
     expect(mocks.toComplete).not.toHaveBeenCalled();
   });
@@ -410,9 +419,7 @@ describe("alunos para completar (Sprint 18)", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.toComplete.mockRejectedValue(new Error("Falha ao contar os alunos para completar."));
     const html = await render();
-    expect(html).toContain(
-      "Não foi possível ver agora se há alunos Ativos sem turma ou sem plano.",
-    );
+    expect(html).toContain("Não foi possível ver agora se há alunos para completar.");
     expect(html).toContain(ASK);
     error.mockRestore();
   });

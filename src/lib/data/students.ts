@@ -6,7 +6,13 @@ import { payerMatcher } from "@/lib/finance/batch-payments";
 import { competenceOf, type DiscountKind, planCountsIn } from "@/lib/finance/domain";
 import { fetchAllRows } from "@/lib/paging";
 import type { BeltColor, GuardianRelationship, StudentStatus } from "@/lib/students/domain";
-import { nameKey, phoneDigits, todayIn, withBrazilCode } from "@/lib/students/domain";
+import {
+  adultBornUntil,
+  nameKey,
+  phoneDigits,
+  todayIn,
+  withBrazilCode,
+} from "@/lib/students/domain";
 import { photoNeedsGuardian, type PhotoTarget } from "@/lib/students/photo-batch";
 import { createClient } from "@/lib/supabase/server";
 
@@ -51,7 +57,7 @@ export type StudentListItem = {
   declaredDegree: number | null;
   archived: boolean;
   /** O que falta em quem está em "Para completar". Só com o filtro toComplete. */
-  missing?: { class: boolean; plan: boolean };
+  missing?: { class: boolean; plan: boolean; guardian: boolean };
   /** Só quando a busca achou pelo responsável, e não pelo aluno: o nome de cada um que ela achou. */
   foundByGuardians?: string[];
 };
@@ -71,10 +77,12 @@ export type StudentListQuery = {
   portal?: { state: "none" | "pending" | "active"; now: string; adultBornUntil: string };
   /**
    * "Para completar" (Sprint 18): os Ativos não arquivados sem matrícula aberta em turma não arquivada ou, com
-   * `planMonth` (AAAA-MM-01), sem plano nesse mês, pela regra de "Ativos sem plano" (listWithoutPlan). Vale no lugar de
-   * `status` e `archived`. `planMonth` null: quem vê não fica sabendo de dinheiro, e os planos nem são pedidos.
+   * `planMonth` (AAAA-MM-01), sem plano nesse mês, pela regra de "Ativos sem plano" (listWithoutPlan); e os menores
+   * (nascidos depois de `minorsBornAfter`) sem responsável legal, em qualquer status menos cancelado. Vale no lugar de
+   * `status` e `archived`. `planMonth` null: quem vê não fica sabendo de dinheiro, e os planos nem são pedidos. Montado
+   * por toCompleteOn.
    */
-  toComplete?: { planMonth: string | null };
+  toComplete?: { planMonth: string | null; minorsBornAfter: string };
 };
 
 export type StudentListPage = {
@@ -93,6 +101,17 @@ const INVITE_COLUMN = "invite:portal_invitations(id)";
 /** O que falta em "Para completar": sem linha, falta. O tipo segue o da lista, e quem lê é missingOf. */
 const CLASS_COLUMN = "open_class:class_enrollments(id, classes!inner(id))";
 const PLAN_COLUMN = "open_plan:student_subscriptions(id)";
+
+const LEGAL_COLUMN = "legal:student_guardians(guardian_id)";
+
+/** O filtro "Para completar" em `today` (o dia da academia). `plan`: quem vê fica sabendo de plano. */
+export const toCompleteOn = (
+  today: string,
+  { plan }: { plan: boolean },
+): NonNullable<StudentListQuery["toComplete"]> => ({
+  planMonth: plan ? competenceOf(today) : null,
+  minorsBornAfter: adultBornUntil(today),
+});
 
 /** Os responsáveis, só para a busca: sem ela, a lista não os lê. */
 const GUARDIANS_COLUMN = "student_guardians(guardians(full_name, phone))";
@@ -140,7 +159,7 @@ function filteredStudents(
     LIST_COLUMNS,
     ...(search ? [GUARDIANS_COLUMN] : []),
     ...(byInvite ? [INVITE_COLUMN] : []),
-    ...(toComplete ? [CLASS_COLUMN] : []),
+    ...(toComplete ? [CLASS_COLUMN, LEGAL_COLUMN] : []),
     ...(toComplete?.planMonth ? [PLAN_COLUMN] : []),
   ].join(", ") as typeof LIST_COLUMNS;
   let query = supabase
@@ -151,15 +170,20 @@ function filteredStudents(
     archived && !toComplete ? query.not("archived_at", "is", null) : query.is("archived_at", null);
   if (toComplete) {
     query = query
-      .eq("status", "active")
       .is("open_class.ends_on", null)
-      .is("open_class.classes.archived_at", null);
+      .is("open_class.classes.archived_at", null)
+      .eq("legal.is_legal_guardian", true);
     if (toComplete.planMonth)
       query = query
         .is("open_plan.voided_at", null)
-        .or(planCountsIn(toComplete.planMonth), { referencedTable: "open_plan" })
-        .or("open_class.is.null,open_plan.is.null");
-    else query = query.is("open_class", null);
+        .or(planCountsIn(toComplete.planMonth), { referencedTable: "open_plan" });
+    query = query.or(
+      [
+        "and(status.eq.active,open_class.is.null)",
+        ...(toComplete.planMonth ? ["and(status.eq.active,open_plan.is.null)"] : []),
+        `and(status.neq.cancelled,birth_date.gt.${toComplete.minorsBornAfter},legal.is.null)`,
+      ].join(","),
+    );
   } else if (status) query = query.eq("status", status);
   if (portal && !byInvite) query = query.not("profile_id", "is", null);
   if (portal && byInvite) {
@@ -197,7 +221,7 @@ function toListItem(
     declaredBelt: s.declared_belt,
     declaredDegree: s.declared_degree,
     archived: s.archived_at !== null,
-    ...(toComplete ? { missing: missingOf(s, toComplete.planMonth) } : {}),
+    ...(toComplete ? { missing: missingOf(s, toComplete) } : {}),
   };
 }
 
@@ -252,9 +276,21 @@ export async function listStudents(
   };
 }
 
-function missingOf(row: object, planMonth: string | null) {
-  const { open_class, open_plan } = row as { open_class?: unknown[]; open_plan?: unknown[] };
-  return { class: !open_class?.length, plan: planMonth !== null && !open_plan?.length };
+function missingOf(
+  row: StudentListRow,
+  { planMonth, minorsBornAfter }: NonNullable<StudentListQuery["toComplete"]>,
+): NonNullable<StudentListItem["missing"]> {
+  const { open_class, open_plan, legal } = row as {
+    open_class?: unknown[];
+    open_plan?: unknown[];
+    legal?: unknown[];
+  };
+  const active = row.status === "active";
+  return {
+    class: active && !open_class?.length,
+    plan: active && planMonth !== null && !open_plan?.length,
+    guardian: row.birth_date > minorsBornAfter && !legal?.length,
+  };
 }
 
 /** Quantos estão em "Para completar" (o filtro toComplete), no mês de hoje da academia. Falha é erro, nunca zero. */
@@ -263,12 +299,11 @@ export async function countToComplete(
   { plan }: { plan: boolean },
 ): Promise<number> {
   const { timezone } = await getAcademySettings(academyId);
-  const planMonth = plan ? competenceOf(todayIn(timezone)) : null;
   const supabase = await createClient();
   const { count, error } = await filteredStudents(
     supabase,
     academyId,
-    { toComplete: { planMonth } },
+    { toComplete: toCompleteOn(todayIn(timezone), { plan }) },
     true,
   );
   if (error || count === null) throw new Error("Falha ao contar os alunos para completar.");

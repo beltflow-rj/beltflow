@@ -17,13 +17,14 @@ export async function addStudent(
   {
     status = "active",
     phone = "21977776666",
-  }: { status?: "active" | "experimental"; phone?: string } = {},
+    birthDate = "1995-05-20",
+  }: { status?: "active" | "experimental"; phone?: string; birthDate?: string } = {},
 ): Promise<string> {
   return ok(
     await owner.rpc("create_student", {
       p_academy_id: academyId,
       p_full_name: name,
-      p_birth_date: "1995-05-20",
+      p_birth_date: birthDate,
       p_email: none,
       p_phone: phone,
       p_status: status,

@@ -128,7 +128,7 @@ export const can = {
   seeAnnouncements: (r: AcademyRole) => EVERY_ROLE.includes(r),
   // Sprint 15 (D-S15-3): a lista "Ainda não vieram", nas Ações. Sem RPC: ver o bloco do fim do arquivo.
   seeNeverCame: (r: AcademyRole) => MANAGERS.includes(r),
-  // Sprint 18: os alunos Ativos sem turma ou sem plano, na Visão geral e em Alunos. Sem RPC: ver o fim do arquivo.
+  // Sprint 18: os Ativos sem turma ou sem plano e os menores sem responsável legal, na Visão geral e em Alunos. Sem RPC: ver o fim do arquivo.
   seeToComplete: (r: AcademyRole) => MANAGERS.includes(r),
 };
 
@@ -442,6 +442,6 @@ export function alertKindsForMembership(
 // Sprint 18 — alunos para completar. Não há RPC: a leitura é pela RLS de students, class_enrollments e, só para
 // quem grava dinheiro (manageFinance), student_subscriptions.
 //   seeToComplete  countToComplete e o filtro toComplete de listStudents (src/lib/data/students.ts)   dono, admin
-// O administrador fica sabendo só de quem está sem turma: a página não pede os planos. O financeiro já tem os
+// O administrador não fica sabendo de quem está sem plano: a página não pede os planos. O financeiro já tem os
 // sem plano em Gerar mensalidades.
 // ---------------------------------------------------------------------------

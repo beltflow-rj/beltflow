@@ -33,10 +33,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { requireAcademy } from "@/lib/data/academies";
 import { getStudentBelts } from "@/lib/data/graduation";
-import { getAcademySettings, listStudents } from "@/lib/data/students";
+import { getAcademySettings, listStudents, toCompleteOn } from "@/lib/data/students";
 import { displayBelt } from "@/lib/graduation/display-belt";
 import { guardiansText } from "@/lib/finance/batch-payments";
-import { competenceOf } from "@/lib/finance/domain";
 import { can } from "@/lib/permissions/roles";
 import { loadSection } from "@/lib/sections";
 import {
@@ -143,7 +142,7 @@ export default async function StudentsPage({
       status,
       page,
       archived,
-      toComplete: toComplete ? { planMonth: seePlan ? competenceOf(today) : null } : undefined,
+      toComplete: toComplete ? toCompleteOn(today, { plan: seePlan }) : undefined,
       portal: portal
         ? { state: portal, now: new Date().toISOString(), adultBornUntil: adultBornUntil(today) }
         : undefined,
@@ -327,9 +326,9 @@ export default async function StudentsPage({
           description={
             toComplete && !q && !portal ? (
               seePlan ? (
-                "Todos os alunos Ativos têm turma e plano."
+                "Todos os alunos Ativos têm turma e plano, e todo menor tem responsável legal."
               ) : (
-                "Todos os alunos Ativos têm turma."
+                "Todos os alunos Ativos têm turma, e todo menor tem responsável legal."
               )
             ) : q || status || portal ? (
               "Confira a busca ou mostre todos os alunos."

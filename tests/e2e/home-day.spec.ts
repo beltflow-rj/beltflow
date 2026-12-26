@@ -320,17 +320,27 @@ test("alunos para completar: o dono vê turma e plano, o administrador só turma
   await a.owner.rpc("void_subscription", { p_subscription_id: wrong, p_reason: "Ligação errada" });
   // Fora da conta: experimental, arquivado e o da outra academia.
   await addStudent(a, name("Experimental"), { status: "experimental" });
+  // Dentro da conta: a criança experimental sem responsável legal.
+  const kid = await addStudent(a, name("Criança"), {
+    status: "experimental",
+    birthDate: "2018-05-10",
+  });
   const archived = await addStudent(a, name("Guardado"));
   psql(`update public.students set archived_at = now() where id = '${archived}'`);
   await addStudent(b, name("Vizinho"));
 
   const rows = page.locator("main").getByRole("listitem").filter({ hasText: "Matrícula" });
   await signIn(page, a.ownerEmail, PASSWORD, { next: `/app/${a.slug}` });
-  await expect(page.getByText("5 alunos Ativos estão sem turma ou sem plano.")).toBeVisible();
+  await expect(
+    page.getByText(
+      /^6 alunos para completar: Ativo sem turma ou sem plano, ou menor sem responsável legal\.$/,
+    ),
+  ).toBeVisible();
   const see = page.getByRole("link", { name: "Ver quem são" });
   await expectTapTarget(see);
   await see.click();
-  await expect(rows).toHaveCount(5);
+  await expect(rows).toHaveCount(6);
+  await expect(rows.filter({ hasText: name("Criança") })).toContainText(/Sem responsável legal/);
   await expect(rows.filter({ hasText: name("Semnada") })).toContainText("Sem turma e sem plano");
   await expect(rows.filter({ hasText: name("Semplano") })).toContainText("Sem plano");
   await expect(rows.filter({ hasText: name("Anulado") })).toContainText("Sem plano");
@@ -351,10 +361,12 @@ test("alunos para completar: o dono vê turma e plano, o administrador só turma
   // O administrador: só os sem turma, e nada de plano na tela nem no HTML.
   await page.context().clearCookies();
   await signIn(page, a.adminEmail, PASSWORD, { next: `/app/${a.slug}/students?missing=1` });
-  await expect(rows).toHaveCount(3);
+  await expect(rows).toHaveCount(4);
   expect(await page.content()).not.toMatch(/sem plano|Plano Sigiloso|open_plan|planMonth/i);
   await page.goto(`/app/${a.slug}`);
-  await expect(page.getByText("3 alunos Ativos estão sem turma.")).toBeVisible();
+  await expect(
+    page.getByText(/^4 alunos para completar: Ativo sem turma, ou menor sem responsável legal\.$/),
+  ).toBeVisible();
   expect(await page.content()).not.toMatch(/sem plano|Plano Sigiloso/i);
 
   // Professor e financeiro: nem o aviso, nem o filtro, nem pelo endereço.
@@ -363,20 +375,27 @@ test("alunos para completar: o dono vê turma e plano, o administrador só turma
     await page.context().clearCookies();
     await signIn(page, email, PASSWORD, { next: `/app/${a.slug}` });
     await expect(page.getByRole("heading", { name: "Visão geral" })).toBeVisible();
-    await expect(page.getByText(/alunos? Ativos? est/)).toHaveCount(0);
+    await expect(page.getByText(/alunos? para completar/)).toHaveCount(0);
     await page.goto(`/app/${a.slug}/students?missing=1`);
-    await expect(page.getByText(/^8 alunos/)).toBeVisible();
+    await expect(page.getByText(/^9 alunos/)).toBeVisible();
     await expect(page.getByRole("link", { name: "Para completar" })).toHaveCount(0);
     await expect(page.getByText(/^Sem (turma|plano)/)).toHaveCount(0);
   }
 
-  // Com turma e plano, saem da lista, e o aviso some.
+  // Com turma e plano, e a criança com a mãe como responsável legal, saem da lista, e o aviso some.
+  psql(`
+    with mother as (
+      insert into public.guardians (academy_id, full_name, email, created_by)
+        select academy_id, 'Mãe ${id}', 'mae${id}@exemplo.test', created_by from public.students where id = '${kid}'
+        returning id, academy_id, created_by)
+    insert into public.student_guardians (academy_id, student_id, guardian_id, relationship, is_legal_guardian, linked_by)
+      select academy_id, '${kid}', id, 'mother', true, created_by from mother`);
   for (const first of ["Semturma", "Arquivada", "Semnada"]) await enroll(a, grid, student[first]!);
   for (const first of ["Semplano", "Semnada", "Anulado"]) await subscribe(student[first]!);
   await page.context().clearCookies();
   await signIn(page, a.ownerEmail, PASSWORD, { next: `/app/${a.slug}` });
   await expect(page.getByRole("heading", { name: "Visão geral" })).toBeVisible();
-  await expect(page.getByText(/alunos? Ativos? est/)).toHaveCount(0);
+  await expect(page.getByText(/alunos? para completar/)).toHaveCount(0);
   await page.goto(`/app/${a.slug}/students?missing=1`);
   await expect(page.getByText("Nenhum aluno para completar.")).toBeVisible();
 });
