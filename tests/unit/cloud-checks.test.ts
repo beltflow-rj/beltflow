@@ -60,6 +60,59 @@ describe("checkCloudEnv", () => {
     expect(withNumber("5521999990000")).toEqual([]);
   });
 
+  describe("com SALES_PAGE=on", () => {
+    // Um par de mentira, com o tamanho do de verdade.
+    const SALES = {
+      ...GOOD,
+      SALES_PAGE: "on",
+      NEXT_PUBLIC_SALES_WHATSAPP: "5521999990000",
+      NEXT_PUBLIC_VAPID_PUBLIC_KEY: `B${"x".repeat(86)}`,
+      VAPID_PRIVATE_KEY: "x".repeat(43),
+      VAPID_SUBJECT: "mailto:contato@beltflow.test",
+      NOTICE_DISPATCH_SECRET: "ficticio".repeat(8),
+    };
+    const sales = (env: Record<string, string | undefined>, expected = {}) =>
+      checkCloudEnv(env, { privacyDraft: false, ...expected })
+        .filter((r) => !r.ok)
+        .map((r) => r.name);
+
+    it("passa com tudo pronto; desligada, nada disso é pedido", () => {
+      expect(sales(SALES)).toEqual([]);
+      expect(failures({ ...GOOD, SALES_PAGE: "" })).toEqual([]);
+    });
+
+    it("recusa cada coisa que falta, pelo nome", () => {
+      for (const name of [
+        "NEXT_PUBLIC_SALES_WHATSAPP",
+        "NEXT_PUBLIC_VAPID_PUBLIC_KEY",
+        "VAPID_PRIVATE_KEY",
+        "VAPID_SUBJECT",
+        "NOTICE_DISPATCH_SECRET",
+      ])
+        expect(sales({ ...SALES, [name]: "" }), name).toEqual([name]);
+      // O texto que o generate-vapid-keys.mjs deixa para trocar.
+      expect(sales({ ...SALES, VAPID_SUBJECT: "mailto:troque-pelo-email-de-contato" })).toEqual([
+        "VAPID_SUBJECT",
+      ]);
+      expect(sales({ ...SALES, SALES_PAGE: "sim" })).toEqual(["SALES_PAGE"]);
+    });
+
+    it("recusa a política em rascunho, e também quando ninguém disse se é", () => {
+      for (const privacyDraft of [true, undefined])
+        expect(sales(SALES, { privacyDraft })).toEqual(["política de privacidade pronta"]);
+    });
+
+    it("nas prévias só pede o número: o rascunho aparece lá, para revisar", () => {
+      const preview = {
+        ...GOOD,
+        NEXT_PUBLIC_SITE_URL: "https://previa.vercel.app",
+        SALES_PAGE: "on",
+      };
+      const names = sales(preview, { preview: true, privacyDraft: true });
+      expect(names).toEqual(["NEXT_PUBLIC_SALES_WHATSAPP"]);
+    });
+  });
+
   it("o texto do modelo do roteiro no lugar do valor falha, dizendo isso", () => {
     for (const [name, model] of [
       ["NEXT_PUBLIC_SUPABASE_URL", "https://<ref-do-beltflow-prod>.supabase.co"],

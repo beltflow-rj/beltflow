@@ -253,6 +253,46 @@ describe("cloud-preflight", () => {
   );
 
   it(
+    "página de vendas ligada: lê a política do projeto, recusa o rascunho e aceita o texto pronto",
+    async () => {
+      link(PROD);
+      const args = [...envFile(PROD, PRODUCTION_SITE_URL), "--skip-migrations"];
+      const sales = [
+        "SALES_PAGE=on",
+        "NEXT_PUBLIC_SALES_WHATSAPP=5521999990000",
+        `NEXT_PUBLIC_VAPID_PUBLIC_KEY=B${"x".repeat(86)}`,
+        `VAPID_PRIVATE_KEY=${"x".repeat(43)}`,
+        "VAPID_SUBJECT=mailto:contato@beltflow.test",
+        `NOTICE_DISPATCH_SECRET=${"ficticio".repeat(8)}`,
+      ];
+      writeFileSync(place(), `${readFileSync(place(), "utf8")}${sales.join("\n")}\n`);
+      const policy = join(dir, "src/components/sales/privacy.ts");
+      const draft = "FALHOU política de privacidade pronta";
+      // Sem o arquivo, conta como rascunho.
+      expect((await npmRun("cloud:preflight", args)).out).toContain(draft);
+
+      mkdirSync(dirname(policy), { recursive: true });
+      const source = readFileSync("src/components/sales/privacy.ts", "utf8");
+      const ready = source.replace(/\[[^\]"`(]+\]/g, "pronto").replace("rascunho-", "");
+      for (const text of [
+        ready.replace("pronto", "[nome]"),
+        ready.replace("beltflow-", "rascunho-"),
+      ]) {
+        writeFileSync(policy, text);
+        const refused = await npmRun("cloud:preflight", args);
+        expect(refused.out).toContain(draft);
+        expect(refused.code).toBe(1);
+      }
+      writeFileSync(policy, ready);
+      const { code, out } = await npmRun("cloud:preflight", args);
+      expect(out).toContain("ok     política de privacidade pronta");
+      expect(out).toContain(CHECKED);
+      expect(code).toBe(0);
+    },
+    TIMEOUT,
+  );
+
+  it(
     "--preview: confere o beltflow-dev com a pasta ligada à produção",
     async () => {
       link(PROD);

@@ -60,6 +60,14 @@ describe("o texto só promete o que existe", () => {
     expect(all.join(" ")).not.toMatch(/unidades|domínio|autom[aá]ti|automa[cç]/i);
   });
 
+  it("diz o que vem depois do teste, sem prometer a cópia de tudo", () => {
+    const answers = new Map(salesQuestions(true).map((q) => [q.question, q.answer]));
+    const after = answers.get(`E depois dos ${SALES_TRIAL_DAYS} dias?`);
+    for (const promise of ["grátis", "não pede cartão", "vence depois do teste", "sem cobrar"])
+      expect(after).toContain(promise);
+    expect(answers.get("De quem são os dados dos alunos?")).toContain("o que não vem");
+  });
+
   it("sem travessão, e sem mandar tocar num botão que não está na página", () => {
     expect(all.filter((text) => /[—–]/.test(text))).toEqual([]);
     const text = (canTalk: boolean) => JSON.stringify(salesQuestions(canTalk));

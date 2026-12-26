@@ -70,7 +70,7 @@ describe("texto legal publicado não muda sem versão nova", () => {
 describe("política de privacidade da BeltFlow", () => {
   it("o texto em vigor é o desta versão", () => {
     expect({ [COMPANY_PRIVACY_VERSION]: digest(COMPANY_PRIVACY) }).toEqual({
-      "2026-12-beltflow-rascunho-1": "938b65b2b84e348d",
+      "2026-12-beltflow-rascunho-2": "181fc8f73251f075",
     });
   });
 });
