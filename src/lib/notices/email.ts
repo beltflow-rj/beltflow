@@ -16,7 +16,7 @@ export type NoticeEmail = {
 export type EmailProvider = { send(email: NoticeEmail): Promise<SendResult> };
 
 /** O nome no remetente e no assunto: sem quebra de linha nem os sinais que mudariam o cabeçalho. */
-const headerText = (text: string) =>
+export const headerText = (text: string) =>
   text
     .replace(/[\p{Cc}\p{Cf}"<>\\,;:@()[\]]/gu, " ")
     .replace(/\s+/g, " ")
@@ -26,7 +26,7 @@ const headerText = (text: string) =>
  * O dono escreve o nome da academia. Com cara de endereço, os programas de e-mail o transformariam num link, assinado pelo
  * domínio da BeltFlow: nenhum pedaço dele vai no e-mail.
  */
-const looksLikeAddress = (text: string) =>
+export const looksLikeAddress = (text: string) =>
   /@|:\/\/|\bwww\b|[\p{L}\p{N}-]\.\p{L}{2,}/iu.test(text.normalize("NFKC"));
 
 export function renderEmail(email: NoticeEmail) {
@@ -48,56 +48,77 @@ export function renderEmail(email: NoticeEmail) {
   };
 }
 
-/** O Resend por HTTP. Sem a chave ou o remetente, null: o e-mail de reserva fica desligado. */
-export function resendProvider(
-  env: Record<string, string | undefined> = process.env,
-  { fetch: send = fetch, timeoutMs = 6000 }: { fetch?: typeof fetch; timeoutMs?: number } = {},
-): EmailProvider | null {
+type Env = Record<string, string | undefined>;
+type Options = { fetch?: typeof fetch; timeoutMs?: number };
+/** Um e-mail pronto. `key`: a chave que impede repetir. `from`: o nome no remetente, já limpo. */
+export type Mail = {
+  key: string;
+  from: string;
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  headers?: Record<string, string>;
+};
+
+/** O Resend por HTTP. Sem a chave ou o remetente, null: os e-mails ficam desligados. */
+export function resendSender(
+  env: Env = process.env,
+  { fetch: send = fetch, timeoutMs = 6000 }: Options = {},
+): ((mail: Mail) => Promise<SendResult>) | null {
   const key = env.RESEND_API_KEY?.trim();
   const from = env.NOTICE_EMAIL_FROM?.trim();
   if (!key || !from || !/^[^\s@<>"]+@[^\s@<>"]+$/.test(from)) return null;
-  return {
-    async send(email) {
-      const { from: name, subject, text, html } = renderEmail(email);
-      let response: Response;
-      try {
-        response = await send("https://api.resend.com/emails", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${key}`,
-            "Content-Type": "application/json",
-            "Idempotency-Key": email.id,
-          },
-          body: JSON.stringify({
-            from: `${name} <${from}>`,
-            to: [email.to],
-            subject,
-            text,
-            html,
-            headers: {
-              "List-Unsubscribe": `<${email.unsubscribeUrl}>`,
-              "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-            },
-          }),
-          redirect: "manual",
-          signal: AbortSignal.timeout(timeoutMs),
-        });
-      } catch (error) {
-        return connectionFailure(error);
-      }
-      await response.body?.cancel().catch(() => undefined);
-      const { status } = response;
-      if (response.ok) return { outcome: "sent", status, retryAfter: null };
-      if (status === 429 || status >= 500)
-        return { outcome: "retry", status, retryAfter: retryAfterSeconds(response.headers) };
-      // A chave já foi usada, com outro texto: a primeira tentativa pode ter saído.
-      if (status === 409) return { outcome: "unknown", status, retryAfter: null };
-      return { outcome: "failed", status, retryAfter: null };
-    },
+  return async ({ key: dedupeKey, from: name, to, ...content }) => {
+    let response: Response;
+    try {
+      response = await send("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${key}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": dedupeKey,
+        },
+        body: JSON.stringify({ from: `${name} <${from}>`, to: [to], ...content }),
+        redirect: "manual",
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (error) {
+      return connectionFailure(error);
+    }
+    await response.body?.cancel().catch(() => undefined);
+    const { status } = response;
+    if (response.ok) return { outcome: "sent", status, retryAfter: null };
+    if (status === 429 || status >= 500)
+      return { outcome: "retry", status, retryAfter: retryAfterSeconds(response.headers) };
+    // A chave já foi usada, com outro texto: a primeira tentativa pode ter saído.
+    if (status === 409) return { outcome: "unknown", status, retryAfter: null };
+    return { outcome: "failed", status, retryAfter: null };
   };
 }
 
-/** Quantos por dia: 40, para sobrar dos 100 gratuitos do Resend para o cadastro e a senha. */
+/** O e-mail de reserva dos avisos, com o "parar de receber". */
+export function resendProvider(
+  env: Env = process.env,
+  options: Options = {},
+): EmailProvider | null {
+  const send = resendSender(env, options);
+  if (!send) return null;
+  return {
+    send: (email) =>
+      send({
+        key: email.id,
+        to: email.to,
+        ...renderEmail(email),
+        headers: {
+          "List-Unsubscribe": `<${email.unsubscribeUrl}>`,
+          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+        },
+      }),
+  };
+}
+
+/** Quantos por dia, os avisos e os de cobrança somados: 40, para sobrar dos 100 gratuitos do Resend para o cadastro e a senha. */
 export function emailDailyLimit(env: Record<string, string | undefined> = process.env): number {
   const raw = env.NOTICE_EMAIL_DAILY_LIMIT?.trim() ?? "";
   return /^\d{1,5}$/.test(raw) ? Number(raw) : 40;

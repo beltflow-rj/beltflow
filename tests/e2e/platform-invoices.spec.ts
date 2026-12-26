@@ -1,0 +1,160 @@
+import { expect, type Page, test } from "./fixtures";
+
+import {
+  type BillingAcademy,
+  billingFeedback,
+  confirmPayment,
+  createBillingAcademy,
+  generateWithPreview,
+  historySection,
+  invoiceCard,
+  nextMonth,
+  openSheet,
+  PLATFORM_ACADEMIES_URL,
+  planSection,
+  platformSubscriptionUrl,
+  subscriptionSettingsUrl,
+} from "./billing-helpers";
+import {
+  expectNoHorizontalScroll,
+  expectTapTarget,
+  expectWithinScreenWidth,
+  PASSWORD,
+  SUPER_ADMIN,
+  uniqueSuffix,
+  waitForHydration,
+} from "./helpers";
+import { loginAs, otherSession, signIn } from "./portal-helpers";
+
+// Sprint 21c — a personalização de R$ 100,00 na fatura, a chave dos e-mails de cobrança e o que a Plataforma diz da geração
+// automática. Inteiro no computador e no celular (360 px). A academia é descartável. A rotina em si é do pgTAP (80) e do
+// supabase/tests/concurrency/platform_invoices.mjs; o envio, do scripts/rehearsal/invoice-emails.mjs.
+
+async function openBillingSheet(page: Page, name: string | RegExp) {
+  const trigger = page.getByRole("button", { name }).first();
+  await waitForHydration(trigger);
+  await expectWithinScreenWidth(page, trigger);
+  await expectTapTarget(trigger);
+  await trigger.click();
+  const sheet = openSheet(page);
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
+test.describe("Sprint 21c — Faturas da BeltFlow", () => {
+  let academy: BillingAcademy;
+
+  test.beforeEach(async ({ page, isMobile }) => {
+    test.setTimeout(180_000);
+    if (isMobile) await page.setViewportSize({ width: 360, height: 780 });
+    academy = await createBillingAcademy(uniqueSuffix());
+    await loginAs(page, SUPER_ADMIN.email, SUPER_ADMIN.password);
+  });
+
+  test("a personalização: lançada antes da fatura, entra nela, o dono vê a linha, e paga não sai", async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const month = nextMonth();
+    await page.goto(platformSubscriptionUrl(academy.slug));
+    await expect(planSection(page)).toContainText("Não lançada (R$ 100,00, uma vez só)");
+
+    let sheet = await openBillingSheet(page, "Cobrar a personalização");
+    await sheet.getByRole("button", { name: "Lançar R$ 100,00" }).click();
+    await expect(billingFeedback(page)).toContainText("entra na próxima fatura");
+    await expect(planSection(page)).toContainText("R$ 100,00, espera a próxima fatura");
+    await expect(page.getByRole("button", { name: "Cobrar a personalização" })).toHaveCount(0);
+
+    // O dono já sabe antes de a fatura sair.
+    const ownerContext = await otherSession(browser, testInfo);
+    const owner = await ownerContext.newPage();
+    if (testInfo.project.name === "mobile")
+      await owner.setViewportSize({ width: 360, height: 780 });
+    await signIn(owner, academy.ownerEmail, PASSWORD);
+    await owner.goto(subscriptionSettingsUrl(academy.slug));
+    await expect(owner.locator("main")).toContainText(
+      "Personalização do aplicativo: R$ 100,00, uma vez só",
+    );
+
+    // A prévia e a fatura saem com o total.
+    sheet = await openBillingSheet(page, "Gerar fatura");
+    await generateWithPreview(sheet, month, 1);
+    await expect(billingFeedback(page)).toContainText("R$ 179,90");
+    const card = invoiceCard(page, month);
+    await expect(card.locator("[data-invoice-lines]")).toContainText("Mensalidade");
+    await expect(card.locator("[data-invoice-lines]")).toContainText("R$ 79,90");
+    await expect(card).toContainText("R$ 179,90");
+    await expectNoHorizontalScroll(page);
+
+    await owner.reload();
+    const mine = invoiceCard(owner, month);
+    await expect(mine).toContainText("R$ 179,90");
+    await expect(mine.locator("[data-invoice-lines]")).toContainText(
+      "Personalização do aplicativo (uma vez só)",
+    );
+    await expect(owner.locator("[data-open-summary]")).toContainText("Em aberto: R$ 179,90");
+    await expectNoHorizontalScroll(owner);
+
+    // Pagou só a mensalidade: falta a personalização, e ela ainda pode sair. Pagou tudo: não sai mais.
+    sheet = await openBillingSheet(page, /^Registrar pagamento da fatura de/);
+    await sheet.getByLabel("Valor pago (R$)").fill("79,90");
+    await sheet.getByLabel("Forma de pagamento").selectOption({ label: "Pix" });
+    await confirmPayment(sheet, academy.name);
+    await expect(card).toContainText("Paga em parte");
+    await expect(page.getByRole("button", { name: "Retirar a personalização" })).toBeVisible();
+    sheet = await openBillingSheet(page, /^Registrar pagamento da fatura de/);
+    await expect(sheet.getByLabel("Valor pago (R$)")).toHaveValue("100,00");
+    await sheet.getByLabel("Forma de pagamento").selectOption({ label: "Pix" });
+    await confirmPayment(sheet, academy.name);
+    await expect(planSection(page)).toContainText("já paga no todo ou em parte");
+    await expect(page.getByRole("button", { name: "Retirar a personalização" })).toHaveCount(0);
+    await owner.reload();
+    await expect(invoiceCard(owner, month)).toContainText("Paga");
+    await expect(owner.locator("[data-open-summary]")).toHaveCount(0);
+    await ownerContext.close();
+  });
+
+  test("subiu de plano antes de pagar: a linha sai, e o histórico conta", async ({ page }) => {
+    const month = nextMonth();
+    await page.goto(platformSubscriptionUrl(academy.slug));
+    let sheet = await openBillingSheet(page, "Gerar fatura");
+    await generateWithPreview(sheet, month, 1);
+    sheet = await openBillingSheet(page, "Cobrar a personalização");
+    await sheet.getByRole("button", { name: "Lançar R$ 100,00" }).click();
+    await expect(billingFeedback(page)).toContainText("primeira fatura ainda sem pagamento");
+    await expect(invoiceCard(page, month)).toContainText("R$ 179,90");
+
+    sheet = await openBillingSheet(page, "Mudar plano");
+    await expect(sheet).toContainText("a personalização que ainda não foi paga sai da cobrança");
+    const pro = await sheet.getByRole("option", { name: /^Belt Pro/ }).getAttribute("value");
+    await sheet.getByLabel("Novo plano").selectOption(pro!);
+    await sheet.getByLabel("Motivo").fill("Passou de 50 alunos");
+    await sheet.getByRole("button", { name: "Mudar plano" }).click();
+    await expect(planSection(page)).toContainText("Belt Pro");
+    await expect(invoiceCard(page, month)).not.toContainText("R$ 179,90");
+    await expect(invoiceCard(page, month).locator("[data-invoice-lines]")).toHaveCount(0);
+    // Nos outros planos, a tela nem oferece.
+    await expect(planSection(page)).not.toContainText("Personalização do aplicativo");
+    await expect(page.getByRole("button", { name: "Cobrar a personalização" })).toHaveCount(0);
+    await expect(historySection(page)).toContainText("Retirou a personalização");
+    await expect(historySection(page)).toContainText("Subiu de plano antes de pagar");
+  });
+
+  test("os e-mails de cobrança desligam por academia, e a lista diz da geração automática", async ({
+    page,
+  }) => {
+    await page.goto(platformSubscriptionUrl(academy.slug));
+    await expect(planSection(page)).toContainText("Ligados");
+    const sheet = await openBillingSheet(page, "E-mails de cobrança");
+    await sheet.getByRole("button", { name: "Desligar os e-mails" }).click();
+    await expect(billingFeedback(page)).toContainText("E-mails de cobrança desligados.");
+    await expect(planSection(page)).toContainText("Desligados");
+    await expect(historySection(page)).toContainText("de ligados para desligados");
+
+    await page.goto(PLATFORM_ACADEMIES_URL);
+    const run = page.locator("[data-invoice-run]");
+    await expect(run).toContainText("Geração automática das faturas");
+    await expect(run).not.toHaveAttribute("data-invoice-run", "unknown");
+    await expectNoHorizontalScroll(page);
+  });
+});

@@ -77,6 +77,8 @@ export const DISCOUNT_FIELDS = [
 export const TERMS_FIELDS = ["dueDay", "graceDays", "notes"] as const;
 export const GENERATE_INVOICES_FIELDS = ["period"] as const;
 export const CANCEL_INVOICE_FIELDS = ["reason"] as const;
+export const ADD_CUSTOMIZATION_FIELDS = [] as const;
+export const REMOVE_CUSTOMIZATION_FIELDS = ["reason"] as const;
 export const PAYMENT_FIELDS = ["amount", "paidOn", "method", "reference"] as const;
 /**
  * Campo escondido do pagamento: o id do envio. Fechar e abrir a folha mantém o mesmo até o pagamento

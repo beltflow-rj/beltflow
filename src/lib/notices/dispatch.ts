@@ -28,6 +28,8 @@ export type DispatchOptions = {
   siteUrl: (path: string) => string;
   fetch?: typeof fetch;
   budgetMs?: number;
+  /** Quando a rota começou, se algo já rodou antes (os e-mails de cobrança): o tempo é um só. */
+  startedAt?: number;
   now?: () => number;
 };
 /** Só números: vai para a resposta da rota e para o log. */
@@ -96,7 +98,7 @@ async function deliver(d: NoticeDelivery, options: DispatchOptions): Promise<Not
 
 export async function dispatchNotices(options: DispatchOptions): Promise<DispatchSummary> {
   const now = options.now ?? Date.now;
-  const started = now();
+  const started = options.startedAt ?? now();
   const since = new Date(started).toISOString();
   const summary: DispatchSummary = {
     sent: 0,

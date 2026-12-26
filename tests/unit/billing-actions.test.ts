@@ -774,3 +774,72 @@ describe("catálogo e configurações (sem academia)", () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 });
+
+describe("Sprint 21c: personalização e e-mails de cobrança", () => {
+  it("lançar não leva valor nenhum, mesmo que o formulário mande", async () => {
+    mocks.rpcResult = { data: null, error: null };
+    const state = await actions.addCustomizationAction(
+      ACADEMY.slug,
+      idle,
+      form({ amount: "0,01", p_amount_cents: "1" }),
+    );
+    expect(mocks.rpc.mock.calls).toEqual([
+      ["add_platform_customization", { p_academy_id: ACADEMY.id }],
+    ]);
+    expect(state).toMatchObject({ status: "success" });
+    expect(state.message).toContain("próxima fatura");
+  });
+
+  it("diz quando entrou numa fatura, e traduz a recusa", async () => {
+    mocks.rpcResult = { data: INVOICE, error: null };
+    expect((await actions.addCustomizationAction(ACADEMY.slug, idle, form({}))).message).toContain(
+      "primeira fatura",
+    );
+    mocks.rpcResult = { data: null, error: { message: "platform_extra_taken" } };
+    expect(await actions.addCustomizationAction(ACADEMY.slug, idle, form({}))).toMatchObject({
+      status: "error",
+      message: translateDbError({ message: "platform_extra_taken" }),
+    });
+  });
+
+  it("retirar pede o motivo", async () => {
+    mocks.rpcResult = { data: null, error: null };
+    const empty = await actions.removeCustomizationAction(ACADEMY.slug, idle, form({ reason: "" }));
+    expect(empty.fieldErrors?.reason).toBeDefined();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    await actions.removeCustomizationAction(ACADEMY.slug, idle, form({ reason: "Cortesia" }));
+    expect(mocks.rpc).toHaveBeenCalledWith("remove_platform_customization", {
+      p_academy_id: ACADEMY.id,
+      p_reason: "Cortesia",
+    });
+  });
+
+  it("os e-mails ligam e desligam pelo que veio no vínculo, e só com sim ou não", async () => {
+    mocks.rpcResult = { data: null, error: null };
+    await actions.setInvoiceEmailsAction(ACADEMY.slug, false, idle, form({ enabled: "true" }));
+    expect(mocks.rpc).toHaveBeenCalledWith("set_platform_invoice_emails", {
+      p_academy_id: ACADEMY.id,
+      p_enabled: false,
+    });
+    mocks.rpc.mockClear();
+    const wrong = await actions.setInvoiceEmailsAction(
+      ACADEMY.slug,
+      "false" as unknown as boolean,
+      idle,
+      form({}),
+    );
+    expect(wrong.status).toBe("error");
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("quem não é da equipe BeltFlow é recusado antes do banco", async () => {
+    mocks.platformAdmin = false;
+    for (const run of [
+      () => actions.addCustomizationAction(ACADEMY.slug, idle, form({})),
+      () => actions.removeCustomizationAction(ACADEMY.slug, idle, form({ reason: "Cortesia" })),
+      () => actions.setInvoiceEmailsAction(ACADEMY.slug, true, idle, form({})),
+    ])
+      expect((await run()).status).toBe("error");
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+});

@@ -44,4 +44,14 @@ describe("histórico da assinatura: valores legíveis, nunca centavos crus", () 
     const text = "Teste estendido até 04/02/2027: Pediu mais tempo para testar.";
     expect(describeEventReason(text)).toBe(text);
   });
+
+  it("a personalização e os e-mails de cobrança (21c)", () => {
+    expect(describeEventValue("extra_added", "2027-01 (10000)")).toBe(
+      "fatura de janeiro de 2027 (R$ 100,00)",
+    );
+    expect(describeEventValue("extra_added", "próxima fatura (10000)")).toBe(
+      "próxima fatura (R$ 100,00)",
+    );
+    expect(describeEventValue("invoice_emails_set", "desligados")).toBe("desligados");
+  });
 });

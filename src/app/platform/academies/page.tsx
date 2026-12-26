@@ -17,6 +17,7 @@ import { StatCard } from "@/components/app/stat-card";
 import { AcademyFiltersForm } from "@/components/billing/academy-filters";
 import { BillingFeedbackProvider, BillingSheet } from "@/components/billing/billing-sheet";
 import { SubscriptionStatusPill } from "@/components/billing/pills";
+import { InvoiceRunCard } from "@/components/billing/invoice-run-card";
 import { GenerateInvoicesForm } from "@/components/billing/sheet-forms";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -49,7 +50,9 @@ import {
   type PlatformAcademyOverviewRow,
   platformAcademiesOverview,
   platformBillingSummary,
+  platformInvoiceRunStatus,
 } from "@/lib/data/platform-billing";
+import { loadSection } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Assinaturas das academias" };
@@ -161,9 +164,10 @@ export default async function PlatformAcademiesPage({ searchParams }: Props) {
   const status = isSubscriptionStatus(rawStatus) ? rawStatus : null;
   const plan = isPlanCode(rawPlan) ? rawPlan : null;
 
-  const [summary, academies] = await Promise.all([
+  const [summary, academies, run] = await Promise.all([
     platformBillingSummary(),
     platformAcademiesOverview({ status, planCode: plan }),
+    loadSection(platformInvoiceRunStatus()),
   ]);
   const period = currentPeriod();
   const today = billingToday();
@@ -208,6 +212,8 @@ export default async function PlatformAcademiesPage({ searchParams }: Props) {
               </>
             }
           />
+
+          <InvoiceRunCard run={run} />
 
           <section aria-label="Números da plataforma" className="grid gap-4 max-md:order-last">
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

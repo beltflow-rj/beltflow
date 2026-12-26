@@ -20,6 +20,7 @@ export const OWN = [
   "no-answer",
   "own-account",
   "photo-and-signature",
+  "platform-invoices",
   "portal-invites",
   "receive-payments",
   "receive-rules",

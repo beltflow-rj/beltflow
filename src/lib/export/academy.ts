@@ -138,6 +138,8 @@ export const EXPORT_EXCLUDED: readonly { text: string; tables: readonly string[]
       "instructors",
       "message_templates",
       "platform_contract_acceptances",
+      "platform_invoice_emails",
+      "platform_invoice_extras",
       "platform_invoices",
       "platform_payments",
       "platform_subscription_events",

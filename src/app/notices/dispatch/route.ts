@@ -4,14 +4,16 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { siteUrl } from "@/lib/env";
 import { dispatchNotices } from "@/lib/notices/dispatch";
-import { emailDailyLimit, resendProvider } from "@/lib/notices/email";
+import { emailDailyLimit, resendProvider, resendSender } from "@/lib/notices/email";
 import { noticeGateway } from "@/lib/notices/gateway";
+import { dispatchInvoiceEmails } from "@/lib/notices/invoice-email";
 import { linkSecret, unsubscribeToken } from "@/lib/notices/unsubscribe";
 import { loadVapid } from "@/lib/push/vapid";
 
 // Sprint 20b — o disparo dos avisos. Quem chama é o pg_cron do Supabase, a cada 5 minutos
 // (supabase/production/07_notices.sql), com o segredo no cabeçalho. Não recebe nenhum dado no pedido, e responde só com
-// números. O log leva frases fixas: nunca pessoa, endereço nem texto.
+// números. Antes dos avisos, manda os e-mails de cobrança da BeltFlow ao dono (Sprint 21c): a mesma chave, o mesmo agendamento e o
+// mesmo limite do dia. O log leva frases fixas: nunca pessoa, endereço nem texto.
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -34,7 +36,9 @@ export async function POST(request: NextRequest) {
   }
   if (!sameSecret(sent, `Bearer ${secret}`)) return answer({ error: "unauthorized" }, 401);
 
+  const startedAt = Date.now();
   const vapid = loadVapid();
+  const sendMail = resendSender();
   const provider = resendProvider();
   const link = linkSecret();
   const email =
@@ -50,17 +54,34 @@ export async function POST(request: NextRequest) {
   if (!vapid && process.env.VAPID_PRIVATE_KEY?.trim())
     console.error("notices: VAPID keys set but not accepted");
   // Sem nenhuma das duas chaves, o recurso está desligado, e isso não é erro.
-  if (!vapid && !email) return answer({ status: "off" }, 200);
+  if (!vapid && !sendMail) return answer({ status: "off" }, 200);
   const gateway = noticeGateway();
   if (!gateway) {
     console.error("notices: no service key");
     return answer({ error: "unavailable" }, 503);
   }
+  // A falha de um dos dois não para o outro.
+  let invoices: Awaited<ReturnType<typeof dispatchInvoiceEmails>> | null = null;
+  if (sendMail)
+    try {
+      invoices = await dispatchInvoiceEmails({
+        gateway,
+        send: sendMail,
+        dailyLimit: emailDailyLimit(),
+        siteUrl,
+      });
+      if (invoices.failed > 0 || invoices.unreported > 0)
+        console.error(`invoices: ${invoices.failed} failed, ${invoices.unreported} unreported`);
+    } catch {
+      console.error("invoices: database unavailable");
+    }
+  // Só o Resend, sem o segredo do link: os avisos ficam desligados, e a cobrança não.
+  if (!vapid && !email) return answer({ status: "ok", invoices }, 200);
   try {
-    const summary = await dispatchNotices({ gateway, vapid, email, siteUrl });
+    const summary = await dispatchNotices({ gateway, vapid, email, siteUrl, startedAt });
     if (summary.failed > 0 || summary.unreported > 0)
       console.error(`notices: ${summary.failed} failed, ${summary.unreported} unreported`);
-    return answer({ status: "ok", ...summary }, 200);
+    return answer({ status: "ok", ...summary, invoices }, 200);
   } catch {
     console.error("notices: database unavailable");
     return answer({ error: "unavailable" }, 503);

@@ -11,6 +11,7 @@ import { EventList } from "@/components/billing/event-list";
 import { InvoiceCard } from "@/components/billing/invoice-card";
 import { SubscriptionStatusPill } from "@/components/billing/pills";
 import {
+  AddCustomizationForm,
   CancelContractForm,
   CancelInvoiceForm,
   ChangePlanForm,
@@ -18,9 +19,11 @@ import {
   EndPilotForm,
   ExtendTrialForm,
   GenerateInvoicesForm,
+  InvoiceEmailsForm,
   PaymentForm,
   PilotDateForm,
   ReactivateForm,
+  RemoveCustomizationForm,
   StartPilotForm,
   SuspendForm,
   TermsForm,
@@ -28,6 +31,7 @@ import {
 } from "@/components/billing/sheet-forms";
 import { Card } from "@/components/ui/card";
 import {
+  addCustomizationAction,
   cancelAcademySubscriptionAction,
   cancelPlatformInvoiceAction,
   changePilotDateAction,
@@ -37,7 +41,9 @@ import {
   previewPlatformInvoicesAction,
   reactivateAcademyAction,
   recordPlatformPaymentAction,
+  removeCustomizationAction,
   setAcademyPlanAction,
+  setInvoiceEmailsAction,
   setSubscriptionDiscountAction,
   setSubscriptionTermsAction,
   startAcademyPilotAction,
@@ -53,6 +59,7 @@ import {
   canGeneratePlatformInvoice,
   canRecordPlatformPayment,
   currentPeriod,
+  customizationText,
   discountedPriceCents,
   discountLabel,
   formatBillingDate,
@@ -171,6 +178,9 @@ export default async function PlatformSubscriptionPage({
   const discounted = hasDiscount(s.discount);
   const name = academy.name;
   const cancelled = s.effectiveStatus === "cancelled";
+  const customization = customizationText(s.customization);
+  const unpaidCustomization =
+    s.customization.state === "pending" || s.customization.state === "invoiced";
   const openSentence = openInvoicesSentence(openInvoicesSummary(invoices), today);
   // UX-B1: suspender e encerrar o contrato ficam numa área à parte, longe das mudanças de rotina.
   const risky = actions.includes("suspend") || actions.includes("cancelContract");
@@ -254,6 +264,15 @@ export default async function PlatformSubscriptionPage({
                           “Atrasada”
                         </Row>
                       </>
+                    ) : null}
+                    {customization ? (
+                      <Row label="Personalização do aplicativo">{customization}</Row>
+                    ) : null}
+                    {!cancelled ? (
+                      <Row label="E-mails de cobrança">
+                        {s.invoiceEmails ? "Ligados" : "Desligados"}
+                        {pilot ? ", mas nada sai no piloto" : ""}
+                      </Row>
                     ) : null}
                     {s.effectiveStatus === "suspended" && s.suspendedReason ? (
                       <Row label="Motivo da suspensão" tone="text-destructive">
@@ -351,6 +370,7 @@ export default async function PlatformSubscriptionPage({
                             action={setAcademyPlanAction.bind(null, academy.slug)}
                             plans={planOptions}
                             currentPlanId={s.planId}
+                            unpaidCustomization={unpaidCustomization}
                           />
                         </BillingSheet>
                       ) : null}
@@ -380,6 +400,39 @@ export default async function PlatformSubscriptionPage({
                           />
                         </BillingSheet>
                       ) : null}
+                      {s.customization.state === "available" ? (
+                        <BillingSheet
+                          triggerLabel="Cobrar a personalização"
+                          title="Cobrar a personalização"
+                          description="O nome e o ícone da academia no aplicativo, no plano Belt Start."
+                        >
+                          <AddCustomizationForm
+                            action={addCustomizationAction.bind(null, academy.slug)}
+                            amountCents={s.customization.amountCents}
+                          />
+                        </BillingSheet>
+                      ) : null}
+                      {unpaidCustomization ? (
+                        <BillingSheet
+                          triggerLabel="Retirar a personalização"
+                          title="Retirar a personalização"
+                          description="A cobrança sai da fatura e fica no histórico como retirada."
+                        >
+                          <RemoveCustomizationForm
+                            action={removeCustomizationAction.bind(null, academy.slug)}
+                          />
+                        </BillingSheet>
+                      ) : null}
+                      <BillingSheet
+                        triggerLabel="E-mails de cobrança"
+                        title="E-mails de cobrança"
+                        description={`Agora: ${s.invoiceEmails ? "ligados" : "desligados"}. Vão só para o dono.`}
+                      >
+                        <InvoiceEmailsForm
+                          action={setInvoiceEmailsAction.bind(null, academy.slug, !s.invoiceEmails)}
+                          enabled={s.invoiceEmails}
+                        />
+                      </BillingSheet>
                     </div>
                   ) : (
                     <p className="text-muted-foreground text-sm">
@@ -523,7 +576,7 @@ export default async function PlatformSubscriptionPage({
                                     )}
                                     idPrefix={`cancel-${inv.id}`}
                                     periodLabel={periodLabel}
-                                    note={cancelInvoiceNote(inv.period, today)}
+                                    note={`${cancelInvoiceNote(inv.period, today)}${inv.extras.length > 0 ? " A personalização sai junto: para cobrar, lance de novo." : ""}`}
                                   />
                                 </BillingSheet>
                               ) : null}

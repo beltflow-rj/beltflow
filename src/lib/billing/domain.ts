@@ -449,6 +449,107 @@ export const PLATFORM_PAYMENT_METHOD_LABELS: Record<PlatformPaymentMethod, strin
 };
 export const PAYMENT_REFERENCE_MAX = 80;
 
+// ---------------------------------------------------------------------------- personalização (21c)
+/**
+ * A cobrança única da personalização do aplicativo, como o banco a vê (private.platform_customization): dá para lançar, espera
+ * a próxima fatura, está numa fatura, já foi paga (no todo ou em parte) ou não se aplica (piloto e os outros planos).
+ */
+export const CUSTOMIZATION_STATES = [
+  "available",
+  "pending",
+  "invoiced",
+  "paid",
+  "unavailable",
+] as const;
+export type CustomizationState = (typeof CUSTOMIZATION_STATES)[number];
+export type Customization = {
+  state: CustomizationState;
+  /** Do banco: a tela nunca escreve o valor. */
+  amountCents: number;
+  /** AAAA-MM-01 da fatura em que está. */
+  period: string | null;
+};
+
+/** A linha "Personalização do aplicativo" da tela da equipe. null: a tela não mostra nada. */
+export function customizationText({ state, amountCents, period }: Customization): string | null {
+  const amount = formatBRL(amountCents);
+  const where = period ? `na fatura de ${formatPeriod(period)}` : "numa fatura";
+  switch (state) {
+    case "available":
+      return `Não lançada (${amount}, uma vez só)`;
+    case "pending":
+      return `${amount}, espera a próxima fatura`;
+    case "invoiced":
+      return `${amount} ${where}`;
+    case "paid":
+      return `${amount} ${where}, já paga no todo ou em parte`;
+    default:
+      return null;
+  }
+}
+
+// ---------------------------------------------------------------------------- e-mails de cobrança (21c)
+/** Os e-mails ao dono da academia (CHECK de platform_invoice_emails). */
+export const INVOICE_EMAIL_KINDS = ["new_invoice", "due_soon", "overdue"] as const;
+export type InvoiceEmailKind = (typeof INVOICE_EMAIL_KINDS)[number];
+
+// ---------------------------------------------------------------------------- geração automática (21c)
+export const INVOICE_RUN_STATES = ["never", "ok", "failed", "late"] as const;
+export type InvoiceRunStatus = {
+  state: (typeof INVOICE_RUN_STATES)[number];
+  ranAt: string | null;
+  createdCount: number | null;
+  /** O código do erro do banco, para a equipe procurar. */
+  errorCode: string | null;
+  lastOkAt: string | null;
+  /** Academias sem a fatura deste mês, com o vencimento já passado: a rotina não gera. */
+  leftOut: number;
+};
+
+const runMoment = new Intl.DateTimeFormat("pt-BR", {
+  dateStyle: "short",
+  timeStyle: "short",
+  timeZone: "America/Sao_Paulo",
+});
+
+/** O que a Plataforma diz da geração automática, e se pede atenção. */
+export function invoiceRunText(run: InvoiceRunStatus): { text: string; warning: boolean } {
+  const when = run.ranAt ? runMoment.format(new Date(run.ranAt)) : "";
+  const byHand = "Enquanto isso, use “Gerar faturas do mês”.";
+  switch (run.state) {
+    case "never":
+      return {
+        text: "A geração automática ainda não foi ligada: as faturas saem pelo botão.",
+        warning: false,
+      };
+    case "failed":
+      return {
+        text: `A última rodada, em ${when}, falhou${run.errorCode ? ` (código ${run.errorCode})` : ""} e não gerou nada. A próxima é amanhã, às 5h. ${byHand}`,
+        warning: true,
+      };
+    case "late":
+      return {
+        text: `A rotina não roda desde ${when}. Ela deveria rodar todo dia, às 5h. ${byHand}`,
+        warning: true,
+      };
+    default: {
+      const n = run.createdCount ?? 0;
+      const made = n === 0 ? "nenhuma fatura" : n === 1 ? "1 fatura" : `${n} faturas`;
+      return {
+        text: `Última rodada em ${when}: ${made}. Cada fatura sai 7 dias antes de vencer.`,
+        warning: false,
+      };
+    }
+  }
+}
+
+/** Quem ficou sem a fatura do mês. null: ninguém, ou a rotina nem foi ligada. */
+export function leftOutText(run: InvoiceRunStatus): string | null {
+  if (run.state === "never" || run.leftOut === 0) return null;
+  const who = run.leftOut === 1 ? "1 academia está" : `${run.leftOut} academias estão`;
+  return `${who} sem a fatura deste mês, com o vencimento já passado. A rotina não cobra esse caso: se for para cobrar, gere pelo botão.`;
+}
+
 // ---------------------------------------------------------------------------- eventos
 export const SUBSCRIPTION_EVENT_KINDS = [
   "status_change",
@@ -460,6 +561,9 @@ export const SUBSCRIPTION_EVENT_KINDS = [
   "invoice_cancelled",
   "payment_recorded",
   "payment_voided",
+  "extra_added",
+  "extra_removed",
+  "invoice_emails_set",
 ] as const;
 export type SubscriptionEventKind = (typeof SUBSCRIPTION_EVENT_KINDS)[number];
 export const SUBSCRIPTION_EVENT_LABELS: Record<SubscriptionEventKind, string> = {
@@ -472,6 +576,9 @@ export const SUBSCRIPTION_EVENT_LABELS: Record<SubscriptionEventKind, string> = 
   invoice_cancelled: "Cancelou fatura",
   payment_recorded: "Registrou pagamento",
   payment_voided: "Cancelou pagamento",
+  extra_added: "Lançou a personalização",
+  extra_removed: "Retirou a personalização",
+  invoice_emails_set: "Mudou os e-mails de cobrança",
 };
 
 // ---------------------------------------------------------------------------- faixa de aviso

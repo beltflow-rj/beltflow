@@ -2,6 +2,7 @@ import { createElement, Fragment, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { CustomizationState, InvoiceRunStatus } from "@/lib/billing/domain";
 import type {
   PlatformAcademyOverviewRow,
   PlatformInvoice,
@@ -22,6 +23,14 @@ const ACADEMY = {
 };
 
 const mocks = vi.hoisted(() => ({
+  run: {
+    state: "never",
+    ranAt: null,
+    createdCount: null,
+    errorCode: null,
+    lastOkAt: null,
+    leftOut: 0,
+  } as InvoiceRunStatus,
   subscription: null as unknown,
   invoices: [] as unknown[],
   overview: [] as unknown[],
@@ -71,6 +80,7 @@ vi.mock("@/lib/data/platform-billing", () => ({
   platformAcademyEvents: async () => [],
   listPlatformPlans: async () => [],
   platformAcademiesOverview: async () => mocks.overview,
+  platformInvoiceRunStatus: async () => mocks.run,
   platformBillingSummary: async () => ({
     mrrCents: 0,
     receivedThisMonthCents: 0,
@@ -115,6 +125,8 @@ const subscription = (
   activeStudents: 111,
   studentLimit: 50,
   updatedAt: null,
+  invoiceEmails: true,
+  customization: { state: "unavailable", amountCents: 10000, period: null },
   ...over,
 });
 const pilot = (pilotUntil: string | null) =>
@@ -124,6 +136,8 @@ const invoice = (n: number, status: PlatformInvoice["status"]): PlatformInvoice 
   id: `66666666-0000-4000-8000-00000000000${n}`,
   period: "2027-01-01",
   amountCents: 7990,
+  monthlyCents: 7990,
+  extras: [],
   dueOn: "2099-01-05",
   status,
   paidCents: 0,
@@ -405,5 +419,79 @@ describe("o motivo", () => {
       "Mudar a data do piloto",
       "Reativar",
     ]);
+  });
+});
+
+describe("Sprint 21c: a personalização, os e-mails e a geração automática", () => {
+  const detail = (state: CustomizationState, period: string | null = null) =>
+    subscription({ customization: { state, amountCents: 10000, period } });
+
+  const LABEL = "Personalização do aplicativo";
+
+  it("oferece cobrar só quando o banco diz que dá, com o valor dele", async () => {
+    const page = await openSubscription(detail("available"));
+    expect(text(sheet(page, "Cobrar a personalização"))).toContain("Lançar R$ 100,00");
+    expect(row(page, LABEL)?.text).toBe("Não lançada (R$ 100,00, uma vez só)");
+    expect(routineSheets(page)).not.toContain("Retirar a personalização");
+  });
+
+  it("no piloto e nos outros planos, nem aparece", async () => {
+    expect(text(await openSubscription(detail("unavailable")))).not.toMatch(/personalização/i);
+  });
+
+  it("lançada e sem pagar: dá para retirar; paga, não", async () => {
+    for (const state of ["pending", "invoiced"] as const) {
+      const sheets = routineSheets(await openSubscription(detail(state, "2027-01-01")));
+      expect(sheets, state).toContain("Retirar a personalização");
+      expect(sheets, state).not.toContain("Cobrar a personalização");
+    }
+    const paid = await openSubscription(detail("paid", "2027-01-01"));
+    expect(row(paid, LABEL)?.text).toContain("R$ 100,00 na fatura de janeiro de 2027, já paga");
+    expect(routineSheets(paid)).not.toContain("Retirar a personalização");
+  });
+
+  it("a fatura mostra a mensalidade, a linha com o motivo e o total", async () => {
+    const page = text(
+      await openSubscription(detail("invoiced", "2027-01-01"), [
+        {
+          ...invoice(1, "open"),
+          amountCents: 17990,
+          extras: [{ id: "x", description: "Personalização do aplicativo", amountCents: 10000 }],
+        },
+      ]),
+    );
+    expect(page).toContain("Valor R$ 179,90");
+    expect(page).toContain("Falta pagar R$ 179,90");
+    expect(page).toContain("Mensalidade R$ 79,90");
+    expect(page).toContain("Personalização do aplicativo (uma vez só) R$ 100,00");
+  });
+
+  it("os e-mails de cobrança: ligados, desligados, e nada no piloto", async () => {
+    expect(text(await openSubscription(subscription()))).toContain("E-mails de cobrança Ligados");
+    expect(text(await openSubscription(subscription({ invoiceEmails: false })))).toContain(
+      "E-mails de cobrança Desligados",
+    );
+    expect(text(await openSubscription(pilot(null)))).toContain("mas nada sai no piloto");
+  });
+
+  async function academies(run: Partial<InvoiceRunStatus>) {
+    mocks.run = { ...mocks.run, ...run };
+    return text(renderToStaticMarkup(await AcademiesPage({ searchParams: Promise.resolve({}) })));
+  }
+  it("a Plataforma diz quando rodou, quantas gerou, se falhou e se parou", async () => {
+    expect(await academies({ state: "never", leftOut: 3 })).toContain("ainda não foi ligada");
+    // Sem a rotina, o que ficou de fora não é aviso: as faturas saem pelo botão.
+    expect(await academies({ state: "never", leftOut: 3 })).not.toContain("sem a fatura deste mês");
+    const at = { ranAt: "2027-01-08T08:00:00Z" };
+    expect(await academies({ ...at, state: "ok", createdCount: 2, leftOut: 1 })).toMatch(
+      /08\/01\/2027, 05:00: 2 faturas\..*1 academia está sem a fatura deste mês/,
+    );
+    expect(await academies({ ...at, state: "ok", createdCount: 0, leftOut: 0 })).toContain(
+      "nenhuma fatura",
+    );
+    expect(
+      await academies({ ...at, state: "failed", createdCount: null, errorCode: "40P01" }),
+    ).toContain("falhou (código 40P01)");
+    expect(await academies({ ...at, state: "late" })).toContain("não roda desde 08/01/2027");
   });
 });

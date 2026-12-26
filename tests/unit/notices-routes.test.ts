@@ -8,6 +8,8 @@ const gateway = {
   claim: vi.fn(() => Promise.resolve({ done: true, deliveries: [] })),
   report: vi.fn(() => Promise.resolve(true)),
   stopEmails: vi.fn(() => Promise.resolve(true)),
+  claimInvoiceEmail: vi.fn<() => Promise<unknown>>(() => Promise.resolve(null)),
+  reportInvoiceEmail: vi.fn(() => Promise.resolve(true)),
 };
 const noticeGateway = vi.fn<() => typeof gateway | null>(() => gateway);
 vi.mock("@/lib/notices/gateway", () => ({ noticeGateway: () => noticeGateway() }));
@@ -65,7 +67,9 @@ describe("o disparo", () => {
       unreported: 0,
       unsent: 0,
       finished: true,
+      invoices: { sent: 0, unknown: 0, retry: 0, failed: 0, unreported: 0 },
     });
+    expect(gateway.claimInvoiceEmail).toHaveBeenCalledWith(40);
     expect(gateway.claim).toHaveBeenCalledWith(
       expect.objectContaining({ push: false, emailLimit: 40 }),
     );
@@ -93,6 +97,30 @@ describe("o disparo", () => {
     expect(await (await call(`Bearer ${SECRET}`)).json()).toEqual({ status: "off" });
     expect(log.mock.calls).toEqual([["notices: VAPID keys set but not accepted"]]);
     log.mockRestore();
+  });
+
+  it("sem o segredo do link, os avisos param e a cobrança ao dono continua", async () => {
+    vi.stubEnv("NOTICE_LINK_SECRET", "");
+    const response = await call(`Bearer ${SECRET}`);
+    expect([response.status, await response.json()]).toEqual([
+      200,
+      { status: "ok", invoices: { sent: 0, unknown: 0, retry: 0, failed: 0, unreported: 0 } },
+    ]);
+    expect(gateway.claim).not.toHaveBeenCalled();
+  });
+
+  it("a falha da cobrança não para os avisos", async () => {
+    gateway.claimInvoiceEmail.mockRejectedValueOnce(new Error("detalhe interno"));
+    const response = await call(`Bearer ${SECRET}`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ status: "ok", finished: true, invoices: null });
+    expect(gateway.claim).toHaveBeenCalled();
+  });
+
+  it("só com o celular, sem o Resend, nenhuma cobrança é reservada", async () => {
+    vi.stubEnv("RESEND_API_KEY", "");
+    await call(`Bearer ${SECRET}`);
+    expect(gateway.claimInvoiceEmail).not.toHaveBeenCalled();
   });
 
   it("banco fora do ar: 503, sem dizer o motivo", async () => {

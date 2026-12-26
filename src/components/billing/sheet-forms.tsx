@@ -45,6 +45,7 @@ import {
   TRIAL_EXTENSION_MIN,
 } from "@/lib/billing/domain";
 import {
+  ADD_CUSTOMIZATION_FIELDS,
   CANCEL_CONTRACT_FIELDS,
   CANCEL_INVOICE_FIELDS,
   CHANGE_PLAN_FIELDS,
@@ -64,6 +65,7 @@ import {
   planValues,
   REACTIVATE_FIELDS,
   reasonSchema,
+  REMOVE_CUSTOMIZATION_FIELDS,
   SUSPEND_FIELDS,
   suspendSchema,
   TERMS_FIELDS,
@@ -520,10 +522,13 @@ export function ChangePlanForm({
   action,
   plans,
   currentPlanId,
+  unpaidCustomization = false,
 }: {
   action: FormAction;
   plans: PlanOption[];
   currentPlanId: string | null;
+  /** Há personalização lançada e ainda não paga: ela sai se a academia subir de plano (VP7). */
+  unpaidCustomization?: boolean;
 }) {
   const form = useSheetForm(action, CHANGE_PLAN_FIELDS, "Plano alterado.");
   const fallback = plans.find((p) => p.id !== currentPlanId)?.id ?? "";
@@ -547,9 +552,73 @@ export function ChangePlanForm({
             </option>
           ))}
         </SelectField>
+        {unpaidCustomization ? (
+          <p className="text-muted-foreground text-sm text-pretty">
+            Subindo de plano, a personalização que ainda não foi paga sai da cobrança.
+          </p>
+        ) : null}
         <ReasonField form={form} idPrefix="change-plan" />
       </FormFields>
       <SimpleFooter form={form} label="Mudar plano" pendingLabel="Salvando…" />
+    </form>
+  );
+}
+
+/** Lançar a personalização: sem campo nenhum. O valor é o do banco, e aqui só aparece. */
+export function AddCustomizationForm({
+  action,
+  amountCents,
+}: {
+  action: FormAction;
+  amountCents: number;
+}) {
+  const form = useSheetForm(action, ADD_CUSTOMIZATION_FIELDS, "Personalização lançada.");
+  return (
+    <form key={formKey(form.state)} action={form.action} noValidate className="grid gap-4">
+      <FormMessage state={form.state} />
+      <ul className="grid list-disc gap-1.5 pl-5 text-sm text-pretty">
+        <li>Entra na primeira fatura ainda sem pagamento. Se não houver, espera a próxima.</li>
+        <li>É cobrada uma vez só. As outras faturas não mudam.</li>
+        <li>O dono vê a linha na fatura.</li>
+      </ul>
+      <SimpleFooter
+        form={form}
+        label={`Lançar ${formatBRL(amountCents)}`}
+        pendingLabel="Lançando…"
+      />
+    </form>
+  );
+}
+
+export function RemoveCustomizationForm({ action }: { action: FormAction }) {
+  const form = useSheetForm(action, REMOVE_CUSTOMIZATION_FIELDS, "Personalização retirada.");
+  return (
+    <form key={formKey(form.state)} action={form.action} noValidate className="grid gap-4">
+      <FormMessage state={form.state} />
+      <FormFields locked={form.pending} legend="Retirar a personalização">
+        <ReasonField form={form} idPrefix="remove-customization" />
+      </FormFields>
+      <SimpleFooter form={form} label="Retirar" pendingLabel="Retirando…" />
+    </form>
+  );
+}
+
+/** Ligar ou desligar os e-mails de cobrança. O que vai acontecer já vem no bind da ação. */
+export function InvoiceEmailsForm({ action, enabled }: { action: FormAction; enabled: boolean }) {
+  const form = useSheetForm(action, [], "E-mails de cobrança salvos.");
+  return (
+    <form key={formKey(form.state)} action={form.action} noValidate className="grid gap-4">
+      <FormMessage state={form.state} />
+      <p className="text-sm text-pretty">
+        {enabled
+          ? "O dono deixa de receber por e-mail a fatura nova, o aviso de 2 dias antes e o de atraso. A fatura continua na tela dele."
+          : "O dono volta a receber por e-mail a fatura nova, o aviso de 2 dias antes e o de atraso, cada um uma vez por fatura."}
+      </p>
+      <SimpleFooter
+        form={form}
+        label={enabled ? "Desligar os e-mails" : "Ligar os e-mails"}
+        pendingLabel="Salvando…"
+      />
     </form>
   );
 }

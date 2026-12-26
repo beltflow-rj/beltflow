@@ -555,7 +555,7 @@ insert into private.audit_field_map (entity, column_name, label, show_value, lis
   ('platform_invoice_extras', 'id', 'Identificador', false, false, 'text', null),
   ('platform_invoice_extras', 'academy_id', 'Academia', false, false, 'text', null),
   ('platform_invoice_extras', 'invoice_id', 'Fatura', false, false, 'text', null),
-  ('platform_invoice_extras', 'description', 'Descrição', true, true, 'text', null),
+  ('platform_invoice_extras', 'description', 'Descrição', false, true, 'text', null),
   ('platform_invoice_extras', 'amount_cents', 'Valor', true, true, 'money', null),
   ('platform_invoice_extras', 'created_by', 'Lançada por', false, false, 'text', null),
   ('platform_invoice_extras', 'created_at', 'Lançada em', false, false, 'datetime', null),

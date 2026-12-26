@@ -48,6 +48,7 @@ export default defineConfig({
     // O professor que registra pagamentos (19c): nos dois. As regras pela API (receive-rules): só no "desktop".
     // Os avisos no celular e quem atrasou (20b), e o recado para o aluno (20c): nos dois.
     // O contrato da assinatura (21b): inteiro nos dois.
+    // As faturas da BeltFlow, com a personalização e os e-mails (21c): inteiro nos dois.
     // Spec que se pula fora do celular entra nas duas expressões: tests/unit/e2e-projects.test.ts confere.
     {
       name: "desktop",
@@ -59,7 +60,7 @@ export default defineConfig({
       name: "mobile",
       use: { ...devices["Pixel 7"] },
       testMatch:
-        /(responsive|tap-targets|mural|missed-rolls|photo-batch|import-undo|reported-baseline|attendance-mobile|finance-mobile|certificates-mobile|graduation|audit|portal|portal-mobile|site-mobile|actions-mobile|championships-mobile|billing-mobile|never-came|invoice-review|portal-invites|roll-offline|new-student|batch-payments|home-day|own-account|long-forms|no-answer|finance-search|pilot-week|pilot-week-finance|days-off|cash|contract|academy-app|receive-payments|notices|student-message)\.spec\.ts/,
+        /(responsive|tap-targets|mural|missed-rolls|photo-batch|import-undo|reported-baseline|attendance-mobile|finance-mobile|certificates-mobile|graduation|audit|portal|portal-mobile|site-mobile|actions-mobile|championships-mobile|billing-mobile|never-came|invoice-review|portal-invites|roll-offline|new-student|batch-payments|home-day|own-account|long-forms|no-answer|finance-search|pilot-week|pilot-week-finance|days-off|cash|contract|platform-invoices|academy-app|receive-payments|notices|student-message)\.spec\.ts/,
     },
   ],
   webServer: running

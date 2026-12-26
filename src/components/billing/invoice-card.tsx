@@ -61,6 +61,25 @@ export function InvoiceCard({
           <dd className="font-bold tabular-nums">{formatBillingDate(invoice.dueOn)}</dd>
         </div>
       </dl>
+      {invoice.extras.length > 0 ? (
+        <div className="bg-muted/60 grid gap-1 rounded-xl px-3 py-2.5 text-sm" data-invoice-lines>
+          <h4 className="text-muted-foreground font-bold">O que está nesta fatura</h4>
+          <ul className="grid gap-1">
+            {[
+              { id: "monthly", description: "Mensalidade", amountCents: invoice.monthlyCents },
+              ...invoice.extras.map((x) => ({
+                ...x,
+                description: `${x.description} (uma vez só)`,
+              })),
+            ].map((line) => (
+              <li key={line.id} className="flex items-baseline justify-between gap-4">
+                <span className="min-w-0 break-words">{line.description}</span>
+                <span className="font-bold tabular-nums">{formatBRL(line.amountCents)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {invoice.status === "cancelled" && invoice.cancelReason ? (
         <p className="text-muted-foreground text-sm">Cancelada: {invoice.cancelReason}</p>
       ) : null}

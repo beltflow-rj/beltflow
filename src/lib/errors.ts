@@ -376,6 +376,12 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   platform_payment_invalid:
     "Revise o pagamento: valor maior que zero, data até hoje, forma da lista e referência de até 80 caracteres. Pagamento já cancelado não muda.",
   platform_payment_exceeds_balance: "O valor passa do que falta pagar nesta fatura.",
+  // Sprint 21c — a personalização numa linha da fatura (20270101003100_invoice_extras.sql)
+  platform_extra_taken: "A personalização desta academia já foi lançada. Ela é cobrada uma vez só.",
+  platform_extra_unavailable:
+    "A personalização só é cobrada no plano Belt Start, de academia em teste, em dia ou atrasada.",
+  platform_extra_paid:
+    "A personalização já foi paga, no todo ou em parte, e por isso não sai da fatura.",
   platform_settings_invalid:
     "Revise as configurações: instruções de até 1.000 caracteres, contato de até 200, dias de teste de 1 a 90 e carência de 0 a 30.",
   // Sprint 10a — pronto para o piloto (20261231000100_pilot_readiness.sql e seguintes)

@@ -242,6 +242,12 @@ export default async function SubscriptionSettingsPage({
                 {s.effectiveStatus === "pilot" ? (
                   <Row label="Piloto">{ownerPilotText(s.pilotUntil, today)}</Row>
                 ) : null}
+                {s.pendingExtra ? (
+                  <Row label="Na próxima fatura">
+                    {s.pendingExtra.description}: {formatBRL(s.pendingExtra.amountCents)}, uma vez
+                    só
+                  </Row>
+                ) : null}
                 <Row label="Alunos ativos" tone={over ? "text-warning" : undefined}>
                   {studentUsageShort(s.activeStudents, s.studentLimit)}
                   {s.effectiveStatus === "pilot" ? ", sem limite no piloto" : ""}
@@ -280,8 +286,9 @@ export default async function SubscriptionSettingsPage({
                   ) : null}
                 </ul>
                 <p className="text-muted-foreground text-xs text-pretty">
-                  Os planos mudam só no valor, no limite de alunos ativos e no suporte prioritário
-                  do Belt Elite.
+                  Os planos mudam no valor, no limite de alunos ativos, no suporte prioritário do
+                  Belt Elite e no nome e ícone da academia no aplicativo, que no Belt Start são
+                  pagos uma vez, à parte.
                 </p>
               </div>
             </div>

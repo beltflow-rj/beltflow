@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import {
+  ADD_CUSTOMIZATION_FIELDS,
   BILLING_FORBIDDEN,
   BILLING_INVALID,
   BILLING_NOT_FOUND,
@@ -29,6 +30,7 @@ import {
   planSchema,
   REACTIVATE_FIELDS,
   reasonSchema,
+  REMOVE_CUSTOMIZATION_FIELDS,
   SETTINGS_FIELDS,
   settingsPayload,
   settingsSchema,
@@ -90,6 +92,9 @@ import { uuidSchema } from "@/lib/validations/schemas";
 //   recordPlatformPaymentAction(slug, invoiceId)      PAYMENT_FIELDS + PAYMENT_REQUEST_ID_FIELD
 //                                                     (escondido); data.paymentId
 //   voidPlatformPaymentAction(slug, paymentId)        VOID_PAYMENT_FIELDS
+//   addCustomizationAction(slug)                      sem campo: o valor é do banco
+//   removeCustomizationAction(slug)                   REMOVE_CUSTOMIZATION_FIELDS
+//   setInvoiceEmailsAction(slug, ligar)               sem campo
 //   suspendAcademyAction(slug)                        SUSPEND_FIELDS
 //   reactivateAcademyAction(slug)                     REACTIVATE_FIELDS
 //   cancelAcademySubscriptionAction(slug)             CANCEL_CONTRACT_FIELDS
@@ -415,6 +420,77 @@ export async function setSubscriptionTermsAction(
 
   revalidateAcademy(gate.academy.slug);
   return { status: "success", message: "Vencimento e carência salvos." };
+}
+
+/**
+ * Lançar a personalização do aplicativo (add_platform_customization): entra na primeira fatura ainda sem pagamento ou espera a
+ * próxima. Nada vem do formulário: o valor e a fatura são do banco.
+ */
+export async function addCustomizationAction(
+  slug: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const gate = await academyGate(slug);
+  if (!gate.ok) return gate.state;
+  const { data, error } = await rpc("add_platform_customization", {
+    p_academy_id: gate.academy.id,
+  });
+  if (error) return dbError(error, formValues(formData, [...ADD_CUSTOMIZATION_FIELDS]));
+
+  revalidateAcademy(gate.academy.slug);
+  return {
+    status: "success",
+    message: data
+      ? "Personalização lançada na primeira fatura ainda sem pagamento."
+      : "Personalização lançada: ela entra na próxima fatura.",
+  };
+}
+
+/** Retirar a personalização ainda não paga (remove_platform_customization). A linha retirada fica no registro. */
+export async function removeCustomizationAction(
+  slug: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const gate = await academyGate(slug);
+  if (!gate.ok) return gate.state;
+  const values = formValues(formData, [...REMOVE_CUSTOMIZATION_FIELDS]);
+  const parsed = reasonSchema.safeParse(values);
+  if (!parsed.success) return validationError(parsed.error, values);
+
+  const { error } = await rpc("remove_platform_customization", {
+    p_academy_id: gate.academy.id,
+    p_reason: parsed.data.reason,
+  });
+  if (error) return dbError(error, values);
+
+  revalidateAcademy(gate.academy.slug);
+  return { status: "success", message: "Personalização retirada." };
+}
+
+/** Ligar ou desligar os e-mails de cobrança ao dono (set_platform_invoice_emails). */
+export async function setInvoiceEmailsAction(
+  slug: string,
+  enabled: boolean,
+  _prev: ActionState,
+  _formData: FormData,
+): Promise<ActionState> {
+  const gate = await academyGate(slug);
+  if (!gate.ok) return gate.state;
+  if (typeof enabled !== "boolean") return { status: "error", message: BILLING_INVALID };
+
+  const { error } = await rpc("set_platform_invoice_emails", {
+    p_academy_id: gate.academy.id,
+    p_enabled: enabled,
+  });
+  if (error) return dbError(error, {});
+
+  revalidateAcademy(gate.academy.slug);
+  return {
+    status: "success",
+    message: enabled ? "E-mails de cobrança ligados." : "E-mails de cobrança desligados.",
+  };
 }
 
 /** Suspender (suspend_academy): a academia fica somente leitura. Nada é apagado. */
