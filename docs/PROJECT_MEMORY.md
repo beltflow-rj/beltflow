@@ -2,7 +2,7 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 25/12/2026 — **Sprints 15 a 18 (o primeiro mês sem atrito) concluídas, em `develop`**; app no ar no ambiente de teste (só dados fictícios); contas de GitHub, Vercel e Supabase da BeltFlow criadas, no plano gratuito. A última revisão completa deste arquivo foi em 22/12/2026. Todo o código planejado para antes do piloto está em `develop`. **O que falta é a 10b-2 (o dia da subida para a nuvem)**, que depende da lista do fundador.
+> **Última atualização:** 26/12/2026 — **Sprints 15 a 20 concluídas, em `develop`**; app no ar no ambiente de teste (só dados fictícios); contas de GitHub, Vercel e Supabase da BeltFlow criadas, no plano gratuito. A última revisão completa deste arquivo foi em 22/12/2026. Todo o código planejado para antes do piloto está em `develop`. **O que falta é a 10b-2 (o dia da subida para a nuvem)**, que depende da lista do fundador.
 
 ---
 
@@ -12,12 +12,12 @@
 
 | Assunto | Situação |
 |---|---|
-| Código | Sprints 01 a 10a, 10b-1, 10c, 10d, 11 (a e b) e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #71), inclusive as Sprints 12 a 18, as correções do ensaio e os consertos da subida |
+| Código | Todas as sprints até a 20 em `develop` (PRs #1 a #76): inclusive caixa, dias sem aula, professor que dá baixa, aplicativo da academia, avisos no celular e recado para o aluno |
 | Próximo passo | **10b-2, o dia da subida:** `docs/CLOUD_RUNBOOK.md`. Só com o fundador, em **08/01/2027**. Primeiro dia do piloto: **18/01/2027**, meta dele de 26/12 ("o mais rápido possível"); **15/02/2027** é a data limite. Depende do domínio até 29/12, da conversa com o mestre até 08/01 e do termo assinado até 11/01; se um atrasar, anda uma semana (`docs/PILOT_CALENDAR.md`). A Sprint 20 não atrasa o primeiro dia |
 | O que trava | A lista do fundador: `docs/FOUNDER_CHECKLIST.md` (domínio, Resend, advogado, mestre, data, Supabase Pro, Vercel Pro, repositório privado). Domínio e advogado são os que mais demoram |
-| Decisões para confirmar | As de 24 a 26/12/2026, numa lista só e em linguagem simples: `docs/PENDING_DECISIONS.md` (N, M, F, G, K, L, V, Q, P, S, Y, W e PC1 a PC5 de `docs/DECISIONS.md`), mais T7 a T16 (19a) e Z1 a Z20 (19b), só em `docs/DECISIONS.md`. As anteriores, até E6, ele já confirmou |
-| Sprint em andamento | **Sprint 19 (o dinheiro do dia e os dias sem aula),** aprovada em 25/12/2026 com as seis recomendações: plano `docs/sprints/SPRINT_19_PLAN.md`. **19a e 19b prontas e juntas na `feature/sprint-19b-screens`**, com a revisão independente das duas corrigida, sem push nem nuvem (migrations `20270101002200` a `002500`): relatório `docs/sprints/SPRINT_19.md`, contrato do banco em `docs/sprints/sprint-19/CONTRACT.md`. **A 19c (professor que dá baixa) está pronta na `feature/sprint-19c-screens`,** com a 19b junta e a revisão de segurança corrigida (migration `002600`, contrato `docs/sprints/sprint-19/CONTRACT_19C.md`, decisões PG4 a PG27 a confirmar), sem push nem nuvem. A última integrada foi a **18**, PR #68, merge `a228d98` |
-| Próxima sprint | Nenhuma escolhida. A fila está em `docs/sprints/sprint-17/STUDY.md` (19b, 19c, 19e e 19j a 19n), tudo raro |
+| Decisões para confirmar | As de 24 a 26/12/2026, numa lista só e em linguagem simples: `docs/PENDING_DECISIONS.md`, itens 1 a 108. O motivo de cada uma está em `docs/DECISIONS.md`. As anteriores, até E6, ele já confirmou |
+| Sprint em andamento | Nenhuma. As últimas foram a **19** (`docs/sprints/SPRINT_19.md`, PRs #73, #74 e #75) e a **20** (`docs/sprints/SPRINT_20.md`, PR #76). O banco de teste está com as 75 migrations |
+| Próxima sprint | Nenhuma escolhida. Primeiro, a prova do aplicativo e dos avisos em celulares de verdade (`docs/sprints/sprint-20/PHONE_TEST.md`). Depois, o **pacote de vendas**, a planejar: Stripe (09b), personalização de R$ 100 na primeira fatura, página de vendas, aceite do contrato no app e aviso automático de erro. A fila de coisas raras está em `docs/sprints/sprint-17/STUDY.md` |
 | Lacunas que sobraram | Em `docs/research/PILOT_GAPS_24_12_2026.md`; dias de treino na ficha de cada aluno, só se o mestre disser que há muitas combinações |
 | Em stand-by | **WhatsApp automático:** ele está resolvendo. Não propor de novo; a pesquisa está em `docs/WHATSAPP_STANDBY.md` |
 | Depois do piloto | 09b (pagamento online) |
