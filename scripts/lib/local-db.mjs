@@ -1,10 +1,21 @@
 // Auxiliares dos scripts de backup e restauração do banco LOCAL (container supabase_db_beltflow).
 import { execFileSync } from "node:child_process";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
 
 import { COUNT_ROWS_SQL, parseCounts } from "./dump-counts.mjs";
 
 export const CONTAINER = "supabase_db_beltflow";
+
+/**
+ * O molde das cópias (scripts/db-clones.mjs e scripts/db-clock.mjs) e quantas rodam ao mesmo tempo. Quem trabalha num
+ * branch com migration nova, com mais gente no mesmo contêiner, usa o seu: BF_TEMPLATE=bf_tpl_nome e BF_PARALLEL=3.
+ */
+export const TEMPLATE = process.env.BF_TEMPLATE ?? "bf_template";
+if (!/^bf_(template|tpl_[a-z0-9_]{1,20})$/.test(TEMPLATE)) {
+  throw new Error('BF_TEMPLATE é o nome de um molde local: "bf_tpl_" e até 20 letras.');
+}
+export const PARALLEL = Math.min(Number(process.env.BF_PARALLEL) || 5, 5, availableParallelism());
 
 /**
  * Roda SQL no banco local e devolve a saída sem alinhamento (`-At`). Por padrão como `postgres`; a
@@ -47,8 +58,10 @@ export function countRows() {
 }
 
 /** Versão da última migration aplicada no banco local. */
-export function lastMigration() {
-  return psql("select max(version) from supabase_migrations.schema_migrations;").trim();
+export function lastMigration(database = "postgres") {
+  return psql("select max(version) from supabase_migrations.schema_migrations;", {
+    database,
+  }).trim();
 }
 
 /** Mensagem de progresso na saída padrão (o lint do projeto só permite console.warn/error). */

@@ -23,6 +23,8 @@ import {
 import { lastMigration, psql, say } from "./lib/local-db.mjs";
 
 const DOC = join("docs", "SECURITY_ADVISOR.md");
+// O banco local ou, em PGTAP_DB, uma cópia com as migrations do branch (scripts/db-clones.mjs).
+const DATABASE = process.env.PGTAP_DB ?? "postgres";
 
 /**
  * Os filtros dos lints 0008, 0011, 0013, 0028 e 0029 do conferidor (supabase/splinter), e mais o `tests`
@@ -79,7 +81,7 @@ function readText(file) {
 /** Sem search_path, os tipos saem com o esquema na assinatura, como no painel. */
 const fromDatabase = () =>
   groupRows(
-    psql(`set search_path = ''; ${QUERY}`)
+    psql(`set search_path = ''; ${QUERY}`, { database: DATABASE })
       .split(/\r?\n/)
       .filter((line) => line.includes("|")),
   );
@@ -87,7 +89,7 @@ const [option, file] = process.argv.slice(2);
 
 if (option === "--write") {
   const expected = fromDatabase();
-  writeFileSync(DOC, renderDoc(expected, lastMigration()));
+  writeFileSync(DOC, renderDoc(expected, lastMigration(DATABASE)));
   say(`${DOC}: ${LINTS.map((l) => `${expected[l.name].length} ${l.name}`).join(", ")}.`);
 } else if (option === "--compare" && file) {
   const { unexpected, missing, auth } = compareAdvisors(
