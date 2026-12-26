@@ -12,7 +12,7 @@ import { CASH_METHODS } from "@/lib/finance/cash";
 import { PAYMENT_METHOD_LABELS, type PaymentMethod } from "@/lib/finance/domain";
 import { formatBRL, parseBRLToCents } from "@/lib/finance/money";
 import { receivedPath } from "@/lib/finance/paths";
-import { type OpenInvoice, paymentSentence } from "@/lib/finance/receive";
+import { type OpenInvoice, paymentSentence, RECEIVE_MESSAGES } from "@/lib/finance/receive";
 import type { ActionState } from "@/lib/forms";
 import { formatDateBR } from "@/lib/students/domain";
 
@@ -58,7 +58,10 @@ export function ReceiveForm({
 }) {
   const [amount, setAmount] = useState(() => centsToInput(invoice.balanceCents));
   const [method, setMethod] = useState<PaymentMethod | undefined>();
-  const [paidOn, setPaidOn] = useState(today);
+  /** A escolha, e não a data: a tela que virou a noite aberta não guarda "Hoje" com o dia de ontem. */
+  const [when, setWhen] = useState<"today" | "yesterday">("today");
+  const paidOn = when === "today" ? today : yesterday;
+  const [openedOn] = useState(today);
   /** O que faltou preencher, dito aqui, sem ir ao servidor. */
   const [local, setLocal] = useState<ActionState | null>(null);
   const { message, error } = useFormError(local ?? reply ?? { status: "idle" });
@@ -125,14 +128,19 @@ export function ReceiveForm({
           name="paidOn"
           legend="Quando pagou"
           options={[
-            { value: today, label: `Hoje, ${formatDateBR(today).slice(0, 5)}` },
-            { value: yesterday, label: `Ontem, ${formatDateBR(yesterday).slice(0, 5)}` },
+            { value: "today", label: `Hoje, ${formatDateBR(today).slice(0, 5)}` },
+            { value: "yesterday", label: `Ontem, ${formatDateBR(yesterday).slice(0, 5)}` },
           ]}
-          value={paidOn}
-          onValueChange={setPaidOn}
+          value={when}
+          onValueChange={setWhen}
           errors={error?.fieldErrors?.paidOn}
         />
       </FormFields>
+      {openedOn === today || error ? null : (
+        <p role="status" className="text-sm font-semibold">
+          {RECEIVE_MESSAGES.dayChanged}
+        </p>
+      )}
       <div aria-live="polite" className="bg-info-soft rounded-2xl px-4 py-3 text-sm">
         {ready ? (
           <>

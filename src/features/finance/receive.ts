@@ -68,8 +68,10 @@ export async function findOpenInvoicesAction(
 }
 
 /**
- * Registra o pagamento que o professor recebeu (record_payment). Bind: (slug, invoiceId, userId). Campos: RECEIVE_FIELDS e
- * requestId, que aqui é obrigatório. `data.refused`: o banco recusou este envio, e nada dele entrou.
+ * Registra o pagamento que o professor recebeu (record_payment). Bind: (slug, invoiceId, userId). Campos: RECEIVE_FIELDS,
+ * requestId, que aqui é obrigatório, e seenToday, o dia que a tela chama de hoje: se ele já virou, nada é gravado, porque
+ * "Hoje" sairia com a data de ontem. `again`: o envio sem resposta, de novo, que vale com a data de antes.
+ * `data.refused`: o banco recusou este envio, e nada dele entrou.
  */
 export async function receivePaymentAction(
   slug: string,
@@ -89,7 +91,15 @@ export async function receivePaymentAction(
   const parsed = paymentSchema.safeParse({ ...values, reference: "" });
   if (!parsed.success) return validationError(parsed.error, values);
   const { timezone } = await getAcademySettings(academy.id);
-  if (parsed.data.paidOn > todayIn(timezone))
+  const today = todayIn(timezone);
+  if (formData.get("again") !== "1" && formData.get("seenToday") !== today)
+    return {
+      status: "error",
+      message: RECEIVE_MESSAGES.dayChanged,
+      data: { dayChanged: true },
+      values,
+    };
+  if (parsed.data.paidOn > today)
     return fieldErrorState("paidOn", FINANCE_MESSAGES.paidOnFuture, values);
 
   const supabase = await createClient();

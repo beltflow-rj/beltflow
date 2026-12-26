@@ -63,7 +63,10 @@ const today = todayIn("America/Sao_Paulo");
 
 const fields = (over: Record<string, string> = {}) => {
   const data = new FormData();
-  const all = { requestId: REQUEST, amount: "70,50", paidOn: today, method: "cash", ...over };
+  const all = {
+    ...{ requestId: REQUEST, amount: "70,50", paidOn: today, method: "cash" },
+    ...{ seenToday: today, ...over },
+  };
   for (const [k, v] of Object.entries(all)) data.set(k, v);
   return data;
 };
@@ -240,6 +243,25 @@ describe("registrar", () => {
     ])
       expect(await receive(over), JSON.stringify(over)).toMatchObject({ status: "error" });
     expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("a tela ficou aberta de ontem: Hoje não grava com a data de ontem, e nada vai ao banco", async () => {
+    const yesterday = addDaysIso(today, -1);
+    const state = await receive({ seenToday: yesterday, paidOn: yesterday });
+    expect(state).toMatchObject({
+      status: "error",
+      message: "O dia mudou com a tela aberta. Confira quando a pessoa pagou.",
+    });
+    // Não diz "recusado": um envio de antes, com o mesmo número, pode ter entrado.
+    expect(state.data).toEqual({ dayChanged: true });
+    expect(await receive({ seenToday: "" })).toMatchObject({ data: { dayChanged: true } });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    // O mesmo envio de novo, depois da meia-noite, vai com a data de antes: o banco devolve o que já entrou.
+    await receive({ seenToday: yesterday, paidOn: yesterday, again: "1" });
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "record_payment",
+      expect.objectContaining({ p_paid_on: yesterday, p_request_id: REQUEST }),
+    );
   });
 
   it("a recusa do banco sobre este envio diz que nada entrou", async () => {

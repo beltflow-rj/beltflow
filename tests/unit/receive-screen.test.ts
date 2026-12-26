@@ -9,7 +9,7 @@ import type { OpenInvoice } from "@/lib/finance/receive";
 // Sprint 19c: a tela "Receber" de verdade, com um servidor que guarda por número do envio, como record_payment, e que pode
 // gravar e perder a resposta.
 
-type Step = "blind" | "lose" | "removed" | "own" | "session" | "generic";
+type Step = "day" | "blind" | "lose" | "removed" | "own" | "session" | "generic";
 const server = vi.hoisted(() => ({
   found: [] as object[],
   searches: [] as string[],
@@ -20,6 +20,9 @@ const server = vi.hoisted(() => ({
   others: 0,
 }));
 
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ROUTER, unstable_rethrow: () => {} }));
+const ROUTER = vi.hoisted(() => ({ refresh }));
 vi.mock("@/components/forms/sign-in-again", () => ({ SignInAgain: () => null }));
 vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: ReactNode }) =>
@@ -37,6 +40,8 @@ vi.mock("@/features/finance/receive", () => ({
       return { status: "error", message: "O dono tirou.", data: { removed: true } };
     if (step === "own")
       return { status: "error", message: "Não pode na sua.", data: { refused: true } };
+    if (step === "day")
+      return { status: "error", message: "O dia mudou.", data: { dayChanged: true } };
     if (step === "session")
       return { status: "error", message: "Outra conta.", code: "session_changed" };
     const sent: Record<string, string> = { invoice };
@@ -104,22 +109,32 @@ const type = (name: string, value: string) =>
 const choose = (name: string, value: string) =>
   act(async () => void props(input(name, value)).onChange());
 
+const draw = (days: { today: string; yesterday: string }, studentId?: string) =>
+  act(async () =>
+    root.render(
+      createElement(ReceivePanel, {
+        slug: "onda",
+        ...days,
+        timezone: "America/Sao_Paulo",
+        ...(studentId ? { studentId } : {}),
+      }),
+    ),
+  );
 async function mount(studentId?: string) {
   const el = doc.createElement("div");
   doc.body.appendChild(el);
   box = el;
   root = createRoot(el);
-  await act(async () =>
-    root.render(
-      createElement(ReceivePanel, {
-        slug: "onda",
-        today: "2026-12-26",
-        yesterday: "2026-12-25",
-        ...(studentId ? { studentId } : {}),
-      }),
-    ),
-  );
+  await draw({ today: "2026-12-26", yesterday: "2026-12-25" }, studentId);
 }
+/** Quem ouve a volta para a janela (o DOM em memória não tem eventos). */
+const listeners = new Set<() => void>();
+Object.assign(window, {
+  addEventListener: (type: string, run: () => void) => type === "focus" && listeners.add(run),
+  removeEventListener: (_type: string, run: () => void) => listeners.delete(run),
+});
+/** A pessoa volta para a tela. */
+const comeBack = () => act(async () => listeners.forEach((run) => run()));
 async function openForm() {
   await type("receive-search", "ana");
   await press("Buscar");
@@ -127,6 +142,8 @@ async function openForm() {
 }
 
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-26T23:50:00-03:00") });
+  refresh.mockReset();
   server.found = [invoice()];
   server.searches = [];
   server.searchAnswer = null;
@@ -136,6 +153,8 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await act(async () => root.unmount());
+  expect(listeners.size).toBe(0);
+  vi.useRealTimers();
 });
 
 describe("Receber", () => {
@@ -178,7 +197,7 @@ describe("Receber", () => {
     await openForm();
     await type("amount", "50,00");
     await choose("method", "pix");
-    await choose("paidOn", "2026-12-25");
+    await choose("paidOn", "yesterday");
     expect(box.textContent).toContain("Vão faltar R$ 70,00 deste mês.");
     await press("Registrar R$ 50,00");
     expect(box.textContent).toContain("Ainda faltam R$ 70,00 deste mês.");
@@ -258,6 +277,49 @@ describe("Receber", () => {
     await choose("method", "pix");
     await press("Registrar R$ 120,00");
     expect(server.payments).toHaveLength(1);
+  });
+
+  it("a noite passou com a tela aberta: ao voltar, pede o dia ao servidor, uma vez", async () => {
+    await openForm();
+    await comeBack();
+    expect(refresh).not.toHaveBeenCalled();
+    vi.setSystemTime(new Date("2026-12-27T00:10:00-03:00"));
+    await comeBack();
+    await comeBack();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    // O servidor respondeu: "Hoje" é o dia novo, e a tela avisa.
+    await draw({ today: "2026-12-27", yesterday: "2026-12-26" });
+    expect(box.textContent).toContain("O dia mudou com a tela aberta.");
+    await choose("method", "cash");
+    expect(box.textContent).toContain("Dinheiro, hoje, 27/12/2026.");
+    await press("Registrar R$ 120,00");
+    expect(server.payments).toMatchObject([{ paidOn: "2026-12-27", seenToday: "2026-12-27" }]);
+    expect(server.payments[0]!.again).toBeUndefined();
+  });
+
+  it("o servidor diz que o dia mudou: a tela pede a página de novo, e o número do envio fica", async () => {
+    server.script = ["day"];
+    await openForm();
+    await choose("method", "cash");
+    await press("Registrar R$ 120,00");
+    expect(box.textContent).toContain("O dia mudou.");
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(server.payments).toEqual([]);
+  });
+
+  it("com um envio sem resposta, a página não muda embaixo dele, e ele sai de novo com a data de antes", async () => {
+    server.script = ["lose"];
+    await openForm();
+    await choose("method", "cash");
+    await press("Registrar R$ 120,00");
+    vi.setSystemTime(new Date("2026-12-27T00:10:00-03:00"));
+    await comeBack();
+    expect(refresh).not.toHaveBeenCalled();
+    server.payments = [];
+    await press("Repetir o envio");
+    expect(server.payments).toMatchObject([{ paidOn: "2026-12-26", again: "1" }]);
+    // Respondido, a tela se atualiza.
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 
   it("a própria mensalidade: a frase, e a tela continua", async () => {

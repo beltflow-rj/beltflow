@@ -5,6 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { Beltinho } from "@/components/app/beltinho";
+import { DayChange } from "@/components/app/day-change";
 import { FormPending, LinkPending } from "@/components/app/link-pending";
 import { PageHeader } from "@/components/app/page-header";
 import { CashList, REMOVED } from "@/components/finance/cash/cash-list";
@@ -82,6 +83,7 @@ export default async function CashPage({
 
   return (
     <div className="grid min-w-0 gap-6 lg:gap-8 print:gap-4">
+      <DayChange today={today} timezone={timezone} />
       <Link
         href={financePath(slug)}
         className="text-muted-foreground hover:text-foreground -mb-2 inline-flex min-h-11 w-fit items-center gap-1.5 text-sm font-semibold transition-colors print:hidden"
