@@ -1,5 +1,14 @@
 # Changelog
 
+## Não lançado — Sprints 20b e 20c: avisos no celular e recado para o aluno (banco e envio)
+> 26/12/2026. Contrato: `docs/sprints/sprint-20/CONTRACT_20B.md`. Migrations `20270101002800` e `20270101002900`. As telas vêm depois. **Sem as chaves, tudo fica desligado.**
+### Adicionado
+- **Avisos no celular:** quem atrasou (para quem dá baixa), mensalidade perto de vencer ou em atraso, dia sem aula, recado do Mural, grau ou faixa nova e recado para o aluno. O banco decide quem recebe na hora de enviar.
+- **E-mail de reserva** para mensalidade e dia sem aula, com "Parar de receber" sem login.
+- **Recado para o aluno,** separado das observações da equipe, com um arquivo a mais na exportação (`recados-para-alunos.csv`).
+- **Quem atrasou:** a lista com o contato certo, também para o professor com "Registra pagamentos".
+- `scripts/generate-vapid-keys.mjs`, `supabase/production/07_notices.sql` e a seção 6b de `docs/CLOUD_RUNBOOK.md`.
+
 ## Não lançado — Sprint 19c: professor que dá baixa em pagamentos (banco)
 > 26/12/2026. Contrato: `docs/sprints/sprint-19/CONTRACT_19C.md`. Migration `20270101002600`. As telas vêm depois.
 ### Adicionado

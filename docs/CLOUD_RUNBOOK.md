@@ -136,6 +136,22 @@ A última é do próprio Next: sem ela, a chave interna dos formulários muda no
 - Academia criada com o endereço errado: o endereço não muda. Encerre o contrato dela (6.8) e crie outra.
 - Defeito achado aqui: não convide o mestre. Corrija, publique e repita a seção.
 
+## 6b. Avisos no celular (Sprint 20b; pode ser em outro dia)
+Sem este passo, os avisos ficam desligados e o resto do app funciona. **Faça só com as telas dos avisos já no `main`.**
+
+| # | Quem | Passo | Esperado |
+|---|---|---|---|
+| 6b.1 | Você, no seu terminal | `node scripts/generate-vapid-keys.mjs`. Guarde os valores no cofre de senhas, e nunca num chat de IA. Em `VAPID_SUBJECT`, ponha o e-mail de contato da BeltFlow, com `mailto:` na frente | Cinco linhas na tela. Nada é gravado |
+| 6b.2 | Você | Vercel → Environment Variables, só em **Production**: as cinco linhas. Para o e-mail de reserva, também `RESEND_API_KEY` (uma chave nova no Resend, só de envio) e `NOTICE_EMAIL_FROM` (só o endereço, ex.: `avisos@<domínio>`). `NOTICE_EMAIL_DAILY_LIMIT` é opcional: sem ela, 40 | A chave pública entra no app na publicação: **publique de novo** |
+| 6b.3 | Você | SQL Editor do `beltflow-prod`: colar `supabase/production/07_notices.sql`, trocar as duas marcas (o endereço do app e o `NOTICE_DISPATCH_SECRET`) e rodar. **Não salve a consulta** | Os dois agendamentos, ativos, do `postgres` |
+| 6b.4 | Você | Depois de 5 minutos, a consulta do fim do arquivo | `200`, com `status: ok` |
+| 6b.5 | Você, com o seu celular e o de outra pessoa | Entre 9h e 19h30, numa academia de teste: instalar o aplicativo, permitir os avisos e mandar um recado para o aluno | O aviso chega em até 5 minutos com o nome da academia, sem o texto do recado, e o toque abre o recado. Repita num iPhone e num Android |
+| 6b.6 | Você | Sair da conta no aplicativo e mandar outro recado | Não chega |
+
+**Prévias:** com o `beltflow-dev`, use outro par de chaves e outro segredo. As prévias da Vercel pedem login, e por isso o Supabase não alcança a rota delas: lá, a prova é o ensaio local (`scripts/rehearsal/notices-e2e.mjs`).
+
+**Voltar atrás:** `select cron.unschedule('beltflow-send-notices');` para tudo na hora.
+
 ## 7. Backup testado (D-10b-6)
 
 **Num comando só:** com o Docker aberto e o Supabase local no ar (`npm run db:start`), rode **no seu terminal** `npm run cloud:weekly`. Ele abre o login de novo (use a conta da BeltFlow), copia o `beltflow-prod`, sai da conta, testa a cópia e anota. Tem de terminar com **"TUDO CERTO"** e **"Conta do Supabase: fechada."** Ele sai da conta e desliga a pasta: se ainda faltar um passo do dia que usa a nuvem, refaça o 2.0 e o 2.1. O resto está em `docs/OPERATIONS.md`, seção 1.

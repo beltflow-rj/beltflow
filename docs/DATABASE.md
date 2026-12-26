@@ -822,6 +822,20 @@ Contrato: `docs/sprints/sprint-10d/CONTRACT_10D.md`. Não destrutiva.
   - `find_open_invoices` é `volatile`, porque conta as buscas do professor (`action_rate_limits`, `open_invoice_search`, 120 por hora, por conta). Mais de 10 alunos com o nome: `invoice_search_broad`, sem linha nenhuma.
   - Nenhuma policy mudou. Índice novo `payments_recorder_idx`.
   - pgTAP `75_payment_recorders.sql`; sabotagens S1300 a S1334.
+- **Recado para o aluno (Sprint 20c, `20270101002800`; contrato `docs/sprints/sprint-20/CONTRACT_20B.md`):**
+  - **`student_messages`**: SELECT de dono, admin e professor; escrita só por `send_student_message` e `withdraw_student_message`. O portal lê por `portal_student_messages`. Sem relação com `student_notes`.
+  - **`private.portal_readers(academia, aluno?)`**: todas as contas que veem cada aluno no portal. É a regra de `private.portal_can_see_student`, sem depender de quem chama. **Mudou uma, muda a outra:** o J1 do pgTAP 76 compara.
+  - **`private.patch_function(função, de, para)`**: troca um trecho, que tem de existir uma vez só, no corpo em vigor. Serve para a migration que só acrescenta uma tabela às listas: não desfaz o que outro branch acrescentou, em qualquer ordem de merge. Foi assim que a exportação, as exclusões, `undo_student_import` e as frases do Histórico ganharam as tabelas novas.
+  - pgTAP `76_student_messages.sql`.
+- **Avisos no celular (Sprint 20b, `20270101002900`):**
+  - **Fechadas para a API, sem policy:** `push_devices` (aparelhos), `academy_notice_settings` (o que a academia liga; sem linha, valem os padrões), `notice_preferences` (o que a pessoa desligou), `notices` (o que já saiu) e `notice_turns` (a vez de cada academia).
+  - **`private.notice_candidates(academia, agora, celular?, e-mail?)`** é a regra única de quem recebe o quê. Não há fila guardada: a conta é refeita a cada rodada, e `notices` só impede repetir (única por academia, pessoa, tipo e `ref`).
+  - **`private.claim_academy_notices`** junta os avisos iguais da mesma pessoa num envio. `sending` há mais de 10 minutos vira `unknown`, e não repete.
+  - **Só da chave de serviço:** `claim_notices`, `report_notice` e `stop_notice_emails`.
+  - **Aviso novo:** entra em `private.notice_kinds`, `private.notice_candidates`, numa coluna de `academy_notice_settings`, nas duas travas (`notices_kind`, `notice_preferences_muted`) e em `src/lib/notices/domain.ts`.
+  - `private.live_devices`: o aparelho só vale com a sessão que o ligou (`auth.sessions`).
+  - `private.purge_notices()` roda de madrugada (`supabase/production/07_notices.sql`).
+  - pgTAP `77_notices.sql`; sabotagens S1500 a S1559 (com as do recado); conexões de verdade em `supabase/tests/concurrency/notices.mjs`; ponta a ponta em `scripts/rehearsal/notices-e2e.mjs`.
 - `import_students` roda com `enable_seqscan = off`: num banco sem estatísticas, a varredura inteira passava do corte de 8 s. Quem recriar a função mantém a linha (A5b do teste 61 confere).
 - pgTAP `60_starting_belt_batch.sql` e `61_import_classes_plans.sql`; sabotagens S740 a S799; duas conexões em `supabase/tests/concurrency/starting_belt_batch.mjs`.
 

@@ -106,6 +106,9 @@ Contados no banco (`private.consume_rate_limit`), em janelas fixas. Quem passa d
 | Exportar os dados | 3 por hora por academia |
 | Fale com a BeltFlow | 10 por hora por pessoa |
 | Convidar pessoa (equipe ou portal) | 30 por hora por academia |
+| Ligar um aparelho nos avisos | 30 por hora por pessoa, até 5 aparelhos |
+| Recado para o aluno | 60 por hora por pessoa, 5 por aluno por dia |
+| E-mail de reserva dos avisos | `NOTICE_EMAIL_DAILY_LIMIT` por dia, somando todas as academias (40 se não disser) |
 | Formulário do site público | Sprint 07b (`public_rate_limits`), por IP e por academia |
 | Login, cadastro e recuperação de senha | Limites do próprio Supabase Auth. Os números a pôr no painel estão no passo 3.6 de `docs/CLOUD_RUNBOOK.md` |
 
@@ -115,6 +118,12 @@ Contados no banco (`private.consume_rate_limit`), em janelas fixas. Quem passa d
 
 ## 5. Rotinas agendadas (nuvem, 10b)
 Num arquivo só, `supabase/production/01_schedules.sql` (Sprint 10b), rodado uma vez pelo SQL Editor depois das migrations: anonimização dos interessados antigos e limpeza da quarentena (02:00 de Brasília), rodada noturna dos avisos (03:00) e limpeza dos avisos antigos (03:30). `npm run db:verify-production` confere o arquivo no banco local. Na primeira semana, conferir no painel (Integrations → Cron) que as três rodaram e olhar `alert_settings.last_refresh_error_at`.
+
+**Avisos no celular (Sprint 20b),** em `supabase/production/07_notices.sql`: o envio, a cada 5 minutos, e a limpeza, às 04:00. O que olhar:
+- **Rodou?** Painel → Integrations → Cron. A resposta da rota fica 6 horas em `net._http_response` (a consulta está no fim do arquivo). `401`: o segredo do Vault não é o da Vercel. `off`: faltam as chaves de envio na Vercel. `503`: chave de serviço ou banco.
+- **O que saiu ontem,** sem ver pessoa nenhuma: `select kind, channel, status, count(*) from public.notices where claimed_at > now() - interval '1 day' group by 1, 2, 3 order by 1, 2, 3;`. Muito `unknown` ou `failed` pede ver o log da Vercel (`notices:`).
+- **"Não recebi":** a pessoa ligou os avisos e continua com a conta aberta naquele aparelho? O aviso está ligado na academia e para ela? Foi entre 9h e 19h30? No iPhone, o aplicativo tem de estar na tela inicial.
+- **Parar tudo:** `select cron.unschedule('beltflow-send-notices');`. O resto do app continua. Para voltar, rode o arquivo de novo.
 
 ## 6. Se uma chave vazar
 Vale para a chave secreta do Supabase (`sb_secret_...`), a senha do banco, o segredo do IP (`LEAD_IP_HMAC_SECRET`), a chave interna do Next (`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`) e a chave do Resend. Trocar é sempre mais barato que investigar se alguém usou. **Conta como vazada** também a chave de produção que ficou num arquivo da pasta do projeto ou do OneDrive: as IAs podem ter lido, e o OneDrive guarda cópia na internet.
@@ -133,6 +142,7 @@ Vale para a chave secreta do Supabase (`sb_secret_...`), a senha do banco, o seg
 3. **Segredo do IP:** gerar outro (o comando está no `docs/CLOUD_RUNBOOK.md`, seção 1), trocar na Vercel e publicar. Dois efeitos: os contadores por IP do formulário do site voltam a zero (o da academia continua), e o pedido de quem estava com a página do site aberta desde antes da troca (até 24 horas) **se perde**: a pessoa vê a tela de sucesso e nada é gravado. Troque num horário de pouco movimento.
 4. **Chave interna do Next:** gerar outra em base64 (o comando está no `docs/CLOUD_RUNBOOK.md`, seção 1), trocar na Vercel e publicar. Quem estava com a página aberta precisa recarregar.
 5. **Chave do Resend:** criar outra no painel do Resend, trocar em Authentication → SMTP do Supabase, apagar a antiga e pedir uma senha nova para testar.
+5b. **Chaves dos avisos** (`docs/CLOUD_RUNBOOK.md`, 6b): o `NOTICE_DISPATCH_SECRET` se troca na Vercel e no `07_notices.sql`, juntos; quem o tem só consegue adiantar um envio. O `NOTICE_LINK_SECRET`, na Vercel; os links de e-mails antigos param de funcionar. O par VAPID, só se vazar mesmo: **desliga todos os aparelhos**, e cada pessoa tem de ligar de novo. Se trocar, apague os aparelhos: `delete from public.push_devices;`. A `RESEND_API_KEY` dos avisos é outra chave, só de envio: troque no Resend e na Vercel.
 6. **Depois da troca:** olhar os logs do Auth no Supabase (contas criadas, links gerados) no período em que a chave ficou exposta. Com a chave secreta, alguém pode ter gerado link de acesso para qualquer conta: se houver sinal disso, encerrar as sessões e avisar a academia. O prazo de aviso está no termo com a academia.
 7. **Anotar aqui:** data, qual chave, como vazou e o que foi feito. Nunca o valor da chave.
 8. **Se a chave entrou num commit:** apagar no commit seguinte não resolve. Depois de trocar a chave no painel, registre o achado em `RESOLVED` (`scripts/lib/secret-rules.mjs`), com a data da troca. Sem isso o CI continua vermelho, porque o commit segue no histórico.

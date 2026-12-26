@@ -973,3 +973,24 @@ Pedido do fundador em 26/12/2026: "dono, financeiro e também os professores que
 | PC3 | Se a data andar, 08/02 fica de fora: de 01/02 vai para 15/02 | É a semana do Carnaval |
 | PC4 | Entre a subida e a primeira aula só entram textos do advogado e correções | Novidade nesses dias não teria tempo de teste |
 | PC5 | O pedido ao advogado vai em duas partes: até 07/01, o que trava o primeiro aluno; até 15/01, os textos do portal | São 8 dias úteis com o Ano-Novo no meio, e o portal pode abrir depois |
+
+## Avisos no celular e recado para o aluno (26/12/2026, Sprints 20b e 20c)
+Tomadas ao construir o banco e o envio, sem o fundador; **a confirmar**. Contrato: `docs/sprints/sprint-20/CONTRACT_20B.md`. Mudam a D-S8-4 (nenhuma mensagem sai sem a pessoa apertar enviar) só para estes avisos, e a PG4 só para a lista de quem atrasou, como ele pediu. O WhatsApp continua com um toque.
+
+| # | Decisão | Por quê |
+|---|---|---|
+| A20 | O aviso de atraso para o **aluno**, quando a academia liga, sai do 3º ao 7º dia, e uma vez por mensalidade | Quem dá baixa é avisado no 1º dia e tem dois para registrar. Evita cobrar quem já pagou |
+| A21 | O aviso de quem atrasou conta só os **atrasos novos**, no máximo um por dia. Dívida com mais de 7 dias não avisa de novo | A mesma conta todo dia viraria ruído, e a pessoa desligaria. A lista mostra todos |
+| A22 | Os avisos saem até **19h30**, e o que não chegou até as 20h é descartado | Sem isso, um celular religado de madrugada apitaria. **Custo:** quem ficou sem internet o dia todo só vê no aplicativo |
+| A23 | Aceito em um dos aparelhos da pessoa, não tenta de novo nos outros. Sem resposta do serviço, também não | Entre faltar num aparelho e chegar em dobro, melhor faltar |
+| A24 | O aparelho vale enquanto existir a sessão que o ligou | Sair da conta, trocar a senha ou encerrar a sessão desliga, mesmo se o celular não avisar. Ao entrar de novo, a pessoa liga outra vez |
+| A25 | Até 5 aparelhos por pessoa em cada academia. O sexto toma o lugar do mais antigo | Limite sem mensagem de erro para quem troca de celular |
+| A26 | Cifra e assinatura feitas com o crypto do Node, **sem biblioteca** | São cerca de 150 linhas, conferidas byte a byte com o exemplo da norma. A `web-push` (MPL-2.0) faria o mesmo com cinco dependências a mais para vigiar |
+| A27 | Quem chama o envio é o **pg_cron com pg_net**, a cada 5 minutos, e não a Vercel | No plano gratuito a Vercel só roda uma vez por dia, e nas prévias não roda. O do Supabase vale nos dois planos |
+| A28 | E-mail de reserva: **40 por dia**, no e-mail confirmado da conta | Os 100 do Resend gratuito são também os do cadastro e da senha. Com o Resend Pro, é só mudar o número |
+| A29 | "Parar de receber" abre uma página com um botão. O botão do próprio programa de e-mail desliga direto | Antivírus abrem os links sozinhos, e desligariam por engano |
+| A30 | Recado para o aluno: até 500 letras, 5 por aluno por dia, com o **nome de quem escreveu** | É pessoal, e a família precisa saber quem falou. No Mural o autor continua sem aparecer |
+| A31 | O professor retira só o recado que ele mesmo escreveu; dono e administrador, qualquer um | Um não apaga o que o outro disse |
+| A32 | Sem ninguém no portal para ler, o recado não é aceito | Dizer "enviado" sem ninguém ler seria pior |
+| A33 | O registro dos avisos sai em 60 dias, sem o texto e sem o endereço do aparelho | Serve para não repetir e para investigar uma reclamação |
+| A34 | O administrador configura os avisos, mas não recebe o de atraso nem chama a lista | Ele não dá baixa (PG10) e já lê o Financeiro |

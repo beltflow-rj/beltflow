@@ -283,6 +283,18 @@ Nenhum achado alto ou médio. Corrigidos: o nome de um ex-integrante da equipe B
 - **Contra desvio:** a data é só de hoje ou ontem, ele não dá baixa na própria mensalidade nem na de filho dele, não estorna, e o pagamento sai no nome dele. O que o sistema não vê é dinheiro recebido e não registrado: a família confere no portal.
 - **Um professor não vê o que o outro recebeu,** nem pelo número do envio, nem pelo recibo.
 
+## Controles implementados (Sprints 20b e 20c — avisos no celular e recado para o aluno)
+- **Endereço do aparelho:** ninguém o lê pela API, nem o dono, nem a chave de serviço pela tabela. Só `claim_notices` o entrega, na hora de enviar. Fica fora do Histórico, da exportação e do log.
+- **O servidor não chama endereço qualquer (SSRF):** só Apple, Google, Mozilla e Microsoft, por HTTPS, sem porta nem usuário no endereço. A lista está na trava da tabela e no envio, e um teste compara as duas. Redirecionamento não é seguido.
+- **Tela bloqueada:** nunca nome de pessoa, valor nem o texto do recado. O título é o nome da academia. A mensagem vai cifrada até o aparelho (RFC 8291): a Apple e o Google não a leem.
+- **Quem recebe** é decidido no banco, na hora: pagou, saiu, perdeu o vínculo, desligou ou academia suspensa, não recebe. A regra de quem lê por um aluno é a do portal, e o pgTAP 76 compara as duas conta por conta.
+- **Não repete:** uma chave única por pessoa e fato, trava por academia e nenhuma nova tentativa quando o serviço não responde (`supabase/tests/concurrency/notices.mjs`).
+- **Disparo:** `POST /notices/dispatch`, só com o segredo, comparado em tempo constante. Sem o segredo no servidor, ninguém entra. Não recebe dado nenhum e responde só com números. No Supabase o segredo fica no Vault. **Aceito:** enquanto o pedido espera para sair, o pg_net o guarda por instantes numa tabela interna que a API não alcança.
+- **Chave de serviço:** agora em dois arquivos (`src/lib/public/lead-intake.ts` e `src/lib/notices/gateway.ts`), e com três portas a mais. Uma chave vazada consegue pedir os envios da hora, com o endereço dos aparelhos e o e-mail de quem receberia. Continua sem ler nenhuma tabela.
+- **"Parar de receber":** link assinado (HMAC), que só desliga. Quem o recebe encaminhado consegue desligar os e-mails daquela pessoa, e nada mais.
+- **Lista de quem atrasou:** o professor sem a marca, o administrador e outra academia são recusados. Sem totais, plano nem desconto, e as tabelas continuam fechadas ao professor. **Aceito, a pedido do fundador:** o professor liberado vê todos os atrasados, e não mais um aluno por vez.
+- **Recado para o aluno:** o financeiro não lê; não há edição; retirar fica no Histórico. Nenhuma função do recado lê `student_notes`.
+
 ## Riscos e pendências de segurança
 - **Repositório público (D11):** nunca commitar segredos, dados reais ou e-mails reais. Tornar privado antes do piloto. Num repositório privado de conta pessoal o "Secret scanning" do GitHub não existe: quem procura segredo é um passo do CI, que só avisa **depois** do push. Por isso, **chave que entrou num commit tem de ser trocada**, mesmo que o commit seguinte a apague (`docs/OPERATIONS.md`, "Se uma chave vazar").
 - CSP: definida na Sprint 10a (ver "Controles implementados (Sprint 10a)"). Pendente para a produção: confirmar no Supabase de produção a origem do Storage em `img-src` (vem de `NEXT_PUBLIC_SUPABASE_URL`) e conferir o cabeçalho na Vercel no primeiro deploy.
