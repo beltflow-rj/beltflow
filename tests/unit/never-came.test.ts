@@ -59,6 +59,12 @@ vi.mock("@/lib/data/actions", () => ({
   refreshAlerts: async () => null,
   refreshGraduationAlerts: async () => null,
   listAlerts: async () => db.alerts,
+  alertCounts: async () => {
+    const open = db.alerts as { kind: string; status: string }[];
+    const of = (ready: boolean) =>
+      open.filter((a) => a.status === "open" && (a.kind === "graduation_ready") === ready).length;
+    return { byKind: { graduation_ready: of(true) }, total: open.length, pressing: of(false) };
+  },
   getMessageTemplates: async () => ({}),
   hasInstructorProfile: async () => true,
 }));
@@ -298,7 +304,7 @@ describe("a tela, para dono e administrador", () => {
     db.rows = [student(1), student(2)];
     const markup = await html();
     const text = seen(markup);
-    expect(text).toContain("1 aviso pedindo ação. Os mais antigos primeiro.");
+    expect(text).toContain("1 aviso pede ação. Os mais antigos primeiro.");
     expect(text).toContain("Todos 1 ");
     expect(text.indexOf("Ana (fictícia)")).toBeLessThan(text.indexOf(EXPLANATION));
     const section = markup.slice(markup.indexOf('aria-labelledby="ainda-nao-vieram"'));

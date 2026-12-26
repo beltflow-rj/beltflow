@@ -147,6 +147,7 @@ test("prontos para avaliação: uma linha em Ações, fora do destaque, e somem 
   await page.goto(`/app/${a.slug}/actions`);
   const main = page.locator("main");
   await expect(main).toContainText(`${TEXT} A avaliação é do mestre.`);
+  await expect(main).toContainText("3 alunos prontos para avaliação.");
   await expect(main).not.toContainText(`Mônica ${id}`);
   await expectTapTarget(main.getByRole("link", { name: "Ver em Graduações" }));
   await expectNoHorizontalScroll(page);
