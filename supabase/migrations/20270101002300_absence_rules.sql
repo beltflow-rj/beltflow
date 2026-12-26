@@ -138,7 +138,7 @@ begin
     -- from_status nulo e fica de fora. A chave leva essa data (to_char, sem depender do DateStyle). O aviso só abre para quem perdeu aula (m.missed), mas a condição continua na
     -- lista sem isso: o que já está aberto não fecha e continua subindo de nível.
     -- Sprint 19b: a ausência combinada também é referência (o prazo começa do último dia fora; enquanto ela vale, a
-    -- conta é zero ou menos, e o aviso não nasce), e o dia em que todas as turmas dele estavam sem aula não conta. Quantos
+    -- conta é zero ou menos, e o aviso não nasce; o treino depois do dia em que ela foi combinada acaba com ela), e o dia em que todas as turmas dele estavam sem aula não conta. Quantos
     -- foram vai em details.no_class_days: a tela mostra os dias corridos (days) e pode descontar estes.
     v_cond := v_cond || array(
       with ref as materialized (
@@ -159,7 +159,8 @@ begin
               and (e.changed_at at time zone v_tz)::date <= p_today),
             case when (s.unarchived_at at time zone v_tz)::date <= p_today
                  then (s.unarchived_at at time zone v_tz)::date end,
-            (select pa.away_until from public.student_planned_absences pa where pa.student_id = s.id)) as ref_on
+            (select pa.away_until from public.student_planned_absences pa
+             where pa.student_id = s.id and (pa.updated_at at time zone v_tz)::date >= lp.last_on)) as ref_on
         ) r
         where s.academy_id = p_academy_id and s.status = 'active' and s.archived_at is null
           and p_today - r.ref_on >= v_s.absence_short_days
@@ -428,6 +429,7 @@ begin
             v_evidence := jsonb_build_object('type', 'unarchived', 'id', v_student.id, 'unarchived_at', v_student.unarchived_at);
           elsif exists (select 1 from public.student_planned_absences pa
                         where pa.student_id = v_student.id
+                          and (pa.updated_at at time zone v_tz)::date >= (v_alert.details ->> 'last_present_on')::date
                           and pa.away_until > coalesce(v_alert.details ->> 'since', v_alert.details ->> 'last_present_on')::date) then
             -- Combinou a ausência depois do começo do episódio: enquanto ela vale não há aviso, e o próximo conta da volta.
             v_reason := 'planned_absence';

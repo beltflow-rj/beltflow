@@ -1,4 +1,4 @@
-// Sprint 19b: dias sem aula, ausência combinada e os avisos (20270101002200 e 20270101002300, S1213 a S1235, S1239 a S1255 e S1285 a S1289).
+// Sprint 19b: dias sem aula, ausência combinada e os avisos (20270101002200 e 20270101002300, S1213 a S1235, S1239 a S1255 e S1285 a S1289 e S1340 a S1347).
 import { replaceInFunction } from "../lib/sabotage.mjs";
 
 export const sprint = "19b-dias";
@@ -17,6 +17,8 @@ const inClear = inside("public.clear_planned_absence(uuid)");
 const inNever = inside("public.never_came_students(uuid)");
 const inClass = inside("private.class_off_on(uuid, uuid, date)");
 const inDays = inside("private.students_off_dates(uuid, uuid[], date[], date)");
+const inBack = inside("private.planned_absence_back(public.student_planned_absences, date)");
+const inOn = inside("public.planned_absences_on(uuid, date, uuid)");
 const inCore = inside("private.refresh_alerts_core(uuid, date, timestamptz, boolean, boolean)");
 
 export const sabotages = [
@@ -156,8 +158,8 @@ export const sabotages = [
   inCore(
     "S1246",
     "a ausência combinada não segura o aviso",
-    "(select pa.away_until from public.student_planned_absences pa where pa.student_id = s.id)",
-    "null::date",
+    "select pa.away_until from public.student_planned_absences pa",
+    "select null::date from public.student_planned_absences pa",
   ),
   inCore(
     "S1247",
@@ -208,6 +210,40 @@ export const sabotages = [
       "else new.academy_id end and s.last_refreshed_at is not null;",
     ),
   ],
+  // Quem voltou antes do combinado.
+  inCore(
+    "S1340",
+    "a ausência segura o aviso de quem já voltou",
+    "and (pa.updated_at at time zone v_tz)::date >= lp.last_on",
+    "",
+  ),
+  inCore(
+    "S1341",
+    "a ausência que acabou fecha o aviso de quem sumiu de novo",
+    "and (pa.updated_at at time zone v_tz)::date >= (v_alert.details ->> 'last_present_on')::date",
+    "",
+  ),
+  inBack("S1342", "falta é volta", "and a.status = 'present'", ""),
+  inBack(
+    "S1343",
+    "o treino do dia em que combinou já é volta",
+    "cs.session_date > (p_absence",
+    "cs.session_date >= (p_absence",
+  ),
+  inBack("S1344", "o treino de depois do dia pedido conta", "and cs.session_date <= p_until", ""),
+  inBack("S1345", "presença em aula cancelada é volta", "and cs.status <> 'cancelled'", ""),
+  inSet(
+    "S1346",
+    "voltou e combina a mesma data: não vale",
+    "or private.planned_absence_back(pa, v_today) is not null",
+    "",
+  ),
+  inOn(
+    "S1347",
+    "o financeiro lê quem está fora",
+    TEAM,
+    "array['owner', 'admin', 'instructor', 'financial']",
+  ),
   // "Ainda não vieram".
   inNever("S1253", "os dias sem aula contam para quem nunca veio", "- coalesce(o.days, 0)", ""),
   inNever(

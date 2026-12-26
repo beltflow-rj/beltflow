@@ -4,7 +4,7 @@
 --   combinada; E. o prazo dos avisos; F. dias registrados depois; G. ausência combinada e os avisos; H. "Ainda não
 --   vieram"; I. o fuso da academia; J. Histórico; K. academia suspensa.
 begin;
-select plan(134);
+select plan(150);
 
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'dias.dono@beltflow.test');
 select tests.create_user('22222222-2222-4222-8222-222222222222', 'dias.dono.b@beltflow.test');
@@ -58,7 +58,7 @@ from unnest(array['public.no_class_periods', 'public.no_class_period_classes', '
 select ok(has_function_privilege('authenticated', f, 'execute') and not has_function_privilege('anon', f, 'execute')
           and not has_function_privilege('service_role', f, 'execute'), 'A2: só quem entrou executa ' || split_part(f, '(', 1))
 from unnest(array['public.add_no_class_days(uuid, date, date, uuid[], text)', 'public.remove_no_class_days(uuid, uuid)',
-  'public.set_planned_absence(uuid, date)', 'public.clear_planned_absence(uuid)', 'public.never_came_students(uuid)']) f;
+  'public.set_planned_absence(uuid, date)', 'public.clear_planned_absence(uuid)', 'public.never_came_students(uuid)', 'public.planned_absences_on(uuid, date, uuid)']) f;
 select ok(not has_function_privilege('authenticated', f, 'execute') and not has_function_privilege('anon', f, 'execute'),
   'A3: ninguém da API executa ' || split_part(f, '(', 1))
 from unnest(array['private.class_off_on(uuid, uuid, date)', 'private.students_off_dates(uuid, uuid[], date[], date)',
@@ -153,6 +153,47 @@ select throws_ok($$ insert into public.no_class_period_classes (academy_id, peri
   '23503', null, 'C15: a chave também recusa turma de outra academia');
 select throws_ok($$ insert into public.student_planned_absences (academy_id, student_id, away_until) values (pg_temp.a(), pg_temp.student(6), pg_temp.today()) $$,
   '23503', null, 'C16: e aluno de outra academia');
+
+-- D2. Quem está fora hoje, para a tela ---------------------------------------------------------------------
+select pg_temp.as_user('3');
+select public.set_planned_absence(pg_temp.student(2), pg_temp.today() + 9);
+reset role;
+create function pg_temp.away(p_on integer) returns text language plpgsql as $$
+declare v text;
+begin
+  perform pg_temp.as_user('3');
+  select coalesce(string_agg(s.full_name || ' ' || (x.away_until - pg_temp.today()) || coalesce(' voltou ' || (x.returned_on - pg_temp.today()), ''), ', ' order by s.full_name), 'ninguém')
+    into v from public.planned_absences_on(pg_temp.a(), pg_temp.today() + p_on) x join public.students s on s.id = x.student_id;
+  perform set_config('role', 'postgres', true);
+  return v;
+end $$;
+select is(pg_temp.away(0), 'Duas Turmas 9, Experimental 3', 'D10: quem está fora hoje e até quando');
+insert into public.class_sessions (id, academy_id, class_id, session_date, starts_at, duration_minutes)
+values ('5e000000-0000-4000-8000-000000000099', pg_temp.a(), pg_temp.class(1), pg_temp.today() + 2, now() + interval '2 days', 60);
+insert into public.attendance (academy_id, session_id, student_id, status) values (pg_temp.a(), '5e000000-0000-4000-8000-000000000099', pg_temp.student(2), 'present');
+select is(pg_temp.away(2) || ' | ' || pg_temp.away(1), 'Duas Turmas 9 voltou 2, Experimental 3 | Duas Turmas 9, Experimental 3', 'D11: marcada a presença, diz o dia em que voltou; na véspera, ainda estava fora');
+update public.attendance set status = 'absent' where session_id = '5e000000-0000-4000-8000-000000000099';
+select is(pg_temp.away(2), 'Duas Turmas 9, Experimental 3', 'D12: desmarcada a presença, volta a valer');
+update public.attendance set status = 'present' where session_id = '5e000000-0000-4000-8000-000000000099';
+update public.class_sessions set status = 'cancelled', cancel_reason = 'Feriado', cancelled_at = now() where id = '5e000000-0000-4000-8000-000000000099';
+select is(pg_temp.away(2), 'Duas Turmas 9, Experimental 3', 'D12b: aula cancelada não é volta');
+update public.class_sessions set status = 'open', cancel_reason = null, cancelled_at = null where id = '5e000000-0000-4000-8000-000000000099';
+update public.student_planned_absences set updated_at = now() + interval '2 days' where student_id = pg_temp.student(2);
+select is(pg_temp.away(2), 'Duas Turmas 9, Experimental 3', 'D13: combinou de novo no dia do treino: vale a nova');
+update public.student_planned_absences set updated_at = now() - interval '3 days' where student_id = pg_temp.student(2);
+update public.class_sessions set session_date = pg_temp.today() - 1, starts_at = now() - interval '1 day' where id = '5e000000-0000-4000-8000-000000000099';
+select pg_temp.as_user('3');
+select public.set_planned_absence(pg_temp.student(2), pg_temp.today() + 9);
+reset role;
+select is(pg_temp.away(0), 'Duas Turmas 9, Experimental 3', 'D14: voltou, treinou e combina a mesma data de novo: passa a valer');
+select is(pg_temp.away(4), 'Duas Turmas 9', 'D15: passada a data, sai');
+delete from public.class_sessions where id = '5e000000-0000-4000-8000-000000000099';
+delete from public.student_planned_absences where student_id = pg_temp.student(2);
+select pg_temp.as_user('6');
+select throws_ok($$ select * from public.planned_absences_on(pg_temp.a(), pg_temp.today()) $$, 'P0001', 'forbidden', 'D16: o financeiro não lê');
+select pg_temp.as_user('2');
+select throws_ok($$ select * from public.planned_absences_on(pg_temp.a(), pg_temp.today()) $$, 'P0001', 'forbidden', 'D17: nem o dono da B');
+reset role;
 
 -- D. Ausência combinada --------------------------------------------------------------------------
 select pg_temp.as_user('3');
@@ -279,6 +320,30 @@ update public.student_planned_absences set away_until = '2026-04-30';
 select is(pg_temp.run('2026-03-28'), 'curto expired planned_absence, longo open, longo open', 'G5: combinada uma data maior, o aviso fecha com o motivo');
 delete from public.student_planned_absences;
 select is(pg_temp.fresh('2026-03-20'), 'curto open, curto open, curto open', 'G6: sem o combinado, o prazo volta a ser o da última presença');
+-- Voltou antes do combinado e sumiu de novo: a presença depois do dia em que se combinou acaba com a ausência.
+insert into public.student_planned_absences (academy_id, student_id, away_until, created_at, updated_at)
+values (pg_temp.a(), pg_temp.student(1), '2026-04-30', '2026-03-05 12:00-03', '2026-03-05 12:00-03');
+select is(pg_temp.fresh('2026-03-20'), 'curto open, curto open, curto open', 'G16: combinou em 05/03, treinou em 10/03 e sumiu: o aviso nasce, contado do treino');
+select is(pg_temp.run('2026-03-28'), 'longo open, longo open, longo open', 'G17: e não fecha pela ausência que já acabou');
+update public.alert_settings set absence_short_days = 60, absence_long_days = 90 where academy_id = pg_temp.a();
+select is(split_part(pg_temp.run('2026-03-28'), ',', 1), 'longo open', 'G17b: nem quando o prazo aumenta');
+update public.alert_settings set absence_short_days = 7, absence_long_days = 15 where academy_id = pg_temp.a();
+update public.student_planned_absences set updated_at = '2026-03-10 23:30-03';
+select is(pg_temp.fresh('2026-03-20'), 'nada, curto open, curto open', 'G18: combinou no próprio dia do treino: vale');
+update public.student_planned_absences set updated_at = '2026-03-10 02:30Z';
+select is(pg_temp.fresh('2026-03-20'), 'curto open, curto open, curto open', 'G19: o dia é o da academia: 02:30 em Londres ainda é a véspera aqui');
+update public.class_sessions set status = 'cancelled', cancel_reason = 'Feriado', cancelled_at = now() where session_date = '2026-03-10' and class_id = pg_temp.class(1);
+insert into public.attendance (academy_id, session_id, student_id, status)
+select cs.academy_id, cs.id, pg_temp.student(1), 'present' from public.class_sessions cs where cs.session_date = '2026-03-10' and cs.class_id = pg_temp.class(2);
+update public.student_planned_absences set updated_at = '2026-03-10 12:00-03';
+insert into public.attendance (academy_id, session_id, student_id, status)
+select cs.academy_id, cs.id, pg_temp.student(1), 'excused' from public.class_sessions cs where cs.session_date = '2026-03-17' and cs.class_id = pg_temp.class(1);
+select is(split_part(pg_temp.fresh('2026-03-20'), ',', 1), 'nada', 'G20: justificada não é volta');
+delete from public.attendance where status = 'excused' and academy_id = pg_temp.a();
+delete from public.attendance a using public.class_sessions cs where cs.id = a.session_id and cs.session_date = '2026-03-10' and cs.class_id = pg_temp.class(2);
+update public.class_sessions set status = 'closed', cancel_reason = null, cancelled_at = null where session_date = '2026-03-10' and class_id = pg_temp.class(1);
+delete from public.student_planned_absences;
+select pg_temp.fresh('2026-03-20');
 -- Pela função, o aviso fecha na hora, também o silenciado; tirar devolve.
 update public.alerts set status = 'snoozed', snoozed_until = pg_temp.today() + 5 where student_id = pg_temp.student(2);
 update public.alert_settings set last_refreshed_at = now() where academy_id = pg_temp.a();

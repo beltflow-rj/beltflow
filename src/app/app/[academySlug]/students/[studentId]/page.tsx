@@ -66,7 +66,7 @@ import {
   listEnrollableClasses,
   listStudentEnrollments,
 } from "@/lib/data/classes";
-import { listPlannedAbsences } from "@/lib/data/days";
+import { getPlannedAbsence } from "@/lib/data/days";
 import { getStudentFinance, listPlans } from "@/lib/data/finance";
 import { STOP_PARAM } from "@/lib/finance/paths";
 import {
@@ -325,7 +325,7 @@ export default async function StudentPage({
     can.managePlannedAbsence(role)
       ? loadSection(
           getAcademySettings(academy.id).then(({ timezone }) =>
-            listPlannedAbsences(academy.id, todayIn(timezone), [id.data]),
+            getPlannedAbsence(academy.id, id.data, todayIn(timezone)),
           ),
         )
       : null,
@@ -339,7 +339,10 @@ export default async function StudentPage({
     planned !== null &&
     !student.archived &&
     (ELIGIBLE_STUDENT_STATUSES as readonly StudentStatus[]).includes(student.status);
-  const awayUntil = canPlanAbsence && planned.ok ? (planned.value.get(student.id) ?? null) : null;
+  const absence = canPlanAbsence && planned.ok ? planned.value : null;
+  // Quem treinou depois de combinar já voltou: a ausência acabou, e a ficha diz quando.
+  const returnedOn = absence?.returnedOn ?? null;
+  const awayUntil = returnedOn ? null : (absence?.awayUntil ?? null);
   // Aviso de sumiço com aula da turma sem chamada: o cartão diz. Sem aviso de sumiço, nada é lido.
   const missedRolls = await loadSection(
     missedRollsOfAlerts(academy.id, (alerts.ok && alerts.value?.[0]) || [], today, { role }),
@@ -910,6 +913,7 @@ export default async function StudentPage({
                 <PlannedAbsencePanel
                   who={student.fullName}
                   awayUntil={awayUntil}
+                  returnedOn={returnedOn}
                   today={today}
                   save={setPlannedAbsenceAction.bind(null, academy.slug, student.id)}
                   clear={clearPlannedAbsenceAction.bind(null, academy.slug, student.id)}

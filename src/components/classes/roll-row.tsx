@@ -180,7 +180,8 @@ function RowBadges({ row, awayUntil }: { row: RollRow; awayUntil: string | null 
       {leftover && !row.archived && row.studentStatus ? (
         <StudentStatusBadge status={row.studentStatus} />
       ) : null}
-      {awayUntil ? <PlannedAbsenceBadge awayUntil={awayUntil} /> : null}
+      {/* Marcado presente, ele voltou. */}
+      {awayUntil && row.shown !== "present" ? <PlannedAbsenceBadge awayUntil={awayUntil} /> : null}
     </>
   );
 }

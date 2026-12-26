@@ -55,6 +55,7 @@ create table public.student_planned_absences (
   away_until  date not null,
   created_by  uuid references public.profiles (id) on delete set null,
   created_at  timestamptz not null default now(),
+  -- Quando foi combinada, ou trocada: o treino depois desse dia acaba com ela.
   updated_at  timestamptz not null default now(),
   constraint student_planned_absences_student_key unique (academy_id, student_id),
   foreign key (academy_id, student_id) references public.students (academy_id, id) on delete cascade
@@ -64,7 +65,8 @@ comment on table public.student_planned_absences is
   'set_planned_absence e clear_planned_absence. Sem campo de texto, de propósito: ninguém escreve saúde aqui.';
 create index student_planned_absences_student_idx on public.student_planned_absences (student_id);
 
-create trigger student_planned_absences_updated_at before update on public.student_planned_absences
+-- Só com a data: a conta apagada de quem registrou (created_by nulo) não é uma combinação nova.
+create trigger student_planned_absences_updated_at before update of away_until on public.student_planned_absences
   for each row execute function private.set_updated_at();
 create trigger no_class_periods_audit after insert or update or delete on public.no_class_periods
   for each row execute function private.audit_row();
@@ -180,7 +182,22 @@ $$;
 -- -----------------------------------------------------------------------------
 -- Escrita: ausência combinada
 -- -----------------------------------------------------------------------------
--- Com uma já registrada, troca a data. Não muda situação, turma, falta nem cobrança. O aviso de sumiço aberto fecha
+-- O primeiro treino depois do dia em que a ausência foi combinada, até p_until: o aluno voltou, e ela acabou. Nada é
+-- apagado: corrigida a presença, a ausência volta a valer.
+create function private.planned_absence_back(p_absence public.student_planned_absences, p_until date)
+returns date
+language sql stable security definer set search_path = ''
+as $$
+  select min(cs.session_date) from public.attendance a
+  join public.class_sessions cs on cs.id = a.session_id
+  where a.student_id = p_absence.student_id and a.academy_id = p_absence.academy_id and a.status = 'present'
+    and cs.status <> 'cancelled' and cs.session_date <= p_until
+    and cs.session_date > (p_absence.updated_at at time zone private.academy_timezone(p_absence.academy_id))::date;
+$$;
+revoke all on function private.planned_absence_back(public.student_planned_absences, date) from public, anon, authenticated, service_role;
+
+-- Com uma já registrada, troca a data. A mesma data de novo só grava se ele já tinha voltado: é outra combinação. Não
+-- muda situação, turma, falta nem cobrança. O aviso de sumiço aberto fecha
 -- aqui mesmo: quem avisou não aparece mais como sumido na página seguinte.
 create function public.set_planned_absence(p_student_id uuid, p_away_until date)
 returns void
@@ -211,7 +228,7 @@ begin
   values (v_s.academy_id, v_s.id, p_away_until, (select auth.uid()))
   on conflict (academy_id, student_id) do update
     set away_until = excluded.away_until, created_by = excluded.created_by
-    where pa.away_until <> excluded.away_until
+    where pa.away_until <> excluded.away_until or private.planned_absence_back(pa, v_today) is not null
   returning pa.id into v_id;
   if v_id is null then return; end if;
 

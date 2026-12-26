@@ -360,6 +360,35 @@ test.describe("ausência combinada", () => {
     await expect(section).toContainText("Ausência combinada tirada.");
     await expect(section).toContainText("Avisou que vai viajar");
 
+    // Combinou há três dias e veio hoje, antes da data: a turma e a chamada tiram o selo, e a ficha diz que voltou.
+    ok(
+      await academy.owner
+        .rpc("set_planned_absence", { p_student_id: bruno, p_away_until: addDaysIso(TODAY, 5) })
+        .then(({ error }) => ({ data: true, error })),
+    );
+    psql(
+      `update public.student_planned_absences set updated_at = now() - interval '3 days' where student_id = '${bruno}'`,
+    );
+    await page.goto(`/app/${academy.slug}/attendance/${await openRoll(academy.owner, grid, 0)}`);
+    const roll = page.getByRole("main");
+    await expect(roll).toContainText("Ausência combinada até");
+    const present = page.getByRole("button", { name: "Presente", exact: true });
+    await waitForHydration(present);
+    await present.click();
+    await expect(present).toHaveAttribute("aria-pressed", "true");
+    await expect(roll).not.toContainText("Ausência combinada até");
+    await expect(async () => {
+      await page.goto(`/app/${academy.slug}/classes/${grid.id}`);
+      await expect(page.getByRole("main")).toContainText("Bruno Viajante", { timeout: 2_000 });
+      await expect(page.getByRole("main")).not.toContainText("Ausência combinada até", {
+        timeout: 500,
+      });
+    }).toPass();
+    await page.goto(url.student(academy.slug, bruno));
+    await expect(section).toContainText(`Voltou em ${br(TODAY)}, antes da data combinada`);
+    await expect(page.getByRole("main")).not.toContainText("Ausência combinada até");
+    await look(page, "ficha-voltou");
+
     // O financeiro não vê, nem no que o servidor manda.
     ok(
       await academy.owner

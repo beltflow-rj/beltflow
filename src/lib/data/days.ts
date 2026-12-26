@@ -126,33 +126,47 @@ export async function noClassGrid(
   };
 }
 
+async function plannedAbsences(academyId: string, on: string, studentId?: string) {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("planned_absences_on", {
+    p_academy_id: academyId,
+    p_on: on,
+    p_student_id: studentId,
+  });
+  if (error) throw new Error(ABSENCES_ERROR);
+  return data.map((r) => ({
+    studentId: r.student_id,
+    awayUntil: r.away_until,
+    returnedOn: r.returned_on ?? null,
+  }));
+}
+
 /**
- * Até quando cada aluno está fora por ausência combinada, valendo em `on` (o hoje da academia, ou o dia da aula).
- * `studentIds`: só esses. Quem chama confere can.managePlannedAbsence.
+ * Até quando cada aluno está fora por ausência combinada, valendo em `on` (o hoje da academia, ou o dia da aula). Quem
+ * treinou depois do dia em que combinou já voltou, e não vem. `studentIds`: só esses. Quem chama confere
+ * can.managePlannedAbsence.
  */
 export async function listPlannedAbsences(
   academyId: string,
   on: string,
-  studentIds?: readonly string[],
+  studentIds: readonly string[],
 ): Promise<Map<string, string>> {
-  if (studentIds?.length === 0) return new Map();
-  const supabase = await createClient();
-  const rows = await fetchAllRows((first, last) => {
-    const query = supabase
-      .from("student_planned_absences")
-      .select("student_id, away_until", { count: "exact" })
-      .eq("academy_id", academyId)
-      .gte("away_until", on);
-    return (studentIds?.length === 1 ? query.eq("student_id", studentIds[0]!) : query)
-      .order("student_id")
-      .range(first, last);
-  }, ABSENCES_ERROR);
-  const wanted = studentIds && new Set(studentIds);
+  if (studentIds.length === 0) return new Map();
+  const wanted = new Set(studentIds);
   return new Map(
-    rows.flatMap((r) =>
-      !wanted || wanted.has(r.student_id) ? [[r.student_id, r.away_until] as const] : [],
+    (await plannedAbsences(academyId, on)).flatMap((r) =>
+      wanted.has(r.studentId) && r.returnedOn === null ? [[r.studentId, r.awayUntil] as const] : [],
     ),
   );
+}
+
+/** A ausência combinada de um aluno, também a que acabou porque ele voltou antes: `returnedOn` é o dia desse treino. */
+export async function getPlannedAbsence(
+  academyId: string,
+  studentId: string,
+  on: string,
+): Promise<{ awayUntil: string; returnedOn: string | null } | null> {
+  return (await plannedAbsences(academyId, on, studentId))[0] ?? null;
 }
 
 /**

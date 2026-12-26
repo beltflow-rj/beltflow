@@ -3,7 +3,7 @@
 -- 72 horas do professor está nos arquivos 14 (parte E) e 52 (C22 a C25).
 --   A. grants; B. portal; C. experimental do dia; D. novas matrículas e saídas; E. quem faltou a todas.
 begin;
-select plan(67);
+select plan(69);
 
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'leituras.dono@beltflow.test');
 select tests.create_user('22222222-2222-4222-8222-222222222222', 'leituras.dono.b@beltflow.test');
@@ -277,6 +277,18 @@ select pg_temp.as_user('3');
 select results_eq($$ select full_name, class_names, absences, away_until from public.absent_all_sessions(pg_temp.a(), '2026-06-08', '2026-06-14') $$,
   $$ values ('Duas Turmas', array['Adultos', 'Noite'], 3, null::date), ('Só Adultos', array['Adultos'], 2, null), ('Otto', array['Adultos'], 1, '2026-06-08') $$,
   'E1: o professor vê quem só teve falta, com as turmas, quantas e a ausência combinada que alcança a semana');
+reset role;
+-- Combinou em 01/06, treinou em 07/06 e faltou à semana inteira: a ausência já tinha acabado.
+update public.student_planned_absences set away_until = '2026-06-30' where student_id = pg_temp.student(1);
+update public.student_planned_absences set updated_at = '2026-06-01 12:00-03' where student_id = pg_temp.student(1);
+select pg_temp.as_user('3');
+select is((select away_until from public.absent_all_sessions(pg_temp.a(), '2026-06-08', '2026-06-14') where full_name = 'Só Adultos'), null,
+  'E10: quem voltou antes da semana não aparece como avisado');
+reset role;
+update public.student_planned_absences set updated_at = '2026-06-08 12:00-03' where student_id = pg_temp.student(1);
+select pg_temp.as_user('3');
+select is((select away_until from public.absent_all_sessions(pg_temp.a(), '2026-06-08', '2026-06-14') where full_name = 'Só Adultos'), '2026-06-30'::date,
+  'E11: quem só voltou depois dela, sim');
 select is((select p.proargnames[4:] from pg_proc p where p.oid = 'public.absent_all_sessions(uuid, date, date)'::regprocedure),
   array['student_id', 'full_name', 'class_names', 'absences', 'away_until'], 'E2: e nenhum valor em dinheiro');
 select is((select count(*) from public.payments) + (select count(*) from public.invoices), 0::bigint, 'E3: que ele também não lê nas tabelas');

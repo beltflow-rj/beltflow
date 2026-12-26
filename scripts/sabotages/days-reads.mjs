@@ -170,4 +170,10 @@ export const sabotages = [
     "and pa.away_until >= p_from",
     "",
   ),
+  inAll(
+    "S1348",
+    "quem já tinha voltado aparece como avisado",
+    "and private.planned_absence_back(pa, p_to) is null",
+    "",
+  ),
 ];

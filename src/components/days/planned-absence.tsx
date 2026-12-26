@@ -90,6 +90,7 @@ export function PlannedAbsenceForm({
 export function PlannedAbsencePanel({
   who,
   awayUntil,
+  returnedOn = null,
   today,
   save,
   clear,
@@ -97,6 +98,8 @@ export function PlannedAbsencePanel({
   who: string;
   /** O último dia fora, se ainda vale. */
   awayUntil: string | null;
+  /** O treino que acabou com a ausência, antes da data combinada. */
+  returnedOn?: string | null;
   today: string;
   save: PlannedAbsenceAction;
   clear: (prev: ActionState) => Promise<ActionState>;
@@ -119,6 +122,11 @@ export function PlannedAbsencePanel({
             <span className="font-bold">{plannedAbsenceText(awayUntil)}.</span> Volta em{" "}
             {formatDateBR(backOnOf(awayUntil))}.
           </span>
+        </p>
+      ) : returnedOn ? (
+        <p className="text-sm text-pretty">
+          <span className="font-bold">Voltou em {formatDateBR(returnedOn)}</span>, antes da data
+          combinada: a ausência acabou. Vai ficar fora de novo? Marque a volta.
         </p>
       ) : (
         <p className="text-sm text-pretty">

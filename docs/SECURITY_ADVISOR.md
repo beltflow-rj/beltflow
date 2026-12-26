@@ -9,7 +9,7 @@ Aviso `anon_security_definer_function_executable`. Só o site público da academ
 
 - `public.public_site(p_slug text)`
 
-## Funções abertas a quem entrou: 167
+## Funções abertas a quem entrou: 168
 
 Aviso `authenticated_security_definer_function_executable`. São as portas do app. Cada uma confere por dentro quem chamou, a academia e o papel, e tem teste negativo no pgTAP.
 
@@ -90,6 +90,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.my_support_messages(p_academy_id uuid)`
 - `public.never_came_students(p_academy_id uuid)`
 - `public.open_session(p_class_id uuid, p_schedule_id uuid, p_session_date date, p_start_time time without time zone, p_duration_minutes smallint)`
+- `public.planned_absences_on(p_academy_id uuid, p_on date, p_student_id uuid)`
 - `public.platform_academies_overview(p_status text, p_plan_code text)`
 - `public.platform_academy_events(p_academy_id uuid)`
 - `public.platform_academy_invoices(p_academy_id uuid)`

@@ -32,11 +32,11 @@ Não há edição: desfazer e registrar de novo.
 | `set_planned_absence(p_student_id, p_away_until date)` | dono, administrador, professor | nada. Com uma já registrada, troca a data | `not_found`, `planned_absence_date` (de hoje a 180 dias), `planned_absence_student` (arquivado, inativo ou cancelado) |
 | `clear_planned_absence(p_student_id)` | os mesmos | nada. Sem registro, não é erro | `not_found` |
 
-Está valendo enquanto `away_until >= hoje`; a linha antiga fica até alguém trocar ou tirar. Não há campo de texto, de propósito. A tela precisa dizer: não muda a situação, a turma, as faltas nem a cobrança.
+Está valendo enquanto `away_until >= hoje` **e o aluno não treinou depois do dia em que foi combinada ou trocada** (`updated_at`). O treino acaba com ela, sem apagar nada: corrigida a presença, volta a valer. A tela não lê a tabela: usa `planned_absences_on(p_academy_id, p_on, p_student_id = null)` (os três papéis), que devolve `student_id`, `away_until` e `returned_on`, o dia em que ele voltou. Combinar a mesma data de novo, depois de voltar, vale como combinação nova. A linha antiga fica até alguém trocar ou tirar. Não há campo de texto, de propósito. A tela precisa dizer: não muda a situação, a turma, as faltas nem a cobrança.
 
 ## 3. Avisos de sumiço
 - **"Sem treinar" e "Possível abandono":** o prazo não conta o dia em que **todas** as turmas do aluno estavam sem aula. Quem não tem turma só para com registro da academia toda. Registrar um recesso depois fecha os avisos que não cabem mais e devolve "Possível abandono" para "Sem treinar" quando for o caso.
-- **Ausência combinada:** o aviso aberto fecha na hora. Depois da volta, o prazo começa do `away_until`.
+- **Ausência combinada:** o aviso aberto fecha na hora. Depois da volta, o prazo começa do `away_until`; se ele voltou antes e sumiu, conta do último treino.
 - **Motivos novos de fechamento** (`alerts.close_reason`, `alert_events.reason`): `planned_absence` ("a ausência foi combinada") e `no_class_days` ("não houve aula nesses dias"). Precisam entrar em `CLOSE_REASON_TEXT` (`src/components/actions/history.tsx`).
 - **`details` do aviso** (`list_alerts`, `get_alert`): `days` continua sendo dias corridos, porque a frase é "não treina há N dias". Entrou `no_class_days`, quantos deles não tiveram aula na última conferência; só vem quando há algum. A mensagem pronta pode usar `days - no_class_days`.
 - **"Ainda não vieram":** trocar a consulta de `src/lib/data/never-came.ts` por `never_came_students(p_academy_id)`: dono e administrador. Devolve `student_id`, `full_name`, `class_names text[]`, `first_absence_on`, `counted_days` (7 ou mais, já sem os dias sem aula). Para o botão do WhatsApp, o contato sai das mesmas leituras que a tela já usa na ficha.
@@ -72,7 +72,7 @@ O e-mail inteiro do convite continua sem sair. Quem não está conectado continu
 |---|---|---|
 | Aulas dadas | `class_sessions` com `status = 'closed'` e `session_date` no período (contagem) | dono, administrador, professor |
 | Presença | `attendance` dessas aulas: presentes ÷ (presentes + faltas), duas contagens | os mesmos |
-| Quem faltou a todas | **função nova** `absent_all_sessions(p_academy_id, p_from, p_to)`: `student_id`, `full_name`, `class_names text[]`, `absences`, `away_until` (preenchido se a ausência está combinada). Até 31 dias; erro `invalid_period` | os mesmos |
+| Quem faltou a todas | **função nova** `absent_all_sessions(p_academy_id, p_from, p_to)`: `student_id`, `full_name`, `class_names text[]`, `absences`, `away_until` (preenchido se a ausência está combinada e ele não tinha voltado). Até 31 dias; erro `invalid_period` | os mesmos |
 | Quanto entrou | os pagamentos do período, sem os estornados, como no Caixa (19a) | dono e administrador (o financeiro vê no Caixa) |
 | Pendências | "Aulas sem chamada" (a leitura da Frequência) e `alert_counts` | cada papel vê os seus tipos |
 

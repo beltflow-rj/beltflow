@@ -2103,6 +2103,11 @@ isOneToOne: false
 "open_session":
 { Args: { "p_class_id": string,"p_duration_minutes": number,"p_schedule_id": string,"p_session_date": string,"p_start_time": string }; Returns: string
                            },
+"planned_absences_on":
+{ Args: { "p_academy_id": string,"p_on": string,"p_student_id"?: string }; Returns: {
+              "away_until": string,"returned_on": string,"student_id": string
+            }[]
+                           },
 "platform_academies_overview":
 { Args: { "p_plan_code"?: string,"p_status"?: string }; Returns: {
               "academy_id": string,"active_students": number,"effective_status": string,"name": string,"next_due_on": string,"open_cents": number,"pilot_until": string,"plan_code": string,"plan_name": string,"slug": string,"student_limit": number,"trial_ends_on": string

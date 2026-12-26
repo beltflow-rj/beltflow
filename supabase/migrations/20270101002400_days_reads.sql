@@ -6,9 +6,10 @@
 --   2. class_day_trials: quem vem para a experimental naquele dia e turma. Só o nome e a idade.
 --   3. Novas matrículas e Retenção: a ficha repetida que foi arquivada sem uso não conta, nem quem saiu e voltou no
 --      mesmo dia. No ensaio da primeira semana, a tela dizia 7, e o certo eram 5.
---   4. absent_all_sessions: quem faltou a todas as aulas do período. Sem dinheiro: o professor também vê.
+--   4. planned_absences_on: quem está fora num dia, e quem já voltou antes do combinado.
+--   5. absent_all_sessions: quem faltou a todas as aulas do período. Sem dinheiro: o professor também vê.
 --
--- Não destrutiva: duas funções novas e duas recriadas a partir dos corpos em vigor.
+-- Não destrutiva: três funções novas e duas recriadas a partir dos corpos em vigor.
 -- =============================================================================
 
 create or replace function private.session_window_open(p_starts_at timestamptz, p_duration_minutes smallint)
@@ -249,10 +250,32 @@ end;
 $$;
 
 -- -----------------------------------------------------------------------------
+-- Ausência combinada, para a ficha, a turma e a chamada
+-- -----------------------------------------------------------------------------
+-- As que alcançam o dia. returned_on: o treino que acabou com ela, se já aconteceu até esse dia; nulo, ele está fora. A
+-- tela mostra "fora até" só sem returned_on. p_student_id: só o deste aluno.
+create function public.planned_absences_on(p_academy_id uuid, p_on date, p_student_id uuid default null)
+returns table (student_id uuid, away_until date, returned_on date)
+language plpgsql stable security definer set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  perform private.require_read_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);
+  return query
+  select pa.student_id, pa.away_until, private.planned_absence_back(pa, p_on)
+  from public.student_planned_absences pa
+  where pa.academy_id = p_academy_id and pa.away_until >= p_on and (p_student_id is null or pa.student_id = p_student_id)
+  order by pa.student_id;
+end;
+$$;
+revoke all on function public.planned_absences_on(uuid, date, uuid) from public, anon, authenticated, service_role;
+grant execute on function public.planned_absences_on(uuid, date, uuid) to authenticated;
+
+-- -----------------------------------------------------------------------------
 -- "Sua semana": quem faltou a todas
 -- -----------------------------------------------------------------------------
 -- Pelo menos uma falta em aula com a chamada fechada, e nenhuma presença no período, nem em chamada aberta. away_until
--- vem quando a ausência combinada alcança o período. Nenhum valor em dinheiro: o professor também chama.
+-- vem quando a ausência combinada alcança o período, e ele não tinha voltado antes. Nenhum valor em dinheiro: o professor também chama.
 create function public.absent_all_sessions(p_academy_id uuid, p_from date, p_to date)
 returns table (student_id uuid, full_name text, class_names text[], absences integer, away_until date)
 language plpgsql stable security definer set search_path = ''
@@ -280,6 +303,7 @@ begin
   join public.students s on s.id = m.student_id
   left join public.student_planned_absences pa
     on pa.academy_id = p_academy_id and pa.student_id = s.id and pa.away_until >= p_from
+    and private.planned_absence_back(pa, p_to) is null
   where m.absences > 0 and s.academy_id = p_academy_id and s.archived_at is null
     and s.status in ('experimental', 'active')
   order by m.absences desc, s.full_name, s.id;
