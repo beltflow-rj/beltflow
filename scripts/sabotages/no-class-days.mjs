@@ -1,4 +1,4 @@
-// Sprint 19b: dias sem aula, ausência combinada e os avisos (20270101002200 e 20270101002300, S1213 a S1235, S1239 a S1255 e S1285 a S1287).
+// Sprint 19b: dias sem aula, ausência combinada e os avisos (20270101002200 e 20270101002300, S1213 a S1235, S1239 a S1255 e S1285 a S1289).
 import { replaceInFunction } from "../lib/sabotage.mjs";
 
 export const sprint = "19b-dias";
@@ -16,7 +16,7 @@ const inSet = inside("public.set_planned_absence(uuid, date)");
 const inClear = inside("public.clear_planned_absence(uuid)");
 const inNever = inside("public.never_came_students(uuid)");
 const inClass = inside("private.class_off_on(uuid, uuid, date)");
-const inDays = inside("private.students_off_days(uuid, uuid[], date[], date)");
+const inDays = inside("private.students_off_dates(uuid, uuid[], date[], date)");
 const inCore = inside("private.refresh_alerts_core(uuid, date, timestamptz, boolean, boolean)");
 
 export const sabotages = [
@@ -192,6 +192,21 @@ export const sabotages = [
   [
     "S1252 os avisos só mudam depois de 10 minutos",
     "drop trigger no_class_periods_mark_alerts on public.no_class_periods;",
+  ],
+  inSet(
+    "S1288",
+    "a ausência e a conferência travam uma à outra",
+    "order by a.id for update;",
+    "order by a.id;",
+  ),
+  [
+    "S1289 a rodada que está no meio não percebe a mudança",
+    replaceInFunction(
+      "S1289",
+      "private.days_mark_alerts()",
+      "else new.academy_id end;",
+      "else new.academy_id end and s.last_refreshed_at is not null;",
+    ),
   ],
   // "Ainda não vieram".
   inNever("S1253", "os dias sem aula contam para quem nunca veio", "- coalesce(o.days, 0)", ""),

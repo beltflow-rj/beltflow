@@ -2,7 +2,7 @@
 -- BeltFlow — Sprint 19b, parte 2: os prazos que respeitam os dias sem aula e a ausência combinada
 -- (docs/sprints/SPRINT_19_PLAN.md, T4; contrato docs/sprints/sprint-19/CONTRACT.md, partes 3 e 5)
 --
---   1. private.class_off_on e students_off_days (com student_off_days e student_off_on): a regra, num lugar só.
+--   1. private.class_off_on, students_off_dates e student_off_days: a regra, num lugar só.
 --   2. "Sem treinar" e "Possível abandono": o dia em que todas as turmas do aluno estavam sem aula não conta no prazo;
 --      a ausência combinada segura o aviso até a volta, e o prazo recomeça dela.
 --   3. "Ainda não vieram" vira função (never_came_students), com a mesma regra. A consulta da versão no ar continua.
@@ -30,12 +30,12 @@ as $$
         and cs.status <> 'cancelled');
 $$;
 
--- Quantos dias sem aula cada aluno teve depois de p_after (um por aluno, na mesma ordem) e até p_until, inclusive. O dia
+-- Os dias em que cada aluno esteve sem aula, depois de p_after (um por aluno, na mesma ordem) e até p_until, inclusive. O dia
 -- só não conta quando todas as turmas em que ele estava matriculado estavam sem aula: uma só com aula, e o dia conta.
 -- Quem não tinha turma nenhuma só para com a academia toda parada. Todos numa consulta só: a conferência dos avisos
 -- passa por aqui com a academia inteira, em cada página.
-create function private.students_off_days(p_academy_id uuid, p_students uuid[], p_after date[], p_until date)
-returns table (student_id uuid, days integer)
+create function private.students_off_dates(p_academy_id uuid, p_students uuid[], p_after date[], p_until date)
+returns table (student_id uuid, day date)
 language sql stable security definer set search_path = ''
 as $$
   with who as materialized (
@@ -67,33 +67,23 @@ as $$
     left join held h on h.day = d.day and h.class_id = e.class_id
     group by w.student_id, d.day
   )
-  select w.student_id, count(*)::integer
+  select w.student_id, d.day
   from who w
   join day d on d.day > w.after_on
   left join enrolled e on e.student_id = w.student_id and e.day = d.day
-  where coalesce(e.off, d.whole and not exists (select 1 from held h where h.day = d.day))
-  group by w.student_id;
+  where coalesce(e.off, d.whole and not exists (select 1 from held h where h.day = d.day));
 $$;
 
--- O mesmo, para um aluno só.
+-- Quantos foram, para um aluno só.
 create function private.student_off_days(p_academy_id uuid, p_student_id uuid, p_after date, p_until date)
 returns integer
 language sql stable security definer set search_path = ''
 as $$
-  select coalesce((select o.days from private.students_off_days(p_academy_id, array[p_student_id], array[p_after], p_until) o), 0);
-$$;
-
--- E se o aluno está sem aula num dia.
-create function private.student_off_on(p_academy_id uuid, p_student_id uuid, p_on date)
-returns boolean
-language sql stable security definer set search_path = ''
-as $$
-  select private.student_off_days(p_academy_id, p_student_id, p_on - 1, p_on) > 0;
+  select count(*)::integer from private.students_off_dates(p_academy_id, array[p_student_id], array[p_after], p_until);
 $$;
 
 revoke all on function private.class_off_on(uuid, uuid, date) from public, anon, authenticated, service_role;
-revoke all on function private.students_off_days(uuid, uuid[], date[], date) from public, anon, authenticated, service_role;
-revoke all on function private.student_off_on(uuid, uuid, date) from public, anon, authenticated, service_role;
+revoke all on function private.students_off_dates(uuid, uuid[], date[], date) from public, anon, authenticated, service_role;
 revoke all on function private.student_off_days(uuid, uuid, date, date) from public, anon, authenticated, service_role;
 
 -- -----------------------------------------------------------------------------
@@ -173,8 +163,9 @@ begin
         where s.academy_id = p_academy_id and s.status = 'active' and s.archived_at is null
           and p_today - r.ref_on >= v_s.absence_short_days
       ), off as materialized (
-        select o.* from (select array_agg(q.id order by q.id) as ids, array_agg(q.ref_on order by q.id) as refs from ref q) z
-        cross join lateral private.students_off_days(p_academy_id, z.ids, z.refs, p_today) o
+        select o.student_id, count(*)::integer as days from (select array_agg(q.id order by q.id) as ids, array_agg(q.ref_on order by q.id) as refs from ref q) z
+        cross join lateral private.students_off_dates(p_academy_id, z.ids, z.refs, p_today) o
+        group by o.student_id
       )
       select row(x.kind, 'absence:' || s.id || ':' || to_char(s.ref_on, 'YYYY-MM-DD'), 'student', s.id, s.id,
            jsonb_strip_nulls(jsonb_build_object('last_present_on', s.last_on,
@@ -597,8 +588,9 @@ begin
     left join public.student_planned_absences pa on pa.academy_id = p_academy_id and pa.student_id = s.id
     where s.academy_id = p_academy_id and s.status = 'active' and s.archived_at is null
   ), off as materialized (
-    select o.* from (select array_agg(w.id order by w.id) as ids, array_agg(w.ref_on order by w.id) as refs from waiting w) x
-    cross join lateral private.students_off_days(p_academy_id, x.ids, x.refs, v_today) o
+    select o.student_id, count(*)::integer as days from (select array_agg(w.id order by w.id) as ids, array_agg(w.ref_on order by w.id) as refs from waiting w) x
+    cross join lateral private.students_off_dates(p_academy_id, x.ids, x.refs, v_today) o
+    group by o.student_id
   )
   select s.id, s.full_name, k.names, s.first_on, d.days
   from waiting s
@@ -647,6 +639,7 @@ declare
   v_week date;
   v_streak integer := 0;
   v_class record;
+  v_off date[];
   v_off_from date;
   v_off_until date;
   v_inv public.invoices;
@@ -682,6 +675,7 @@ begin
 
   -- Dias sem aula (Sprint 19b): o primeiro horário das próximas duas semanas que cai num dia em que todas as turmas dele
   -- estão paradas, e de quando a quando vai essa parada (de hoje em diante).
+  v_off := array(select o.day from private.students_off_dates(v_academy, array[v_s.id], array[v_today - 1], v_today + 400) o);
   select min(d.on_date) into v_off_from
   from public.class_enrollments e
   join public.classes c on c.id = e.class_id and c.academy_id = e.academy_id and c.archived_at is null
@@ -691,13 +685,13 @@ begin
     and extract(dow from d.on_date)::integer = sch.weekday
     and e.starts_on <= d.on_date and (e.ends_on is null or e.ends_on >= d.on_date)
     and d.on_date + sch.starts_at > v_now
-    and private.student_off_on(v_academy, v_s.id, d.on_date);
+    and d.on_date = any (v_off);
   if v_off_from is not null then
     v_off_until := v_off_from;
-    while v_off_until < v_today + 400 and private.student_off_on(v_academy, v_s.id, v_off_until + 1) loop
+    while v_off_until + 1 = any (v_off) loop
       v_off_until := v_off_until + 1;
     end loop;
-    while v_off_from > v_today and private.student_off_on(v_academy, v_s.id, v_off_from - 1) loop
+    while v_off_from - 1 = any (v_off) loop
       v_off_from := v_off_from - 1;
     end loop;
   end if;

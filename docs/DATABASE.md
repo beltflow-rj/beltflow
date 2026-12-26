@@ -805,7 +805,7 @@ Contrato: `docs/sprints/sprint-10d/CONTRACT_10D.md`. Não destrutiva.
 - **Dias sem aula e ausência combinada (Sprint 19b, `20270101002200` a `20270101002400`; contrato `docs/sprints/sprint-19/CONTRACT.md`):**
   - **`no_class_periods`** (de um dia a outro, até 60; `audience` = `all` ou `classes`; motivo opcional de 3 a 80) e **`no_class_period_classes`**: SELECT da equipe inteira; escrita só por `add_no_class_days` e `remove_no_class_days` (dono e admin). Desfazer apaga a linha, e o Histórico guarda.
   - **`student_planned_absences`** (uma por aluno, `away_until`, sem campo de texto): SELECT de dono, admin e professor; escrita só por `set_planned_absence` e `clear_planned_absence`.
-  - **A regra, num lugar só:** `private.class_off_on` (a turma, no dia) e `private.students_off_days` (quantos dias cada aluno teve sem aula). A aula que existe e não foi cancelada vale mais que o registro. O aluno só está sem aula quando todas as turmas dele estão. A segunda recebe todos os alunos de uma vez, porque passa pela conferência dos avisos: um a um, levava minutos numa academia de 2 mil.
+  - **A regra, num lugar só:** `private.class_off_on` (a turma, no dia) e `private.students_off_dates` (os dias em que cada aluno esteve sem aula; `student_off_days` conta os de um). A aula que existe e não foi cancelada vale mais que o registro. O aluno só está sem aula quando todas as turmas dele estão. A segunda recebe todos os alunos de uma vez, porque passa pela conferência dos avisos: um a um, levava minutos numa academia de 2 mil.
   - **Avisos** (`private.refresh_alerts_core`): a ausência combinada vira a data de referência do episódio, como a volta à ativa; os dias sem aula saem do prazo e vão em `details.no_class_days`. Motivos novos de fechamento: `planned_absence` e `no_class_days`. Gravar nas duas tabelas zera `last_refreshed_at` (`private.days_mark_alerts`).
   - **`never_came_students(academia)`** (dono e admin): "Ainda não vieram" com a mesma regra.
   - **`portal_overview`** pula os dias sem aula e ganhou `no_class_from` e `no_class_until` no fim. Nunca o motivo.
@@ -813,7 +813,7 @@ Contrato: `docs/sprints/sprint-10d/CONTRACT_10D.md`. Não destrutiva.
   - **`absent_all_sessions(academia, de, até)`** (dono, admin e professor): quem só teve falta no período.
   - **`private.results_rows`:** Novas matrículas não conta a ficha arquivada sem presença nem pagamento (`private.archived_without_use`) nem quem saiu e voltou, ou voltou e saiu, no mesmo dia. A retenção também não conta essa ficha como saída, menos a que veio da planilha.
   - **Recriadas com as tabelas novas:** `export_academy_data` (assuntos `no_class_periods` e `student_planned_absences`), `private.erase_academy`, `private.erase_student`, `undo_student_import`, `private.audit_subject` e `private.audit_action_text`.
-  - pgTAP `72_no_class_days.sql` e `73_days_reads.sql`; sabotagens S1213 a S1287.
+  - pgTAP `72_no_class_days.sql` e `73_days_reads.sql`; sabotagens S1213 a S1289.
 - `import_students` roda com `enable_seqscan = off`: num banco sem estatísticas, a varredura inteira passava do corte de 8 s. Quem recriar a função mantém a linha (A5b do teste 61 confere).
 - pgTAP `60_starting_belt_batch.sql` e `61_import_classes_plans.sql`; sabotagens S740 a S799; duas conexões em `supabase/tests/concurrency/starting_belt_batch.mjs`.
 

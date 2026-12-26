@@ -94,8 +94,7 @@ language plpgsql security definer set search_path = ''
 as $$
 begin
   update public.alert_settings s set last_refreshed_at = null
-  where s.academy_id = case when tg_op = 'DELETE' then old.academy_id else new.academy_id end
-    and s.last_refreshed_at is not null;
+  where s.academy_id = case when tg_op = 'DELETE' then old.academy_id else new.academy_id end;
   return null;
 end;
 $$;
@@ -203,6 +202,11 @@ begin
     raise exception 'planned_absence_date';
   end if;
 
+  -- Os avisos dele antes de tudo, na ordem da conferência (o aviso e, no fim, as configurações): sem isso, as duas ao
+  -- mesmo tempo travariam uma à outra.
+  perform 1 from public.alerts a
+  where a.academy_id = v_s.academy_id and a.student_id = v_s.id and a.kind in ('absence_short', 'absence_long')
+  order by a.id for update;
   insert into public.student_planned_absences as pa (academy_id, student_id, away_until, created_by)
   values (v_s.academy_id, v_s.id, p_away_until, (select auth.uid()))
   on conflict (academy_id, student_id) do update

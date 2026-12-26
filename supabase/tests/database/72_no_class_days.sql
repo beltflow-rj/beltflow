@@ -4,7 +4,7 @@
 --   combinada; E. o prazo dos avisos; F. dias registrados depois; G. ausência combinada e os avisos; H. "Ainda não
 --   vieram"; I. o fuso da academia; J. Histórico; K. academia suspensa.
 begin;
-select plan(132);
+select plan(134);
 
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'dias.dono@beltflow.test');
 select tests.create_user('22222222-2222-4222-8222-222222222222', 'dias.dono.b@beltflow.test');
@@ -61,7 +61,7 @@ from unnest(array['public.add_no_class_days(uuid, date, date, uuid[], text)', 'p
   'public.set_planned_absence(uuid, date)', 'public.clear_planned_absence(uuid)', 'public.never_came_students(uuid)']) f;
 select ok(not has_function_privilege('authenticated', f, 'execute') and not has_function_privilege('anon', f, 'execute'),
   'A3: ninguém da API executa ' || split_part(f, '(', 1))
-from unnest(array['private.class_off_on(uuid, uuid, date)', 'private.student_off_on(uuid, uuid, date)',
+from unnest(array['private.class_off_on(uuid, uuid, date)', 'private.students_off_dates(uuid, uuid[], date[], date)',
   'private.student_off_days(uuid, uuid, date, date)', 'private.days_mark_alerts()']) f;
 select is((select array_agg(a.attname::text order by a.attname::text collate "C") from pg_attribute a
            where a.attrelid = 'public.student_planned_absences'::regclass and a.attnum > 0 and not a.attisdropped),
@@ -301,6 +301,16 @@ delete from public.student_planned_absences where student_id = pg_temp.student(1
 select is((select last_refreshed_at from public.alert_settings where academy_id = pg_temp.a()), null, 'G11: e tirar a ausência');
 delete from public.no_class_periods;
 select is(split_part(pg_temp.run('2026-03-20'), ',', 1), 'curto open', 'G12: tirada, o mesmo aviso reabre na próxima conferência');
+
+-- Duas sessões não cabem no pgTAP: aqui, só a ordem das travas, a mesma da conferência (o aviso, depois as configurações).
+select matches(pg_get_functiondef('public.set_planned_absence(uuid, date)'::regprocedure),
+  'from public\.alerts a[^;]*order by a\.id for update;.*insert into public\.student_planned_absences', 'G14: a ausência trava os avisos antes de gravar');
+update public.alert_settings set last_refreshed_at = null where academy_id = pg_temp.a();
+create temporary table version on commit drop as select s.ctid as at from public.alert_settings s where s.academy_id = pg_temp.a();
+select pg_temp.period('2026-01-01', '2026-01-01');
+select isnt((select s.ctid from public.alert_settings s where s.academy_id = pg_temp.a()), (select at from version),
+  'G15: a linha muda mesmo com a conferência já pedida, para a rodada que está no meio perceber');
+delete from public.no_class_periods;
 
 -- H. "Ainda não vieram" ------------------------------------------------------------------------------------
 -- Datas de hoje: a primeira falta foi há 10 dias. 11 a 16 treinam nos Adultos; 15 já veio uma vez; 16 só tem justificada.
