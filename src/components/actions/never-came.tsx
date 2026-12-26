@@ -34,12 +34,14 @@ export function neverCamePath(slug: string): string {
  */
 export function NeverCameSection({
   slug,
+  academyId,
   academyName,
   result,
   today,
   whole,
 }: {
   slug: string;
+  academyId: string;
   academyName: string;
   result: SectionResult<NeverCameStudent[]>;
   today: string;
@@ -117,6 +119,7 @@ export function NeverCameSection({
                 </Link>
                 <ListContact
                   who={s.fullName}
+                  mark={{ academyId, id: s.id }}
                   offer={listOffer(s.isNew ? "never_came" : "never_came_veteran", s, academyName)}
                   className="px-4 pb-3.5 pl-[4.5rem] sm:px-5 sm:pl-[4.75rem] md:pl-20"
                 />

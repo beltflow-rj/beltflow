@@ -431,18 +431,30 @@ test("Vence em breve: quem vence em 7 dias, de qualquer mês, com a conversa pro
       .click(),
   ]);
   await popup.close();
+  // Só neste aparelho: a hora em que a conversa foi aberta, também depois de recarregar.
+  const OPENED = /Aberto hoje às \d{2}:\d{2}/;
+  await expect(row("Lara")).toContainText(OPENED);
+  await page.reload();
+  await expect(row("Lara")).toContainText(OPENED);
+  await expect(row("Theo")).not.toContainText(OPENED);
+  await expectNoHorizontalScroll(page);
   expect(
     psql(
       `select count(*) from public.alert_events where academy_id = '${academy.academyId}' and kind = 'action'`,
     ),
   ).toBe("0");
 
-  // Pago ali mesmo, sai da lista.
+  // Pago ali mesmo, sai da lista, e a resposta fica no lugar da linha, com o foco: de quem e quanto.
+  const place = (await rows.allTextContents()).findIndex((text) => text.includes(name("Lara")));
   const record = row("Lara").getByRole("button", { name: /^Registrar pagamento/ });
   await waitForHydration(record);
   await record.click();
   await page.getByRole("dialog").getByRole("button", { name: "Registrar pagamento" }).click();
-  await expect(rows).toHaveCount(4);
+  const said = `Pagamento registrado. ${name("Lara")}, ${month}: ${formatBRL(18000)}.`;
+  await expect(rows.nth(place)).toHaveText(said);
+  await expect(rows).toHaveCount(5);
+  await expect(page.locator(":focus")).toHaveText(said);
+  await expect(rows.nth(place)).toBeInViewport();
   const paid = await owner
     .from("invoices")
     .select("status")

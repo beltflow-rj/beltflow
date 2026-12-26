@@ -452,6 +452,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
             node: (
               <InvoiceCard
                 slug={slug}
+                academyId={academy.id}
                 invoice={invoice}
                 monthLabel={formatCompetence(invoice.competence)}
                 canManage={canManage}
