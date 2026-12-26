@@ -108,7 +108,7 @@ describe("listAlerts", () => {
         },
       },
     ]);
-    expect(state.fromCalls).toEqual([]);
+    expect(state.fromCalls.map((c) => c.table)).not.toContain("alerts");
     // Ordem: por urgência (mensalidade antes de "sem treinar"), depois o fato mais antigo.
     expect(items.map((a) => a.id)).toEqual([ALERT_2, ALERT]);
     expect(items[1]).toMatchObject({
@@ -300,6 +300,48 @@ describe("alertCounts", () => {
     expect(counts.byKind.absence_short).toBe(2);
     expect(counts.byKind.invoice_overdue).toBe(3);
     expect(counts.byKind.class_low_attendance).toBe(0);
+  });
+});
+
+describe("tipo desligado em Prazos e mensagens", () => {
+  const only = (kinds: string[]) =>
+    state.fromResults.set("alert_settings", {
+      data: {
+        ...{ absence_short_days: 7, absence_long_days: 15, invoice_overdue_days: 3 },
+        ...{ lead_unattended_hours: 24, certificate_pending_days: 7 },
+        ...{ class_low_rate: 50, class_low_weeks: 4, enabled_kinds: kinds },
+      },
+      error: null,
+    });
+
+  it("sai na hora das listas e das contagens, também o já aberto, e volta ao religar", async () => {
+    state.rpcResults.set("list_alerts", { data: [absenceRow, invoiceRow], error: null });
+    state.rpcResults.set("alert_counts", {
+      data: [
+        { kind: "absence_short", open_count: 2 },
+        { kind: "invoice_overdue", open_count: 3 },
+      ],
+      error: null,
+    });
+    const kinds = async () => (await dal.listAlerts(ACADEMY)).map((a) => a.kind);
+    only(["invoice_overdue"]);
+    expect(await kinds()).toEqual(["invoice_overdue"]);
+    expect((await dal.listAlerts(ACADEMY, { limit: 1 })).map((a) => a.id)).toEqual([ALERT_2]);
+    expect(await dal.listAlerts(ACADEMY, { kind: "absence_short" })).toEqual([]);
+    expect(await dal.studentAlerts(ACADEMY, STUDENT)).toHaveLength(1);
+    expect(await dal.alertCounts(ACADEMY)).toMatchObject({
+      total: 3,
+      byKind: { absence_short: 0, invoice_overdue: 3 },
+    });
+    only(["absence_short", "invoice_overdue"]);
+    expect(await kinds()).toEqual(["invoice_overdue", "absence_short"]);
+    expect((await dal.alertCounts(ACADEMY)).total).toBe(5);
+  });
+
+  it("sem conseguir ler a configuração, nenhum aviso some", async () => {
+    state.rpcResults.set("list_alerts", { data: [absenceRow], error: null });
+    state.fromResults.set("alert_settings", { data: null, error: { message: "x" } });
+    expect(await dal.listAlerts(ACADEMY)).toHaveLength(1);
   });
 });
 

@@ -18,6 +18,7 @@ import {
   countAlerts,
   GROUP_LIMIT,
   groupAlerts,
+  readyText,
   watchedText,
 } from "@/components/actions/view";
 import { PageHeader } from "@/components/app/page-header";
@@ -38,6 +39,7 @@ import {
 } from "@/lib/data/actions";
 import { listNeverCame } from "@/lib/data/never-came";
 import { getAcademySettings } from "@/lib/data/students";
+import { graduationPath } from "@/lib/graduation/paths";
 import { alertKindsForMembership, can, canApproveGraduation } from "@/lib/permissions/roles";
 import { loadSection } from "@/lib/sections";
 import { todayIn } from "@/lib/students/domain";
@@ -103,7 +105,7 @@ function FilterPill({
  * primeiro (vencimento, última presença, pedido, graduação). Ao abrir, o app atualiza os avisos da
  * academia (o banco decide o intervalo, D-S8-1). Cada papel recebe só os avisos que vê
  * (list_alerts, tabela 6), e uma linha sob o título diz o que ele vê; "Todos" é essa lista
- * inteira, e as pílulas filtram por tipo. Os silenciados ficam numa pílula à parte. O professor sem
+ * inteira, com os prontos para avaliação numa linha só, e as pílulas filtram por tipo. Os silenciados ficam numa pílula à parte. O professor sem
  * a ficha ligada ao acesso não recebe ausência nenhuma: a tela diz isso, e nunca "tudo em dia".
  * "Ainda não vieram" (Sprint 15) é uma lista, não um aviso: fica depois dos grupos e fora da conta, só para
  * dono e administrador; o papel que não vê não recebe nem a contagem.
@@ -166,6 +168,9 @@ export default async function ActionsPage({
         : open;
   // Num tipo só, a lista vai mais longe (o "e mais N" leva até aqui).
   const groups = groupAlerts(shown, filter.kind ? KIND_LIMIT : GROUP_LIMIT);
+
+  /** Os prontos para avaliação são dezenas: em Todos, uma linha só. O filtro deles mostra um por um. */
+  const together = (kind: AlertKind) => unfiltered && kind === "graduation_ready";
 
   const base = actionsPath(academy.slug);
   const card = (alert: (typeof all)[number]) =>
@@ -235,7 +240,9 @@ export default async function ActionsPage({
       {/* Respondido ou guardado, o aviso sai da lista: a resposta fica à vista. Outro filtro começa sem ela. */}
       <AlertReplies
         key={filter.neverCame ? "never" : filter.snoozed ? "snoozed" : (filter.kind ?? "all")}
-        present={groups.flatMap((group) => group.items.map((alert) => alert.id))}
+        present={groups.flatMap((group) =>
+          together(group.kind) ? [] : group.items.map((alert) => alert.id),
+        )}
       >
         {groups.length === 0 ? (
           filter.kind || filter.snoozed ? (
@@ -269,6 +276,24 @@ export default async function ActionsPage({
               group.kind === "graduation_ready"
                 ? shown.filter((a) => a.kind === group.kind && a.details.adultTransition).length
                 : 0;
+            if (together(group.kind))
+              return (
+                <p
+                  key={group.kind}
+                  className="bg-card shadow-card ring-foreground/[0.06] flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-2xl px-4 py-2 text-sm ring-1 sm:px-5"
+                >
+                  <span className="min-w-0 py-2 text-pretty">
+                    {readyText(total)} A avaliação é do mestre.
+                  </span>
+                  <Link
+                    href={graduationPath(academy.slug)}
+                    className="text-action-ink focus-visible:ring-ring/50 inline-flex min-h-11 items-center rounded-full font-bold underline underline-offset-4 outline-none focus-visible:ring-3"
+                  >
+                    Ver em Graduações
+                    <LinkPending />
+                  </Link>
+                </p>
+              );
             return (
               <section key={group.kind} aria-labelledby={id} className="grid gap-3">
                 <h2

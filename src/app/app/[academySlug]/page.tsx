@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Fragment, Suspense } from "react";
 
 import { WritableOnly } from "@/components/app/academy-read-only";
-import { GROUP_ORDER } from "@/components/actions/view";
+import { GROUP_ORDER, readyText } from "@/components/actions/view";
 import { HighlightCard, HighlightLink } from "@/components/app/highlight-card";
 import { ActionLink, PageHeader } from "@/components/app/page-header";
 import { RowResults } from "@/components/app/row-results";
@@ -48,6 +48,7 @@ import { countGuardiansWaiting } from "@/lib/data/portal-access";
 import { countStudents, countToComplete, getAcademySettings } from "@/lib/data/students";
 import { isAcademyReadOnly } from "@/lib/data/subscription";
 import { financePath } from "@/lib/finance/paths";
+import { graduationPath } from "@/lib/graduation/paths";
 import { type AcademyRole, can, canManageTeam } from "@/lib/permissions/roles";
 import { loadSection } from "@/lib/sections";
 import { cn } from "@/lib/utils";
@@ -143,15 +144,17 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
   // banco decide; D-S8-1) e o destaque mostra o mais urgente. Falha sozinha: sem avisos, o
   // destaque segue com as aulas de hoje.
   // Só o mais urgente: o primeiro tipo da ordem das Ações (GROUP_ORDER) com aviso aberto e, nele,
-  // o fato mais antigo (a ordem do banco dentro do tipo). Duas leituras pequenas, não a lista.
+  // o fato mais antigo (a ordem do banco dentro do tipo). Duas leituras pequenas, não a lista. Os prontos para
+  // avaliação ficam fora dele e da conta: são dezenas, não têm pressa, e têm a frase deles.
   const alerts = can.seeActions(role)
     ? loadSection(
         refreshAlerts(academy.id)
           .then(() => alertCounts(academy.id))
           .then(async (counts) => {
-            const kind = GROUP_ORDER.find((k) => counts.byKind[k] > 0);
+            const kind = GROUP_ORDER.find((k) => k !== "graduation_ready" && counts.byKind[k] > 0);
             const [urgent] = kind ? await listAlerts(academy.id, { kind, limit: 1 }) : [];
-            return { urgent: urgent ?? null, total: counts.total };
+            const ready = counts.byKind.graduation_ready ?? 0;
+            return { urgent: urgent ?? null, total: counts.total - ready, ready };
           }),
       )
     : null;
@@ -204,6 +207,7 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
     readOnly: today.readOnly,
     instructorId: ownProfile?.ok ? ownProfile.value : null,
   });
+  const ready = openAlerts?.ok ? openAlerts.value.ready : 0;
   /** O horário da aula que o destaque abre. */
   const opens = highlight.action?.kind === "open" ? highlight.action.slot.scheduleId : null;
   const mainAction =
@@ -240,6 +244,17 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
       )}
       {highlight.note ? (
         <p className="text-muted-foreground mt-3 text-sm text-pretty">{highlight.note}</p>
+      ) : null}
+      {ready > 0 ? (
+        <p className="text-muted-foreground mt-3 text-sm text-pretty">
+          {readyText(ready)}{" "}
+          <Link
+            href={graduationPath(slug)}
+            className="focus-visible:ring-ring/50 -my-3 inline-flex min-h-11 items-center rounded-full font-semibold underline underline-offset-4 outline-none focus-visible:ring-3"
+          >
+            Ver a lista
+          </Link>
+        </p>
       ) : null}
     </>
   );

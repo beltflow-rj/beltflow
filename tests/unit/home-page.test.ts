@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   toComplete: vi.fn(),
   onboarding: false,
   profile: vi.fn(),
+  counts: {} as Record<string, number>,
+  listed: [] as unknown[],
 }));
 
 vi.mock("server-only", () => ({}));
@@ -31,8 +33,14 @@ vi.mock("@/lib/data/academies", () => ({
 }));
 vi.mock("@/lib/data/actions", () => ({
   refreshAlerts: async () => {},
-  alertCounts: async () => ({ total: 0, byKind: {} }),
-  listAlerts: async () => [],
+  alertCounts: async () => ({
+    total: Object.values(mocks.counts).reduce((sum, n) => sum + n, 0),
+    byKind: mocks.counts,
+  }),
+  listAlerts: async (_academy: string, { kind }: { kind: string }) => {
+    mocks.listed.push(kind);
+    return [{ id: "x", kind, subjectName: "Bruno Lima", details: { days: 8 } }];
+  },
   linkedInstructorId: async (...args: unknown[]) => mocks.profile(...args),
 }));
 vi.mock("@/lib/data/attendance", () => ({
@@ -111,6 +119,34 @@ beforeEach(() => {
   mocks.toComplete.mockResolvedValue(0);
   mocks.profile.mockReset();
   mocks.profile.mockResolvedValue(null);
+  mocks.counts = {};
+  mocks.listed = [];
+});
+
+describe("prontos para avaliação na Visão geral", () => {
+  const LINE = /53 alunos cumprem os critérios de graduação\./;
+
+  it("não é o aviso do destaque, nem entra em 'mais N avisos': tem uma frase própria, com o link", async () => {
+    mocks.open = [];
+    mocks.counts = { graduation_ready: 53 };
+    const alone = await render();
+    expect(alone).toMatch(LINE);
+    expect(alone).toMatch(/<a[^>]*href="\/app\/academia-a\/graduation"[^>]*>Ver a lista<\/a>/);
+    expect(alone).not.toMatch(/Ver o aviso|nas Ações/);
+    expect(mocks.listed).toEqual([]);
+
+    mocks.counts = { graduation_ready: 53, class_low_attendance: 1, absence_short: 2 };
+    const both = await render();
+    expect(mocks.listed).toEqual(["absence_short"]);
+    expect(both).toContain("Bruno está sem treinar.");
+    expect(both).toContain("E mais 2 avisos nas Ações.");
+    expect(both).toMatch(LINE);
+
+    mocks.counts = { graduation_ready: 1 };
+    expect(await render()).toContain("1 aluno cumpre os critérios de graduação.");
+    mocks.counts = {};
+    expect(await render()).not.toMatch(/critérios de graduação/);
+  });
 });
 
 describe("chamadas abertas de outros dias no Início do dono", () => {

@@ -171,3 +171,32 @@ describe("quem vê tudo o que lhe cabe", () => {
     );
   });
 });
+
+describe("prontos para avaliação", () => {
+  const ready = (n: number, adult = false) => ({
+    ...certificate,
+    id: `aaaaaaaa-0000-4000-8000-0000000001${n}`,
+    kind: "graduation_ready",
+    subjectName: `Aluno ${n}`,
+    details: { adultTransition: adult },
+  });
+
+  it("em Todos, uma linha só, com a quantidade e o link; no filtro, um por um", async () => {
+    Object.assign(mocks, { role: "owner", alerts: [certificate, ready(10), ready(11, true)] });
+    const html = async (search: Record<string, string> = {}) =>
+      renderToStaticMarkup(
+        await ActionsPage({
+          params: Promise.resolve({ academySlug: ACADEMY.slug }),
+          searchParams: Promise.resolve(search),
+        }),
+      );
+    const all = await html();
+    expect(all).toContain("2 alunos cumprem os critérios de graduação. A avaliação é do mestre.");
+    expect(all).toMatch(/<a[^>]*href="\/app\/academia-a\/graduation"[^>]*>Ver em Graduações/);
+    expect(all).not.toMatch(/Aluno 1[01]/);
+    expect(all).toContain("Ana (fictícia)");
+    const one = await html({ kind: "graduation_ready" });
+    expect(one).toContain("Aluno 10");
+    expect(one).toContain("Aluno 11");
+  });
+});

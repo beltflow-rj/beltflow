@@ -48,6 +48,14 @@ export const GROUP_ORDER: readonly AlertKind[] = [
   "class_low_attendance",
 ];
 
+/**
+ * "Pronto para avaliação" não é urgente, e vêm dezenas juntos: numa linha só em Ações, e fora do destaque da Visão
+ * geral. A frase vale também para quem está na passagem para o adulto, que a Graduação conta à parte.
+ */
+export function readyText(count: number): string {
+  return `${plural(count, "aluno cumpre", "alunos cumprem")} os critérios de graduação.`;
+}
+
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const percent = (n: number) => `${String(n).replace(".", ",")}%`;
 
