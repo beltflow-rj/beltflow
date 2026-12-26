@@ -1,5 +1,18 @@
 # Changelog
 
+## Não lançado — Sprint 19a: o dinheiro do dia
+> 26/12/2026. Relatório: `docs/sprints/SPRINT_19.md`. Escolhas T7 a T15 em `docs/DECISIONS.md`. Sem migration.
+### Adicionado
+- **Caixa,** no Financeiro: quanto entrou hoje, na semana, no mês ou entre duas datas, pelo dia do pagamento, com o total de cada forma, quem pagou e quem registrou. Baixa em planilha e imprime.
+- **Vence em breve,** nas mensalidades: quem vence em até 7 dias, de qualquer mês, com o WhatsApp e a mensagem prontos.
+- **Recibo** em cada pagamento, na ficha e no Caixa: copiar ou abrir no WhatsApp.
+- **Primeira mensalidade:** "Este mês", "Mês que vem" ou outra data, com o valor e o vencimento de cada uma, em Novo aluno, Virou aluno e Ligar a um plano.
+### Mudou
+- **A cobrança do aluno novo** começa no mês que vem, se ninguém mudar. Antes começava no dia do cadastro.
+- **No papel,** o menu do app não sai mais.
+### Documentos
+- Guia do financeiro: fechar o caixa, avisar antes de vencer e o recibo. Guia do mestre: quando começa a cobrança.
+
 ## Não lançado — Consertos do ensaio da primeira semana
 > 25/12/2026. Relatório: `docs/sprints/PILOT_WEEK_REHEARSAL.md`. Escolhas W1 a W15 em `docs/DECISIONS.md`. Sem migration.
 ### Adicionado
