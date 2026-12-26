@@ -152,6 +152,19 @@ Sem este passo, os avisos ficam desligados e o resto do app funciona. **Faça s�
 
 **Voltar atrás:** `select cron.unschedule('beltflow-send-notices');` para tudo na hora.
 
+## 6d. Página de vendas (depois do piloto começar, com o pode do fundador)
+Sem este passo, a página inicial continua a de antes, e `/privacidade` não existe. **Antes:** os avisos no celular funcionando (seção 6b), porque a página promete os avisos.
+
+| # | Quem | Passo | Esperado |
+|---|---|---|---|
+| 6d.1 | Claude, com o texto do advogado | Preencher os colchetes de `src/components/sales/privacy.ts` e trocar a versão por uma sem "rascunho". Conferir os preços de `src/lib/sales/plans.ts` com a Plataforma, Planos. Levar ao `main` (seção 11) | Enquanto houver um colchete, a produção não mostra a página, mesmo com a chave ligada |
+| 6d.2 | Você, no seu terminal | Juntar ao arquivo da seção 1 `SALES_PAGE=on`, `NEXT_PUBLIC_SALES_WHATSAPP` (só dígitos: 55, DDD e número) e as cinco linhas da 6b. Rodar o `npm run cloud:preflight` como no 2.2. Depois, apagar o arquivo (seção 8b) | Tudo `ok`, inclusive "política de privacidade pronta" |
+| 6d.3 | Você | Vercel → Environment Variables, só em **Production**: `SALES_PAGE` e `NEXT_PUBLIC_SALES_WHATSAPP`. **Publicar de novo** | A página inicial mostra os preços, e o rodapé abre a política |
+| 6d.4 | Você, com o seu celular | Tocar em **Quero conhecer** e enviar a mensagem | Ela chega ao WhatsApp das vendas. Confira o número e **quem recebe** |
+| 6d.5 | Você | Mandar o endereço do app para você mesmo no WhatsApp | A prévia mostra o logotipo e uma tela do app |
+
+**Desligar:** na Vercel, apagar `SALES_PAGE` e publicar de novo. A página de antes volta, e nada se perde.
+
 ## 7. Backup testado (D-10b-6)
 
 **Num comando só:** com o Docker aberto e o Supabase local no ar (`npm run db:start`), rode **no seu terminal** `npm run cloud:weekly`. Ele abre o login de novo (use a conta da BeltFlow), copia o `beltflow-prod`, sai da conta, testa a cópia e anota. Tem de terminar com **"TUDO CERTO"** e **"Conta do Supabase: fechada."** Ele sai da conta e desliga a pasta: se ainda faltar um passo do dia que usa a nuvem, refaça o 2.0 e o 2.1. O resto está em `docs/OPERATIONS.md`, seção 1.
