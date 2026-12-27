@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { translateDbError } from "@/lib/errors";
 import { CASH_METHODS } from "@/lib/finance/cash";
 import { PAYMENT_METHOD_LABELS, type PaymentMethod } from "@/lib/finance/domain";
-import { formatBRL, parseBRLToCents } from "@/lib/finance/money";
+import { formatBRL, formatBRLInText, parseBRLToCents } from "@/lib/finance/money";
 import { receivedPath } from "@/lib/finance/paths";
 import { type OpenInvoice, paymentSentence, RECEIVE_MESSAGES } from "@/lib/finance/receive";
 import type { ActionState } from "@/lib/forms";
@@ -150,7 +150,7 @@ export function ReceiveForm({
               {paymentSentence(invoice, { amountCents: cents!, method, paidOn }, today)}
             </p>
             {cents! < invoice.balanceCents ? (
-              <p>Vão faltar {formatBRL(invoice.balanceCents - cents!)} deste mês.</p>
+              <p>Vão faltar {formatBRLInText(invoice.balanceCents - cents!)} deste mês.</p>
             ) : null}
           </>
         ) : wrongAmount ? (

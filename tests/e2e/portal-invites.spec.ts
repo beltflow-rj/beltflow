@@ -1298,6 +1298,8 @@ test.describe("do lado da família", () => {
     const tab = await page.context().newPage();
     await loginAs(tab, wrong, PASSWORD);
     await tab.close();
+    // De volta à primeira aba: sem isto a janela pode ficar sem foco no Safari, e o toBeFocused exige os dois.
+    await page.bringToFront();
     await expectTapTarget(exit);
     // Sem sinal, o aviso cabe no cartão, que corta o que sobra, e chama o botão pelo nome dele.
     await waitForHydration(exit);

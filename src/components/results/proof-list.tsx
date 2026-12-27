@@ -2,7 +2,7 @@ import { Check, Clock, Minus } from "lucide-react";
 import Link from "next/link";
 
 import { formatCount, type ResultMetric, resultRowTypeLabel } from "@/lib/actions/metrics";
-import { formatBRL } from "@/lib/finance/money";
+import { formatBRLInText } from "@/lib/finance/money";
 import { formatDateBR } from "@/lib/students/domain";
 
 import type { ProofTotals } from "./view";
@@ -53,7 +53,7 @@ function rowHref(base: string, row: ProofRow): string | null {
   }
 }
 
-const money = (cents: number | null | undefined) => formatBRL(Math.round(cents ?? 0));
+const money = (cents: number | null | undefined) => formatBRLInText(Math.round(cents ?? 0));
 
 /**
  * Como cada indicador diz se o registro entra na conta, em palavras do dia a dia (UX-B2): "Presente"

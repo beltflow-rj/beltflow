@@ -9,7 +9,7 @@ import { focusReply, FormMessage } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
 import { myPaymentReceiptAction } from "@/features/finance/receive";
 import { formatCompetence } from "@/lib/finance/domain";
-import { formatBRL } from "@/lib/finance/money";
+import { formatBRL, formatBRLInText } from "@/lib/finance/money";
 import { type OpenInvoice, RECEIVE_MESSAGES } from "@/lib/finance/receive";
 import type { ActionState } from "@/lib/forms";
 import { formatDateBR } from "@/lib/students/domain";
@@ -108,8 +108,8 @@ function DoneNote({ slug, invoice, done }: { slug: string; invoice: OpenInvoice;
         </p>
       ) : done.leftCents > 0 ? (
         <p className="text-sm font-semibold">
-          Ainda faltam {formatBRL(done.leftCents)} deste mês. O recibo não diz isso: avise quem
-          pagou.
+          Ainda faltam {formatBRLInText(done.leftCents)} deste mês. O recibo não diz isso: avise
+          quem pagou.
         </p>
       ) : null}
       <ReceiptButton

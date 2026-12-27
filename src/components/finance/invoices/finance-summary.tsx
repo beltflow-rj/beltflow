@@ -4,7 +4,7 @@ import { HighlightCard, HighlightLink } from "@/components/app/highlight-card";
 import type { BeltinhoPose } from "@/components/app/beltinho";
 import { Card } from "@/components/ui/card";
 import type { FinanceSummary } from "@/lib/data/finance";
-import { formatBRL } from "@/lib/finance/money";
+import { formatBRL, formatBRLInText } from "@/lib/finance/money";
 import { cn } from "@/lib/utils";
 
 import { ReceivedRing } from "./received-ring";
@@ -31,14 +31,14 @@ export function summaryHighlight(s: FinanceSummary): {
   if (s.overdueCount > 0) {
     return {
       pose: "guarda",
-      text: `${formatBRL(s.overdueCents)} vencidos em ${plural(s.overdueCount, "mensalidade", "mensalidades")}. Hora de cobrar.`,
+      text: `${formatBRLInText(s.overdueCents)} vencidos em ${plural(s.overdueCount, "mensalidade", "mensalidades")}. Hora de cobrar.`,
       overdue: true,
     };
   }
   if (s.openCents > 0) {
     return {
       pose: "piscada",
-      text: `Faltam ${formatBRL(s.openCents)} a receber. Nenhuma mensalidade deste mês venceu até hoje.`,
+      text: `Faltam ${formatBRLInText(s.openCents)} a receber. Nenhuma mensalidade deste mês venceu até hoje.`,
       overdue: false,
     };
   }
@@ -90,7 +90,7 @@ function LegendItem({
   dot: string;
 }) {
   return (
-    <div className="min-w-0">
+    <div>
       <dt className="text-muted-foreground flex items-center gap-2 text-sm">
         <Dot className={dot} />
         {label}
@@ -164,7 +164,7 @@ export function FinanceSummaryView({
           <>
             {percent ? (
               <p>
-                {percent} dos {formatBRL(s.expectedCents)} previstos.
+                {percent} dos {formatBRLInText(s.expectedCents)} previstos.
               </p>
             ) : null}
             <p>{highlight.text}</p>
@@ -197,7 +197,8 @@ export function FinanceSummaryView({
             </p>
           </div>
 
-          <div className="flex min-w-0 items-center gap-4 sm:gap-6">
+          {/* O valor não se parte: quando não cabe ao lado do anel, a lista desce inteira. */}
+          <div className="flex min-w-0 flex-wrap items-center justify-center gap-4 sm:gap-6">
             {percent ? (
               <ReceivedRing
                 label={`${percent} do previsto de ${monthLabel} já recebido`}
@@ -211,10 +212,10 @@ export function FinanceSummaryView({
                 className="size-32 sm:size-40"
               />
             ) : null}
-            <dl className="grid min-w-0 flex-1 gap-3">
+            <dl className="grid flex-1 gap-3">
               <LegendItem
                 label="Recebido"
-                value={formatBRL(s.receivedCents)}
+                value={formatBRLInText(s.receivedCents)}
                 detail={receivedDetail}
                 dot="bg-success"
               />
@@ -222,13 +223,13 @@ export function FinanceSummaryView({
                   vencidas ou não ("Em aberto" é só a situação de quem não pagou nada). */}
               <LegendItem
                 label="A receber"
-                value={formatBRL(s.openCents)}
+                value={formatBRLInText(s.openCents)}
                 detail={`${plural(s.openCount + s.partialCount, "mensalidade", "mensalidades")}, vencidas ou não`}
                 dot="bg-info"
               />
               <LegendItem
                 label="Vencido"
-                value={formatBRL(s.overdueCents)}
+                value={formatBRLInText(s.overdueCents)}
                 detail={plural(s.overdueCount, "vencida", "vencidas")}
                 dot="bg-destructive"
               />
@@ -240,7 +241,7 @@ export function FinanceSummaryView({
               <dt className="text-muted-foreground text-sm">Previsto</dt>
               <dd>
                 <span className="block text-lg leading-7 font-extrabold tracking-[-0.01em] tabular-nums">
-                  {formatBRL(s.expectedCents)}
+                  {formatBRLInText(s.expectedCents)}
                 </span>
                 <span className="text-muted-foreground block text-xs">
                   {plural(s.invoicesCount, "mensalidade", "mensalidades")}

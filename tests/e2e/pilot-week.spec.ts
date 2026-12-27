@@ -121,7 +121,7 @@ test("o professor vê a aula de outro dia que ainda pode fazer, e até quando", 
   linkTeacher(a, lia, teacher);
   await asPerson(page, a, teacher);
   await expect(highlight(page)).toContainText(
-    /A aula de Feminino das 10:30 de [a-zç-]+, \d\d\/\d\d, ficou sem chamada\. Você pode fazer até .+ às 11:30\./,
+    /A aula de Feminino das 10:30 de [a-záç-]+, \d\d\/\d\d, ficou sem chamada\. Você pode fazer até .+ às 11:30\./,
   );
   await expect(highlight(page)).not.toContainText("Do Caio");
   await highlight(page).getByRole("link", { name: "Ver a aula" }).click();
@@ -198,7 +198,7 @@ test("aviso de sumiço de quem tem aula da turma sem chamada: diz qual, com o ca
   const [alert, other] = [openAlert(a, monica), openAlert(a, vera)];
   await asPerson(page, a, a.ownerEmail, "/actions");
   await expect(alertCard(page, alert)).toContainText(
-    /A aula de Feminino de [a-zç-]+, \d\d\/\d\d, ficou sem chamada\. Antes de escrever, confira se Mônica treinou\./,
+    /A aula de Feminino de [a-záç-]+, \d\d\/\d\d, ficou sem chamada\. Antes de escrever, confira se Mônica treinou\./,
   );
   await expect(alertCard(page, other)).not.toContainText("sem chamada");
   await expectNoHorizontalScroll(page);
