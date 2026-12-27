@@ -49,7 +49,10 @@ while (queue.length > 0) {
     if (response && response.status() >= 500) failed.push(`${path}: ${response.status()}`);
     const links = await page.$$eval("a[href]:not([download])", (all) => all.map((a) => a.href));
     for (const link of links.map((href) => new URL(href)))
-      if (link.origin === base && !/^\/auth|export|pdf|print|certificate\/preview/.test(link.pathname))
+      if (
+        link.origin === base &&
+        !/^\/auth|export|pdf|print|certificate\/preview/.test(link.pathname)
+      )
         queue.push(link.pathname + link.search);
   } catch (error) {
     failed.push(`${path}: ${error.message.split("\n")[0]}`);
