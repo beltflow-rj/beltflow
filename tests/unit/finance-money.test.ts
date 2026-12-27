@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import { discountCents, dueDate, formatBRL, parseBRLToCents } from "@/lib/finance/money";
+import {
+  discountCents,
+  dueDate,
+  formatBRL,
+  formatBRLInText,
+  parseBRLToCents,
+} from "@/lib/finance/money";
 
 describe("formatBRL", () => {
   it("centavos para reais", () => {
     expect(formatBRL(18000)).toBe("R$ 180,00");
+    expect(formatBRLInText(123456)).toBe("R$\u00a01.234,56");
     expect(formatBRL(15300)).toBe("R$ 153,00");
     expect(formatBRL(123456)).toBe("R$ 1.234,56");
     expect(formatBRL(5)).toBe("R$ 0,05");

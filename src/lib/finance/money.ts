@@ -8,6 +8,11 @@ export function formatBRL(cents: number): string {
   return BRL.format(cents / 100).replace(/\u00a0/g, " ");
 }
 
+/** O mesmo valor para o meio de uma frase na tela: o "R$" não fica numa linha e o número na outra. */
+export function formatBRLInText(cents: number): string {
+  return formatBRL(cents).replace(" ", "\u00a0");
+}
+
 /**
  * Texto digitado em reais → centavos, ou null se não for um valor válido. Aceita "180", "180,5",
  * "180,50", "1.234,56" e "R$ 1.234,56". Recusa negativo, mais de 2 casas e lixo. Nunca usa ponto
