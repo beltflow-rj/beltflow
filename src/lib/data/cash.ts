@@ -28,7 +28,7 @@ const CASH_ERROR = "Falha ao carregar o caixa.";
 /** O que os totais e a ordem pedem: um ano de pagamentos vem em segundos. */
 const TOTAL_COLUMNS = "id, amount_cents, paid_on, method, recorded_by, recorded_at, reversed_at";
 const CASH_COLUMNS =
-  "id, amount_cents, paid_on, method, recorded_by, recorded_at, reversed_by, reversed_at, invoices!inner(student_id, competence, students!inner(full_name, registration_number))";
+  "id, amount_cents, paid_on, method, recorded_by, recorded_at, reversed_by, reversed_at, invoices(student_id, competence, students(full_name, registration_number))";
 
 type Days = Pick<CashPeriod, "from" | "to">;
 type Client = Awaited<ReturnType<typeof createClient>>;

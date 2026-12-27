@@ -226,8 +226,11 @@ export type InvoiceList = {
   stopped: StoppedOwing[] | null;
 };
 
+// Sem "!inner" nas listas longas que contam o total: toda mensalidade tem aluno e plano, e com ele o Postgres os cruzava de
+// novo só para contar. Na academia que acaba de importar a planilha, com a estatística ainda velha, eram 98% do tempo, e
+// com 500 alunos a tela passou dos 8 segundos do banco (docs/research/SECOND_ACADEMY_SPEED_25_12_2026.md).
 const INVOICE_COLUMNS =
-  "id, student_id, plan_id, competence, due_on, base_amount_cents, discount_cents, amount_cents, paid_cents, status, cancel_reason, cancelled_at, students!inner(full_name, registration_number, status, archived_at), membership_plans!inner(name), payments(paid_on)";
+  "id, student_id, plan_id, competence, due_on, base_amount_cents, discount_cents, amount_cents, paid_cents, status, cancel_reason, cancelled_at, students(full_name, registration_number, status, archived_at), membership_plans(name), payments(paid_on)";
 
 /** Com os responsáveis, só para a busca: sem ela, a lista não os mostra nem os lê. */
 const SEARCHED_INVOICE_COLUMNS = INVOICE_COLUMNS.replace(
@@ -487,7 +490,7 @@ export async function paymentsBetween(
     (first, last) =>
       supabase
         .from("payments")
-        .select("id, paid_on, amount_cents, method, request_id, invoices!inner(student_id)", {
+        .select("id, paid_on, amount_cents, method, request_id, invoices(student_id)", {
           count: "exact",
         })
         .eq("academy_id", academyId)
@@ -525,7 +528,7 @@ const recentPayments = (academyId: string) =>
   );
 
 const PENDING_COLUMNS =
-  "id, student_id, competence, due_on, status, amount_cents, paid_cents, updated_at, students!inner(full_name, registration_number, student_guardians(is_legal_guardian, guardians(full_name)))";
+  "id, student_id, competence, due_on, status, amount_cents, paid_cents, updated_at, students(full_name, registration_number, student_guardians(is_legal_guardian, guardians(full_name)))";
 
 type PendingDbRow = {
   id: string;
@@ -1152,7 +1155,7 @@ export async function previewInvoiceGeneration(
         supabase
           .from("student_subscriptions")
           .select(
-            "id, student_id, starts_on, ends_on, due_day, discount_kind, discount_value, voided_at, membership_plans!inner(amount_cents), students!inner(full_name, status, archived_at)",
+            "id, student_id, starts_on, ends_on, due_day, discount_kind, discount_value, voided_at, membership_plans(amount_cents), students(full_name, status, archived_at)",
             { count: "exact" },
           )
           .eq("academy_id", academyId)
@@ -1234,8 +1237,9 @@ export async function previewInvoiceGeneration(
 /**
  * Alunos não arquivados que ficam sem mensalidade porque ninguém ligou um plano, ativos e experimentais:
  * nenhuma ligação não anulada está aberta ou termina de `competence` em diante. Plano que ainda vai começar
- * conta, e bolsa também é plano. Quem separa é o banco (recurso embutido vazio): não vêm nem os alunos
- * com plano nem as ligações deles. `today` é o dia da academia: os experimentais trazem há quantos dias
+ * conta, e bolsa também é plano. Quem separa é o app, pelas ligações que vieram: pedir ao banco só os sem plano o fazia
+ * comparar cada aluno com todas as ligações, só para contar o total (ver INVOICE_COLUMNS). `today` é o dia da academia:
+ * os experimentais trazem há quantos dias
  * entraram, pela data de matrícula. Só para quem gera (dono e financeiro): a quem não lê as ligações, o
  * RLS as esconde, e todos pareceriam sem plano. Presença e observação o financeiro não lê, e por isso não
  * entram aqui.
@@ -1251,18 +1255,18 @@ export async function listWithoutPlan(
     (from, to) =>
       supabase
         .from("students")
-        .select("id, full_name, status, enrolled_on, student_subscriptions()", { count: "exact" })
+        .select("id, full_name, status, enrolled_on, student_subscriptions(id)", { count: "exact" })
         .eq("academy_id", academyId)
         .in("status", ["active", "experimental"])
         .is("archived_at", null)
         .is("student_subscriptions.voided_at", null)
         .or(planCountsIn(competence), { referencedTable: "student_subscriptions" })
-        .is("student_subscriptions", null)
         .order("id")
         .range(from, to),
     WITHOUT_PLAN_ERROR,
   );
   const students = rows
+    .filter((s) => s.student_subscriptions.length === 0)
     .map((s) => ({
       student: { id: s.id, name: s.full_name, status: s.status },
       days: Math.max(0, daysBetween(s.enrolled_on, today)),
