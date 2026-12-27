@@ -34,7 +34,7 @@ describe("destaque do resumo do mês", () => {
     const h = summaryHighlight(base);
     expect(h.pose).toBe("guarda");
     expect(h.overdue).toBe(true);
-    expect(h.text).toContain("R$ 200,00 vencidos em 2 mensalidades");
+    expect(h.text).toContain("R$\u00a0200,00 vencidos em 2 mensalidades");
   });
   it("sem vencidas, mas com o que receber: em dia (Piscada)", () => {
     const h = summaryHighlight({ ...base, overdueCents: 0, overdueCount: 0 });
@@ -42,7 +42,7 @@ describe("destaque do resumo do mês", () => {
     expect(h.overdue).toBe(false);
     // Só fala do mês escolhido: pode haver vencidas de outros meses.
     expect(h.text).toBe(
-      "Faltam R$ 300,00 a receber. Nenhuma mensalidade deste mês venceu até hoje.",
+      "Faltam R$\u00a0300,00 a receber. Nenhuma mensalidade deste mês venceu até hoje.",
     );
   });
   it("tudo pago: Oss", () => {

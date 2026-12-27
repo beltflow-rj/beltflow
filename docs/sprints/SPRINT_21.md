@@ -45,7 +45,7 @@ Medido no computador, a 390 px, com a 21b e a 21c juntas e a 21d à parte:
 - as jornadas do contrato, das faturas, do Caixa, do Receber, dos dias sem aula, dos avisos, do recado e do portal, medidas **durante o uso**, com folhas abertas e confirmações: só botão apagado enquanto salva, que a norma dispensa;
 - capturas das telas novas olhadas uma a uma, sem defeito de cor.
 
-O medidor ficou em `scripts/theme-contrast.mjs`. **Achado e corrigido:** "R$" numa linha e o número na outra no Caixa, na mensalidade com desconto e nos Resultados. Em 320 px ainda acontece no Financeiro, em aparelho muito estreito. **Não provado:** leitor de tela e celular de verdade.
+O medidor ficou em `scripts/theme-contrast.mjs`. **Achado e corrigido:** "R$" numa linha e o número na outra no Caixa, na mensalidade com desconto e nos Resultados. Em 27/12, também no Financeiro em 320 px (a lista desce para baixo do anel quando não cabe) e no histórico da assinatura, no Super Admin; medidor em `scripts/money-wrap.mjs`. **Não provado:** leitor de tela e celular de verdade.
 
 ## Achado no caminho: o aviso de outra conta na chamada
 O teste do Safari dos PRs #81 e #82 mostrou um defeito antigo: o aviso "Outra conta entrou neste aparelho" sumia quando a página se atualizava. Corrigido no PR #83 (merge `f57e13c`), em `develop`.

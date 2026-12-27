@@ -4,7 +4,7 @@ import { InvoiceStatusBadge } from "@/components/finance/invoices/invoice-status
 import { Card } from "@/components/ui/card";
 import type { PortalInvoice } from "@/lib/data/portal";
 import { formatCompetence, PAYMENT_METHOD_LABELS } from "@/lib/finance/domain";
-import { formatBRL } from "@/lib/finance/money";
+import { formatBRL, formatBRLInText } from "@/lib/finance/money";
 import { formatDateBR } from "@/lib/students/domain";
 
 import { AcademyPhone } from "./academy-phone";
@@ -72,8 +72,8 @@ export function PortalInvoices({
                 </dl>
                 {invoice.status === "partial" ? (
                   <p className="text-muted-foreground text-sm tabular-nums">
-                    Já pago {formatBRL(invoice.paidCents)}; falta{" "}
-                    {formatBRL(Math.max(invoice.amountCents - invoice.paidCents, 0))}.
+                    Já pago {formatBRLInText(invoice.paidCents)}; falta{" "}
+                    {formatBRLInText(Math.max(invoice.amountCents - invoice.paidCents, 0))}.
                   </p>
                 ) : null}
                 {invoice.payments.length > 0 ? (
@@ -90,7 +90,9 @@ export function PortalInvoices({
                           <span>
                             {formatDateBR(payment.paidOn)}, {PAYMENT_METHOD_LABELS[payment.method]}
                           </span>
-                          <span className="font-semibold">{formatBRL(payment.amountCents)}</span>
+                          <span className="font-semibold">
+                            {formatBRLInText(payment.amountCents)}
+                          </span>
                         </li>
                       ))}
                     </ul>
