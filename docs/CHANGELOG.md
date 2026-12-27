@@ -1,5 +1,10 @@
 # Changelog
 
+## Não lançado — Valores inteiros na mesma linha
+> 26/12/2026.
+### Corrigido
+- **No celular, "R$" ficava numa linha e o número na outra** no Caixa (registrados com data de outro dia), nas mensalidades com desconto e nos Resultados, inadimplência.
+
 ## Não lançado — Conserto na chamada
 > 26/12/2026.
 ### Corrigido
