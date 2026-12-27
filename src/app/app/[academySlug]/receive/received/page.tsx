@@ -17,7 +17,7 @@ import { getReceived } from "@/lib/data/receive";
 import { getAcademySettings } from "@/lib/data/students";
 import { cashTotals } from "@/lib/finance/cash";
 import { formatCompetence, PAYMENT_METHOD_LABELS } from "@/lib/finance/domain";
-import { formatBRL } from "@/lib/finance/money";
+import { formatBRL, formatBRLInText } from "@/lib/finance/money";
 import { receivedPath } from "@/lib/finance/paths";
 import {
   receivedDay,
@@ -141,7 +141,7 @@ export default async function ReceivedPage({
               Estornados, fora da soma
             </h2>
             <p className="text-muted-foreground text-sm">
-              {formatBRL(received.reversedCents)} que o dono ou o financeiro estornou.
+              {formatBRLInText(received.reversedCents)} que o dono ou o financeiro estornou.
             </p>
           </div>
           <ul aria-labelledby="received-reversed" className="divide-border/70 divide-y border-t">

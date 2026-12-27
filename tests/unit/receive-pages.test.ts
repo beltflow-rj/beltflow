@@ -105,7 +105,7 @@ it("Recebi hoje: total, formas e o estornado à parte, sem recibo", async () => 
   const html = await received();
   expect(html).toMatch(/data-received-total[^>]*>R\$ 120,00</);
   expect(html).toContain("1 estornado à parte, fora da soma.");
-  expect(html).toContain("R$ 9,00 que o dono ou o financeiro estornou.");
+  expect(html).toContain("R$\u00a09,00 que o dono ou o financeiro estornou.");
   expect(html.match(/>Recibo</g)).toHaveLength(2);
   expect(html).toContain("Peça ao dono ou ao financeiro para estornar.");
 });

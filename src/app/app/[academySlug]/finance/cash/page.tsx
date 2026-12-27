@@ -260,7 +260,9 @@ export default async function CashPage({
                       {plural(person.count, "pagamento", "pagamentos")}:{" "}
                       {person.byMethod
                         .filter((m) => m.count > 0)
-                        .map((m) => `${PAYMENT_METHOD_LABELS[m.method]} ${formatBRL(m.cents)}`)
+                        .map(
+                          (m) => `${PAYMENT_METHOD_LABELS[m.method]} ${formatBRLInText(m.cents)}`,
+                        )
                         .join(", ")}
                     </p>
                   </li>

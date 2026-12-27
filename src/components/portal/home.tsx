@@ -23,7 +23,7 @@ import type { PortalStudentContext } from "@/lib/auth/portal";
 import type { FamilyOpen, PortalOverview } from "@/lib/data/portal";
 import { portalOffText } from "@/lib/days/domain";
 import { formatCompetence } from "@/lib/finance/domain";
-import { formatBRL } from "@/lib/finance/money";
+import { formatBRL, formatBRLInText } from "@/lib/finance/money";
 import { portalNoticesPath } from "@/lib/notices/domain";
 import type { SectionResult } from "@/lib/sections";
 import type { PortalMessage } from "@/lib/student-messages/domain";
@@ -350,7 +350,7 @@ export function NextInvoiceCard({
             </div>
             {invoice.paidCents > 0 ? (
               <p className="text-muted-foreground text-sm tabular-nums">
-                Já pago {formatBRL(invoice.paidCents)}; falta {formatBRL(remaining)}.
+                Já pago {formatBRLInText(invoice.paidCents)}; falta {formatBRLInText(remaining)}.
               </p>
             ) : null}
           </div>

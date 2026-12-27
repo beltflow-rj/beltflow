@@ -1,5 +1,5 @@
 import { addMonths, competenceOf, formatCompetence, isCompetence } from "@/lib/finance/domain";
-import { formatBRL, parseBRLToCents } from "@/lib/finance/money";
+import { formatBRL, formatBRLInText, parseBRLToCents } from "@/lib/finance/money";
 import { todayIn } from "@/lib/students/domain";
 
 // Sprint 09a — assinaturas da BeltFlow com cobrança manual (contrato
@@ -762,11 +762,11 @@ export function describeEventValue(
   const period = (ym: string) => formatPeriod(`${ym}-01`);
   if (/^\d{4}-\d{2}$/.test(v)) return `fatura de ${period(v)}`;
   if ((kind === "payment_recorded" || kind === "payment_voided") && /^\d+$/.test(v)) {
-    return formatBRL(Number(v));
+    return formatBRLInText(Number(v));
   }
   return v
-    .replace(/(\d+) centavos/g, (_, c: string) => formatBRL(Number(c)))
-    .replace(/\((\d+)\)/g, (_, c: string) => `(${formatBRL(Number(c))})`)
+    .replace(/(\d+) centavos/g, (_, c: string) => formatBRLInText(Number(c)))
+    .replace(/\((\d+)\)/g, (_, c: string) => `(${formatBRLInText(Number(c))})`)
     .replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (_, d: string) => formatBillingDate(d))
     .replace(/^(\d{4}-\d{2})\b/, (_, ym: string) => `fatura de ${period(ym)}`)
     .replace(/^dia (\d+), carência (\d+)$/, "vencimento dia $1, carência de $2 dias");
