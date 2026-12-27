@@ -39,5 +39,13 @@ Cada uma passou por revisão independente, e os achados foram corrigidos. Regras
 
 **Falta:** o pagamento pela Stripe (itens 9, 10, 11 e 13 do plano), que espera a conta e as chaves de teste.
 
+## As telas novas no Escuro e no Azul (26/12/2026)
+Medido no computador, a 390 px, com a 21b e a 21c juntas e a 21d à parte:
+- todas as telas que o dono, o professor, o financeiro, o aluno, o responsável e o Super Admin alcançam pelos links, a página de vendas e a política de privacidade: **nenhum texto abaixo do contraste** (WCAG AA);
+- as jornadas do contrato, das faturas, do Caixa, do Receber, dos dias sem aula, dos avisos, do recado e do portal, medidas **durante o uso**, com folhas abertas e confirmações: só botão apagado enquanto salva, que a norma dispensa;
+- capturas das telas novas olhadas uma a uma, sem defeito de cor.
+
+O medidor ficou em `scripts/theme-contrast.mjs`. **Achado e corrigido:** "R$" numa linha e o número na outra no Caixa, na mensalidade com desconto e nos Resultados. Em 320 px ainda acontece no Financeiro, em aparelho muito estreito. **Não provado:** leitor de tela e celular de verdade.
+
 ## Achado no caminho: o aviso de outra conta na chamada
 O teste do Safari dos PRs #81 e #82 mostrou um defeito antigo: o aviso "Outra conta entrou neste aparelho" sumia quando a página se atualizava. Corrigido no PR #83 (merge `f57e13c`), em `develop`.
