@@ -251,6 +251,8 @@ export function signedStamp(agoMs = 10_000): { started_at: string; started_sig: 
 }
 
 function envLocal(name: string): string | undefined {
+  // A variável vale mais que o arquivo, como no servidor.
+  if (process.env[name]) return process.env[name];
   try {
     const text = readFileSync(path.join(process.cwd(), ".env.local"), "utf8");
     for (const line of text.split(/\r?\n/)) {
@@ -258,9 +260,9 @@ function envLocal(name: string): string | undefined {
       if (match?.[1] === name) return match[2]!.replace(/^(["'])(.*)\1$/, "$2");
     }
   } catch {
-    // Sem .env.local: vale o ambiente.
+    // Sem .env.local: quem chamou diz o que falta.
   }
-  return process.env[name];
+  return undefined;
 }
 
 /** Campos de um envio válido "para mim", montado há mais de 3 s (instante assinado). */

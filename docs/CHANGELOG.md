@@ -1,5 +1,11 @@
 # Changelog
 
+## Não lançado — Segundo ensaio do dia da subida
+> 27/12/2026. Resultado: `docs/sprints/SPRINT_10B.md`.
+### Corrigido
+- **Roteiro da subida:** faltava preencher o contato de suporte, que nasce vazio na produção (passo 6.3b).
+- **Testes no navegador:** as variáveis de ambiente valem mais que o `.env.local`, e os testes ficam na pilha escolhida.
+
 ## Não lançado — Valores inteiros na mesma linha
 > 26 e 27/12/2026.
 ### Corrigido
