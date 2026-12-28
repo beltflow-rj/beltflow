@@ -11,9 +11,9 @@
 | Banco | `beltflow-dev`, no Supabase gratuito | `beltflow-prod`, no Supabase Pro |
 | Quem abre | Só quem entra com a conta da Vercel, ou pelo link de compartilhamento | O mestre, a equipe e os alunos |
 | Dados | **Só fictícios** | Reais, com termo, BitLocker e cópia testada |
-| E-mails | Não saem: as contas são criadas no painel do Supabase | Resend, com o domínio |
+| E-mails | Pelo Resend, desde 28/12/2026 | Pelo Resend, com o domínio |
 
-**Custo: nada. Não precisa do domínio nem do Resend.**
+**Custo: nada.** O Resend usado aqui é o gratuito.
 
 ## Regras
 1. **Nenhum dado de aluno de verdade**, nem o seu mestre usando com a turma. Entrou gente de verdade, é o piloto: vale o `CLOUD_RUNBOOK.md` inteiro.
@@ -64,7 +64,7 @@ As 63 primeiras migrations estão no `beltflow-dev`, aplicadas pelo Claude com o
 5. No celular, abra o mesmo endereço e entre com a conta da Vercel. É o melhor lugar para testar a chamada.
 
 ## O que não dá para testar assim
-- Cadastro, confirmação e "Esqueci minha senha": dependem de e-mail. O envio de fábrica do Supabase só chega a quem é da organização, 2 por hora, e no gratuito não deixa trocar os modelos.
+- Cadastro pela tela: continua desligado de propósito. **Os e-mails saem desde 28/12/2026,** pelo Resend, de `mail.beltflowjj.com.br`, com os modelos do projeto; "Esqueci minha senha" foi testado até o fim.
 - Cópia de segurança da nuvem e os agendamentos da madrugada.
 
 ## Bom saber

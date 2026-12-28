@@ -25,7 +25,7 @@
 
 | # | Passo | Pronto quando |
 |---|---|---|
-| 0.1 | **Domínio e e-mail** (D-10b-2): o `beltflowjj.com.br` é da BeltFlow desde 28/12/2026, comprado na Hostinger. O app já nasce nele, e os e-mails saem pelo Resend, de `mail.beltflowjj.com.br` (seção 12) | O Resend mostra o domínio verificado, e o teste no `beltflow-dev` chegou |
+| 0.1 | **Domínio e e-mail** (D-10b-2): **feito e testado em 28/12/2026.** O `beltflowjj.com.br` é da BeltFlow (Hostinger), e o Resend envia de `mail.beltflowjj.com.br` (seção 12) | No dia, falta só o `beltflow-prod`: SMTP (3.4), com uma chave do Resend **só dele**, e os modelos (3.5) |
 | 0.2 | **Resend:** criar a conta da BeltFlow, adicionar o domínio (de preferência um subdomínio só para envio, como o Resend recomenda) e pôr no DNS os registros que ele pedir. **Plano:** o gratuito manda no máximo 100 e-mails por dia e 3.000 por mês. Na semana dos convites do portal, uma turma de 100 alunos passa disso numa noite: assine o Pro nesse mês (US$ 20, sem limite por dia) ou convide em lotes de menos de 100 por dia. Deixe o **rastreio de cliques desligado**, como vem de fábrica: ligado, ele troca os links, e o token passaria por outro endereço | O Resend mostra o domínio como verificado (pode levar horas ou dias) |
 | 0.3 | **Supabase, na véspera (07/01):** passar a organização **beltflow** para o plano **Pro** e criar nela o projeto `beltflow-prod` (backup diário), na região South America (São Paulo), com a opção **"Automatically expose new tables" desligada**. Guardar a senha do banco num gerenciador de senhas. A outra organização, **BeltFlow Teste**, já existe com o `beltflow-dev` e continua gratuita: são duas porque o plano é da organização, e não dá para misturar pago e gratuito na mesma | O `beltflow-prod` aparece na organização beltflow, no plano Pro |
 | 0.4 | **GitHub, em 11/01, depois da subida e antes do primeiro dado real** (é uma das condições da seção 9). **Nesta ordem:** assinar o Pro, pôr o teto de gasto (`docs/FOUNDER_CHECKLIST.md`, item 8c) e só então tornar o repositório privado (D11): sem o Pro, o `main` e o `develop` ficam sem proteção. Logo em seguida, avisar o Claude, que confere os testes | O repositório aparece como "Private", e o Claude conferiu os testes |
@@ -362,8 +362,8 @@ O caminho normal é PR para o `develop` e, dele, PR para o `main`.
 
 | # | Quando | Quem | Passo | Esperado |
 |---|---|---|---|---|
-| 12.1 | Antes do dia | Você | Resend → Domains → adicionar `mail.beltflowjj.com.br`, copiar os registros para a Hostinger e deixar o rastreio de cliques desligado | "Verified" (pode levar horas) |
-| 12.2 | Antes do dia | Você e Claude | No `beltflow-dev`: SMTP do Resend (3.4), os modelos (3.5) e o teste de "Esqueci minha senha" para outro e-mail | O e-mail chega, e o link abre o app de teste |
+| 12.1 | **Feito em 28/12/2026** | Claude, com o fundador | Resend → `mail.beltflowjj.com.br`, região São Paulo, rastreio desligado. Na Hostinger, três registros: um TXT (`resend._domainkey.mail`) e dois CNAME (`rsend.mail` e `send.mail`). O DMARC que já vinha (`p=reject`) ficou, por ser mais forte que o sugerido; o MX de receber e-mail não foi criado | "Verified": levou uns 10 minutos |
+| 12.2 | **Feito em 28/12/2026** | Claude, com o fundador | No `beltflow-dev`: SMTP do Resend, os quatro modelos (textos iguais aos de `supabase/templates/`, com o aviso de senha trocada ligado) e o "Esqueci minha senha" até o fim | O link e o aviso de senha trocada chegaram na caixa de entrada do Gmail em cerca de um minuto, e a senha nova foi criada |
 | 12.3 | No dia, antes de publicar (seção 5) | Você | Vercel → Settings → Domains → adicionar `beltflowjj.com.br` e `www.beltflowjj.com.br` (este levando ao primeiro), em **Production** | "Valid Configuration" nos dois |
 | 12.4 | No dia | Você | `NEXT_PUBLIC_SITE_URL` (seção 1 e 4.2) e Site URL do `beltflow-prod` (3.1) = `https://beltflowjj.com.br`, sem barra no fim | Iguais nos dois lugares |
 | 12.5 | No dia, depois de publicar | Claude | `npm run cloud:smoke -- https://beltflowjj.com.br`, e abrir `https://beltflow-wheat.vercel.app/login` | O primeiro verde; o segundo leva ao endereço novo (`src/lib/http/old-address.ts`) |
@@ -374,4 +374,4 @@ O caminho normal é PR para o `develop` e, dele, PR para o `main`.
 
 **O domínio não ficou pronto no dia?** O app pode sair no endereço da Vercel e passar para o domínio depois: trocar `NEXT_PUBLIC_SITE_URL`, Site URL e `PRODUCTION_SITE_URL` (`scripts/lib/cloud-checks.mjs`). O desvio do antigo liga sozinho, mas todos entram de novo e quem instalou o aplicativo instala outra vez.
 
-**O que não foi testado:** o DNS, a Vercel e o Resend de verdade. No computador foi provado o desvio: a página, os parâmetros, e que as prévias não são desviadas (28/12/2026).
+**O que não foi testado:** o domínio na Vercel, e-mail para outros provedores (Outlook, Yahoo) e o logo no e-mail, que no ambiente de teste não abre porque a prévia é fechada: conferir no dia. No computador foi provado o desvio: a página, os parâmetros, e que as prévias não são desviadas (28/12/2026).

@@ -5,7 +5,7 @@
 
 ## O que é seu, em ordem
 1. ~~**Até 28/12 (seg):** mandar o pacote ao advogado, com o prazo de 07/01.~~ **Feito em 28/12.** Falta ele dizer se consegue até 07/01.
-2. **Domínio: feito em 28/12.** O `beltflowjj.com.br` é seu. Falta, até 05/01, ligar o Resend a ele e testar o e-mail (`docs/CLOUD_RUNBOOK.md`, seção 12). Opcional: em 13/01, pedir o `beltflow.com.br`, só para levar ao principal.
+2. **Domínio e e-mail: feitos e testados em 28/12.** O `beltflowjj.com.br` é seu, e o Resend já envia por ele. Opcional: em 13/01, pedir o `beltflow.com.br`, só para levar ao principal.
 3. **De 04 a 08/01:** conversar com o mestre, com a folha impressa. Ele confirma a data.
 4. **Até 07/01 (qui):** ligar o BitLocker. Nesse dia, se a data estiver de pé, assinar o Supabase Pro e o Vercel Pro.
 5. **08/01 (sex):** dia da subida, com 3 a 4 horas livres.
@@ -14,7 +14,7 @@
 
 ## Primeiro dia: segunda, 18/01/2027
 A data depende de três coisas:
-- **e-mail de cadastro testado pelo Resend até 05/01,** de `mail.beltflowjj.com.br`. Se falhar, há duas reservas: o Gmail da BeltFlow (em 28/12 o Google recusou a senha de app; tentar em 04/01) ou, a confirmar com você, criar as contas da equipe no painel do Supabase, sem e-mail;
+- ~~e-mail de cadastro testado até 05/01~~ **feito em 28/12;**
 - **conversa com o mestre até 08/01;**
 - **termo assinado até 11/01.**
 
@@ -50,7 +50,7 @@ A data depende de três coisas:
 | O quê | Quando | Quanto | Por que nesta hora |
 |---|---|---|---|
 | **Domínio** `beltflowjj.com.br` | **Pago em 28/12** | A renovação é a da Hostinger | Assim o app já nasce no endereço definitivo |
-| **Resend** | Conta gratuita, nesta semana | Nada, até 100 e-mails por dia | O domínio pode levar horas para ser verificado |
+| **Resend** | **Conta gratuita criada em 28/12** | Nada, até 100 e-mails por dia | — |
 | **Supabase Pro** | 07/01, véspera da subida | US$ 25 por mês | Antes disso ninguém usa |
 | **Vercel Pro** | 07/01, véspera da subida | US$ 20 por mês por pessoa que publica | Antes disso ninguém usa |
 | **GitHub Pro** | 11/01, com o termo assinado, antes do primeiro dado real | O preço aparece na hora de assinar | Público, os testes são de graça. Privado, gastam os minutos do plano. Logo depois de assinar, o teto de gasto |
@@ -63,7 +63,7 @@ A data depende de três coisas:
 |---|---|---|---|---|
 | 21 dias antes | Até 28/12 (seg) | Você e Claude | Conferir se os três anexos do advogado são os últimos, e gerar de novo se não forem | Eles não mudam sozinhos quando um documento muda. **Conferidos em 27/12: são os últimos** |
 | 21 dias antes | Até 28/12 (seg) | Você | Mandar o pacote ao advogado (`docs/legal/lawyer/MESSAGE.md`), com os prazos. **Feito em 28/12** | Trava tudo o que tem dado real |
-| 13 dias antes | Até 05/01 (ter) | Você e Claude | Ligar o Resend ao domínio e testar o e-mail de cadastro no `beltflow-dev` (`docs/CLOUD_RUNBOOK.md`, seção 12) | Trava os e-mails de cadastro do dia 08/01 |
+| 13 dias antes | Até 05/01 (ter) | Você e Claude | Ligar o Resend ao domínio e testar o e-mail no `beltflow-dev`. **Feito em 28/12** | Travava os e-mails de cadastro do dia 08/01 |
 | 14 a 10 dias antes | 04 a 08/01 | Você e o mestre | Conversa com a folha impressa (`docs/guides/folha-conversa-mestre.pdf`) e a data confirmada por ele. De preferência até quarta, antes de pagar os planos | Trava os números de antes e a data |
 | 5 dias antes | 13/01 (qua) | Você | Opcional: pedir o `beltflow.com.br` no registro.br, para levar ao principal | Fora dessa janela, só em 10/02 |
 | 12 dias antes | 06/01 (qua) | Claude | **Feito antes do prazo:** as Sprints 19 e 20 estão no `develop`, testadas, com as migrations no `beltflow-dev`, e vão na subida | A véspera fica livre para conferir |
