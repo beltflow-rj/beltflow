@@ -36,7 +36,7 @@ import {
   STUDENT_INVOICES_LIMIT,
 } from "@/lib/data/finance";
 import { formatCompetence, isPending, PAYMENT_METHOD_LABELS } from "@/lib/finance/domain";
-import { formatBRL } from "@/lib/finance/money";
+import { formatBRL, formatBRLInText } from "@/lib/finance/money";
 import { financePath, financePlansPath } from "@/lib/finance/paths";
 import { formatDateBR, formatDateTimeBR } from "@/lib/students/domain";
 import { cn } from "@/lib/utils";
@@ -73,7 +73,8 @@ function CurrentPlan({ plan, today }: { plan: StudentSubscription; today: string
         <span className="tabular-nums">{formatBRL(plan.expectedAmountCents)}</span>
         {plan.discountCents > 0 ? (
           <span className="text-muted-foreground block text-sm font-normal tabular-nums">
-            Plano {formatBRL(plan.planAmountCents)}, menos {formatBRL(plan.discountCents)}
+            Plano {formatBRLInText(plan.planAmountCents)}, menos{" "}
+            {formatBRLInText(plan.discountCents)}
           </span>
         ) : null}
       </Item>
@@ -114,7 +115,7 @@ function PaymentItem({
         ) : null}
         {/* No estornado, só valor, data e forma ficam riscados; o resto continua legível. */}
         <span className={cn("tabular-nums", reversed && "text-muted-foreground line-through")}>
-          <span className="font-semibold">{formatBRL(payment.amountCents)}</span> em{" "}
+          <span className="font-semibold">{formatBRLInText(payment.amountCents)}</span> em{" "}
           <time dateTime={payment.paidOn}>{formatDateBR(payment.paidOn)}</time>,{" "}
           {PAYMENT_METHOD_LABELS[payment.method]}
         </span>
@@ -188,8 +189,8 @@ function InvoiceItem({
       </dl>
       {invoice.discountCents > 0 ? (
         <p className="text-muted-foreground -mt-1 text-xs tabular-nums">
-          Plano {formatBRL(invoice.baseAmountCents)}, desconto de {formatBRL(invoice.discountCents)}
-          .
+          Plano {formatBRLInText(invoice.baseAmountCents)}, desconto de{" "}
+          {formatBRLInText(invoice.discountCents)}.
         </p>
       ) : null}
 

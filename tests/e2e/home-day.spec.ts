@@ -180,6 +180,7 @@ test("na ficha do aluno, o painel de avisos some com o último, e a resposta fic
 
 test("com nome de turma comprido e a faixa da assinatura no alto, Abrir chamada aparece sem rolar", async ({
   page,
+  isMobile,
 }) => {
   const id = uniqueSuffix();
   const a = await createRollAcademy(id);
@@ -192,6 +193,10 @@ test("com nome de turma comprido e a faixa da assinatura no alto, Abrir chamada 
   );
   await signIn(page, a.ownerEmail, PASSWORD, { next: `/app/${a.slug}` });
   await expect(page.locator("[data-billing-banner]")).toBeVisible();
+  // A data mais larga do ano, em qualquer dia que o teste rode: ela quebrava, e só falhava às segundas.
+  const date = highlight(page).getByText(/^(domingo|sábado|.+-feira), \d+ de /);
+  await date.evaluate((el) => (el.textContent = "segunda-feira, 28 de novembro"));
+  if (isMobile) expect((await date.boundingBox())!.height).toBeLessThan(30);
   // Uma linha de sobra: noutro sistema as letras são um pouco mais largas, e a saudação quebra.
   await expectOnFirstScreen(
     page,

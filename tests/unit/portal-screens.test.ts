@@ -157,7 +157,7 @@ describe("mensalidades", () => {
 
   it("parcial, vencida ou não: diz quanto já foi pago e quanto falta", () => {
     for (const overdue of [false, true])
-      expect(render({ overdue })).toContain("Já pago R$ 50,00; falta R$ 100,00.");
+      expect(render({ overdue })).toContain("Já pago R$\u00a050,00; falta R$\u00a0100,00.");
   });
 
   it("paga ou em aberto: sem essa frase", () => {

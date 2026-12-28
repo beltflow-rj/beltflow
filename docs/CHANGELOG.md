@@ -1,5 +1,23 @@
 # Changelog
 
+## Não lançado — Financeiro logo depois da planilha
+> 27/12/2026. Medidas: `docs/research/SECOND_ACADEMY_SPEED_25_12_2026.md`.
+### Corrigido
+- **Visão geral e Frequência também demoravam** nesse primeiro minuto: de 2 a 2,6 segundos para 0,2 a 0,3, com 500 alunos.
+- **Numa academia grande, o Financeiro podia dar erro no primeiro minuto depois da importação.** Contar as mensalidades ficou de 30 a 50 vezes mais rápido, sem mudar o que aparece.
+
+## Não lançado — Segundo ensaio do dia da subida
+> 27/12/2026. Resultado: `docs/sprints/SPRINT_10B.md`.
+### Corrigido
+- **Roteiro da subida:** faltava preencher o contato de suporte, que nasce vazio na produção (passo 6.3b).
+- **Testes no navegador:** as variáveis de ambiente valem mais que o `.env.local`, e os testes ficam na pilha escolhida.
+
+## Não lançado — Valores inteiros na mesma linha
+> 26 e 27/12/2026.
+### Corrigido
+- **Em celular muito estreito (320 px),** o mesmo acontecia no resumo do Financeiro, no Caixa, na ficha, no portal, em Receber, no histórico de alterações e no da assinatura, no Super Admin.
+- **No celular, "R$" ficava numa linha e o número na outra** no Caixa (registrados com data de outro dia), nas mensalidades com desconto e nos Resultados, inadimplência.
+
 ## Não lançado — Conserto na chamada
 > 26/12/2026.
 ### Corrigido

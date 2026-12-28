@@ -130,10 +130,12 @@ describe("mudanças de uma linha", () => {
   it("texto de cada mudança", () => {
     const value = { field: "Valor", shown: true, from: "R$ 150,00", to: "R$ 180,00" };
     const hidden = { field: "Observações", shown: false, from: null, to: null };
-    expect(auditChangeText(value, "update")).toBe("Valor: R$ 150,00 → R$ 180,00");
+    expect(auditChangeText(value, "update")).toBe("Valor: R$\u00a0150,00 → R$\u00a0180,00");
     expect(auditChangeText({ ...value, from: null }, "insert")).toBe("Valor: R$ 180,00");
     expect(auditChangeText({ ...value, to: null }, "delete")).toBe("Valor: R$ 150,00");
-    expect(auditChangeText({ ...value, from: null }, "update")).toBe("Valor: vazio → R$ 180,00");
+    expect(auditChangeText({ ...value, from: null }, "update")).toBe(
+      "Valor: vazio → R$\u00a0180,00",
+    );
     expect(auditChangeText(hidden, "update")).toBe("Observações: alterado");
     expect(auditChangeText(hidden, "insert")).toBe("Observações: preenchido");
     expect(auditChangeText(hidden, "delete")).toBe("Observações: apagado");
