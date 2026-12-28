@@ -286,18 +286,20 @@ async function openEnrollmentCounts(
     (from, to) =>
       supabase
         .from("class_enrollments")
-        .select("id, class_id, students!inner(id)", { count: "exact" })
+        .select("id, class_id, students(status, archived_at)", { count: "exact" })
         .eq("academy_id", academyId)
         .is("ends_on", null)
-        .is("students.archived_at", null)
-        .in("students.status", [...ELIGIBLE_STUDENT_STATUSES])
         .order("id")
         .range(from, to),
     CLASSES_ERROR,
   );
   const counts = new Map<string, number>();
+  // Quem pode treinar se separa aqui, e não no banco, que cruzaria tudo de novo só para contar (ver INVOICE_COLUMNS).
+  const eligible = new Set<StudentStatus>(ELIGIBLE_STUDENT_STATUSES);
   // Uma matrícula aberta por aluno e turma (class_enrollments_open_unique): contar linhas basta.
-  for (const row of rows) counts.set(row.class_id, (counts.get(row.class_id) ?? 0) + 1);
+  for (const { class_id, students: s } of rows)
+    if (s.archived_at === null && eligible.has(s.status))
+      counts.set(class_id, (counts.get(class_id) ?? 0) + 1);
   return counts;
 }
 
@@ -577,7 +579,7 @@ export async function getClass(
         supabase
           .from("class_enrollments")
           .select(
-            "id, student_id, starts_on, students!inner(id, full_name, registration_number, birth_date, status, archived_at)",
+            "id, student_id, starts_on, students(id, full_name, registration_number, birth_date, status, archived_at)",
             { count: "exact" },
           )
           .eq("academy_id", academyId)

@@ -26,7 +26,7 @@ import {
   parseCashPeriod,
 } from "@/lib/finance/cash";
 import { PAYMENT_METHOD_LABELS } from "@/lib/finance/domain";
-import { formatBRL } from "@/lib/finance/money";
+import { formatBRL, formatBRLInText } from "@/lib/finance/money";
 import { cashHref, cashPath, financePath } from "@/lib/finance/paths";
 import { can } from "@/lib/permissions/roles";
 import { formatDateBR } from "@/lib/students/domain";
@@ -211,7 +211,7 @@ export default async function CashPage({
             <div data-cash-late className="grid gap-0.5 text-sm">
               <p className="font-semibold">
                 Registrados hoje com data de outro dia:{" "}
-                {formatBRL(late.reduce((sum, { cents }) => sum + cents, 0))}
+                {formatBRLInText(late.reduce((sum, { cents }) => sum + cents, 0))}
               </p>
               <p className="text-muted-foreground">
                 Não entram no total de hoje. Somam no dia do pagamento.
@@ -260,7 +260,9 @@ export default async function CashPage({
                       {plural(person.count, "pagamento", "pagamentos")}:{" "}
                       {person.byMethod
                         .filter((m) => m.count > 0)
-                        .map((m) => `${PAYMENT_METHOD_LABELS[m.method]} ${formatBRL(m.cents)}`)
+                        .map(
+                          (m) => `${PAYMENT_METHOD_LABELS[m.method]} ${formatBRLInText(m.cents)}`,
+                        )
                         .join(", ")}
                     </p>
                   </li>

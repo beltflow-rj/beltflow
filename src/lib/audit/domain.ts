@@ -174,7 +174,11 @@ export function auditChangeText(change: AuditChange, action: string): string {
   }
   if (action === "insert") return `${change.field}: ${change.to ?? "vazio"}`;
   if (action === "delete") return `${change.field}: ${change.from ?? "vazio"}`;
-  return `${change.field}: ${change.from ?? "vazio"} → ${change.to ?? "vazio"}`;
+  // Dois valores na mesma frase: em tela estreita, o "R$" não fica numa linha e o número na outra.
+  return `${change.field}: ${change.from ?? "vazio"} → ${change.to ?? "vazio"}`.replace(
+    /R\$ (?=\d)/g,
+    "R$\u00a0",
+  );
 }
 
 /** Linhas agrupadas por dia, na ordem em que chegaram (do mais novo ao mais antigo). */

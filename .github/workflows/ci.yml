@@ -100,6 +100,10 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      # O motivo está em browser.yml.
+      - name: Reserve the local Supabase ports
+        if: steps.plan.outputs.run != 'false'
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=55320-55329
       - run: npm ci
         if: steps.plan.outputs.run != 'false'
       - name: Start local Supabase (database only)

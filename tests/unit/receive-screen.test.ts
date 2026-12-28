@@ -215,9 +215,9 @@ describe("Receber", () => {
     await type("amount", "50,00");
     await choose("method", "pix");
     await choose("paidOn", "yesterday");
-    expect(box.textContent).toContain("Vão faltar R$ 70,00 deste mês.");
+    expect(box.textContent).toContain("Vão faltar R$\u00a070,00 deste mês.");
     await press("Registrar R$ 50,00");
-    expect(box.textContent).toContain("Ainda faltam R$ 70,00 deste mês.");
+    expect(box.textContent).toContain("Ainda faltam R$\u00a070,00 deste mês.");
     await press("Receber");
     expect(props(input("amount")).value).toBe("70,00");
     await choose("method", "cash");
@@ -235,7 +235,7 @@ describe("Receber", () => {
     await type("amount", "50,00");
     await choose("method", "cash");
     await press("Registrar R$ 50,00");
-    expect(box.textContent).toContain("Ainda faltam R$ 10,00 deste mês.");
+    expect(box.textContent).toContain("Ainda faltam R$\u00a010,00 deste mês.");
     await press("Receber");
     expect(props(input("amount")).value).toBe("10,00");
   });

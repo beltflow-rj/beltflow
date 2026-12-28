@@ -4,7 +4,7 @@ import { InitialsAvatar } from "@/components/app/app-shell";
 import { studentPath } from "@/lib/classes/paths";
 import type { InvoiceListItem } from "@/lib/data/finance";
 import { guardiansText } from "@/lib/finance/batch-payments";
-import { formatBRL } from "@/lib/finance/money";
+import { formatBRL, formatBRLInText } from "@/lib/finance/money";
 import type { WhatsappOffer } from "@/lib/finance/reminders";
 import { formatDateBR, formatRegistration } from "@/lib/students/domain";
 
@@ -86,8 +86,8 @@ export function InvoiceCard({
               {formatBRL(invoice.amountCents)}
               {invoice.discountCents > 0 ? (
                 <span className="text-muted-foreground block text-xs font-normal">
-                  {formatBRL(invoice.baseAmountCents)} com desconto de{" "}
-                  {formatBRL(invoice.discountCents)}
+                  {formatBRLInText(invoice.baseAmountCents)} com desconto de{" "}
+                  {formatBRLInText(invoice.discountCents)}
                 </span>
               ) : null}
             </dd>

@@ -4,24 +4,24 @@ import { describeEventReason, describeEventValue } from "@/lib/billing/domain";
 
 describe("histórico da assinatura: valores legíveis, nunca centavos crus", () => {
   it("pagamento: valor em reais e competência por extenso", () => {
-    expect(describeEventValue("payment_recorded", "6990")).toBe("R$ 69,90");
-    expect(describeEventValue("payment_voided", "1000")).toBe("R$ 10,00");
+    expect(describeEventValue("payment_recorded", "6990")).toBe("R$\u00a069,90");
+    expect(describeEventValue("payment_voided", "1000")).toBe("R$\u00a010,00");
     expect(describeEventValue("payment_recorded", "2027-01")).toBe("fatura de janeiro de 2027");
   });
 
   it("fatura gerada: competência e valor", () => {
     expect(describeEventValue("invoice_generated", "2027-01 (7990)")).toBe(
-      "fatura de janeiro de 2027 (R$ 79,90)",
+      "fatura de janeiro de 2027 (R$\u00a079,90)",
     );
     expect(describeEventValue("invoice_cancelled", "cancelled")).toBe("cancelada");
   });
 
   it("plano, desconto, teste, prazos e situação", () => {
     expect(describeEventValue("plan_change", "Belt Pro v2 (14990)")).toBe(
-      "Belt Pro v2 (R$ 149,90)",
+      "Belt Pro v2 (R$\u00a0149,90)",
     );
     expect(describeEventValue("discount_set", "500 centavos até 2027-03-01")).toBe(
-      "R$ 5,00 até 01/03/2027",
+      "R$\u00a05,00 até 01/03/2027",
     );
     expect(describeEventValue("discount_set", "10% até 2027-03-01")).toBe("10% até 01/03/2027");
     expect(describeEventValue("trial_extended", "2027-01-15")).toBe("15/01/2027");

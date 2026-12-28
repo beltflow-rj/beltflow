@@ -61,7 +61,7 @@ A data depende de três coisas:
 ## Passo a passo
 | Quando | Data | Quem | O quê | Por que nesta hora |
 |---|---|---|---|---|
-| 21 dias antes | Até 28/12 (seg) | Você e Claude | Conferir se os três anexos do advogado são os últimos, e gerar de novo se não forem | Eles não mudam sozinhos quando um documento muda |
+| 21 dias antes | Até 28/12 (seg) | Você e Claude | Conferir se os três anexos do advogado são os últimos, e gerar de novo se não forem | Eles não mudam sozinhos quando um documento muda. **Conferidos em 27/12: são os últimos** |
 | 21 dias antes | Até 28/12 (seg) | Você | Mandar o pacote ao advogado (`docs/legal/lawyer/MESSAGE.md`), com os prazos | Trava tudo o que tem dado real |
 | 20 dias antes | Até 29/12 (ter) | Você e Claude | Comprar o domínio, criar a conta do Resend e pôr os registros no DNS | Trava os e-mails de cadastro. A verificação pode levar dias |
 | 14 a 10 dias antes | 04 a 08/01 | Você e o mestre | Conversa com a folha impressa (`docs/guides/folha-conversa-mestre.pdf`) e a data confirmada por ele. De preferência até quarta, antes de pagar os planos | Trava os números de antes e a data |

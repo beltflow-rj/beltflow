@@ -357,23 +357,25 @@ async function rollMembersOn(
 ): Promise<Map<string, Map<string, StudentStatus>>> {
   const members = new Map<string, Map<string, StudentStatus>>();
   if (classIds.length === 0) return members;
+  const onRoll = new Set<StudentStatus>(ROLL_STUDENT_STATUSES);
   const rows = await fetchAllRows(
     (from, to) =>
       supabase
         .from("class_enrollments")
-        .select("id, class_id, student_id, students!inner(id, status)", { count: "exact" })
+        .select("id, class_id, student_id, students(id, status, archived_at)", { count: "exact" })
         .eq("academy_id", academyId)
         .in("class_id", [...classIds])
         .lte("starts_on", isoDate)
         .or(`ends_on.is.null,ends_on.gte.${isoDate}`)
-        .is("students.archived_at", null)
-        .in("students.status", [...ROLL_STUDENT_STATUSES])
         .order("id")
         .range(from, to),
     SLOTS_ERROR,
   );
   // Map: rematricular no mesmo dia pode sobrepor matrículas do mesmo aluno.
   for (const row of rows) {
+    // Quem conta se separa aqui, e não no banco: filtrar pelo aluno o fazia cruzar as matrículas com a academia inteira só
+    // para contar o total, e logo depois da planilha a Visão geral demorava (ver INVOICE_COLUMNS em finance.ts).
+    if (row.students.archived_at !== null || !onRoll.has(row.students.status)) continue;
     const byStudent = members.get(row.class_id) ?? new Map<string, StudentStatus>();
     byStudent.set(row.student_id, row.students.status);
     members.set(row.class_id, byStudent);
@@ -752,7 +754,7 @@ export async function getSessionRoll(
       (from, to) =>
         supabase
           .from("class_enrollments")
-          .select(`id, students!inner(${ROLL_STUDENT_COLUMNS})`, { count: "exact" })
+          .select(`id, students(${ROLL_STUDENT_COLUMNS})`, { count: "exact" })
           .eq("academy_id", academyId)
           .eq("class_id", s.class_id)
           .lte("starts_on", s.session_date)
@@ -765,10 +767,9 @@ export async function getSessionRoll(
       (from, to) =>
         supabase
           .from("attendance")
-          .select(
-            `student_id, status, drop_in, recorded_at, students!inner(${ROLL_STUDENT_COLUMNS})`,
-            { count: "exact" },
-          )
+          .select(`student_id, status, drop_in, recorded_at, students(${ROLL_STUDENT_COLUMNS})`, {
+            count: "exact",
+          })
           .eq("academy_id", academyId)
           .eq("session_id", s.id)
           .order("student_id")

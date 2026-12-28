@@ -110,6 +110,7 @@ const student = (n: number, name = `Aluno ${n}`): Row => ({
   full_name: name,
   status: "active",
   enrolled_on: "2027-01-10",
+  student_subscriptions: [],
 });
 const trial = (n: number, name: string, enrolled_on: string): Row => ({
   ...student(n, name),
