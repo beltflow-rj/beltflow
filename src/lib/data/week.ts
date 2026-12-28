@@ -23,40 +23,68 @@ export type WeekNumbers = {
   rate: number | null;
 };
 
-export async function getWeekNumbers(
+/** Os ids vão no endereço da leitura: em blocos, ele não passa do tamanho aceito. */
+const BLOCK = 100;
+const inBlocks = <T>(all: readonly T[], size = BLOCK): T[][] =>
+  Array.from({ length: Math.ceil(all.length / size) }, (_, i) =>
+    all.slice(i * size, (i + 1) * size),
+  );
+
+/**
+ * As aulas do período, para depois ler só as presenças delas. Filtrar as presenças pela data da aula numa consulta só fazia
+ * o banco cruzar todas as da academia: com um ano de aulas, a Visão geral e Sua semana levavam 2 segundos, sempre
+ * (docs/research/YEAR_SPEED_28_12_2026.md).
+ */
+async function lessonIds(
   academyId: string,
   { from, to }: WeekRange,
+  status: ("open" | "closed")[],
+  errorMessage: string,
   { instructorId = null }: Scope = {},
-): Promise<WeekNumbers> {
+): Promise<string[]> {
   const supabase = await createClient();
-  const sessions = supabase
-    .from("class_sessions")
-    .select("id", { count: "exact", head: true })
-    .eq("academy_id", academyId)
-    .eq("status", "closed")
-    .gte("session_date", from)
-    .lte("session_date", to);
-  const marks = (status: "present" | "absent") => {
+  const rows = await fetchAllRows((first, last) => {
     const query = supabase
-      .from("attendance")
-      .select("student_id, class_sessions!inner(id)", { count: "exact", head: true })
+      .from("class_sessions")
+      .select("id", { count: "exact" })
       .eq("academy_id", academyId)
-      .eq("status", status)
-      .eq("class_sessions.status", "closed")
-      .gte("class_sessions.session_date", from)
-      .lte("class_sessions.session_date", to);
-    return instructorId ? query.eq("class_sessions.instructor_id", instructorId) : query;
-  };
-  const [lessons, present, absent] = await Promise.all([
-    instructorId ? sessions.eq("instructor_id", instructorId) : sessions,
-    marks("present"),
-    marks("absent"),
+      .in("status", status)
+      .gte("session_date", from)
+      .lte("session_date", to);
+    return (instructorId ? query.eq("instructor_id", instructorId) : query)
+      .order("id")
+      .range(first, last);
+  }, errorMessage);
+  return rows.map((row) => row.id);
+}
+
+export async function getWeekNumbers(
+  academyId: string,
+  range: WeekRange,
+  scope: Scope = {},
+): Promise<WeekNumbers> {
+  const [supabase, lessons] = await Promise.all([
+    createClient(),
+    lessonIds(academyId, range, ["closed"], WEEK_ERROR, scope),
   ]);
-  if (lessons.error || present.error || absent.error) throw new Error(WEEK_ERROR);
-  const came = present.count ?? 0;
-  const total = came + (absent.count ?? 0);
+  const marks = async (status: "present" | "absent") => {
+    const counts = await Promise.all(
+      inBlocks(lessons).map((block) =>
+        supabase
+          .from("attendance")
+          .select("student_id", { count: "exact", head: true })
+          .eq("academy_id", academyId)
+          .eq("status", status)
+          .in("session_id", block),
+      ),
+    );
+    if (counts.some(({ error }) => error)) throw new Error(WEEK_ERROR);
+    return counts.reduce((sum, { count }) => sum + (count ?? 0), 0);
+  };
+  const [came, missed] = await Promise.all([marks("present"), marks("absent")]);
+  const total = came + missed;
   return {
-    lessons: lessons.count ?? 0,
+    lessons: lessons.length,
     rate: total === 0 ? null : Math.round((came / total) * 100),
   };
 }
@@ -102,28 +130,34 @@ export async function listAbsentAll(
   { instructorId = null }: Scope = {},
 ): Promise<AbsentStudent[]> {
   const supabase = await createClient();
-  const [all, own] = await Promise.all([
-    supabase.rpc("absent_all_sessions", { p_academy_id: academyId, p_from: from, p_to: to }),
-    instructorId
-      ? fetchAllRows(
+  /** Quem levou falta numa aula do professor. */
+  const missedHis = async () => {
+    const lessons = await lessonIds(academyId, { from, to }, ["closed"], ABSENT_ERROR, {
+      instructorId,
+    });
+    const pages = await Promise.all(
+      inBlocks(lessons).map((block) =>
+        fetchAllRows(
           (first, last) =>
             supabase
               .from("attendance")
-              .select("id, student_id, class_sessions!inner(id)", { count: "exact" })
+              .select("id, student_id", { count: "exact" })
               .eq("academy_id", academyId)
               .eq("status", "absent")
-              .eq("class_sessions.status", "closed")
-              .eq("class_sessions.instructor_id", instructorId)
-              .gte("class_sessions.session_date", from)
-              .lte("class_sessions.session_date", to)
+              .in("session_id", block)
               .order("id")
               .range(first, last),
           ABSENT_ERROR,
-        )
-      : null,
+        ),
+      ),
+    );
+    return new Set(pages.flat().map((row) => row.student_id));
+  };
+  const [all, mine] = await Promise.all([
+    supabase.rpc("absent_all_sessions", { p_academy_id: academyId, p_from: from, p_to: to }),
+    instructorId ? missedHis() : null,
   ]);
   if (all.error) throw new Error(ABSENT_ERROR);
-  const mine = own && new Set(own.map((row) => row.student_id));
   return all.data
     .filter((s) => !mine || mine.has(s.student_id))
     .map((s) => ({
@@ -136,27 +170,27 @@ export async function listAbsentAll(
     .toSorted((a, b) => weight(a) - weight(b));
 }
 
-/** Os ids vão no endereço da leitura: em blocos, ele não passa do tamanho aceito. */
-const BLOCK = 100;
-
 /** Em quantas aulas do período cada aluno foi marcado, com a justificada, que não é falta. */
-async function markedLessons(academyId: string, { from, to }: WeekRange, ids: readonly string[]) {
-  const supabase = await createClient();
-  const blocks = Array.from({ length: Math.ceil(ids.length / BLOCK) }, (_, i) =>
-    ids.slice(i * BLOCK, (i + 1) * BLOCK),
+async function markedLessons(academyId: string, range: WeekRange, ids: readonly string[]) {
+  if (ids.length === 0) return new Map<string, number>();
+  const [supabase, lessons] = await Promise.all([
+    createClient(),
+    lessonIds(academyId, range, ["open", "closed"], ABSENT_ERROR),
+  ]);
+  // Alunos e aulas no mesmo endereço: metade de cada um.
+  const blocks = inBlocks(ids, BLOCK / 2).flatMap((students) =>
+    inBlocks(lessons, BLOCK / 2).map((sessions) => ({ students, sessions })),
   );
   const pages = await Promise.all(
-    blocks.map((block) =>
+    blocks.map(({ students, sessions }) =>
       fetchAllRows(
         (first, last) =>
           supabase
             .from("attendance")
-            .select("id, student_id, class_sessions!inner(id)", { count: "exact" })
+            .select("id, student_id", { count: "exact" })
             .eq("academy_id", academyId)
-            .in("student_id", block)
-            .in("class_sessions.status", ["open", "closed"])
-            .gte("class_sessions.session_date", from)
-            .lte("class_sessions.session_date", to)
+            .in("student_id", students)
+            .in("session_id", sessions)
             .order("id")
             .range(first, last),
         ABSENT_ERROR,

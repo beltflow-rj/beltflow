@@ -4,8 +4,8 @@
 > Junta num lugar só os prazos de `docs/FOUNDER_CHECKLIST.md`, `docs/CLOUD_RUNBOOK.md`, `docs/ASSISTED_SETUP.md` e `docs/PILOT_TRAINING.md`. O passo a passo de cada linha continua neles.
 
 ## O que é seu, em ordem
-1. **Até 28/12 (seg):** mandar o pacote ao advogado, com o prazo de 07/01.
-2. **Até 29/12 (ter):** comprar o domínio e criar a conta do Resend.
+1. ~~**Até 28/12 (seg):** mandar o pacote ao advogado, com o prazo de 07/01.~~ **Feito em 28/12.** Falta ele dizer se consegue até 07/01.
+2. **13/01 (qua):** pedir o `beltflow.com.br` no registro.br, no primeiro dia da liberação (decisão de 28/12: é esse, e nenhum outro). Antes, até 08/01, criar a conta lá. **O domínio não trava mais a subida:** até ele sair, os e-mails de cadastro saem do Gmail da BeltFlow (`docs/CLOUD_RUNBOOK.md`, 3.4b).
 3. **De 04 a 08/01:** conversar com o mestre, com a folha impressa. Ele confirma a data.
 4. **Até 07/01 (qui):** ligar o BitLocker. Nesse dia, se a data estiver de pé, assinar o Supabase Pro e o Vercel Pro.
 5. **08/01 (sex):** dia da subida, com 3 a 4 horas livres.
@@ -14,18 +14,18 @@
 
 ## Primeiro dia: segunda, 18/01/2027
 A data depende de três coisas:
-- **domínio comprado até 29/12;**
+- **e-mail de cadastro testado pelo Gmail da BeltFlow até 05/01** (no lugar do domínio, que só pode ser pedido em 13/01);
 - **conversa com o mestre até 08/01;**
 - **termo assinado até 11/01.**
 
 **Se uma delas atrasar, a data anda uma semana de cada vez,** e todas as datas desta página andam junto:
 
-| Primeiro dia | Domínio até | Subida e conversa até | Termo assinado até | Primeira cobrança pelo sistema |
+| Primeiro dia | E-mail testado até | Subida e conversa até | Termo assinado até | Primeira cobrança pelo sistema |
 |---|---|---|---|---|
-| **18/01 (a meta)** | 29/12 | 08/01 | 11/01 | Fevereiro |
-| 25/01 | 05/01 | 15/01 | 18/01 | Fevereiro |
-| 01/02 | 12/01 | 22/01 | 25/01 | Fevereiro |
-| **15/02 (o limite)** | 26/01 | 05/02 | 05/02 | Março |
+| **18/01 (a meta)** | 05/01 | 08/01 | 11/01 | Fevereiro |
+| 25/01 | 12/01 | 15/01 | 18/01 | Fevereiro |
+| 01/02 | 19/01 | 22/01 | 25/01 | Fevereiro |
+| **15/02 (o limite)** | 02/02 | 05/02 | 05/02 | Março |
 
 - **08/02 fica de fora de propósito:** é a semana do Carnaval (terça, 09/02), ruim para estrear. Quem perde 01/02 vai para 15/02.
 - **Só o termo atrasou, e a subida já foi feita?** A subida continua valendo. Andam o cadastro e o primeiro dia.
@@ -49,23 +49,23 @@ A data depende de três coisas:
 ## Quando pagar cada coisa
 | O quê | Quando | Quanto | Por que nesta hora |
 |---|---|---|---|
-| **Domínio** | Agora, até 29/12 | Cerca de R$ 40 por ano no `.com.br` (confira) | O DNS e o Resend levam dias |
-| **Resend** | Conta gratuita junto com o domínio | Nada, até 100 e-mails por dia | Precisa do domínio verificado |
+| **Domínio** `beltflow.com.br` | Quando a liberação de 13/01 terminar, se for seu | R$ 40 por ano no registro.br; com outro interessado, pode ir a ofertas, a partir de R$ 50 | Antes disso não está à venda |
+| **Resend** | Conta gratuita, até 08/01 | Nada, até 100 e-mails por dia | Sem domínio, só manda para o e-mail da própria conta: serve para os avisos de erro. Para os outros, espera o domínio |
 | **Supabase Pro** | 07/01, véspera da subida | US$ 25 por mês | Antes disso ninguém usa |
 | **Vercel Pro** | 07/01, véspera da subida | US$ 20 por mês por pessoa que publica | Antes disso ninguém usa |
 | **GitHub Pro** | 11/01, com o termo assinado, antes do primeiro dado real | O preço aparece na hora de assinar | Público, os testes são de graça. Privado, gastam os minutos do plano. Logo depois de assinar, o teto de gasto |
 | **Resend Pro** | Só no mês dos convites, a partir de 25/01 | US$ 20 | Só se forem mais de 100 e-mails num dia. Convidando em lotes menores, dá para ficar no gratuito |
 
-**Antes de pagar, em 07/01:** o domínio está verificado? O mestre confirmou a data? O advogado já devolveu o termo ou deu o dia? Se uma resposta for não, não assine nada ainda: a subida anda uma semana.
+**Antes de pagar, em 07/01:** o e-mail de cadastro chegou no teste? O mestre confirmou a data? O advogado já devolveu o termo ou deu o dia? Se uma resposta for não, não assine nada ainda: a subida anda uma semana.
 
 ## Passo a passo
 | Quando | Data | Quem | O quê | Por que nesta hora |
 |---|---|---|---|---|
 | 21 dias antes | Até 28/12 (seg) | Você e Claude | Conferir se os três anexos do advogado são os últimos, e gerar de novo se não forem | Eles não mudam sozinhos quando um documento muda. **Conferidos em 27/12: são os últimos** |
-| 21 dias antes | Até 28/12 (seg) | Você | Mandar o pacote ao advogado (`docs/legal/lawyer/MESSAGE.md`), com os prazos | Trava tudo o que tem dado real |
-| 20 dias antes | Até 29/12 (ter) | Você e Claude | Comprar o domínio, criar a conta do Resend e pôr os registros no DNS | Trava os e-mails de cadastro. A verificação pode levar dias |
+| 21 dias antes | Até 28/12 (seg) | Você | Mandar o pacote ao advogado (`docs/legal/lawyer/MESSAGE.md`), com os prazos. **Feito em 28/12** | Trava tudo o que tem dado real |
+| 13 dias antes | Até 05/01 (ter) | Você e Claude | Testar o e-mail de cadastro pelo Gmail da BeltFlow no `beltflow-dev` (`docs/CLOUD_RUNBOOK.md`, 3.4b) | Trava os e-mails de cadastro do dia 08/01 |
 | 14 a 10 dias antes | 04 a 08/01 | Você e o mestre | Conversa com a folha impressa (`docs/guides/folha-conversa-mestre.pdf`) e a data confirmada por ele. De preferência até quarta, antes de pagar os planos | Trava os números de antes e a data |
-| 13 dias antes | 05/01 (ter) | Você e Claude | Domínio verificado no Resend | Sobram três dias para corrigir o DNS |
+| 5 dias antes | 13/01 (qua) | Você | Pedir o `beltflow.com.br` no registro.br, cedo, e acompanhar até o resultado | Fora dessa janela, só em 10/02 |
 | 12 dias antes | 06/01 (qua) | Claude | Sprint 19 no `develop`, testada, com as migrations no `beltflow-dev` (com o seu "pode"). O que não estiver pronto fica fora da subida | A véspera fica livre para conferir |
 | 11 dias antes | Até 07/01 (qui) | Advogado | Termo do piloto, aviso aos alunos, ciência do cadastro e termo da equipe | Trava a assinatura |
 | 11 dias antes | Até 07/01 (qui) | Você | BitLocker ligado, com a chave guardada fora do computador | Sem ele, a cópia do dia da subida não roda |
@@ -88,6 +88,7 @@ A data depende de três coisas:
 | 4 dias depois | 22/01 (sex) | Você e o mestre | Primeira conversa semanal, e apagar juntos a planilha e as fotos recebidas | Vence o prazo de 7 dias, contado da conferência de 15/01 |
 | 4 dias depois | 22/01 (sex) | Você | **Cópia da semana:** com o Docker aberto, `npm run cloud:weekly` no seu terminal, até aparecer "TUDO CERTO" e "Conta do Supabase: fechada." | Uma por semana. Sem ela, um problema no banco pode custar mais dias de trabalho |
 | 0 a 7 dias depois | 18 a 25/01 | O mestre | Conferir os responsáveis na porta do treino, em **Alunos → Convidar para o portal**: perguntar quem é responsável por quem, olhando a pessoa. Com os textos do portal no ar, quem quiser já pode convidar na hora; o convite vale 30 dias | Quem é conferido antes do convite entra e já vê o filho |
+| 4 dias depois | Até 22/01 (sex) | Você e Claude | **Se o `beltflow.com.br` for seu:** passar o app e os e-mails para ele antes dos convites (`docs/CLOUD_RUNBOOK.md`, seção 12). Só a equipe entra de novo, e o endereço antigo leva ao novo. **Se não for:** decidir juntos por onde saem os e-mails dos convites | O Gmail manda uns 500 por dia, mas não serve para muita gente: pode cair no spam |
 | 7 dias depois | 25/01 (seg) | O mestre | Convidar alunos e responsáveis, turma por turma, na mesma tela: ela cria o link e abre o WhatsApp com o texto pronto. São 30 convites por hora. Antes, decidir o Resend Pro ("Quando pagar cada coisa") | Depois que a chamada pegou o ritmo |
 | 7 a 11 dias depois | Semana de 25/01 | Claude, com o seu "pode" | **Sprint 20** (o aplicativo da academia e os avisos), se não ficou pronta e testada até 06/01. Sai como publicação com a academia usando (`docs/CLOUD_RUNBOOK.md`, seção 11) | Ela não atrasa o primeiro dia. E, entre a subida e a primeira aula, só entram textos do advogado e correções |
 | 11 dias depois | 29/01 (sex) | Você | **Cópia da semana:** com o Docker aberto, `npm run cloud:weekly` no seu terminal, até aparecer "TUDO CERTO" e "Conta do Supabase: fechada." | Uma por semana. Sem ela, um problema no banco pode custar mais dias de trabalho |
@@ -101,7 +102,8 @@ A data depende de três coisas:
 | Se o piloto acabou | Até 21/02 (dom) | Você | **Apagar tudo do computador** (`docs/OPERATIONS.md`, seção 1, "O piloto acabou"). Se o encerramento demorar mais, apague antes, à mão, o que vencer: a cópia e as fotos de 22/01 em 21/02, e as cópias de 29/01 em 28/02, de 05/02 em 07/03 e de 12/02 em 14/03 | Sem a cópia da sexta, ninguém avisa do prazo |
 
 ## Se atrasar
-- **Domínio, conversa ou termo atrasou:** a data anda uma semana, pela tabela do começo. Dado de aluno nunca entra antes do termo assinado e das quatro condições da seção 9 do `docs/CLOUD_RUNBOOK.md`.
+- **O domínio não saiu em 13/01:** o piloto começa assim mesmo. A próxima liberação é em 10/02.
+- **E-mail, conversa ou termo atrasou:** a data anda uma semana, pela tabela do começo. Dado de aluno nunca entra antes do termo assinado e das quatro condições da seção 9 do `docs/CLOUD_RUNBOOK.md`.
 - **O cadastro atrasou:** dá para começar por uma turma só, com as outras no controle antigo.
 - **O portal atrasou:** não segura o começo. A academia usa o sistema sem ele.
 - **A Sprint 19 atrasou:** a subida sai sem o que faltar, e o resto entra depois, como correção. Os dias sem aula precisam estar no ar até 05/02, antes do Carnaval.

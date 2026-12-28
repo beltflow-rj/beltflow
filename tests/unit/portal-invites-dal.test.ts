@@ -265,7 +265,7 @@ describe("quem entra no portal", () => {
     expect(param("student_guardians", "verified_at")).toBe("not.is.null");
     // Nada além do que a pergunta precisa, e nenhum filtro que a função do banco não tenha.
     expect(param("student_guardians", "select")).toBe(
-      "guardian_id,student_id,students!inner(full_name)",
+      "guardian_id,student_id,students(full_name)",
     );
     for (const filter of ["is_legal_guardian", "students.status", "students.archived_at"])
       expect(param("student_guardians", filter), filter).toBeNull();

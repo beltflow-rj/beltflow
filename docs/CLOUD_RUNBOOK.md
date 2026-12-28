@@ -25,7 +25,7 @@
 
 | # | Passo | Pronto quando |
 |---|---|---|
-| 0.1 | **Domínio de envio** (D-10b-2): registrar ou escolher o domínio que vai mandar os e-mails | O domínio é seu e você acessa o DNS dele |
+| 0.1 | **E-mail de cadastro** (D-10b-2, mudou em 28/12/2026): o domínio será o `beltflow.com.br`, que só pode ser pedido em 13/01. No dia da subida, os e-mails saem do Gmail da BeltFlow (passo 3.4b) | O teste no `beltflow-dev` chegou |
 | 0.2 | **Resend:** criar a conta da BeltFlow, adicionar o domínio (de preferência um subdomínio só para envio, como o Resend recomenda) e pôr no DNS os registros que ele pedir. **Plano:** o gratuito manda no máximo 100 e-mails por dia e 3.000 por mês. Na semana dos convites do portal, uma turma de 100 alunos passa disso numa noite: assine o Pro nesse mês (US$ 20, sem limite por dia) ou convide em lotes de menos de 100 por dia. Deixe o **rastreio de cliques desligado**, como vem de fábrica: ligado, ele troca os links, e o token passaria por outro endereço | O Resend mostra o domínio como verificado (pode levar horas ou dias) |
 | 0.3 | **Supabase, na véspera (07/01):** passar a organização **beltflow** para o plano **Pro** e criar nela o projeto `beltflow-prod` (backup diário), na região South America (São Paulo), com a opção **"Automatically expose new tables" desligada**. Guardar a senha do banco num gerenciador de senhas. A outra organização, **BeltFlow Teste**, já existe com o `beltflow-dev` e continua gratuita: são duas porque o plano é da organização, e não dá para misturar pago e gratuito na mesma | O `beltflow-prod` aparece na organização beltflow, no plano Pro |
 | 0.4 | **GitHub, em 11/01, depois da subida e antes do primeiro dado real** (é uma das condições da seção 9). **Nesta ordem:** assinar o Pro, pôr o teto de gasto (`docs/FOUNDER_CHECKLIST.md`, item 8c) e só então tornar o repositório privado (D11): sem o Pro, o `main` e o `develop` ficam sem proteção. Logo em seguida, avisar o Claude, que confere os testes | O repositório aparece como "Private", e o Claude conferiu os testes |
@@ -88,6 +88,7 @@ A última é do próprio Next: sem ela, a chave interna dos formulários muda no
 | 3.2 | Authentication → Sign In / Providers → Email | Confirmação de e-mail obrigatória; "secure email change" ligado; "secure password change" ligado; senha mínima 10, com letras e dígitos; validade do link de e-mail (email OTP expiration) em **3600 segundos**, a 1 hora que os guias dizem; proteção contra senhas vazadas (leaked password protection) **ligada**, que é do plano Pro. O login por telefone fica desligado, mas "Confirm phone" fica **ligado**: sem ele, o Supabase responde "já cadastrado" a quem consultar a API com o e-mail de outra pessoa. Se houver a opção que exige a **senha atual** para trocar a senha (require current password), ela fica **desligada**: o app não pede a senha atual, e com ela ligada trocar a senha em Minha conta falha |
 | 3.3 | Authentication → Sessions (ou JWT settings) | Prazo do token de acesso: **1800 segundos** (30 min, D-10b-3) |
 | 3.4 | Authentication → Emails → SMTP Settings | Servidor `smtp.resend.com`, porta `465`, usuário `resend`; a senha é a chave do Resend, colada só ali. Remetente no domínio verificado (ex.: `nao-responda@<domínio>`), nome "BeltFlow". O intervalo mínimo entre dois e-mails para a mesma pessoa fica em **60 segundos**, e nunca abaixo de 10: o app reconhece o cadastro repetido por um intervalo maior que 10 s |
+| 3.4b | **Enquanto o `beltflow.com.br` não for seu,** no lugar do Resend: servidor `smtp.gmail.com`, porta `465`, usuário e remetente iguais ao Gmail da BeltFlow, e a senha é uma **senha de app** criada na conta Google (pede a verificação em duas etapas), colada só ali, nunca no chat. Nome do remetente "BeltFlow". Serve para o mestre e a equipe, não para os convites dos alunos: o limite é de uns 500 por dia, segundo a comunidade do Gmail, e o Google pode mudá-lo. Teste antes no `beltflow-dev`. Quando o domínio sair: volte ao 3.4 e apague a senha de app |
 | 3.5 | Authentication → Emails → Templates | Para cada modelo, o assunto e o HTML de `supabase/templates/` (os assuntos estão em `supabase/config.jsonc`): Confirm signup = `confirmation.html`; Reset password = `recovery.html`; Change email = `email_change.html`; e o aviso de senha trocada = `password_changed.html`, se o painel oferecer avisos |
 | 3.6 | Authentication → Rate Limits | **Trocar os números**, porque o login, o cadastro e a confirmação saem do servidor do app e contam como um endereço só. Ao ligar o SMTP próprio, o Supabase deixa 30 e-mails por hora no projeto inteiro. Pôr: envio de e-mails, **200 por hora**; cadastros e logins, **150 a cada 5 minutos**; verificações, **150 a cada 5 minutos**; renovações de sessão, **1.000 a cada 5 minutos**. Anotar no relatório |
 
@@ -156,7 +157,7 @@ Sem este passo, os avisos ficam desligados e o resto do app funciona. **Faça s�
 ## 6c. Saber do erro antes do mestre (Sprint 21a; no dia da subida)
 | # | Quem | Passo | Esperado |
 |---|---|---|---|
-| 6c.1 | Você | Vercel → Environment Variables, só em **Production**: `ALERT_EMAIL_TO` (quem recebe), `RESEND_API_KEY` e `NOTICE_EMAIL_FROM`, as mesmas da 6b. Publique de novo | Sem uma das três, os e-mails ficam desligados |
+| 6c.1 | Você | Vercel → Environment Variables, só em **Production**: `ALERT_EMAIL_TO` (quem recebe), `RESEND_API_KEY` e `NOTICE_EMAIL_FROM`, as mesmas da 6b. **Sem o domínio:** `NOTICE_EMAIL_FROM` = `onboarding@resend.dev` e `ALERT_EMAIL_TO` = o e-mail da conta do Resend, o único para quem ele manda sem domínio. Não ligue a 6b assim: o e-mail de reserva dos alunos não chegaria. Publique de novo | Sem uma das três, os e-mails ficam desligados |
 | 6c.2 | Você | Numa academia de teste, escreva no **Fale com a BeltFlow** | O e-mail chega em até um minuto, com o endereço da academia e o link, sem o texto. Outra mensagem da mesma academia na mesma hora não manda outro |
 | 6c.3 | Claude, com o seu "pode" | Ligar o vigia. O repositório público **já existe** desde 26/12/2026: https://github.com/beltflow-rj/beltflow-uptime, com o conteúdo de `ops/uptime` e o agendamento **desligado**, porque o app ainda não está no ar. No dia: conferir a `APP_URL` (trocar pelo domínio, se já estiver em uso) e **Enable workflow** | Em Actions, Vigia, **Run workflow** fica verde |
 | 6c.4 | Você | No GitHub: Settings, Notifications, Actions: e-mail ligado, só para falhas | — |
@@ -354,3 +355,33 @@ O caminho normal é PR para o `develop` e, dele, PR para o `main`.
 6. **"Remote migration versions not found in local migrations directory":** a pasta está na branch errada, ou a correção urgente ainda não voltou para o `develop`. O CLI sugere o `migration repair`: **na produção, nunca.** No `beltflow-dev`, a mensagem aparece também quando uma pendente trocou de número, e só aí ele é o conserto: `npx supabase migration repair --status reverted <número antigo> --remote=<ref-do-beltflow-dev>` e, depois, `--status applied <número novo>`.
 
 **Ensaiado em 25/12/2026,** neste computador: os casos 2 e 4 com o CLI 3.7.0, em bancos descartáveis, e o caso 3 com um repositório de mentira. **Na nuvem (login, cópia e logout) e na Vercel, ainda não.**
+
+## 12. Passar para o `beltflow.com.br` (só com o domínio no seu nome)
+
+**Quando:** até 22/01, antes dos convites aos alunos (`docs/PILOT_CALENDAR.md`). **Hora:** sem aula, porque a equipe sai e entra de novo. Uns 40 minutos, mais a espera do DNS, que pode levar horas. O app não sai do ar: o endereço antigo funciona o tempo todo e, no fim, leva ao novo, na mesma página.
+
+**Antes de mandar convite:** cada convite guarda o endereço do dia em que foi criado. Os antigos continuam valendo, porque são levados ao novo.
+
+| # | Quem | Passo | Esperado |
+|---|---|---|---|
+| 12.1 | Você | registro.br → o domínio → DNS → usar o DNS do registro.br, que aceita os registros à mão | A zona abre para edição |
+| 12.2 | Você | Vercel → Settings → Domains → adicionar `beltflow.com.br` e `www.beltflow.com.br` (este levando ao primeiro). Copiar para o registro.br os registros **que a Vercel mostrar**, e não os de um tutorial | "Valid Configuration" nos dois |
+| 12.3 | Você | Resend → Domains → adicionar `mail.beltflow.com.br`, copiar os registros para o registro.br e deixar o rastreio de cliques desligado | "Verified". Até aqui, nada mudou para ninguém |
+| 12.4 | Você | Supabase (`beltflow-prod`) → Authentication → URL Configuration: **acrescentar** `https://beltflow.com.br/auth/confirm**` às Redirect URLs, sem tirar a antiga | As duas na lista |
+| 12.5 | Claude, com o seu "pode" | PR que troca `PRODUCTION_SITE_URL` (`scripts/lib/cloud-checks.mjs`) e os endereços dos documentos; depois, `develop` → `main` | Checks verdes. **Não mescle ainda** |
+| 12.6 | Você | Vercel → Environment Variables, só **Production**: `NEXT_PUBLIC_SITE_URL` = `https://beltflow.com.br`, sem barra no fim | Só vale na próxima publicação |
+| 12.7 | Claude, com o seu "pode" | Mesclar o PR do 12.5 no `main`. A publicação já sai com o endereço novo e liga sozinha o desvio do antigo (`src/lib/http/old-address.ts`) | `npm run cloud:smoke -- https://beltflow.com.br` verde; `https://beltflow-wheat.vercel.app/login` abre `https://beltflow.com.br/login` |
+| 12.8 | Você, logo em seguida | Supabase → URL Configuration: **Site URL** = `https://beltflow.com.br`. SMTP: trocar o Gmail pelo Resend (3.4), com o remetente em `mail.beltflow.com.br` | "Esqueci minha senha" chega pelo domínio, e o link abre no endereço novo |
+| 12.9 | Você | Apagar a **senha de app** do Gmail, na conta Google | Ela some da lista |
+| 12.10 | Você | Vercel: `NOTICE_EMAIL_FROM` com o domínio e publicar de novo. **Se a 6b já estiver ligada:** no SQL Editor, rodar outra vez o `07_notices.sql` com o endereço novo | A consulta do fim do arquivo dá `200` |
+| 12.11 | Claude | Trocar a `APP_URL` do vigia e rodar uma vez | Verde |
+| 12.12 | A equipe da academia | Entrar no endereço novo. Quem instalou o aplicativo: **Sair** nele, apagar o ícone e instalar de novo. Quem ligou os avisos, liga outra vez | O aplicativo novo abre sem barra de endereço |
+| 12.13 | Você e o mestre | Trocar onde o endereço antigo foi escrito: Instagram da academia, cartaz com QR code do site ou do aplicativo | Os antigos funcionam enquanto o projeto existir na Vercel |
+
+**O que a pessoa sente:** precisa entrar de novo, e volta para as cores Claro, porque o navegador guarda isso por endereço. Nenhum dado muda.
+
+**Voltar atrás:** devolver a `NEXT_PUBLIC_SITE_URL` e a Site URL antigas e publicar de novo. O desvio é temporário (307) de propósito, para o navegador não o guardar para sempre. O domínio novo continua funcionando.
+
+**O que não foi testado:** o DNS, a Vercel e o Resend de verdade. No computador foi provado o desvio: a página, os parâmetros, e que as prévias não são desviadas (28/12/2026).
+
+**Cuidado com subdomínios:** o app diz ao navegador para só abrir o domínio **e todos os subdomínios** com https, por dois anos. Se a loja ou outra coisa usar um deles, tem de ter https.

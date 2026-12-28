@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 
+import { oldAddressRedirects } from "./src/lib/http/old-address";
+
 // Cabeçalhos de segurança aplicados a todas as rotas. A Content Security Policy (Sprint 10a) não fica
 // aqui: ela tem um nonce novo a cada requisição e é montada no proxy (src/proxy.ts e
 // src/lib/http/csp.ts, onde está o que ela permite e por quê).
@@ -39,6 +41,9 @@ const nextConfig: NextConfig = {
     "/app/\\[academySlug\\]/settings/certificate/preview": ["./brand/fonts/Manrope-*.ttf"],
     // O mesmo PDF pelo portal do aluno e do responsável (Sprint 07a).
     "/portal/\\[academySlug\\]/certificados/**": ["./brand/fonts/Manrope-*.ttf"],
+  },
+  async redirects() {
+    return oldAddressRedirects(process.env.NEXT_PUBLIC_SITE_URL);
   },
   async headers() {
     return [
