@@ -12,7 +12,7 @@
 
 | Assunto | Situação |
 |---|---|
-| Código | Todas as sprints até a 20 em `develop` (PRs #1 a #80, #83 e #85 a #97): inclusive caixa, dias sem aula, professor que dá baixa, aplicativo da academia, avisos no celular e recado para o aluno |
+| Código | Todas as sprints até a 20 em `develop` (PRs #1 a #80, #83 e #85 a #100): inclusive caixa, dias sem aula, professor que dá baixa, aplicativo da academia, avisos no celular e recado para o aluno |
 | Próximo passo | **10b-2, o dia da subida:** `docs/CLOUD_RUNBOOK.md`. Só com o fundador, em **08/01/2027**. Primeiro dia do piloto: **18/01/2027**, meta dele de 26/12 ("o mais rápido possível"); **15/02/2027** é a data limite. O domínio é o `beltflowjj.com.br`, comprado em 28/12. O e-mail foi testado em 28/12. Depende da conversa com o mestre até 08/01 e do termo assinado até 11/01; se um atrasar, anda uma semana (`docs/PILOT_CALENDAR.md`). A Sprint 20 não atrasa o primeiro dia |
 | O que trava | A lista do fundador: `docs/FOUNDER_CHECKLIST.md` (domínio, Resend, advogado, mestre, data, Supabase Pro, Vercel Pro, repositório privado). O e-mail pelo Resend foi testado em 28/12; o que tem prazo primeiro é a conversa com o mestre (04 a 08/01). O pacote do advogado foi mandado em 28/12 e espera a resposta, com prazo de 07/01 |
 | Decisões para confirmar | As de 24 a 26/12/2026, numa lista só e em linguagem simples: `docs/PENDING_DECISIONS.md`, itens 1 a 116. O motivo de cada uma está em `docs/DECISIONS.md`. As anteriores, até E6, ele já confirmou |
