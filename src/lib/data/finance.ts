@@ -998,7 +998,7 @@ export async function getStudentFinance(
         supabase
           .from("student_subscriptions")
           .select(
-            "id, plan_id, starts_on, ends_on, discount_kind, discount_value, due_day, notes, created_at, voided_at, voided_by, void_reason, membership_plans!inner(name, amount_cents, archived_at)",
+            "id, plan_id, starts_on, ends_on, discount_kind, discount_value, due_day, notes, created_at, voided_at, voided_by, void_reason, membership_plans(name, amount_cents, archived_at)",
             { count: "exact" },
           )
           .eq("academy_id", academyId)
