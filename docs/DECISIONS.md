@@ -1115,3 +1115,10 @@ Tomadas ao construir o banco e o envio, sem o fundador; **a confirmar**. Contrat
 | VP13 | Mensagem no Fale com a BeltFlow: um e-mail por academia e por hora, só com o endereço dela | Dez mensagens seguidas não enchem a caixa |
 | VP14 | A 21b, a 21c e a 21d ficam fora do `develop` até a subida | O `develop` é o que vai ao ar em 08/01 |
 | VP15 | Erro provocado de fora (formulário torto, de outro site ou de página antiga) e dado repetido não viram e-mail | Um robô gastaria as vagas dos erros de verdade. Continuam no registro |
+
+## Domínio (28/12/2026, **decisão do fundador**: "quero beltflow.com.br")
+| # | Decisão | Observação |
+|---|---|---|
+| DM1 | O domínio é o `beltflow.com.br`, e não o `beltflow.app.br` | Só pode ser pedido em 13/01/2027, na liberação do registro.br |
+| DM2 | Tudo num endereço só: a página de vendas na entrada, **Entrar** e o app em `/app` | Como já está construído |
+| DM3 | Até ele sair, o app fica no endereço da Vercel, e os e-mails de cadastro saem do Gmail da BeltFlow (**confirmado pelo fundador em 28/12: "Pode usar"**) | Só para o mestre e a equipe. O pacote do advogado diz que esses e-mails saem pela Resend: contar a ele que, no começo, saem pelo Google |
