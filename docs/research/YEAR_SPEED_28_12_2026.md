@@ -15,4 +15,6 @@
 
 **Regra para as próximas leituras:** presença se lê pela aula ou pelo aluno, nunca pela academia inteira com a data no fim.
 
-**Não medido:** o portal do aluno, as telas do professor e dois ou mais anos.
+**O portal do aluno e as telas do professor,** no mesmo banco: as 9 páginas do portal, até 0,25 segundo; as 10 telas do professor, até 0,5 (a mais lenta é Graduações).
+
+**Não medido:** a nuvem, o portal do responsável e dois ou mais anos.
