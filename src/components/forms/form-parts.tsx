@@ -162,6 +162,13 @@ if (typeof document !== "undefined") {
   document.addEventListener("input", mark);
 }
 
+/**
+ * O foco continua no botão que enviou, e a pessoa não mexeu em nada. Quando a resposta chega depressa, o Safari não chega a
+ * tirá-lo do botão parado (visto no GitHub, em 28/12/2026): para a recusa, é como o foco perdido dos outros navegadores.
+ */
+const stillOnSubmitter = () =>
+  !movedSinceSubmit && submitter !== null && document.activeElement === submitter;
+
 /** Mexeu-se depois do envio, e o foco continua com ela: a resposta não leva nem o foco, nem a tela. */
 const personIsElsewhere = () => movedSinceSubmit && !focusIsLost();
 
@@ -323,13 +330,13 @@ export function FormMessage({
     if (focus && field?.closest("form")?.contains(document.activeElement))
       focusReply(ref.current, field);
   }, [focus, pending, status, message, fieldErrors, values]);
-  // Pelo objeto: a segunda recusa igual também tira o foco do botão. Só o foco perdido volta: o estado
-  // montado a cada desenho não tira ninguém do campo em que está digitando.
+  // Pelo objeto: a segunda recusa igual também tira o foco do botão. Só o foco perdido, ou parado no botão que enviou,
+  // volta: o estado montado a cada desenho não tira ninguém do campo em que está digitando.
   useEffect(() => {
     if (!focus || pending || state.status !== "error") return;
     // Depois dos outros efeitos: quem leva o foco por conta própria já o levou.
     queueMicrotask(() => {
-      if (!ref.current || !focusIsLost()) return;
+      if (!ref.current || !(focusIsLost() || stillOnSubmitter())) return;
       focusReply(ref.current, firstInvalid(ref.current, state.fieldErrors));
       // O campo com erro está desabilitado ou escondido.
       if (focusIsLost()) focusReply(ref.current);

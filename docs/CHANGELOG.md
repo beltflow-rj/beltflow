@@ -3,6 +3,7 @@
 ## Não lançado — Rápido também depois de um ano
 > 28/12/2026. Medidas: `docs/research/YEAR_SPEED_28_12_2026.md`.
 ### Corrigido
+- **No Safari, com resposta muito rápida,** a mensagem de erro de um formulário não recebia o foco do teclado.
 - **Convidar para o portal:** quem tocava em "Conferiu por engano?" logo depois de criar o convite via a pergunta abrir e se fechar sozinha.
 - **Visão geral e Sua semana** ficavam mais lentas a cada mês de aulas, até 2 segundos com um ano. Agora, 0,3.
 
