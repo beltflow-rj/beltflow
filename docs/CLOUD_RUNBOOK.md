@@ -355,3 +355,33 @@ O caminho normal é PR para o `develop` e, dele, PR para o `main`.
 6. **"Remote migration versions not found in local migrations directory":** a pasta está na branch errada, ou a correção urgente ainda não voltou para o `develop`. O CLI sugere o `migration repair`: **na produção, nunca.** No `beltflow-dev`, a mensagem aparece também quando uma pendente trocou de número, e só aí ele é o conserto: `npx supabase migration repair --status reverted <número antigo> --remote=<ref-do-beltflow-dev>` e, depois, `--status applied <número novo>`.
 
 **Ensaiado em 25/12/2026,** neste computador: os casos 2 e 4 com o CLI 3.7.0, em bancos descartáveis, e o caso 3 com um repositório de mentira. **Na nuvem (login, cópia e logout) e na Vercel, ainda não.**
+
+## 12. Passar para o `beltflow.com.br` (só com o domínio no seu nome)
+
+**Quando:** até 22/01, antes dos convites aos alunos (`docs/PILOT_CALENDAR.md`). **Hora:** sem aula, porque a equipe sai e entra de novo. Uns 40 minutos, mais a espera do DNS, que pode levar horas. O app não sai do ar: o endereço antigo funciona o tempo todo e, no fim, leva ao novo, na mesma página.
+
+**Antes de mandar convite:** cada convite guarda o endereço do dia em que foi criado. Os antigos continuam valendo, porque são levados ao novo.
+
+| # | Quem | Passo | Esperado |
+|---|---|---|---|
+| 12.1 | Você | registro.br → o domínio → DNS → usar o DNS do registro.br, que aceita os registros à mão | A zona abre para edição |
+| 12.2 | Você | Vercel → Settings → Domains → adicionar `beltflow.com.br` e `www.beltflow.com.br` (este levando ao primeiro). Copiar para o registro.br os registros **que a Vercel mostrar**, e não os de um tutorial | "Valid Configuration" nos dois |
+| 12.3 | Você | Resend → Domains → adicionar `mail.beltflow.com.br`, copiar os registros para o registro.br e deixar o rastreio de cliques desligado | "Verified". Até aqui, nada mudou para ninguém |
+| 12.4 | Você | Supabase (`beltflow-prod`) → Authentication → URL Configuration: **acrescentar** `https://beltflow.com.br/auth/confirm**` às Redirect URLs, sem tirar a antiga | As duas na lista |
+| 12.5 | Claude, com o seu "pode" | PR que troca `PRODUCTION_SITE_URL` (`scripts/lib/cloud-checks.mjs`) e os endereços dos documentos; depois, `develop` → `main` | Checks verdes. **Não mescle ainda** |
+| 12.6 | Você | Vercel → Environment Variables, só **Production**: `NEXT_PUBLIC_SITE_URL` = `https://beltflow.com.br`, sem barra no fim | Só vale na próxima publicação |
+| 12.7 | Claude, com o seu "pode" | Mesclar o PR do 12.5 no `main`. A publicação já sai com o endereço novo e liga sozinha o desvio do antigo (`src/lib/http/old-address.ts`) | `npm run cloud:smoke -- https://beltflow.com.br` verde; `https://beltflow-wheat.vercel.app/login` abre `https://beltflow.com.br/login` |
+| 12.8 | Você, logo em seguida | Supabase → URL Configuration: **Site URL** = `https://beltflow.com.br`. SMTP: trocar o Gmail pelo Resend (3.4), com o remetente em `mail.beltflow.com.br` | "Esqueci minha senha" chega pelo domínio, e o link abre no endereço novo |
+| 12.9 | Você | Apagar a **senha de app** do Gmail, na conta Google | Ela some da lista |
+| 12.10 | Você | Vercel: `NOTICE_EMAIL_FROM` com o domínio e publicar de novo. **Se a 6b já estiver ligada:** no SQL Editor, rodar outra vez o `07_notices.sql` com o endereço novo | A consulta do fim do arquivo dá `200` |
+| 12.11 | Claude | Trocar a `APP_URL` do vigia e rodar uma vez | Verde |
+| 12.12 | A equipe da academia | Entrar no endereço novo. Quem instalou o aplicativo: **Sair** nele, apagar o ícone e instalar de novo. Quem ligou os avisos, liga outra vez | O aplicativo novo abre sem barra de endereço |
+| 12.13 | Você e o mestre | Trocar onde o endereço antigo foi escrito: Instagram da academia, cartaz com QR code do site ou do aplicativo | Os antigos funcionam enquanto o projeto existir na Vercel |
+
+**O que a pessoa sente:** precisa entrar de novo, e volta para as cores Claro, porque o navegador guarda isso por endereço. Nenhum dado muda.
+
+**Voltar atrás:** devolver a `NEXT_PUBLIC_SITE_URL` e a Site URL antigas e publicar de novo. O desvio é temporário (307) de propósito, para o navegador não o guardar para sempre. O domínio novo continua funcionando.
+
+**O que não foi testado:** o DNS, a Vercel e o Resend de verdade. No computador foi provado o desvio: a página, os parâmetros, e que as prévias não são desviadas (28/12/2026).
+
+**Cuidado com subdomínios:** o app diz ao navegador para só abrir o domínio **e todos os subdomínios** com https, por dois anos. Se a loja ou outra coisa usar um deles, tem de ter https.
