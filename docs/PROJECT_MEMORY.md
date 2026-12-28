@@ -2,17 +2,17 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 26/12/2026 — **Sprints 15 a 20 concluídas, em `develop`**; app no ar no ambiente de teste (só dados fictícios); contas de GitHub, Vercel e Supabase da BeltFlow criadas, no plano gratuito. A última revisão completa deste arquivo foi em 22/12/2026. Todo o código planejado para antes do piloto está em `develop`. **O que falta é a 10b-2 (o dia da subida para a nuvem)**, que depende da lista do fundador.
+> **Última atualização:** 28/12/2026 — **Sprints 15 a 20 concluídas, em `develop`**; app no ar no ambiente de teste (só dados fictícios); contas de GitHub, Vercel e Supabase da BeltFlow criadas, no plano gratuito. A última revisão completa deste arquivo foi em 22/12/2026. Todo o código planejado para antes do piloto está em `develop`. **O que falta é a 10b-2 (o dia da subida para a nuvem)**, que depende da lista do fundador.
 
 ---
 
-## 0. Onde paramos (leia primeiro) — 25/12/2026
+## 0. Onde paramos (leia primeiro) — 28/12/2026
 
 **Em uma frase:** o sistema está pronto para o piloto e está no ar só para teste, com dados fictícios; falta a subida de verdade, com o fundador.
 
 | Assunto | Situação |
 |---|---|
-| Código | Todas as sprints até a 20 em `develop` (PRs #1 a #80, #83 e #85 a #92): inclusive caixa, dias sem aula, professor que dá baixa, aplicativo da academia, avisos no celular e recado para o aluno |
+| Código | Todas as sprints até a 20 em `develop` (PRs #1 a #80, #83 e #85 a #96): inclusive caixa, dias sem aula, professor que dá baixa, aplicativo da academia, avisos no celular e recado para o aluno |
 | Próximo passo | **10b-2, o dia da subida:** `docs/CLOUD_RUNBOOK.md`. Só com o fundador, em **08/01/2027**. Primeiro dia do piloto: **18/01/2027**, meta dele de 26/12 ("o mais rápido possível"); **15/02/2027** é a data limite. O domínio (`beltflow.com.br`, a pedir em 13/01) não trava mais a subida. Depende do e-mail testado até 05/01, da conversa com o mestre até 08/01 e do termo assinado até 11/01; se um atrasar, anda uma semana (`docs/PILOT_CALENDAR.md`). A Sprint 20 não atrasa o primeiro dia |
 | O que trava | A lista do fundador: `docs/FOUNDER_CHECKLIST.md` (domínio, Resend, advogado, mestre, data, Supabase Pro, Vercel Pro, repositório privado). Domínio e advogado são os que mais demoram |
 | Decisões para confirmar | As de 24 a 26/12/2026, numa lista só e em linguagem simples: `docs/PENDING_DECISIONS.md`, itens 1 a 116. O motivo de cada uma está em `docs/DECISIONS.md`. As anteriores, até E6, ele já confirmou |
@@ -691,3 +691,4 @@
 - **28/12/2026 (noite):** **causa do "Salvando…" preso** (`docs/research/STUCK_SAVE_28_12_2026.md`): banco parado, e não o app. O CI do navegador passou a usar `fsync = off`. No caminho, consertado um defeito de verdade em Convidar para o portal: a pergunta de desfazer abria e se fechava sozinha.
 - **28/12/2026 (noite):** **causa provada do foco da recusa no Safari** (falhas nos PRs #88, #90 e #95): quando o servidor responde muito depressa, o Safari não tira o foco do botão que enviou, e a mensagem de erro não o recebia. Consertado no `FormMessage` (`stillOnSubmitter`, em `form-parts.tsx`), com teste que falha sem ele em qualquer navegador.
 - **28/12/2026 (noite):** o fundador foi dormir e mandou seguir tudo sem pedir. **Troca de endereço pronta:** `src/lib/http/old-address.ts` leva o endereço da Vercel ao domínio próprio quando a `NEXT_PUBLIC_SITE_URL` mudar; o passo a passo é a seção 12 do roteiro da subida.
+- **28/12/2026 (madrugada), resumo da noite:** PRs #94 (`22feda0f`, troca de endereço), #95 e #96 (`874b7977`) mergeados, CI verde inteiro, inclusive o Safari. Os três rascunhos (#81, #82 e #84) receberam o `develop` e foram enviados; continuam guardados até a subida. **Esperando o fundador:** testar o e-mail pelo Gmail no `beltflow-dev` até 05/01 (roteiro, 3.4b), criar a conta no registro.br até 08/01, a resposta do advogado, o e-mail de falha do vigia e os celulares para a prova.
