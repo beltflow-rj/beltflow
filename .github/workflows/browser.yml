@@ -58,13 +58,18 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      # As portas do Supabase local ficam na faixa que o Linux sorteia para as conexões de saída. Sem a reserva, às vezes
-      # uma já estava com a 55322, e o banco não subia ("address already in use").
+      # O motivo está no script.
       - name: Reserve the local Supabase ports
-        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=55320-55329
+        run: bash scripts/ci-reserve-ports.sh
       - run: npm ci
       - name: Start local Supabase (migrations and synthetic seed)
         run: npx supabase start --exclude studio,imgproxy,realtime,edge-runtime,logflare,vector,postgres-meta,supavisor
+      # O banco daqui some no fim. Sem isto, uma parada do disco da máquina (vista uma de 10 segundos) segura toda
+      # gravação, e a tela fica em "Salvando…" até o teste desistir (docs/research/STUCK_SAVE_28_12_2026.md).
+      - name: Do not wait for the disk
+        run: >-
+          docker exec supabase_db_beltflow psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1
+          -c "alter system set fsync = off" -c "select pg_reload_conf()"
       - name: Write the local environment
         run: |
           npx supabase status -o env > status.env
