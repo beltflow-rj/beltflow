@@ -439,7 +439,7 @@ describe("cookies de sessão Secure em HTTPS (security-SEC3-AUTH-04)", () => {
     vi.resetModules();
   });
 
-  it("no site HTTPS (Vercel), a sessão e a expiração no Sair saem com Secure; no local (HTTP), sem", async () => {
+  it("no site HTTPS, a sessão e a expiração no Sair saem com Secure e só do próprio endereço; no local (HTTP), com o nome padrão", async () => {
     // Antes: { httpOnly: true } só, e o @supabase/ssr não liga o Secure sozinho.
     process.env.NEXT_PUBLIC_SITE_URL = "https://beltflow-wheat.vercel.app";
     vi.resetModules();
@@ -455,9 +455,15 @@ describe("cookies de sessão Secure em HTTPS (security-SEC3-AUTH-04)", () => {
       password: "senha-de-teste",
     });
     expect(error).toBeNull();
-    const written = jar.sets.filter((s: SetCall) => s.name.startsWith(COOKIE) && s.value !== "");
+    // As três condições do prefixo __Host-: sem elas, o navegador recusa o cookie e ninguém entra.
+    const written = jar.sets.filter((s: SetCall) => s.value !== "");
     expect(written.length).toBeGreaterThan(0);
-    for (const cookie of written) expect(cookie.options).toMatchObject({ secure: true });
+    for (const cookie of written) {
+      expect(cookie.name).toMatch(/^__Host-beltflow-session/);
+      expect(cookie.options).toMatchObject({ secure: true, path: "/" });
+      expect(cookie.options).not.toHaveProperty("domain");
+      expect(cookie.options).not.toHaveProperty("name");
+    }
     const { POST } = await import("@/app/auth/sign-out/route");
     const response = await POST(
       new NextRequest("https://beltflow-wheat.vercel.app/auth/sign-out", {
@@ -465,18 +471,37 @@ describe("cookies de sessão Secure em HTTPS (security-SEC3-AUTH-04)", () => {
         headers: {
           origin: "https://beltflow-wheat.vercel.app",
           host: "beltflow-wheat.vercel.app",
-          cookie: `${COOKIE}=${sessionCookie()}`,
+          cookie: `__Host-beltflow-session.0=${sessionCookie()}; ${COOKIE}=antigo; outro=1`,
         },
       }),
     );
-    for (const cookie of setCookiesAfterNextMerge(response).filter((c) => c.startsWith(COOKIE))) {
+    const cleared = setCookiesAfterNextMerge(response);
+    expect(cleared.some((c) => c.startsWith("__Host-beltflow-session.0=;"))).toBe(true);
+    expect(cleared.some((c) => c.startsWith(`${COOKIE}=;`))).toBe(true);
+    expect(cleared.some((c) => c.startsWith("outro="))).toBe(false);
+    for (const cookie of cleared) {
       expect(cookie, cookie).toMatch(/;\s*Secure/i);
+      expect(cookie, cookie).toMatch(/;\s*Path=\/(;|$)/i);
+      expect(cookie, cookie).not.toMatch(/;\s*Domain=/i);
     }
 
     process.env.NEXT_PUBLIC_SITE_URL = "http://localhost:3000";
     vi.resetModules();
     const http = await import("@/lib/supabase/cookie-options");
     expect(http.SESSION_COOKIE_OPTIONS.secure).toBe(false);
+    expect(http.SESSION_COOKIE_OPTIONS.name).toBeUndefined();
+  });
+
+  it("um cookie de sessão gravado pela loja, com o nome padrão, não abre sessão no app", async () => {
+    process.env.NEXT_PUBLIC_SITE_URL = "https://beltflowjj.com.br";
+    vi.resetModules();
+    stubNetwork(204);
+    const { createClient } = await import("@/lib/supabase/server");
+    jar.cookies = new Map([[COOKIE, sessionCookie()]]);
+    expect((await (await createClient()).auth.getSession()).data.session).toBeNull();
+    // O mesmo valor, no cookie que só o app grava: abre.
+    jar.cookies = new Map([["__Host-beltflow-session", sessionCookie()]]);
+    expect((await (await createClient()).auth.getSession()).data.session).not.toBeNull();
   });
 });
 
