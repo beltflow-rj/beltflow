@@ -7,6 +7,11 @@
 - **Convidar para o portal:** quem tocava em "Conferiu por engano?" logo depois de criar o convite via a pergunta abrir e se fechar sozinha.
 - **Visão geral e Sua semana** ficavam mais lentas a cada mês de aulas, até 2 segundos com um ano. Agora, 0,3.
 
+## Não lançado — Pronto para o domínio próprio
+> 28/12/2026. Roteiro: `docs/CLOUD_RUNBOOK.md`, seção 12.
+### Adicionado
+- **O endereço antigo leva ao novo,** na mesma página. Só liga quando o site passar para o domínio próprio.
+
 ## Não lançado — Financeiro logo depois da planilha
 > 27/12/2026. Medidas: `docs/research/SECOND_ACADEMY_SPEED_25_12_2026.md`.
 ### Corrigido
