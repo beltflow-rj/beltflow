@@ -1298,7 +1298,7 @@ test.describe("do lado da família", () => {
     const tab = await page.context().newPage();
     await loginAs(tab, wrong, PASSWORD);
     await tab.close();
-    // De volta à primeira aba: sem isto a janela pode ficar sem foco no Safari, e o toBeFocused exige os dois.
+    // De volta à primeira aba, como a pessoa faz.
     await page.bringToFront();
     await expectTapTarget(exit);
     // Sem sinal, o aviso cabe no cartão, que corta o que sobra, e chama o botão pelo nome dele.
@@ -1313,7 +1313,18 @@ test.describe("do lado da família", () => {
     await page.context().setOffline(false);
     await acceptInvite(page);
     const refusal = page.getByRole("alert").filter({ hasText: "foi feito para outro e-mail" });
-    await expect(refusal).toBeFocused();
+    // O toBeFocused também exige a janela ativa, e aqui houve outra aba: no Safari do GitHub ele falhou duas
+    // vezes sem dizer onde estava o foco. O que o app decide é o elemento; se for outro, a falha diz qual.
+    await expect
+      .poll(() =>
+        refusal.evaluate((box) => {
+          const active = document.activeElement;
+          if (active === box) return "a recusa";
+          const name = active?.textContent?.trim().slice(0, 60);
+          return `${active?.localName} "${name}", janela ${document.hasFocus()}, ${document.visibilityState}`;
+        }),
+      )
+      .toBe("a recusa");
     // O botão fica junto da recusa, e não lá em cima, antes dos termos.
     await expect(exit).toHaveCount(2);
     const button = exit.last();

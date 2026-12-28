@@ -49,6 +49,9 @@ const SIZE = {
 
 /** `brief` no celular: rótulo e saudação numa linha cada, sem o Beltinho, para o botão caber na primeira tela. */
 const BRIEF = {
+  // Em 320 px cabem 246 px, e "segunda-feira, 28 de novembro", a data mais larga, media 248 e quebrava. Assim mede 215:
+  // a folga é para os sistemas que arredondam a largura de cada letra para cima.
+  eyebrow: "max-sm:text-xs max-sm:leading-5 max-sm:tracking-[0.04em]",
   head: "max-sm:px-5 max-sm:pt-5 max-sm:gap-1",
   title: "max-sm:text-[1.375rem]",
   body: "max-sm:px-5 max-sm:pt-2",
@@ -176,6 +179,7 @@ export function HighlightCard({
             className={cn(
               "text-[0.8125rem] leading-5 font-bold tracking-[0.08em] uppercase",
               TONE_EYEBROW[tone],
+              brief && BRIEF.eyebrow,
             )}
           >
             {eyebrow}

@@ -89,3 +89,29 @@ O código mudou muito desde a 10b-1, então as partes do dia que não dependem d
 - o texto do PR para o `main` (`docs/sprints/sprint-10/PR_MAIN.md`) não citava a 10d nem a revisão antes do piloto.
 
 **O ensaio não prova:** nada da nuvem de verdade (Supabase, Vercel, Resend, HTTPS, cabeçalho de IP).
+
+## Segundo ensaio no computador, com o banco vazio (27/12/2026)
+
+O código cresceu das Sprints 11 à 21a desde o primeiro ensaio. Desta vez o banco nasceu **sem nada**, como o da produção: só as 75 migrations, sem os dados de exemplo, numa pilha separada que foi apagada no fim. O app era o compilado do `develop` (`2a28ad36`).
+
+| O que | Resultado |
+|---|---|
+| 75 migrations num banco vazio | Aplicadas em ordem, sem erro |
+| `develop` → `main` | Sem conflito. `db:api-compat` contra o `main`: não há o que quebrar |
+| `npm audit` e `next build` | 0 vulnerabilidades conhecidas; sem erro nem aviso |
+| Lista de segurança (`security-advisor.mjs`) | Bate com o documento |
+| Primeiro Super Admin (6.2 e 6.3) | Cadastro, link do e-mail e o SQL `02`. Antes de confirmar o e-mail, o SQL não promove ninguém |
+| Telas da Plataforma sem nenhum dado | Seis abriram, sem erro no navegador |
+| Academia, convite, piloto e assinatura (6.5 e 6.5b) | Os testes de sempre, no banco vazio: 12 passaram |
+| Cadastro feito pela BeltFlow, do convite à retirada do acesso | Passou, em 36 s |
+| `cloud:smoke`, com e sem `--site` (6.1 e 6.7) | "Produção conferida.", nada gravado. Um envio de verdade pela tela chegou ao banco |
+| Encerrar contrato (6.8) | "Suspensa" na Plataforma, e o site responde 404 |
+| SQL de produção e avisos no celular, já com os dados de exemplo | Conferidos, saída 0 |
+| `cloud:preflight` | Recusou o arquivo fora do lugar, como deve. O resto dele só se prova com o `beltflow-prod` |
+
+**Corrigido no ensaio:**
+- o roteiro não mandava preencher o **Contato de suporte**, que nasce vazio na produção (passo 6.3b, novo);
+- o texto do PR para o `main` parava na Sprint 10;
+- os testes no navegador liam o `.env.local` antes das variáveis, e por isso escreviam no banco errado quando se usava outra pilha. Agora a variável vale mais, como no Next.
+
+**Continua sem prova:** a nuvem de verdade, os celulares e a cópia do `beltflow-prod`. A graduação, o certificado em PDF e a exportação (6.6) não foram refeitos no banco vazio; rodam a cada PR com os dados de exemplo.

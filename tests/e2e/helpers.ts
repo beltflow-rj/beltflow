@@ -213,9 +213,10 @@ export function rollCount(page: Page, label: string) {
 }
 
 /**
- * URL e chave publicável do Supabase LOCAL, lidas do .env.local (o mesmo arquivo do `npm run
- * dev`); sem o arquivo, das variáveis de ambiente. A chave nunca aparece em mensagem de erro, e
- * qualquer endereço que não seja local é recusado: E2E nunca toca projeto remoto.
+ * URL e chave publicável do Supabase LOCAL. Como no Next, as variáveis de ambiente valem mais que o
+ * .env.local (o mesmo arquivo do `npm run dev`): é o que deixa os testes numa pilha à parte. As duas
+ * saem sempre do mesmo lugar. A chave nunca aparece em mensagem de erro, e qualquer endereço que não
+ * seja local é recusado: E2E nunca toca projeto remoto.
  */
 export function localSupabaseEnv(): { url: string; key: string } {
   const fromFile: Record<string, string> = {};
@@ -228,12 +229,13 @@ export function localSupabaseEnv(): { url: string; key: string } {
       }
     }
   } catch {
-    // Sem .env.local: vale o ambiente.
+    // Sem .env.local: só o ambiente.
   }
-  const url = fromFile.NEXT_PUBLIC_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key =
-    fromFile.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  const complete = (from: Record<string, string | undefined>) =>
+    Boolean(from.NEXT_PUBLIC_SUPABASE_URL && from.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
+  const source = complete(process.env) ? process.env : fromFile;
+  const url = source.NEXT_PUBLIC_SUPABASE_URL;
+  const key = source.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!url || !key) {
     throw new Error(
       "Defina NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY no .env.local (Supabase local).",

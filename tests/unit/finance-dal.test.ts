@@ -884,10 +884,35 @@ describe("previewInvoiceGeneration", () => {
   });
 });
 
+describe("contar o total não cruza tabelas", () => {
+  // Na academia que acaba de importar a planilha, o cruzamento só para contar levou o Financeiro aos 8 segundos em que o
+  // banco corta. Cruzar é preciso só onde a consulta filtra pela outra tabela.
+  it("listas longas do Financeiro e a prévia leem o aluno e o plano sem !inner", async () => {
+    for (const table of ["invoices", "payments", "students", "student_subscriptions"])
+      mocks.results[table] = { data: [], error: null, count: 0 };
+    await dal.listInvoices(ACADEMY);
+    await dal.listInvoices(ACADEMY, { q: "ana" });
+    await dal.listInvoices(ACADEMY, { filter: "due_soon" });
+    await dal.listPendingInvoices(ACADEMY);
+    await dal.previewInvoiceGeneration(ACADEMY, "2026-12-01");
+    const counted = mocks.queries.filter((q) => JSON.stringify(q.calls[0]).includes('"exact"'));
+    expect(counted.length).toBeGreaterThanOrEqual(8);
+    for (const { table, calls: made } of counted)
+      for (const [, embedded] of String(made[0]?.[1]).matchAll(/(\w+)!inner/g))
+        expect(
+          made.some(
+            (call) => JSON.stringify(call.slice(1)).includes(embedded!) && call[0] !== "select",
+          ),
+          `${table}: ${embedded}!inner sem filtro nele`,
+        ).toBe(true);
+  });
+});
+
 describe("listWithoutPlan", () => {
   const TODAY = "2027-03-01";
   const student = (id: string, full_name: string, over: Record<string, unknown> = {}) => ({
-    ...{ id, full_name, status: "active", enrolled_on: "2027-02-01", ...over },
+    ...{ id, full_name, status: "active", enrolled_on: "2027-02-01", student_subscriptions: [] },
+    ...over,
   });
   const trial = (id: string, full_name: string, enrolled_on: string) =>
     student(id, full_name, { status: "experimental", enrolled_on });
@@ -900,9 +925,11 @@ describe("listWithoutPlan", () => {
         trial("e1", "Duda", "2027-03-01"),
         student("a2", "Bia"),
         student("a1", "Ágata"),
+        // As ligações vêm junto, e quem tem uma sai aqui.
+        student("a4", "Caio", { student_subscriptions: [{ id: "l1" }] }),
       ],
       error: null,
-      count: 4,
+      count: 5,
     };
     expect(await list()).toEqual({
       active: [
@@ -916,13 +943,14 @@ describe("listWithoutPlan", () => {
     expect(mocks.queries.map((q) => q.table)).toEqual(["students"]);
     const [query] = calls("students");
     expect(query?.calls[0]?.[1]).toBe(
-      "id, full_name, status, enrolled_on, student_subscriptions()",
+      "id, full_name, status, enrolled_on, student_subscriptions(id)",
     );
     expect(query?.calls).toContainEqual(["eq", "academy_id", ACADEMY]);
     expect(query?.calls).toContainEqual(["in", "status", ["active", "experimental"]]);
     expect(query?.calls).toContainEqual(["is", "archived_at", null]);
     // Só fica quem não tem nenhuma: a anulada não conta, e a encerrada conta até o mês do último dia.
-    expect(query?.calls).toContainEqual(["is", "student_subscriptions", null]);
+    // Sem pedir isso ao banco: para contar o total, ele comparava cada aluno com todas as ligações.
+    expect(query?.calls).not.toContainEqual(["is", "student_subscriptions", null]);
     expect(query?.calls).toContainEqual(["is", "student_subscriptions.voided_at", null]);
     expect(query?.calls).toContainEqual([
       "or",
