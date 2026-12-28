@@ -4,7 +4,7 @@
 > Junta num lugar só os prazos de `docs/FOUNDER_CHECKLIST.md`, `docs/CLOUD_RUNBOOK.md`, `docs/ASSISTED_SETUP.md` e `docs/PILOT_TRAINING.md`. O passo a passo de cada linha continua neles.
 
 ## O que é seu, em ordem
-1. **Até 28/12 (seg):** mandar o pacote ao advogado, com o prazo de 07/01.
+1. ~~**Até 28/12 (seg):** mandar o pacote ao advogado, com o prazo de 07/01.~~ **Feito em 28/12.** Falta ele dizer se consegue até 07/01.
 2. **Até 29/12 (ter):** comprar o domínio e criar a conta do Resend.
 3. **De 04 a 08/01:** conversar com o mestre, com a folha impressa. Ele confirma a data.
 4. **Até 07/01 (qui):** ligar o BitLocker. Nesse dia, se a data estiver de pé, assinar o Supabase Pro e o Vercel Pro.
@@ -62,7 +62,7 @@ A data depende de três coisas:
 | Quando | Data | Quem | O quê | Por que nesta hora |
 |---|---|---|---|---|
 | 21 dias antes | Até 28/12 (seg) | Você e Claude | Conferir se os três anexos do advogado são os últimos, e gerar de novo se não forem | Eles não mudam sozinhos quando um documento muda. **Conferidos em 27/12: são os últimos** |
-| 21 dias antes | Até 28/12 (seg) | Você | Mandar o pacote ao advogado (`docs/legal/lawyer/MESSAGE.md`), com os prazos | Trava tudo o que tem dado real |
+| 21 dias antes | Até 28/12 (seg) | Você | Mandar o pacote ao advogado (`docs/legal/lawyer/MESSAGE.md`), com os prazos. **Feito em 28/12** | Trava tudo o que tem dado real |
 | 20 dias antes | Até 29/12 (ter) | Você e Claude | Comprar o domínio, criar a conta do Resend e pôr os registros no DNS | Trava os e-mails de cadastro. A verificação pode levar dias |
 | 14 a 10 dias antes | 04 a 08/01 | Você e o mestre | Conversa com a folha impressa (`docs/guides/folha-conversa-mestre.pdf`) e a data confirmada por ele. De preferência até quarta, antes de pagar os planos | Trava os números de antes e a data |
 | 13 dias antes | 05/01 (ter) | Você e Claude | Domínio verificado no Resend | Sobram três dias para corrigir o DNS |

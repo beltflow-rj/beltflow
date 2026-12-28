@@ -164,7 +164,7 @@
 **A lista completa, com custos e ordem, é `docs/FOUNDER_CHECKLIST.md`.**
 
 1. **Domínio** e acesso ao DNS; depois, o **Resend** com o domínio verificado.
-2. **Advogado (mandar até 28/12, volta até 07/01):** A mensagem pronta e os três anexos em Word estão em `docs/legal/lawyer/` (`MESSAGE.md`). **Os três anexos foram gerados em 25/12/2026,** com a mensagem nova do convite (Sprint 16), quem pede para ver os próprios dados e o item 11 da mensagem. Mudou o `DATA_INVENTORY.md`, o `PILOT_TERMS_DRAFT.md` ou um texto do portal? Gerar de novo (`docs/legal/lawyer/build.mjs`) antes de mandar. **O anexo 3 está atrasado desde 26/12:** a data da subida mudou no inventário. Origem: `docs/legal/DATA_INVENTORY.md`, textos do portal, ciência do cadastro, aviso do site e termo do piloto (`docs/legal/PILOT_TERMS_DRAFT.md`).
+2. **Advogado (o fundador mandou o pacote em 28/12/2026; volta até 07/01). Se um documento dos anexos mudar daqui para a frente, dizer a ele o que mudou, em vez de só gerar de novo:** A mensagem pronta e os três anexos em Word estão em `docs/legal/lawyer/` (`MESSAGE.md`). **Os três anexos foram gerados em 25/12/2026,** com a mensagem nova do convite (Sprint 16), quem pede para ver os próprios dados e o item 11 da mensagem. Mudou o `DATA_INVENTORY.md`, o `PILOT_TERMS_DRAFT.md` ou um texto do portal? Gerar de novo (`docs/legal/lawyer/build.mjs`) antes de mandar. **O anexo 3 está atrasado desde 26/12:** a data da subida mudou no inventário. Origem: `docs/legal/DATA_INVENTORY.md`, textos do portal, ciência do cadastro, aviso do site e termo do piloto (`docs/legal/PILOT_TERMS_DRAFT.md`).
 3. **Mestre:** data do primeiro dia, planilha, regras de graduação, números de hoje e qual celular ele e os professores usam (iPhone com iOS 16.4 ou mais novo).
 4. **Subida em 08/01/2027**, com 3 a 4 horas livres e só com dados fictícios. Em 07/01: BitLocker ligado, Supabase Pro na organização beltflow, com o projeto `beltflow-prod`, e Vercel Pro. Em 11/01, com o termo assinado: GitHub Pro, teto de gasto e repositório privado, e só então a academia do mestre. As duas organizações do Supabase e o `beltflow-dev` já existem.
 5. **Decisões:** as de 24 a 26/12/2026 esperam a confirmação dele, numa lista só, em linguagem simples: `docs/PENDING_DECISIONS.md` (N, M, F, G, K, L, V, Q, P, S, Y, W e PC1 a PC5 de `docs/DECISIONS.md`). **Decisão nova sem ele entra nessa lista no mesmo dia.** Os graus infantis mensais são com o mestre, e o novo aceite dos termos do portal, com o advogado.
@@ -530,7 +530,7 @@
 **Com o fundador:** seção 0.5.
 
 **Para conferir na nuvem (10b-2):**
-- tempo da importação de 1.000 linhas: 2 a 3 s aqui, com uma gravação isolada de 12 s sem causa achada, contra o corte de 8 s;
+- tempo da importação de 1.000 linhas: em 28/12, num banco pequeno e com a estatística velha, de 1,9 a 2,5 s pela API (6 academias) e no máximo 3,5 s no teste de desempenho, contra o corte de 8 s. Os 12 s vistos uma vez na 10d não se repetiram;
 - cabeçalho de IP do formulário do site, tamanho do ZIP de exportação e as rotinas agendadas;
 - aparelhos de verdade: iPhone e Android só foram simulados.
 
