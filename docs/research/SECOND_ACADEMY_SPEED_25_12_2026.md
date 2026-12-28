@@ -31,7 +31,16 @@ O piloto **também era atingido**, só no primeiro minuto depois de importar a p
 - **Onde ia o tempo:** 98% em contar o total, e não em ler. O `!inner` fazia o Postgres cruzar mensalidades, alunos e planos outra vez só para contar, cada um com todos.
 - **Conserto, sem migration:** as listas longas do Financeiro e do Caixa pedem o aluno e o plano sem `!inner`. Toda mensalidade tem os dois, então as linhas são as mesmas, e o total continua. "Alunos sem plano" passou a separar no app.
 - **Medido no mesmo estado ruim, 500 alunos:** as quatro consultas foram de 1,0 a 1,2 segundo para 0,02 a 0,04.
-- **Não muda:** as leituras que filtram pela outra tabela (Turmas, Frequência, Resultados e quem parou e ainda deve) continuam com `!inner` e com a demora do primeiro minuto. O teste em `tests/unit/finance-dal.test.ts` acusa um `!inner` sem filtro no Financeiro.
+- O teste em `tests/unit/finance-dal.test.ts` acusa um `!inner` sem filtro no Financeiro.
+
+**As outras telas, medidas em 28/12/2026:** 30 telas do dono, com 500 alunos e 10 turmas recém-criados e a estatística parada de propósito. Só uma consulta ainda era ruim, a dos matriculados de cada turma, e com o mesmo conserto (quem conta se separa no app) nenhuma passa de 0,2 segundo no banco:
+
+| Tela | Antes | Depois |
+|---|---|---|
+| Visão geral | 2,6 s | 0,3 s |
+| Frequência | 2,0 s | 0,2 s |
+
+Medido neste computador, que é mais rápido que a máquina do GitHub. Não foi medido com um ano de presenças, em que Resultados pesa mais: essa academia já tem a estatística em dia.
 
 ## O que não fazer
 - `plan_cache_mode = force_generic_plan` no banco inteiro: conserta a academia nova e deixa a antiga de 250 alunos dez vezes mais lenta em "Ainda não vieram".

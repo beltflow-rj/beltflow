@@ -3,6 +3,7 @@
 ## Não lançado — Financeiro logo depois da planilha
 > 27/12/2026. Medidas: `docs/research/SECOND_ACADEMY_SPEED_25_12_2026.md`.
 ### Corrigido
+- **Visão geral e Frequência também demoravam** nesse primeiro minuto: de 2 a 2,6 segundos para 0,2 a 0,3, com 500 alunos.
 - **Numa academia grande, o Financeiro podia dar erro no primeiro minuto depois da importação.** Contar as mensalidades ficou de 30 a 50 vezes mais rápido, sem mudar o que aparece.
 
 ## Não lançado — Segundo ensaio do dia da subida
