@@ -391,6 +391,8 @@ function PersonCard({
       {undoable && !entered && !fix ? (
         <ConfirmAction
           key={`undo:${state.round}`}
+          // O link do convite aparece antes de a resposta terminar, e a pergunta aberta aí se fechava sozinha.
+          disabled={pending}
           triggerVariant="link"
           triggerAriaLabel={`Conferiu por engano? Desfazer a conferência de ${card.name}`}
           question={undoVerificationQuestion(

@@ -351,7 +351,7 @@ export async function listPortalPeople(
       (from, to) =>
         supabase
           .from("student_guardians")
-          .select("guardian_id, student_id, students!inner(full_name)", { count: "exact" })
+          .select("guardian_id, student_id, students(full_name)", { count: "exact" })
           .eq("academy_id", academyId)
           .not("verified_at", "is", null)
           .order("guardian_id")

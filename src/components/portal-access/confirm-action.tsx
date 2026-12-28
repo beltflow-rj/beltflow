@@ -58,6 +58,7 @@ export function ConfirmAction({
   allowWhenReadOnly = false,
   triggerVariant = "outline",
   triggerClassName,
+  disabled = false,
   aside,
 }: {
   /** Conteúdo do botão inicial (ícone + texto). */
@@ -76,6 +77,8 @@ export function ConfirmAction({
   triggerVariant?: ComponentProps<typeof Button>["variant"];
   /** Classes do botão inicial (a largura do cartão no celular, por exemplo). */
   triggerClassName?: string;
+  /** Outro envio do mesmo cartão ainda não terminou: a resposta dele fecharia a pergunta recém-aberta. */
+  disabled?: boolean;
   /** Embaixo dos botões do passo aberto: outra saída, para quem não vai confirmar. */
   aside?: ReactNode;
 }) {
@@ -110,6 +113,7 @@ export function ConfirmAction({
           triggerClassName,
         )}
         aria-label={triggerAriaLabel}
+        disabled={disabled}
         onClick={open}
       >
         {children}

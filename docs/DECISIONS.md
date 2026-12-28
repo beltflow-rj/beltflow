@@ -1121,3 +1121,10 @@ Tomadas ao construir o banco e o envio, sem o fundador; **a confirmar**. Contrat
 |---|---|---|
 | VP16 | "O teste é grátis e não pede cartão. Se não quiser continuar, é só avisar, e a gente encerra sem cobrar" | Vale também no contrato. Quem encerra é a equipe: o aviso precisa ser lido antes do fim do teste |
 | VP17 | "Suporte prioritário: respondemos primeiro", no Belt Elite | Depende de gente: o app não põe a mensagem na frente |
+
+## Domínio (28/12/2026, **decisão do fundador**: "quero beltflow.com.br")
+| # | Decisão | Observação |
+|---|---|---|
+| DM1 | O domínio é o `beltflow.com.br`, e não o `beltflow.app.br` | Só pode ser pedido em 13/01/2027, na liberação do registro.br |
+| DM2 | Tudo num endereço só: a página de vendas na entrada, **Entrar** e o app em `/app` | Como já está construído |
+| DM3 | Até ele sair, o app fica no endereço da Vercel, e os e-mails de cadastro saem do Gmail da BeltFlow (**confirmado pelo fundador em 28/12: "Pode usar"**) | Só para o mestre e a equipe. O pacote do advogado diz que esses e-mails saem pela Resend: contar a ele que, no começo, saem pelo Google |

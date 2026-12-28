@@ -263,7 +263,7 @@ export type StudentAttendance = {
 // ---------------------------------------------------------------- aulas do dia
 
 const SESSION_COLUMNS =
-  "id, class_id, schedule_id, session_date, starts_at, duration_minutes, status, cancel_reason, created_at, instructors(id, full_name, active), classes!inner(id, name, archived_at)";
+  "id, class_id, schedule_id, session_date, starts_at, duration_minutes, status, cancel_reason, created_at, instructors(id, full_name, active), classes(id, name, archived_at)";
 
 /**
  * As aulas de `days` dias a partir de `from` e a grade desses dias, também com os horários que saíram dela de `from` em
