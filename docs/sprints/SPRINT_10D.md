@@ -63,7 +63,7 @@ Rodada em 22/12/2026, com a revisão antes do piloto e a 10d juntas.
 | 5 | Nada de outra academia, nem do mesmo dono | Atendido (pgTAP 59 e 61) |
 | 6 | Administrador não grava plano | Atendido (pgTAP 61, F1, e teste de tela) |
 | 7 | A lista de faixas não confirma o próprio registro, um filho, quem precisa de justificativa nem linha sem data; quem não aprova não abre | Atendido (pgTAP 60 e teste de tela) |
-| 8 | 1.000 linhas em menos de 5 segundos | **Atendido na mediana** (2 a 3 s), com ressalva: uma gravação isolada levou 12 s, sem causa achada e sem repetir. Medir de novo na nuvem, onde o corte é de 8 s |
+| 8 | 1.000 linhas em menos de 5 segundos | **Atendido na mediana** (2 a 3 s), com ressalva: uma gravação isolada levou 12 s, sem causa achada e sem repetir. Medido de novo em 28/12/2026, com a estatística velha: no máximo 3,5 s em 20 gravações de 1.000 linhas no teste de desempenho e 2,5 s pela API. Medir na nuvem, onde o corte é de 8 s |
 | 9 | Verificação completa | Ver a seção 4 |
 
 ## 6. O que ficou de fora

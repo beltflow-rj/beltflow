@@ -22,6 +22,28 @@ test.describe("Fundação — fluxo completo do piloto", () => {
     await expect(formAlert(page)).toContainText("E-mail ou senha inválidos");
   });
 
+  test("a recusa que chega depressa recebe o foco, mesmo que o botão não o tenha perdido", async ({
+    page,
+  }) => {
+    await page.goto("/login");
+    const enter = page.getByRole("button", { name: "Entrar" });
+    await waitForHydration(enter);
+    // O Safari, com a resposta muito rápida, não chega a tirar o foco do botão parado. Aqui ele nunca para.
+    await enter.evaluate((button) => {
+      const set = button.setAttribute.bind(button);
+      button.setAttribute = (name, value) => (name === "disabled" ? undefined : set(name, value));
+    });
+    await page.getByLabel("E-mail").fill(SUPER_ADMIN.email);
+    await page.getByLabel("Senha", { exact: true }).fill("SenhaErrada123");
+    await enter.focus();
+    await enter.press("Enter");
+    await expect(formAlert(page)).toBeFocused();
+    // Quem volta ao botão depois da recusa fica nele.
+    await enter.focus();
+    await page.waitForTimeout(300);
+    await expect(enter).toBeFocused();
+  });
+
   test("a recusa que demora não leva para o e-mail quem já digita a senha", async ({ page }) => {
     await page.goto("/login");
     const email = page.getByLabel("E-mail");
