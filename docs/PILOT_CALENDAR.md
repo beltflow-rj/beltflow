@@ -14,7 +14,7 @@
 
 ## Primeiro dia: segunda, 18/01/2027
 A data depende de três coisas:
-- **e-mail de cadastro testado pelo Gmail da BeltFlow até 05/01** (no lugar do domínio, que só pode ser pedido em 13/01);
+- **e-mail de cadastro testado pelo Gmail da BeltFlow até 05/01** (no lugar do domínio, que só pode ser pedido em 13/01). **Em 28/12 o Google recusou criar a senha de app:** aparelho ou telefone novo pede 7 dias na conta. Tentar de novo em 04 e 05/01. **Plano B, a confirmar com você:** se não liberar, criar as contas do mestre e da equipe no painel do Supabase, sem e-mail, e subir assim; "Esqueci minha senha" só passa a funcionar quando o e-mail for ligado;
 - **conversa com o mestre até 08/01;**
 - **termo assinado até 11/01.**
 

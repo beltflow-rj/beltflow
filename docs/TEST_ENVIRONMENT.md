@@ -51,7 +51,7 @@ As 63 primeiras migrations estão no `beltflow-dev`, aplicadas pelo Claude com o
 3. Copie as seis também para `.env.preview.local` (fora do Git) e rode, sem mostrar o arquivo a ninguém: `npm run cloud:preflight -- --env-file .env.preview.local --preview <ref> --target local --skip-migrations`. Tem de sair "Variáveis certas. Falta conferir as migrations (passo 2.4).". O 2.4 é do roteiro da subida: aqui, elas já foram conferidas no passo 2.
 4. **Deployment Protection** continua ligada (Vercel Authentication). É ela que deixa o teste fechado.
 5. Publique de novo a última versão do `develop` (Deployments → Redeploy).
-6. No Supabase, **Authentication → URL Configuration:** Site URL com o endereço da prévia.
+6. No Supabase, **Authentication → URL Configuration:** Site URL com o endereço da prévia, sem barra no fim, e nas Redirect URLs o mesmo endereço com `/auth/confirm**`. **Feito em 28/12/2026:** até ali estava `http://localhost:3000`, e o link de um e-mail abriria no lugar errado.
 
 **O check "Vercel" nos PRs** é, desde 24/12/2026, do projeto da própria BeltFlow (conta nova). Falhou até as variáveis do passo 2 entrarem, porque sem elas o build para em `src/lib/env.ts` (reproduzido no computador), e **passa desde o PR #57**. Não impede o merge, mas vermelho quer dizer que a prévia não montou: ver o motivo antes de mesclar.
 
