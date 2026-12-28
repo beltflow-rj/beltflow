@@ -1,5 +1,10 @@
 # Changelog
 
+## Não lançado — Rápido também depois de um ano
+> 28/12/2026. Medidas: `docs/research/YEAR_SPEED_28_12_2026.md`.
+### Corrigido
+- **Visão geral e Sua semana** ficavam mais lentas a cada mês de aulas, até 2 segundos com um ano. Agora, 0,3.
+
 ## Não lançado — Financeiro logo depois da planilha
 > 27/12/2026. Medidas: `docs/research/SECOND_ACADEMY_SPEED_25_12_2026.md`.
 ### Corrigido

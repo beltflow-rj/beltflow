@@ -71,7 +71,7 @@ const mark = (student_id: string, status: string, of: Row, academy = ACADEMY): R
   student_id,
   academy_id: academy,
   status,
-  class_sessions: of,
+  session_id: of.id,
 });
 
 beforeEach(() => {
@@ -97,6 +97,18 @@ describe("os números", () => {
 
   it("só aula fechada, do período e da academia; a justificada não entra na presença", async () => {
     expect(await getWeekNumbers(ACADEMY, WEEK)).toEqual({ lessons: 2, rate: 33 });
+  });
+
+  it("mais aulas do que cabem num endereço: conta todas, uma vez cada", async () => {
+    const many = Array.from({ length: 230 }, (_, i) => session(`aula-${i}`));
+    db.tables = {
+      class_sessions: many,
+      attendance: many.flatMap((of, i) => [
+        mark("ana", "present", of),
+        mark("beto", i % 2 ? "present" : "absent", of),
+      ]),
+    };
+    expect(await getWeekNumbers(ACADEMY, WEEK)).toEqual({ lessons: 230, rate: 75 });
   });
 
   it("o professor, só as aulas dele; sem aula, a presença não vira zero", async () => {
@@ -173,6 +185,10 @@ describe("quem faltou a todas", () => {
   it("todas as aulas dele, ou com uma justificada no meio; sem conferir, não diz que eram todas", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const open = session("aberta", { status: "open" });
+    db.tables.class_sessions = [
+      ...[session("a"), session("b"), open, session("cancelada", { status: "cancelled" })],
+      session("antes", { session_date: "2026-12-19" }),
+    ];
     db.tables.attendance = [
       mark("caio", "absent", session("a")),
       ...[mark("caio", "absent", session("cancelada", { status: "cancelled" }))],
@@ -193,6 +209,7 @@ describe("quem faltou a todas", () => {
   it("para o professor, só quem levou falta numa aula dele", async () => {
     db.absent = [absent("beto"), absent("duda")];
     const others = session("outra", { instructor_id: "teacher-caio" });
+    db.tables.class_sessions = [session("minha"), others];
     db.tables.attendance = [
       mark("beto", "absent", session("minha")),
       mark("duda", "absent", others),
