@@ -15,7 +15,8 @@
 // 1. Variáveis (scripts/lib/cloud-checks.mjs, checkCloudEnv): as seis obrigatórias existem, não são mais o
 //    texto do modelo e têm o formato da nuvem (https, chaves sb_publishable_/sb_secret_ inteiras, que não
 //    são as do local, segredo do HMAC com 32+ caracteres, chave do Next em base64); CSP_MODE e
-//    LEAD_ALLOW_FIXED_IP não existem; nenhum segredo com NEXT_PUBLIC_.
+//    LEAD_ALLOW_FIXED_IP não existem; nenhum segredo com NEXT_PUBLIC_. Com SALES_PAGE=on, também o número das
+//    vendas, a política de privacidade sem rascunho e as chaves dos avisos.
 // 2. Migrations: `supabase migration list` do projeto da nuvem (--target remote, o padrão; precisa do
 //    `supabase login`, e o CLI não pede a senha do banco) ou do local (--target local). Todas as do
 //    repositório têm de estar no banco, e nenhuma do banco pode faltar no repositório. As migrations
@@ -177,8 +178,23 @@ if (target === "remote" && !linkedRef) {
   );
 }
 const projectRef = preview ? previewRef : linkedRef;
-const expected = { projectRef, preview, siteUrl: preview ? undefined : PRODUCTION_SITE_URL };
-for (const { name, ok, why } of checkCloudEnv(readEnvFile(file), expected)) {
+const env = readEnvFile(file);
+/** Sem conseguir ler a política, conta como rascunho. */
+async function privacyDraft() {
+  if (env.SALES_PAGE?.trim() !== "on") return undefined;
+  try {
+    return (await import("../src/components/sales/privacy.ts")).isPrivacyDraft();
+  } catch {
+    return true;
+  }
+}
+const expected = {
+  projectRef,
+  preview,
+  siteUrl: preview ? undefined : PRODUCTION_SITE_URL,
+  privacyDraft: await privacyDraft(),
+};
+for (const { name, ok, why } of checkCloudEnv(env, expected)) {
   report(ok, name, why);
 }
 

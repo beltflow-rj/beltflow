@@ -1116,6 +1116,12 @@ Tomadas ao construir o banco e o envio, sem o fundador; **a confirmar**. Contrat
 | VP14 | A 21b, a 21c e a 21d ficam fora do `develop` até a subida | O `develop` é o que vai ao ar em 08/01 |
 | VP15 | Erro provocado de fora (formulário torto, de outro site ou de página antiga) e dado repetido não viram e-mail | Um robô gastaria as vagas dos erros de verdade. Continuam no registro |
 
+### Textos da página de vendas (26/12/2026, **decisão do fundador**: "Confirmo os dois")
+| # | Decisão | Observação |
+|---|---|---|
+| VP16 | "O teste é grátis e não pede cartão. Se não quiser continuar, é só avisar, e a gente encerra sem cobrar" | Vale também no contrato. Quem encerra é a equipe: o aviso precisa ser lido antes do fim do teste |
+| VP17 | "Suporte prioritário: respondemos primeiro", no Belt Elite | Depende de gente: o app não põe a mensagem na frente |
+
 ## Domínio (28/12/2026, **decisão do fundador**: "quero beltflow.com.br")
 | # | Decisão | Observação |
 |---|---|---|
