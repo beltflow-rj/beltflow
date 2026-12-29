@@ -1,7 +1,7 @@
-// O app começa no endereço da Vercel e passa para o domínio próprio quando ele sair (docs/CLOUD_RUNBOOK.md, seção 12).
+// O endereço que a Vercel deu ao projeto leva ao domínio próprio (docs/CLOUD_RUNBOOK.md, seção 12).
 // Quem guardou o antigo, num convite já mandado ou num aplicativo instalado, chega ao novo, na mesma página.
 
-/** O endereço da subida de 08/01/2027. */
+/** O endereço do projeto na Vercel, no ar antes do domínio próprio. */
 export const FIRST_HOST = "beltflow-wheat.vercel.app";
 
 /**

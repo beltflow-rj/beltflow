@@ -1128,3 +1128,5 @@ Tomadas ao construir o banco e o envio, sem o fundador; **a confirmar**. Contrat
 | DM1 | O domínio é o `beltflow.com.br`, e não o `beltflow.app.br` | Só pode ser pedido em 13/01/2027, na liberação do registro.br |
 | DM2 | Tudo num endereço só: a página de vendas na entrada, **Entrar** e o app em `/app` | Como já está construído |
 | DM3 | Até ele sair, o app fica no endereço da Vercel, e os e-mails de cadastro saem do Gmail da BeltFlow (**confirmado pelo fundador em 28/12: "Pode usar"**) | Só para o mestre e a equipe. O pacote do advogado diz que esses e-mails saem pela Resend: contar a ele que, no começo, saem pelo Google |
+| DM4 | **Muda a DM1 e a DM3** (fundador, 28/12, à noite: "não quero esperar até 13/01"): o domínio é o **`beltflowjj.com.br`**, comprado por ele na Hostinger | O app nasce nele em 08/01, e os e-mails saem pelo Resend desde o começo, como diz o pacote do advogado. O Gmail vira plano reserva |
+| DM5 | A loja de camisas fica num subdomínio, `loja.beltflowjj.com.br` | Pedido do fundador. O `beltflow.com.br`, em 13/01, é opcional e só levaria ao principal |

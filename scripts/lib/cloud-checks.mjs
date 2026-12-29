@@ -42,8 +42,15 @@ function isHttpsUrl(value) {
   }
 }
 
-/** URL de produção da BeltFlow na Vercel (CLAUDE.md). Uma URL de prévia não passa sem --preview. */
-export const PRODUCTION_SITE_URL = "https://beltflow-wheat.vercel.app";
+/** URL de produção da BeltFlow (CLAUDE.md). Uma URL de prévia não passa sem --preview. */
+export const PRODUCTION_SITE_URL = "https://beltflowjj.com.br";
+
+/** Todo endereço que abre a produção: o www e o que a Vercel deu ao projeto levam ao principal. */
+const PRODUCTION_HOSTS = [
+  "beltflowjj.com.br",
+  "www.beltflowjj.com.br",
+  "beltflow-wheat.vercel.app",
+];
 
 /** Só o endereço de uma URL, em minúsculas e sem porta nem caminho; undefined se não é uma URL. */
 function hostOf(value) {
@@ -110,7 +117,7 @@ export function checkCloudEnv(env, expected = {}) {
     if (expected.preview) {
       add(
         "URL da prévia",
-        hostOf(value) !== hostOf(PRODUCTION_SITE_URL),
+        !PRODUCTION_HOSTS.includes(hostOf(value)),
         "NEXT_PUBLIC_SITE_URL é a de produção: os links dos e-mails da prévia abririam o app de verdade",
       );
     }

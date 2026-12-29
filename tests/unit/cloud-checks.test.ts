@@ -229,6 +229,8 @@ describe("checkCloudEnv", () => {
     // O mesmo endereço escrito de outro jeito também abre a produção.
     for (const url of [
       PRODUCTION_SITE_URL,
+      "https://BeltFlowJJ.com.br",
+      "https://www.beltflowjj.com.br",
       "https://BeltFlow-Wheat.vercel.app",
       `${PRODUCTION_SITE_URL}:443`,
       `${PRODUCTION_SITE_URL}.`,
