@@ -1,5 +1,9 @@
 # Changelog
 
+## 29/12/2026 — Vence em breve na virada do mês
+### Corrigido
+- **Financeiro:** num mês ainda sem nenhuma mensalidade, os filtros sumiam, e com eles o "Vence em breve", mesmo com o que vence nos dias seguintes, já no mês que vem.
+
 ## 29/12/2026 — Página "em construção" no domínio
 > `ops/coming-soon/README.md`. Fora do app: repositório `beltflow-rj/beltflow-site`.
 ### Adicionado

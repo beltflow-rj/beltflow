@@ -146,6 +146,13 @@ export function delinquencyPeriod(monthLabel: string, today: string): string {
   return `Mensalidades de ${monthLabel} com vencimento antes de ${formatDateBR(today)}.`;
 }
 
+/**
+ * A busca e os filtros somem no mês sem nenhuma mensalidade, porque não teriam o que achar. Menos quando há o que vence em
+ * breve: no fim do mês, isso já é do mês que vem.
+ */
+export const showsInvoiceFilters = (list: { found: number; filtered: boolean; dueSoon: number }) =>
+  list.found > 0 || list.filtered || list.dueSoon > 0;
+
 /** "Vence em breve": o que a lista tem. Só mostra o que já foi gerado, e no fim do mês isso importa. */
 export const dueSoonText = (today: string): string =>
   `Vencem de ${formatDateBR(today)} a ${formatDateBR(addDaysIso(today, DUE_SOON_DAYS))}, de qualquer mês. Só entram as mensalidades já geradas. No WhatsApp, nada sai sozinho: quem envia é você.`;
