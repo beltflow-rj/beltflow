@@ -21,6 +21,7 @@ import {
   trialDaysText,
   reviewTexts,
   studentSituation,
+  showsInvoiceFilters,
 } from "@/components/finance/invoices/view";
 import type { ChargedStudent, GenerationPreview } from "@/lib/finance/domain";
 import { parseBRLToCents } from "@/lib/finance/money";
@@ -558,5 +559,19 @@ describe("emptyInvoicesState", () => {
   it("admin com planos: quem gera é o dono ou o financeiro", () => {
     const s = emptyInvoicesState({ ...base, canManage: false });
     expect(s.text).toBe("O dono ou o financeiro gera as mensalidades de cada mês.");
+  });
+});
+
+describe("showsInvoiceFilters", () => {
+  const none = { found: 0, filtered: false, dueSoon: 0 };
+  it("some no mês sem nada para achar", () => {
+    expect(showsInvoiceFilters(none)).toBe(false);
+  });
+  it("aparece no mês vazio quando algo do mês que vem vence em breve", () => {
+    expect(showsInvoiceFilters({ ...none, dueSoon: 5 })).toBe(true);
+  });
+  it("aparece com mensalidade no mês, e continua com um filtro que não achou nada", () => {
+    expect(showsInvoiceFilters({ ...none, found: 1 })).toBe(true);
+    expect(showsInvoiceFilters({ ...none, filtered: true })).toBe(true);
   });
 });

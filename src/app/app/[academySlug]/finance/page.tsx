@@ -31,6 +31,7 @@ import { InvoiceRows } from "@/components/finance/invoices/invoice-rows";
 import { ReviewGroup } from "@/components/finance/invoices/review-group";
 import {
   dueSoonText,
+  showsInvoiceFilters,
   emptyInvoicesState,
   FILTER_ORDER,
   FINANCE_SEARCH_MAX,
@@ -376,8 +377,11 @@ export default async function FinancePage({ params, searchParams }: Props) {
             </p>
           ) : null}
 
-          {/* Mês sem nenhuma mensalidade (e sem filtro): busca e filtros não teriam o que achar. */}
-          {list.items.length === 0 && !filtered ? null : (
+          {showsInvoiceFilters({
+            found: list.items.length,
+            filtered,
+            dueSoon: soon.ok ? soon.value : 0,
+          }) ? (
             <>
               <Form role="search" action={financePath(slug)} scroll={false} className="flex gap-2">
                 {view.isCurrent ? null : <input type="hidden" name="month" value={view.month} />}
@@ -443,7 +447,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
                 })}
               </nav>
             </>
-          )}
+          ) : null}
 
           {filtered ? (
             <p className="-mt-2 text-sm">
