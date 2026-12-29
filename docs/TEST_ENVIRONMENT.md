@@ -11,9 +11,9 @@
 | Banco | `beltflow-dev`, no Supabase gratuito | `beltflow-prod`, no Supabase Pro |
 | Quem abre | Só quem entra com a conta da Vercel, ou pelo link de compartilhamento | O mestre, a equipe e os alunos |
 | Dados | **Só fictícios** | Reais, com termo, BitLocker e cópia testada |
-| E-mails | Não saem: as contas são criadas no painel do Supabase | Resend, com o domínio |
+| E-mails | Pelo Resend, desde 28/12/2026 | Pelo Resend, com o domínio |
 
-**Custo: nada. Não precisa do domínio nem do Resend.**
+**Custo: nada.** O Resend usado aqui é o gratuito.
 
 ## Regras
 1. **Nenhum dado de aluno de verdade**, nem o seu mestre usando com a turma. Entrou gente de verdade, é o piloto: vale o `CLOUD_RUNBOOK.md` inteiro.
@@ -51,7 +51,7 @@ As 63 primeiras migrations estão no `beltflow-dev`, aplicadas pelo Claude com o
 3. Copie as seis também para `.env.preview.local` (fora do Git) e rode, sem mostrar o arquivo a ninguém: `npm run cloud:preflight -- --env-file .env.preview.local --preview <ref> --target local --skip-migrations`. Tem de sair "Variáveis certas. Falta conferir as migrations (passo 2.4).". O 2.4 é do roteiro da subida: aqui, elas já foram conferidas no passo 2.
 4. **Deployment Protection** continua ligada (Vercel Authentication). É ela que deixa o teste fechado.
 5. Publique de novo a última versão do `develop` (Deployments → Redeploy).
-6. No Supabase, **Authentication → URL Configuration:** Site URL com o endereço da prévia.
+6. No Supabase, **Authentication → URL Configuration:** Site URL com o endereço da prévia, sem barra no fim, e nas Redirect URLs o mesmo endereço com `/auth/confirm**`. **Feito em 28/12/2026:** até ali estava `http://localhost:3000`, e o link de um e-mail abriria no lugar errado.
 
 **O check "Vercel" nos PRs** é, desde 24/12/2026, do projeto da própria BeltFlow (conta nova). Falhou até as variáveis do passo 2 entrarem, porque sem elas o build para em `src/lib/env.ts` (reproduzido no computador), e **passa desde o PR #57**. Não impede o merge, mas vermelho quer dizer que a prévia não montou: ver o motivo antes de mesclar.
 
@@ -64,7 +64,7 @@ As 63 primeiras migrations estão no `beltflow-dev`, aplicadas pelo Claude com o
 5. No celular, abra o mesmo endereço e entre com a conta da Vercel. É o melhor lugar para testar a chamada.
 
 ## O que não dá para testar assim
-- Cadastro, confirmação e "Esqueci minha senha": dependem de e-mail. O envio de fábrica do Supabase só chega a quem é da organização, 2 por hora, e no gratuito não deixa trocar os modelos.
+- Cadastro pela tela: continua desligado de propósito. **Os e-mails saem desde 28/12/2026,** pelo Resend, de `mail.beltflowjj.com.br`, com os modelos do projeto; "Esqueci minha senha" foi testado até o fim.
 - Cópia de segurança da nuvem e os agendamentos da madrugada.
 
 ## Bom saber

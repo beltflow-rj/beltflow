@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { fromThisSite } from "@/lib/http/same-origin";
-import { SESSION_COOKIE_OPTIONS } from "@/lib/supabase/cookie-options";
+import { isSessionCookie, SESSION_COOKIE_OPTIONS } from "@/lib/supabase/cookie-options";
 import { createClient } from "@/lib/supabase/server";
 import { safeNextPath } from "@/lib/validations/schemas";
 
@@ -89,7 +89,7 @@ export async function POST(request: NextRequest) {
   // Set-Cookie daqui, e nessa releitura um atributo falso (o 0) some; o cookie vazio ficaria no
   // navegador até ele fechar, sem HttpOnly. A data passada sobrevive (o teste confere a junção).
   for (const { name } of request.cookies.getAll()) {
-    if (!name.startsWith("sb-")) continue;
+    if (!isSessionCookie(name)) continue;
     response.cookies.set(name, "", {
       path: "/",
       expires: new Date(0),
