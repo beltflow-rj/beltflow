@@ -1,0 +1,202 @@
+/* BeltFlow, identidade v3 (versão Claro). Página estática, sem script. */
+@font-face {
+  font-family: Manrope;
+  src: url("manrope.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  background: #fff;
+  color: #0e1726;
+  font:
+    450 1rem/1.6 Manrope,
+    system-ui,
+    sans-serif;
+}
+img {
+  max-width: 100%;
+}
+.wrap {
+  width: 100%;
+  max-width: 72rem;
+  margin-inline: auto;
+  padding-inline: 1rem;
+}
+.skip {
+  position: absolute;
+  left: 1rem;
+  top: -4rem;
+  z-index: 1;
+  padding: 0.75rem 1rem;
+  background: #fff;
+  color: #1b3a6b;
+  font-weight: 700;
+}
+.skip:focus {
+  top: 0.5rem;
+}
+.bar {
+  padding: 0.75rem 1rem;
+  background: #1b3a6b;
+  color: #fff;
+  text-align: center;
+}
+.top {
+  padding-block: 1.25rem;
+}
+.top img,
+.foot img {
+  display: block;
+}
+h1,
+h2,
+h3 {
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+h1 {
+  font-size: 2.75rem;
+  font-weight: 800;
+  line-height: 1.04;
+}
+.title {
+  font-size: 1.875rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+.lead {
+  max-width: 62ch;
+  color: #4a5568;
+  font-size: 1.125rem;
+  text-wrap: pretty;
+}
+.hero {
+  display: grid;
+  gap: 2.5rem;
+  align-items: center;
+  padding-block: 1.5rem 4rem;
+}
+.hero-text {
+  display: grid;
+  gap: 1.5rem;
+}
+.notice {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr;
+  gap: 1rem;
+  align-items: center;
+  max-width: 34rem;
+  padding: 1.25rem;
+  border: 1px solid #f3cdbd;
+  border-radius: 1.5rem;
+  background: linear-gradient(120deg, #fff, #fde6dc);
+}
+.notice img {
+  display: block;
+  height: auto;
+}
+.notice h2 {
+  color: #b8401c;
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.notice p {
+  margin-top: 0.25rem;
+}
+.screen {
+  display: block;
+  width: 100%;
+  max-width: 20rem;
+  height: auto;
+  margin-inline: auto;
+  border: 1px solid #dfe6f0;
+  border-radius: 1.25rem;
+  box-shadow: 0 18px 40px -18px #1b3a6b40;
+}
+.tint {
+  border-block: 1px solid #dfe6f0;
+  background: #f3f7fd;
+}
+.block {
+  display: grid;
+  gap: 1rem;
+  padding-block: 4rem;
+}
+.cards {
+  display: grid;
+  gap: 3.5rem;
+  margin-top: 2rem;
+}
+.cards article {
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+}
+.cards h3 {
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.cards p {
+  color: #4a5568;
+}
+.cards .screen {
+  margin-top: 0.75rem;
+}
+footer {
+  border-top: 1px solid #dfe6f0;
+}
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 1.5rem;
+  color: #4a5568;
+  font-size: 0.875rem;
+}
+@media (min-width: 640px) {
+  .wrap {
+    padding-inline: 1.5rem;
+  }
+  h1 {
+    font-size: 3.75rem;
+  }
+  .title {
+    font-size: 2.5rem;
+  }
+  .hero .screen {
+    max-width: none;
+  }
+}
+@media (min-width: 1024px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 3.5rem;
+    padding-block: 3rem 6rem;
+  }
+  .block {
+    padding-block: 6rem;
+  }
+  .cards {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0 2.5rem;
+  }
+  .cards article {
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+  }
+  .split {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    gap: 2.5rem;
+  }
+}
