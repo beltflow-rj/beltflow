@@ -375,7 +375,13 @@ const FORMS: {
     name: "vencimento e carência",
     node: () =>
       inSheet(
-        createElement(TermsForm, { action: waits, dueDay: 5, graceDays: 5, notes: "Combinado" }),
+        createElement(TermsForm, {
+          action: waits,
+          dueDay: 5,
+          graceDays: 5,
+          notes: "Combinado",
+          outlook: [],
+        }),
       ),
     opens: "abrir",
     sent: { dueDay: "12", graceDays: "3", notes: "Novo combinado" },

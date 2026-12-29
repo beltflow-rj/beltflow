@@ -123,7 +123,7 @@ export const EXPORT_EXCLUDED: readonly { text: string; tables: readonly string[]
   },
   { text: "O histórico de alterações", tables: ["audit_logs"] },
   {
-    text: "A equipe, os professores, as configurações, a assinatura e as mensagens para a BeltFlow",
+    text: "A equipe, os professores, as configurações, a assinatura, o contrato e as mensagens para a BeltFlow",
     tables: [
       "academy_app_looks",
       "academy_invitations",
@@ -137,6 +137,9 @@ export const EXPORT_EXCLUDED: readonly { text: string; tables: readonly string[]
       "certificate_settings",
       "instructors",
       "message_templates",
+      "platform_contract_acceptances",
+      "platform_invoice_emails",
+      "platform_invoice_extras",
       "platform_invoices",
       "platform_payments",
       "platform_subscription_events",
@@ -408,7 +411,15 @@ export const EXPORT_SUBJECT_COLUMNS: Record<ExportSubject, readonly string[]> = 
     "id",
   ],
   student_planned_absences: ["student_name", "away_until", "created_at", "student_id"],
-  student_messages: ["student_name", "body", "reader_names", "created_at", "withdrawn_at", "student_id", "id"],
+  student_messages: [
+    "student_name",
+    "body",
+    "reader_names",
+    "created_at",
+    "withdrawn_at",
+    "student_id",
+    "id",
+  ],
   certificates: [
     "student_name",
     "number",

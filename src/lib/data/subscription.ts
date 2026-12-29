@@ -66,6 +66,8 @@ export type MySubscription = {
   suspendedReason: SuspensionReason | null;
   /** Total em aberto das faturas (centavos, do banco); null se o banco não mandar. */
   openCents: number | null;
+  /** A personalização já lançada que espera a próxima fatura (Sprint 21c). */
+  pendingExtra: { description: string; amountCents: number } | null;
 };
 
 export type BillingBanner = {
@@ -112,6 +114,7 @@ const mySubscriptionRowSchema = z
       .nullish()
       .transform((v) => SUSPENSION_REASONS.find((r) => r === v) ?? null),
     open_cents: nullableInt,
+    pending_extra: z.object({ description: z.string().min(1), amount_cents: dbCount }).nullish(),
   })
   .transform((r): MySubscription => ({
     planCode: isPlanCode(r.plan_code) ? r.plan_code : null,
@@ -134,6 +137,9 @@ const mySubscriptionRowSchema = z
     supportContact: r.support_contact,
     suspendedReason: r.effective_status === "suspended" ? r.suspended_reason : null,
     openCents: r.open_cents === null ? null : Math.max(0, r.open_cents),
+    pendingExtra: r.pending_extra
+      ? { description: r.pending_extra.description, amountCents: r.pending_extra.amount_cents }
+      : null,
   }));
 
 const bannerRowSchema = z

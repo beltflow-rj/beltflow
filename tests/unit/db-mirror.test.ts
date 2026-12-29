@@ -1589,6 +1589,11 @@ describe("regras das RPCs = regras do TypeScript", () => {
     my_platform_invoices: "seeAcademySubscription",
     // Faixa de aviso: qualquer membro ativo; o banco escolhe os tipos por papel.
     academy_billing_banner: "seeBillingBanner",
+    // Sprint 21b: o contrato da assinatura, só o dono.
+    my_contract_status: "seeAcademySubscription",
+    my_contract: "seeAcademySubscription",
+    my_contract_acceptances: "seeAcademySubscription",
+    accept_platform_contract: "seeAcademySubscription",
   };
 
   // Sprint 10a (contrato 10a, seção 1.6; D-S10-3). Mesmo esquema: entram no mapa quando a migration
@@ -3666,6 +3671,12 @@ describe("guarda de escrita da academia suspensa (Sprint 09a)", () => {
       "plataforma: prepara a aparência do aplicativo, também da suspensa (20a)",
     platform_submit_academy_app_look: "plataforma: manda a aparência ao dono (20a)",
     platform_withdraw_academy_app_look: "plataforma: volta ao ícone da BeltFlow (20a)",
+    publish_platform_contract: "plataforma: versão do contrato, sem academia (21b)",
+    add_platform_customization: "plataforma: recusa a suspensa por conta própria (21c)",
+    remove_platform_customization: "plataforma: tira a personalização, também da suspensa (21c)",
+    set_platform_invoice_emails: "plataforma: liga e desliga os e-mails de cobrança (21c)",
+    claim_platform_invoice_email: "o envio só pega academias ativas (chave de serviço)",
+    report_platform_invoice_email: "o resultado do que já saiu (chave de serviço)",
     accept_portal_invitation: "já recusa a academia suspensa (07a)",
     submit_public_lead: "já recusa a academia suspensa (07b)",
     refresh_alerts_nightly: "a rodada noturna só pega academias ativas (08a)",

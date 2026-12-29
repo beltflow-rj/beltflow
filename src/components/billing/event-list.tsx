@@ -19,7 +19,7 @@ function detail(e: PlatformSubscriptionEvent): string | null {
   if (e.kind === "payment_recorded" || e.kind === "payment_voided") {
     return to && from ? `${to} na ${from}` : (to ?? from);
   }
-  if (e.kind === "invoice_cancelled") return from;
+  if (e.kind === "invoice_cancelled" || e.kind === "extra_removed") return from;
   if (e.kind === "invoice_generated") return to?.replace(/^fatura de /, "") ?? null;
   if (from && to) return `de ${from} para ${to}`;
   return to;

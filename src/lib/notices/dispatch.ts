@@ -28,6 +28,8 @@ export type DispatchOptions = {
   siteUrl: (path: string) => string;
   fetch?: typeof fetch;
   budgetMs?: number;
+  /** Quando a rota começou, se algo já rodou antes (os e-mails de cobrança): o tempo é um só. */
+  startedAt?: number;
   now?: () => number;
 };
 /** Só números: vai para a resposta da rota e para o log. */
@@ -44,6 +46,8 @@ export function combineResults(
 ): Pick<NoticeReport, "outcome" | "retryAfter"> {
   const has = (outcome: SendResult["outcome"]) => results.some((r) => r.outcome === outcome);
   if (has("sent")) return { outcome: "sent", retryAfter: null };
+  // Chave ou domínio do e-mail recusados: volta como se não tivesse sido pego.
+  if (has("blocked")) return { outcome: "unsent", retryAfter: null };
   if (has("unknown")) return { outcome: "unknown", retryAfter: null };
   if (has("retry"))
     return {
@@ -96,7 +100,7 @@ async function deliver(d: NoticeDelivery, options: DispatchOptions): Promise<Not
 
 export async function dispatchNotices(options: DispatchOptions): Promise<DispatchSummary> {
   const now = options.now ?? Date.now;
-  const started = now();
+  const started = options.startedAt ?? now();
   const since = new Date(started).toISOString();
   const summary: DispatchSummary = {
     sent: 0,
@@ -139,7 +143,7 @@ export async function dispatchNotices(options: DispatchOptions): Promise<Dispatc
         if (d.channel !== "email") continue;
         const { outcome } = await send(d, emailLimit === 0);
         // Provedor recusando ou mudo: nenhum outro e-mail nesta rodada, nem os que já estavam reservados.
-        if (outcome === "retry" || outcome === "unknown") emailLimit = 0;
+        if (outcome === "retry" || outcome === "unknown" || outcome === "unsent") emailLimit = 0;
       }
     };
     await Promise.all([mails(), ...Array.from({ length: PARALLEL }, next)]);

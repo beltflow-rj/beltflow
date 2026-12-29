@@ -1,8 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 
 import {
+  ADD_CUSTOMIZATION_FIELDS,
   BILLING_FORBIDDEN,
   BILLING_INVALID,
   BILLING_NOT_FOUND,
@@ -29,6 +31,7 @@ import {
   planSchema,
   REACTIVATE_FIELDS,
   reasonSchema,
+  REMOVE_CUSTOMIZATION_FIELDS,
   SETTINGS_FIELDS,
   settingsPayload,
   settingsSchema,
@@ -90,6 +93,9 @@ import { uuidSchema } from "@/lib/validations/schemas";
 //   recordPlatformPaymentAction(slug, invoiceId)      PAYMENT_FIELDS + PAYMENT_REQUEST_ID_FIELD
 //                                                     (escondido); data.paymentId
 //   voidPlatformPaymentAction(slug, paymentId)        VOID_PAYMENT_FIELDS
+//   addCustomizationAction(slug)                      sem campo: o valor é do banco
+//   removeCustomizationAction(slug)                   REMOVE_CUSTOMIZATION_FIELDS
+//   setInvoiceEmailsAction(slug, ligar)               sem campo
 //   suspendAcademyAction(slug)                        SUSPEND_FIELDS
 //   reactivateAcademyAction(slug)                     REACTIVATE_FIELDS
 //   cancelAcademySubscriptionAction(slug)             CANCEL_CONTRACT_FIELDS
@@ -405,16 +411,94 @@ export async function setSubscriptionTermsAction(
   const parsed = termsSchema.safeParse(values);
   if (!parsed.success) return validationError(parsed.error, values);
 
-  const { error } = await rpc("set_subscription_terms", {
+  const { data, error } = await rpc("set_subscription_terms", {
     p_academy_id: gate.academy.id,
     p_due_day: parsed.data.dueDay,
     p_grace_days: parsed.data.graceDays,
     p_notes: parsed.data.notes,
+    p_keep_month: values.keepMonth === "on",
   });
   if (error) return dbError(error, values);
 
   revalidateAcademy(gate.academy.slug);
-  return { status: "success", message: "Vencimento e carência salvos." };
+  return {
+    status: "success",
+    message:
+      Number(data) > 0
+        ? "Vencimento e carência salvos. A fatura do mês saiu agora, com o dia antigo."
+        : "Vencimento e carência salvos.",
+  };
+}
+
+/**
+ * Lançar a personalização do aplicativo (add_platform_customization): entra na primeira fatura ainda sem pagamento ou espera a
+ * próxima. Nada vem do formulário: o valor e a fatura são do banco.
+ */
+export async function addCustomizationAction(
+  slug: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const gate = await academyGate(slug);
+  if (!gate.ok) return gate.state;
+  const { data, error } = await rpc("add_platform_customization", {
+    p_academy_id: gate.academy.id,
+  });
+  if (error) return dbError(error, formValues(formData, [...ADD_CUSTOMIZATION_FIELDS]));
+
+  revalidateAcademy(gate.academy.slug);
+  return {
+    status: "success",
+    message: data
+      ? "Personalização lançada na primeira fatura ainda sem pagamento."
+      : "Personalização lançada: ela entra na próxima fatura.",
+  };
+}
+
+/** Retirar a personalização ainda não paga (remove_platform_customization). A linha retirada fica no registro. */
+export async function removeCustomizationAction(
+  slug: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const gate = await academyGate(slug);
+  if (!gate.ok) return gate.state;
+  const values = formValues(formData, [...REMOVE_CUSTOMIZATION_FIELDS]);
+  const parsed = reasonSchema.safeParse(values);
+  if (!parsed.success) return validationError(parsed.error, values);
+
+  const { error } = await rpc("remove_platform_customization", {
+    p_academy_id: gate.academy.id,
+    p_reason: parsed.data.reason,
+  });
+  if (error) return dbError(error, values);
+
+  revalidateAcademy(gate.academy.slug);
+  return { status: "success", message: "Personalização retirada." };
+}
+
+/** Ligar ou desligar os e-mails de cobrança ao dono (set_platform_invoice_emails). */
+export async function setInvoiceEmailsAction(
+  slug: string,
+  enabled: boolean,
+  _prev: ActionState,
+  _formData: FormData,
+): Promise<ActionState> {
+  const gate = await academyGate(slug);
+  if (!gate.ok) return gate.state;
+  if (typeof enabled !== "boolean") return { status: "error", message: BILLING_INVALID };
+
+  const { error } = await rpc("set_platform_invoice_emails", {
+    p_academy_id: gate.academy.id,
+    p_enabled: enabled,
+  });
+  if (error) return dbError(error, {});
+
+  revalidateAcademy(gate.academy.slug);
+  return {
+    status: "success",
+    message: enabled ? "E-mails de cobrança ligados." : "E-mails de cobrança desligados.",
+  };
 }
 
 /** Suspender (suspend_academy): a academia fica somente leitura. Nada é apagado. */
@@ -462,7 +546,17 @@ export async function reactivateAcademyAction(
   return { status: "success", message: "Academia reativada." };
 }
 
-/** Encerrar o contrato (cancel_academy_subscription): a academia fica somente leitura. */
+const endedSchema = z.object({
+  cancelled: z.number(),
+  open: z.number(),
+  open_cents: z.number(),
+  paid_cents: z.number(),
+});
+
+/**
+ * Encerrar o contrato (cancel_academy_subscription): a academia fica somente leitura. Dentro do teste, o banco cancela as faturas
+ * sem pagamento; fora dele, só se a equipe marcar. A resposta diz o que ficou, pelo que o banco contou.
+ */
 export async function cancelAcademySubscriptionAction(
   slug: string,
   _prev: ActionState,
@@ -474,14 +568,41 @@ export async function cancelAcademySubscriptionAction(
   const parsed = reasonSchema.safeParse(values);
   if (!parsed.success) return validationError(parsed.error, values);
 
-  const { error } = await rpc("cancel_academy_subscription", {
+  const { data, error } = await rpc("cancel_academy_subscription", {
     p_academy_id: gate.academy.id,
     p_reason: parsed.data.reason,
+    p_cancel_unpaid: values.cancelUnpaid === "on",
   });
   if (error) return dbError(error, values);
 
   revalidateAcademy(gate.academy.slug);
-  return { status: "success", message: "Contrato encerrado. A academia fica somente leitura." };
+  const ended = endedSchema.safeParse(data);
+  const {
+    cancelled,
+    open,
+    open_cents: cents,
+    paid_cents: paid,
+  } = ended.success ? ended.data : { cancelled: 0, open: 0, open_cents: 0, paid_cents: 0 };
+  const n = (count: number) => (count === 1 ? "1 fatura" : `${count} faturas`);
+  return {
+    status: "success",
+    message: [
+      "Contrato encerrado: a academia está somente leitura.",
+      ...(cancelled > 0
+        ? [
+            `${n(cancelled)} sem pagamento ${cancelled === 1 ? "foi cancelada" : "foram canceladas"}.`,
+          ]
+        : []),
+      ...(open > 0
+        ? [`${open === 1 ? "Fica" : "Ficam"} ${n(open)} em aberto: ${formatBRL(cents)}.`]
+        : []),
+      ...(paid > 0
+        ? [
+            `Esta academia pagou ${formatBRL(paid)} durante o teste: combine a devolução com o dono.`,
+          ]
+        : []),
+    ].join(" "),
+  };
 }
 
 // ---------------------------------------------------------------------------- faturas e pagamentos

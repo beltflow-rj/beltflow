@@ -125,6 +125,8 @@ test("ligado pelo aplicativo, uma aba comum do mesmo navegador mostra e desliga"
           } as unknown as MediaQueryList)
         : now(query);
   });
+  // O Safari grava a memória do aparelho um instante depois: recarregar no mesmo milésimo perde o que o teste guardou.
+  await page.waitForLoadState("networkidle");
   await page.reload();
   await expect(page.getByText("Ligado neste aparelho")).toBeVisible();
   await page.getByRole("button", { name: "Desligar neste aparelho" }).click();

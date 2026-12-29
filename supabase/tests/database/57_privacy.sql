@@ -662,7 +662,7 @@ select is_empty($$
     and c.column_name in ('student_id', 'guardian_id', 'lead_id', 'invoice_id', 'graduation_id', 'entry_id', 'alert_id',
                           'converted_student_id', 'subscription_id', 'profile_id')
     and c.table_name <> all ('{alert_events,alerts,attendance,attendance_mark_clock,certificates,class_enrollments,
-      competition_entries,competition_results,graduations,guardians,invoices,lead_events,leads,notices,payments,platform_payments,
+      competition_entries,competition_results,graduations,guardians,invoices,lead_events,leads,notices,payments,platform_invoice_emails,platform_invoice_extras,platform_payments,
       portal_invitations,student_declared_belt_dates,student_guardians,student_messages,student_notes,student_planned_absences,student_ranks,student_status_events,
       student_subscriptions,students}'::text[]) $$,
   'L1: nenhuma tabela nova com dado do aluno ficou fora da exclusão');

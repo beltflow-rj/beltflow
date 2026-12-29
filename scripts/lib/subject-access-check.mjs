@@ -334,7 +334,9 @@ export function checkSubjectAccess(check, database) {
   );
   // A conta da mãe só sai na lista dela.
   const answerFor = (tbl) =>
-    /^auth\.|\.(profiles|push_devices|notice_preferences|student_message_recipients)$/.test(tbl) ? forMother : rows;
+    /^auth\.|\.(profiles|push_devices|notice_preferences|student_message_recipients)$/.test(tbl)
+      ? forMother
+      : rows;
   const missing = erased.filter(({ tbl, rec }) => {
     // As cópias de um recado saem pelo texto, sem repetir o que é igual: a conferência dos textos, adiante, cobra.
     if (rec.entity === "announcements") return false;
@@ -360,7 +362,7 @@ export function checkSubjectAccess(check, database) {
     join information_schema.tables t using (table_schema, table_name)
     where c.table_schema = 'public' and t.table_type = 'BASE TABLE' and c.column_name in ('student_id', 'guardian_id', 'lead_id',
       'invoice_id', 'graduation_id', 'entry_id', 'alert_id', 'converted_student_id', 'subscription_id', 'profile_id')
-      and c.table_name <> 'platform_payments' order by 1;`).split("\n");
+      and c.table_name not like 'platform\\_%' order by 1;`).split("\n");
   const unlisted = linked.filter((name) => !rows.some((row) => row.onde_fica === name));
   for (const name of unlisted) console.error(`       falta a tabela ${name}`);
   check(

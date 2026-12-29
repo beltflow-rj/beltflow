@@ -217,14 +217,14 @@ export const sabotages = [
   inRound(
     "S1552",
     "o limite de e-mails do dia não conta o que já saiu",
-    "p_email_limit - count(distinct n.delivery_id)",
-    "p_email_limit - 0 * count(distinct n.delivery_id)",
+    "p_email_limit - private.service_emails_today(v_now)",
+    "p_email_limit - 0 * private.service_emails_today(v_now)",
   ),
-  inReport(
+  inside("private.next_send_try(timestamptz, integer, integer)")(
     "S1553",
     "tenta para sempre",
-    "n.attempts >= 3 then 'failed'",
-    "n.attempts >= 300 then 'failed'",
+    "p_since + interval '24 hours'",
+    "p_since + interval '24000 hours'",
   ),
   inReport("S1554", "o enviado volta para a fila", "and n.status = 'sending'", ""),
   inReport(
@@ -261,10 +261,10 @@ export const sabotages = [
   inRound(
     "S1561",
     "um lote leva mais e-mails do que cabem no tempo",
-    "least(p_email_limit - count(distinct n.delivery_id), 5)",
-    "least(p_email_limit - count(distinct n.delivery_id), 50)",
+    "least(p_email_limit - private.service_emails_today(v_now), 5)",
+    "least(p_email_limit - private.service_emails_today(v_now), 50)",
   ),
-  inRound(
+  inside("private.service_emails_today(timestamptz)")(
     "S1562",
     "a reserva não usada gasta o limite",
     "and n.status <> 'retry' and n.claimed_at",
@@ -276,7 +276,12 @@ export const sabotages = [
     "case when c.channel = 'email' then n.delivery_id end",
     "null::uuid",
   ),
-  inOverdue("S1564", "a lista corta sem avisar", "sai daqui.\n           v_more\n", "sai daqui.\n           false\n"),
+  inOverdue(
+    "S1564",
+    "a lista corta sem avisar",
+    "sai daqui.\n           v_more\n",
+    "sai daqui.\n           false\n",
+  ),
   inSend(
     "S1565",
     "o erro conta que o aluno existe em outra academia",

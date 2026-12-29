@@ -14,7 +14,8 @@
 //   - 05_orphan_photos.sql: lista a foto sem dono com mais de um dia, nunca a que está na ficha nem a recém-enviada;
 //   - 06_subject_access.sql: só lê; mostra tudo o que a exclusão apagaria e nada de outro aluno nem de outra academia,
 //     marca o que é de outra pessoa e cabe no SQL Editor (lib/subject-access-check.mjs);
-//   - 07_notices.sql: recusa as marcas por trocar; agenda o envio e a limpeza dos avisos, sem o segredo no comando.
+//   - 07_notices.sql: recusa as marcas por trocar; agenda o envio e a limpeza dos avisos, sem o segredo no comando;
+//   - 08_invoices.sql: agenda a geração das faturas, uma vez só, e o `postgres` roda o comando sem erro.
 // Como usar, da raiz do repositório, com o Supabase local no ar: node scripts/verify-production-sql.mjs
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -157,6 +158,33 @@ check(
   inRollback("select private.purge_notices();", "select 1;") === "1",
   "avisos: a limpeza roda como postgres sem erro",
 );
+
+// 2d. As faturas do mês: um agendamento, sem duplicar; antes das migrations, o arquivo para.
+const invoices = readFileSync(path.join(DIR, "08_invoices.sql"), "utf8");
+const invoiceJob = inRollback(
+  `${invoices}\n${invoices}`,
+  "select jobname || '|' || schedule || '|' || username || '|' || active::int || '|' || command from cron.job where jobname = 'beltflow-generate-invoices';",
+  { database: "postgres" },
+);
+check(
+  invoiceJob ===
+    "beltflow-generate-invoices|0 8 * * *|postgres|1|select private.run_platform_invoices()",
+  "faturas: um agendamento ativo, às 5h de São Paulo, sem duplicar",
+);
+check(
+  inRollback(
+    "create temporary table old_runs as select id from public.platform_invoice_runs;\nselect private.run_platform_invoices();",
+    "select count(*) || '|' || count(error_code) from public.platform_invoice_runs where id not in (select id from old_runs);",
+  ) === "1|0",
+  "faturas: o comando roda como postgres, e a rodada fica gravada sem erro",
+);
+let early = false;
+try {
+  inRollback(`drop function private.run_platform_invoices(timestamptz);\n${invoices}`, "select 1;");
+} catch {
+  early = true;
+}
+check(early, "faturas: antes das migrations, o arquivo para com erro");
 
 // 3. Primeiro Super Admin: e-mail confirmado vira admin; e-mail inexistente não grava nada.
 const withEmail = (email) => superAdmin.replaceAll("TROQUE-PELO-SEU-EMAIL", email);

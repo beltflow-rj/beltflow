@@ -27,8 +27,8 @@ describe("06_subject_access.sql", () => {
     );
     const tables = (list?.[1] ?? "").split(",").map((name) => name.trim());
     expect(tables.length).toBeGreaterThan(20);
-    // A fatura que a academia paga à BeltFlow: aponta para outra mensalidade, e não para a do aluno.
-    const expected = tables.filter((name) => name !== "platform_payments");
+    // O que é da fatura que a academia paga à BeltFlow: aponta para ela, e não para a mensalidade do aluno.
+    const expected = tables.filter((name) => !name.startsWith("platform_"));
     expect(expected.filter((name) => !tablesRead.has(`public.${name}`))).toEqual([]);
   });
 

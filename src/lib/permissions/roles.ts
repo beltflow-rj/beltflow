@@ -449,6 +449,8 @@ export function alertKindsForMembership(
 // (supabase/migrations/20261230000100_platform_billing.sql; contrato em
 // docs/sprints/sprint-09/CONTRACT_09A.md; plano, seção 9, D-S9-11):
 //   seeAcademySubscription  my_platform_subscription, my_platform_invoices          dono
+//                           my_contract_status, my_contract, my_contract_acceptances e
+//                           accept_platform_contract (Sprint 21b)                   dono
 //   seeBillingBanner        academy_billing_banner                                  todos os papéis;
 //                           o banco só manda `suspended`/`cancelled` para a equipe, e
 //                           `trial_ending`, `past_due` e `over_limit` só para o dono

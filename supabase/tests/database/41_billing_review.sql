@@ -476,7 +476,7 @@ select is((select array_agg(a order by o) from unnest((select p.proargnames from
   array['kind', 'days_left', 'support_contact'], 'M1: academy_billing_banner devolve (kind, days_left, support_contact)');
 select is((select array_agg(a order by o) from unnest((select p.proargnames from pg_proc p where p.oid = 'public.my_platform_subscription(uuid)'::regprocedure))
            with ordinality u (a, o) where a not like 'p\_%' and o > 18),
-  array['suspended_reason', 'open_cents'], 'M2: my_platform_subscription ganha suspended_reason e open_cents no fim');
+  array['suspended_reason', 'open_cents', 'pending_extra'], 'M2: my_platform_subscription ganha suspended_reason, open_cents e, na 21c, pending_extra no fim');
 select is((select array_agg(a order by o) from unnest((select p.proargnames from pg_proc p where p.oid = 'public.preview_platform_invoices(date, uuid)'::regprocedure))
            with ordinality u (a, o) where a not like 'p\_%'),
   array['academy_id', 'name', 'slug', 'amount_cents', 'due_on'], 'M3: preview_platform_invoices com as colunas combinadas');
