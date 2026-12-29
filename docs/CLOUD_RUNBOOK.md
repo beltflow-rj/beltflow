@@ -364,11 +364,13 @@ O caminho normal é PR para o `develop` e, dele, PR para o `main`.
 |---|---|---|---|---|
 | 12.1 | **Feito em 28/12/2026** | Claude, com o fundador | Resend → `mail.beltflowjj.com.br`, região São Paulo, rastreio desligado. Na Hostinger, três registros: um TXT (`resend._domainkey.mail`) e dois CNAME (`rsend.mail` e `send.mail`). O DMARC que já vinha (`p=reject`) ficou, por ser mais forte que o sugerido; o MX de receber e-mail não foi criado | "Verified": levou uns 10 minutos |
 | 12.2 | **Feito em 28/12/2026** | Claude, com o fundador | No `beltflow-dev`: SMTP do Resend, os quatro modelos (textos iguais aos de `supabase/templates/`, com o aviso de senha trocada ligado) e o "Esqueci minha senha" até o fim | O link e o aviso de senha trocada chegaram na caixa de entrada do Gmail em cerca de um minuto, e a senha nova foi criada |
+| 12.2b | **Feito em 29/12/2026** | Claude, com o fundador | A página "em construção" no domínio, pelo GitHub Pages (`ops/coming-soon/README.md`) | `beltflowjj.com.br` abre a página; `www` leva a ele |
+| 12.2c | No dia, junto com o 12.3 | Claude, com o fundador | Trocar os quatro registros A da raiz (`185.199.108.153` a `.111.153`) pelos que a Vercel mostrar e, logo depois, tirar o domínio do GitHub: `gh api -X PUT repos/beltflow-rj/beltflow-site/pages` com `{"cname":null}`. **Antes, o fundador decide se a página nova vira a página inicial do app** | A raiz responde pela Vercel em uns 5 minutos |
 | 12.3 | No dia, antes de publicar (seção 5) | Você | Vercel → Settings → Domains → adicionar `beltflowjj.com.br` e `www.beltflowjj.com.br` (este levando ao primeiro), em **Production** | "Valid Configuration" nos dois |
 | 12.4 | No dia | Você | `NEXT_PUBLIC_SITE_URL` (seção 1 e 4.2) e Site URL do `beltflow-prod` (3.1) = `https://beltflowjj.com.br`, sem barra no fim | Iguais nos dois lugares |
 | 12.5 | No dia, depois de publicar | Claude | `npm run cloud:smoke -- https://beltflowjj.com.br`, e abrir `https://beltflow-wheat.vercel.app/login` | O primeiro verde; o segundo leva ao endereço novo (`src/lib/http/old-address.ts`) |
 
-**A loja de camisas** está no ar em `loja.beltflowjj.com.br` desde 28/12/2026, em outra hospedagem: é só um registro no DNS. **No dia, não apague o registro `loja` nem os três do Resend** ao pôr os da Vercel. O que protege o app dela está em `docs/SECURITY.md`, "A loja no mesmo domínio".
+**A loja de camisas** está no ar em `loja.beltflowjj.com.br` desde 28/12/2026, em outra hospedagem: é só um registro no DNS. **No dia, não apague os registros `loja` e `pagamento` nem os três do Resend** ao pôr os da Vercel. O que protege o app dela está em `docs/SECURITY.md`, "A loja no mesmo domínio".
 
 **O `beltflow.com.br`,** se for pedido em 13/01/2027 e sair, só leva ao `beltflowjj.com.br` (na Vercel, como redirecionamento). O app não muda de endereço, e ninguém precisa entrar de novo.
 

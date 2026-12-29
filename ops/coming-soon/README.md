@@ -1,12 +1,12 @@
 # Página "em construção" do beltflowjj.com.br
 
-> Pedido do fundador em 29/12/2026: pôr a página da BeltFlow no domínio, deixando claro que está em construção. **Ainda não publicada:** espera o "pode" dele.
+> Pedido do fundador em 29/12/2026: pôr a página da BeltFlow no domínio, deixando claro que está em construção.
 
 Página estática, sem formulário, sem cookie, sem biblioteca e sem chamada a outro site. As telas são da Academia Demo, com dados fictícios. Não tem preço nem "Entrar": a página de vendas completa é a da Sprint 21d (PR #81).
 
 - **Ver no computador:** `python -m http.server 3102 --bind 127.0.0.1` nesta pasta, e abra `http://localhost:3102`.
-- **Onde publicar (proposta):** GitHub Pages, num repositório público separado da conta `beltflow-rj`, só com esta pasta. É grátis e não toca no app nem na Vercel.
-- **Endereço (proposta):** no DNS da Hostinger, trocar só o registro da raiz e o `www`. Não mexer em `loja`, nos registros do Resend nem no DMARC.
+- **Publicada em 29/12/2026,** com o "pode" do fundador, no GitHub Pages: repositório público `beltflow-rj/beltflow-site`, que só tem esta pasta. Mudou aqui, copie para lá e faça o push; a página troca em poucos minutos.
+- **DNS (Hostinger):** quatro registros A na raiz (`185.199.108.153` a `185.199.111.153`, TTL 300). O `www` já seguia a raiz. Antes, a raiz era `2.57.91.91`, a página padrão da Hostinger. `loja`, `pagamento`, os três do Resend e o DMARC não foram tocados.
 - **No dia da subida (08/01/2027):** o domínio passa a ser do app. Trocar os registros da raiz para a Vercel (roteiro, seção 12) e, na mesma hora, tirar o domínio do GitHub Pages.
 
 ## Movimento (segunda versão, 29/12/2026)
