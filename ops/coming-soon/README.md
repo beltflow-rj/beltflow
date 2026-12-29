@@ -18,6 +18,7 @@ O fundador achou a primeira fraca e pediu movimento, com o Beltinho animado no G
 - **Origem:** imagens do kit (`brand/mascot/beltinho/02_PNG_Transparente`) sobre o azul `#1b3a6b`, animadas no Grok Imagine com a conta da BeltFlow.
 - **Quem pede menos movimento no aparelho** vê a página parada, com todo o conteúdo.
 - **A ordem da página:** dor (as quatro tarefas riscadas pela faixa preta), solução (as telas no aparelho) e benefícios (mestre, professor, aluno e família).
+- **Um aparelho só:** fica preso na tela, gira para um lado em cada tela (`rotate`, em `app.js`) e troca de tela quando passa de frente. Vale no computador e no celular.
 - **`img/iphone.webp`:** moldura gerada no ChatGPT, recortada e esticada para a proporção real. As telas são do app local, na Academia Demo, em 402 × 874.
 
 ## Antes de publicar

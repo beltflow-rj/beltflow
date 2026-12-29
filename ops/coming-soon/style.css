@@ -428,39 +428,82 @@ h1 {
   transform: none;
 }
 
-/* O aparelho */
+/* A solução: um aparelho só, preso na tela, que gira e troca de tela com a rolagem */
 .device {
   position: relative;
+  width: min(17.5rem, 82%);
   aspect-ratio: 743 / 1534;
-  filter: drop-shadow(0 34px 34px #0b1424a6);
+  margin-inline: auto;
+  transform-style: preserve-3d;
 }
-.device .scr {
+.mid {
+  filter: drop-shadow(0 34px 30px #0b142499);
+  perspective: 1400px;
+}
+.scr {
   position: absolute;
   top: 1.63%;
   left: 4.17%;
   width: 91.8%;
   height: 96.8%;
   border-radius: 15.8% / 7.3%;
+  clip-path: inset(100% 0 0);
+  transition: clip-path 560ms var(--ease);
 }
-.device .frm {
+.scr.on,
+.scr.was {
+  clip-path: inset(0);
+}
+.scr.was {
+  z-index: 1;
+}
+.scr.on {
+  z-index: 2;
+}
+.frm {
   position: absolute;
+  z-index: 3;
   inset: 0;
   width: 100%;
   height: 100%;
 }
-
-/* A solução */
+/* A espessura do aparelho, que aparece quando ele gira */
+.body {
+  position: absolute;
+  inset: 0.35% 1.1%;
+  border-radius: 17% / 8.2%;
+  background: linear-gradient(90deg, #5577b4, #24427a 30% 70%, #5577b4);
+}
+.body:nth-child(1) {
+  transform: translateZ(-3px);
+}
+.body:nth-child(2) {
+  transform: translateZ(-6px);
+}
+.body:nth-child(3) {
+  transform: translateZ(-9px);
+}
+.body:nth-child(4) {
+  transform: translateZ(-12px);
+}
+.body:nth-child(5) {
+  transform: translateZ(-15px);
+}
+.body:nth-child(6) {
+  transform: translateZ(-18px);
+}
 .tour {
   position: relative;
   padding-block: 3rem;
 }
+.scene-grid {
+  display: grid;
+  gap: 2.5rem;
+}
 .steps {
   display: grid;
-  gap: 4rem;
+  gap: 2.5rem;
   margin-top: 2.2rem;
-}
-.step {
-  scroll-margin-top: 1.5rem;
 }
 .go {
   padding: 0;
@@ -471,33 +514,111 @@ h1 {
   letter-spacing: inherit;
   line-height: inherit;
   text-align: left;
-  pointer-events: none;
 }
 .step h3 {
-  font-size: clamp(1.65rem, 4vw, 2.6rem);
+  font-size: clamp(1.5rem, 4vw, 2.2rem);
   font-weight: 800;
   line-height: 1.1;
 }
 .step p {
-  max-width: 36ch;
-  margin-top: 0.8rem;
+  max-width: 40ch;
+  margin-top: 0.6rem;
   color: var(--soft);
-  font-size: 1.1875rem;
+  font-size: 1.125rem;
+  line-height: 1.5;
   text-wrap: pretty;
 }
-.step .device {
-  width: min(17.5rem, 82%);
-  margin: 2rem auto 0;
-}
-.mid,
 .right,
 .marks {
   display: none;
 }
 .note {
-  margin-top: 2.5rem;
+  margin-top: 1.5rem;
   color: var(--soft);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
+}
+@media (min-height: 560px) {
+  .js .tour {
+    height: calc(100vh + 240vh);
+    padding: 0;
+  }
+  .js .marks {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-rows: 1fr 1fr 1fr;
+    pointer-events: none;
+  }
+  .js .scene {
+    position: sticky;
+    top: 0;
+    display: grid;
+    height: 100vh;
+    height: 100svh;
+    overflow: hidden;
+    background: var(--blue) url("img/linha.svg") 50% 50% / cover;
+  }
+}
+/* Janela estreita e celular: título, aparelho e um texto por vez */
+@media (max-width: 859.98px) and (min-height: 560px) {
+  .js .scene-grid {
+    align-content: space-evenly;
+    gap: 0;
+    justify-items: center;
+    padding-block: 1rem 5rem;
+    text-align: center;
+  }
+  .js .left {
+    display: contents;
+  }
+  .js .tour .title {
+    max-width: none;
+    font-size: clamp(1.75rem, 5.4vw, 2.75rem);
+  }
+  .js .mid {
+    order: 1;
+    align-self: stretch;
+    width: 100%;
+    margin-block: 0.9rem;
+  }
+  .js .device {
+    width: auto;
+    height: min(calc(100svh - 23.5rem), 44rem);
+  }
+  .js .steps {
+    position: relative;
+    z-index: 1;
+    order: 2;
+    width: 100%;
+    margin: 0;
+  }
+  .js .step {
+    grid-area: 1 / 1;
+    opacity: 0;
+    transform: translateY(0.8rem);
+    visibility: hidden;
+    transition:
+      opacity 260ms ease,
+      transform 420ms var(--ease),
+      visibility 0s 260ms;
+  }
+  .js .step.on {
+    opacity: 1;
+    transform: none;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+  .js .go {
+    text-align: center;
+  }
+  .js .step p {
+    margin-inline: auto;
+  }
+  .js .note {
+    margin-top: 0.3rem;
+    font-size: 0.75rem;
+    line-height: 1.35;
+  }
 }
 
 /* Os benefícios */
@@ -766,26 +887,7 @@ h1 {
 }
 
 /* A cena presa: o aparelho no centro, a leitura de um lado e o detalhe do outro. */
-@media (min-width: 1000px) and (min-height: 560px) {
-  .js .tour {
-    height: calc(100vh + 210vh);
-    padding: 0;
-  }
-  .js .marks {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    grid-template-rows: 1fr 1fr 1fr;
-    pointer-events: none;
-  }
-  .js .scene {
-    position: sticky;
-    top: 0;
-    display: grid;
-    height: 100vh;
-    overflow: hidden;
-    background: var(--blue) url("img/linha.svg") 50% 50% / cover;
-  }
+@media (min-width: 860px) and (min-height: 560px) {
   .js .scene-grid {
     display: grid;
     grid-template-columns: minmax(0, 1.12fr) auto minmax(0, 1fr);
@@ -793,7 +895,7 @@ h1 {
     align-items: center;
   }
   .js .left .title {
-    font-size: clamp(2.2rem, 3.5vw, 3.4rem);
+    font-size: clamp(1.8rem, 3.5vw, 3.4rem);
   }
   .js .steps {
     gap: 0;
@@ -804,7 +906,7 @@ h1 {
     border-top: 1px solid #ffffff38;
   }
   .js .step h3 {
-    font-size: clamp(1.25rem, 1.75vw, 1.6rem);
+    font-size: clamp(1.125rem, 1.75vw, 1.6rem);
   }
   .js .go {
     width: 100%;
@@ -829,43 +931,18 @@ h1 {
     min-height: 0;
     margin: 0;
     overflow: hidden;
-    font-size: 1.125rem;
+    font-size: clamp(1rem, 1.25vw, 1.125rem);
   }
   .js .step.on .more p {
     padding-top: 0.55rem;
-  }
-  .js .step .device {
-    display: none;
   }
   .js .note {
     margin-top: 1.2rem;
     font-size: 0.875rem;
   }
-  .js .mid {
-    display: block;
-    perspective: 1500px;
-  }
-  .js .mid .device {
-    height: min(88vh, 50rem);
-    transform: rotateY(var(--ry, -9deg)) rotateX(var(--rx, 3deg));
-    transition: transform 500ms var(--ease);
-  }
-  .js .mid .scr {
-    clip-path: inset(100% 0 0 round 3rem);
-    transition: clip-path 620ms var(--ease);
-  }
-  .js .mid .scr.on,
-  .js .mid .scr.was {
-    clip-path: inset(0 round 0);
-  }
-  .js .mid .scr.on {
-    z-index: 2;
-  }
-  .js .mid .scr.was {
-    z-index: 1;
-  }
-  .js .mid .frm {
-    z-index: 3;
+  .js .device {
+    width: auto;
+    height: min(86vh, 50rem, 64vw);
   }
   .js .right {
     display: grid;
@@ -885,9 +962,9 @@ h1 {
     transition-delay: 90ms;
   }
   .det img {
-    width: calc(100% + 4.5rem);
+    width: calc(100% + clamp(2.25rem, 4.5vw, 4.5rem));
     max-width: none;
-    margin-left: -4.5rem;
+    margin-left: calc(-1 * clamp(2.25rem, 4.5vw, 4.5rem));
     border-radius: 1.4rem;
     box-shadow: 0 30px 50px -20px #0b1424;
     transform: rotate(2deg);
@@ -897,7 +974,7 @@ h1 {
     gap: 0.7rem;
     margin-top: 2rem;
     padding: 0;
-    font-size: clamp(1.125rem, 1.5vw, 1.375rem);
+    font-size: clamp(1rem, 1.5vw, 1.375rem);
     font-weight: 700;
     line-height: 1.3;
     list-style: none;
@@ -949,8 +1026,8 @@ h1 {
   .line.typing::after {
     animation: none;
   }
-  .device,
-  .mid .scr,
+  .scr,
+  .step,
   .det,
   .more,
   .mood img,

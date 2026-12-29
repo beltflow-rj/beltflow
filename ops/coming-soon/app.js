@@ -138,7 +138,7 @@
   const screens = [...tour.querySelectorAll("#celular .scr")];
   const details = [...tour.querySelectorAll(".det")];
   const marks = [...tour.querySelectorAll(".marks i")];
-  const pinned = matchMedia("(min-width: 1000px) and (min-height: 560px)");
+  const pinned = matchMedia("(min-height: 560px)");
   const show = (id) => {
     for (const step of steps) step.classList.toggle("on", step.id === id);
     for (const detail of details) detail.classList.toggle("on", detail.dataset.for === id);
@@ -170,17 +170,43 @@
     goTo(id);
   });
 
-  // O aparelho se inclina de leve para o ponteiro.
+  // O aparelho gira com a rolagem: um lado em cada tela, e de frente na hora da troca.
   const phone = $("celular");
-  if (!still.matches && matchMedia("(hover: hover) and (pointer: fine)").matches)
-    tour.addEventListener(
-      "pointermove",
-      (e) => {
-        phone.style.setProperty("--ry", `${(e.clientX / innerWidth - 0.55) * 26}deg`);
-        phone.style.setProperty("--rx", `${(0.5 - e.clientY / innerHeight) * 14}deg`);
-      },
-      { passive: true },
-    );
+  const TURN = 24;
+  let turn = 0;
+  let leanX = 0;
+  let leanY = 0;
+  let spin = 0;
+  const rotate = () => {
+    spin = 0;
+    const box = tour.getBoundingClientRect();
+    const track = box.height - innerHeight;
+    const part = Math.min(1, Math.max(0, -box.top / track)) * steps.length;
+    const goalTurn = pinned.matches ? -TURN * Math.cos(Math.PI * (part - 0.5)) : -12;
+    turn += (goalTurn + leanX - turn) * 0.14;
+    const front = 1 - Math.abs(turn) / TURN;
+    phone.style.transform = `rotateY(${turn.toFixed(2)}deg) rotateX(${(3 + leanY).toFixed(2)}deg) rotateZ(${(turn * -0.07).toFixed(2)}deg) scale(${(1 - 0.05 * Math.max(0, front)).toFixed(3)})`;
+    if (Math.abs(goalTurn + leanX - turn) > 0.05) spin = requestAnimationFrame(rotate);
+  };
+  const turnOn = () => {
+    if (!spin && tour.getBoundingClientRect().top < innerHeight)
+      spin = requestAnimationFrame(rotate);
+  };
+  if (!still.matches) {
+    addEventListener("scroll", turnOn, { passive: true });
+    addEventListener("resize", turnOn, { passive: true });
+    if (matchMedia("(hover: hover) and (pointer: fine)").matches)
+      tour.addEventListener(
+        "pointermove",
+        (e) => {
+          leanX = (e.clientX / innerWidth - 0.5) * 10;
+          leanY = (0.5 - e.clientY / innerHeight) * 8;
+          turnOn();
+        },
+        { passive: true },
+      );
+    rotate();
+  }
 
   // O humor do Beltinho vira quando a última tarefa é riscada.
   const mood = $("humor");
