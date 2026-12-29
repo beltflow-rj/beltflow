@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; img-src 'self'; media-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <title>BeltFlow, gestão para academias de Jiu-Jitsu (em construção)</title>
+    <meta
+      name="description"
+      content="Chamada, graduação, mensalidades e portal do aluno num lugar só. O BeltFlow está em construção e ainda não está à venda."
+    />
+    <link rel="canonical" href="https://beltflowjj.com.br/" />
+    <link rel="icon" href="img/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="img/icone-192.png" />
+    <meta name="theme-color" content="#1b3a6b" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:url" content="https://beltflowjj.com.br/" />
+    <meta property="og:title" content="BeltFlow, gestão para academias de Jiu-Jitsu" />
+    <meta property="og:description" content="Em construção. Menos burocracia. Mais Jiu-Jitsu." />
+    <meta property="og:image" content="https://beltflowjj.com.br/img/compartilhar.jpg" />
+    <link rel="preload" href="manrope.woff2" as="font" type="font/woff2" crossorigin />
+    <link
+      rel="preload"
+      href="img/olhar/centro.webp"
+      as="image"
+      media="(min-width: 900px)"
+      fetchpriority="high"
+    />
+    <link
+      rel="preload"
+      href="img/olhar/centro-p.webp"
+      as="image"
+      media="(max-width: 899.98px)"
+      fetchpriority="high"
+    />
+    <link rel="stylesheet" href="style.css" />
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+
+    <header class="top">
+      <img src="img/logo.svg" alt="BeltFlow" width="127" height="30" />
+      <p class="status">Em construção</p>
+    </header>
+
+    <main id="conteudo">
+      <section class="hero" aria-labelledby="titulo">
+        <div class="stage" aria-hidden="true">
+          <picture
+            ><source media="(max-width: 899.98px)" srcset="img/olhar/centro-p.webp" />
+            <img src="img/olhar/centro.webp" alt="" width="1920" height="1056" fetchpriority="high"
+          /></picture>
+          <canvas id="olhar" width="1280" height="704"></canvas>
+        </div>
+        <div class="hero-text">
+          <h1 id="titulo">Menos burocracia. Mais Jiu-Jitsu.</h1>
+          <div class="talk">
+            <p id="fala" class="line">
+              Oss! Eu sou o Beltinho. O BeltFlow ainda está em construção, mas você já pode espiar.
+              O que mais te dá trabalho na academia?
+            </p>
+            <p id="fala-lida" class="sr" aria-live="polite"></p>
+          </div>
+          <div class="pills" role="group" aria-label="Pergunte ao Beltinho">
+            <button type="button" class="pill" data-step="chamada">A chamada</button>
+            <button type="button" class="pill" data-step="atrasados">Quem atrasou</button>
+            <button type="button" class="pill" data-step="portal">Avisar o aluno</button>
+            <button type="button" class="pill" data-step="graduacao">A graduação</button>
+          </div>
+          <div class="acts">
+            <a
+              class="wa"
+              href="https://wa.me/5521960194636?text=Oi!%20Tenho%20uma%20academia%20de%20Jiu-Jitsu%20e%20quero%20conhecer%20o%20BeltFlow."
+              target="_blank"
+              rel="noopener"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="24"
+                height="24"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path
+                  d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"
+                />
+              </svg>
+              Conversar no WhatsApp</a
+            ><a id="ver" class="see" href="#chamada">Ver a tela</a>
+          </div>
+        </div>
+      </section>
+
+      <div class="belt" aria-hidden="true">
+        <div class="belt-run">
+          <p>
+            <span>Certificados</span><i></i><span>Site da academia</span><i></i
+            ><span>Mural de recados</span><i></i><span>Campeonatos</span><i></i
+            ><span>Aula experimental</span><i></i><span>Caixa do dia</span><i></i
+            ><span>Planilha de alunos</span><i></i>
+          </p>
+          <p>
+            <span>Certificados</span><i></i><span>Site da academia</span><i></i
+            ><span>Mural de recados</span><i></i><span>Campeonatos</span><i></i
+            ><span>Aula experimental</span><i></i><span>Caixa do dia</span><i></i
+            ><span>Planilha de alunos</span><i></i>
+          </p>
+        </div>
+      </div>
+
+      <section class="wrap pain" aria-labelledby="dor-titulo">
+        <div class="pain-head">
+          <h2 id="dor-titulo" class="title big">Você abriu a academia para dar aula.</h2>
+          <p>E acaba o dia fazendo isto:</p>
+        </div>
+        <div class="pain-grid">
+          <ul class="pains">
+            <li>
+              <strong>Chamada no caderno</strong
+              ><span>A folha molha, some, e ninguém soma no fim do mês.</span>
+            </li>
+            <li>
+              <strong>Mensalidade na planilha</strong
+              ><span>O atraso aparece tarde, e cobrar fica sem jeito.</span>
+            </li>
+            <li>
+              <strong>Faixa só na memória</strong
+              ><span>O aluno pergunta quanto falta, e a resposta é no olho.</span>
+            </li>
+            <li>
+              <strong>Recado perdido no grupo</strong
+              ><span>Vinte mensagens depois, ninguém viu.</span>
+            </li>
+          </ul>
+          <div class="mood" id="humor" aria-hidden="true">
+            <img src="img/triste.webp" alt="" width="349" height="470" loading="lazy" /><img
+              src="img/vitoria.webp"
+              alt=""
+              width="458"
+              height="462"
+              loading="lazy"
+            />
+          </div>
+        </div>
+      </section>
+      <section class="tour" id="solucao" aria-labelledby="tour-titulo">
+        <div class="marks" aria-hidden="true">
+          <i data-for="chamada"></i><i data-for="atrasados"></i><i data-for="portal"></i>
+        </div>
+        <div class="scene">
+          <div class="wrap scene-grid">
+            <div class="left">
+              <h2 id="tour-titulo" class="title">Agora cabe tudo no celular.</h2>
+              <div class="steps">
+                <article id="chamada" class="step">
+                  <h3>
+                    <button type="button" class="go">A chamada, no celular do professor</button>
+                  </h3>
+                  <div class="more">
+                    <p>
+                      Um toque por aluno, ali no tatame. A internet falhou? Ele continua marcando
+                      com a chamada aberta, e o resto sai quando ela volta.
+                    </p>
+                  </div>
+                </article>
+                <article id="atrasados" class="step">
+                  <h3><button type="button" class="go">Quem atrasou, sem planilha</button></h3>
+                  <div class="more">
+                    <p>
+                      A lista diz quem falta pagar, quanto e há quantos dias. O WhatsApp abre com a
+                      mensagem pronta, e quem envia é você.
+                    </p>
+                  </div>
+                </article>
+                <article id="portal" class="step">
+                  <h3>
+                    <button type="button" class="go">O aluno acompanha o próprio treino</button>
+                  </h3>
+                  <div class="more">
+                    <p>
+                      Faixa, frequência, mensalidades, horários e recados, na conta dele. O
+                      responsável vê os filhos.
+                    </p>
+                  </div>
+                </article>
+              </div>
+              <p class="note">
+                Telas do sistema com uma academia de demonstração. Nomes e valores fictícios.
+              </p>
+            </div>
+            <div
+              class="mid"
+              role="img"
+              aria-label="Um celular com as telas do BeltFlow: a chamada da turma, a lista de quem atrasou e o portal do aluno."
+            >
+              <div class="device" id="celular">
+                <i class="body"></i><i class="body"></i><i class="body"></i><i class="body"></i
+                ><i class="body"></i><i class="body"></i>
+                <img
+                  class="scr on"
+                  data-for="chamada"
+                  src="img/chamada.webp"
+                  alt=""
+                  loading="lazy"
+                /><img
+                  class="scr"
+                  data-for="atrasados"
+                  src="img/atrasados.webp"
+                  alt=""
+                  loading="lazy"
+                /><img
+                  class="scr"
+                  data-for="portal"
+                  src="img/portal.webp"
+                  alt=""
+                  loading="lazy"
+                /><img
+                  class="frm"
+                  src="img/iphone.webp"
+                  width="743"
+                  height="1534"
+                  alt=""
+                  loading="lazy"
+                />
+              </div>
+            </div>
+            <div class="right" aria-hidden="true">
+              <div class="det on" data-for="chamada">
+                <img src="img/det-aluno.webp" width="1110" height="441" alt="" loading="lazy" />
+                <ul>
+                  <li>Aula experimental e aula extra</li>
+                  <li>O app mostra quem parou de vir</li>
+                </ul>
+              </div>
+              <div class="det" data-for="atrasados">
+                <img src="img/det-atraso.webp" width="1110" height="969" alt="" loading="lazy" />
+                <ul>
+                  <li>Caixa do dia, da semana e do mês</li>
+                  <li>Recibo para mandar ao aluno</li>
+                </ul>
+              </div>
+              <div class="det" data-for="portal">
+                <img src="img/det-faixa.webp" width="948" height="421" alt="" loading="lazy" />
+                <ul>
+                  <li>Acesso só por convite da academia</li>
+                  <li>Recados do mestre no portal</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="graduacao" class="grad" aria-labelledby="grad-titulo">
+        <div class="belts" aria-hidden="true">
+          <span class="b branca"></span><span class="b azul"></span><span class="b roxa"></span
+          ><span class="b marrom"></span><span class="b preta"></span>
+        </div>
+        <div class="wrap grad-grid">
+          <div class="grad-text">
+            <h2 id="grad-titulo" class="title big">
+              <span>O app mostra.</span> <span>O mestre decide.</span>
+            </h2>
+            <p>
+              Você define os critérios, como o tempo na faixa e o número de aulas. O app separa quem
+              está pronto para avaliação. Ninguém muda de faixa sem a aprovação do mestre.
+            </p>
+          </div>
+          <video
+            class="clip"
+            data-clip
+            muted
+            loop
+            playsinline
+            preload="none"
+            width="720"
+            height="720"
+            poster="img/faixa.webp"
+            aria-label="O Beltinho puxa e aperta a faixa preta."
+          >
+            <source src="video/faixa.mp4" type="video/mp4" />
+          </video>
+        </div>
+      </section>
+
+      <section class="wrap gains" aria-labelledby="ganho-titulo">
+        <h2 id="ganho-titulo" class="title big">O que muda no seu dia</h2>
+        <div class="gain-grid">
+          <article class="gain g1">
+            <div>
+              <h3>Para você, mestre</h3>
+              <p>
+                Você abre o celular e sabe quem treinou, quem atrasou e quem está pronto para
+                avaliação. Sobra cabeça para a aula.
+              </p>
+            </div>
+            <img src="img/det-atraso.webp" width="1110" height="969" alt="" loading="lazy" />
+          </article>
+          <article class="gain g2">
+            <h3>Para o professor</h3>
+            <p>Abre a chamada, marca e fecha. Nada para passar a limpo depois do treino.</p>
+            <img src="img/det-aluno.webp" width="1110" height="441" alt="" loading="lazy" />
+          </article>
+          <article class="gain g3">
+            <h3>Para o aluno e a família</h3>
+            <p>
+              Faixa, presença, mensalidade e recado no próprio celular, sem precisar perguntar no
+              balcão.
+            </p>
+            <img src="img/det-faixa.webp" width="948" height="421" alt="" loading="lazy" />
+          </article>
+        </div>
+      </section>
+      <section class="wrap end" aria-labelledby="fim-titulo">
+        <video
+          class="clip"
+          data-clip
+          muted
+          loop
+          playsinline
+          preload="none"
+          width="720"
+          height="720"
+          poster="img/joinha.webp"
+          aria-label="O Beltinho faz um joinha e pisca."
+        >
+          <source src="video/joinha.mp4" type="video/mp4" />
+        </video>
+        <div>
+          <h2 id="fim-titulo" class="title big">Já já a gente se vê no tatame.</h2>
+          <p>
+            O BeltFlow está em construção e ainda não está à venda. Conte como é a sua academia, e a
+            gente te chama quando abrir.
+          </p>
+          <a
+            class="wa"
+            href="https://wa.me/5521960194636?text=Oi!%20Tenho%20uma%20academia%20de%20Jiu-Jitsu%20e%20quero%20conhecer%20o%20BeltFlow."
+            target="_blank"
+            rel="noopener"
+          >
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
+              <path
+                d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"
+              />
+            </svg>
+            Conversar no WhatsApp</a
+          >
+        </div>
+      </section>
+    </main>
+
+    <footer class="wrap foot">
+      <img src="img/logo.svg" alt="BeltFlow" width="102" height="24" />
+      <p>Esta página não pede dados nem usa cookies.</p>
+      <a
+        class="wa float"
+        id="flutua"
+        href="https://wa.me/5521960194636?text=Oi!%20Tenho%20uma%20academia%20de%20Jiu-Jitsu%20e%20quero%20conhecer%20o%20BeltFlow."
+        target="_blank"
+        rel="noopener"
+      >
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
+          <path
+            d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"
+          />
+        </svg>
+        <span>Conversar no WhatsApp</span></a
+      >
+    </footer>
+  </body>
+</html>

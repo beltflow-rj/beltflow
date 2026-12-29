@@ -1,5 +1,10 @@
 # Changelog
 
+## 29/12/2026 — Página "em construção" no domínio
+> `ops/coming-soon/README.md`. Fora do app: repositório `beltflow-rj/beltflow-site`.
+### Adicionado
+- **`beltflowjj.com.br`** abre a página da BeltFlow, com o aviso de que está em construção e o botão do WhatsApp.
+
 ## Não lançado — Rápido também depois de um ano
 > 28/12/2026. Medidas: `docs/research/YEAR_SPEED_28_12_2026.md`.
 ### Corrigido
