@@ -6,7 +6,7 @@ Página estática, sem formulário, sem cookie, sem biblioteca e sem chamada a o
 
 - **Ver no computador:** `python -m http.server 3102 --bind 127.0.0.1` nesta pasta, e abra `http://localhost:3102`.
 - **Publicada em 29/12/2026,** com o "pode" do fundador, no GitHub Pages: repositório público `beltflow-rj/beltflow-site`, que só tem esta pasta. Mudou aqui, copie para lá e faça o push; a página troca em poucos minutos.
-- **DNS (Hostinger):** quatro registros A na raiz (`185.199.108.153` a `185.199.111.153`, TTL 300). O `www` já seguia a raiz. Antes, a raiz era `2.57.91.91`, a página padrão da Hostinger. `loja`, `pagamento`, os três do Resend e o DMARC não foram tocados.
+- **DNS (Hostinger):** quatro registros A na raiz (`185.199.108.153` a `185.199.111.153`, TTL 300). O `www` é um CNAME para `beltflow-rj.github.io` (antes seguia a raiz): sem isso, o cadeado não vale para ele. Antes, a raiz era `2.57.91.91`, a página padrão da Hostinger. `loja`, `pagamento`, os três do Resend e o DMARC não foram tocados.
 - **No dia da subida (08/01/2027):** o domínio passa a ser do app. Trocar os registros da raiz para a Vercel (roteiro, seção 12) e, na mesma hora, tirar o domínio do GitHub Pages.
 
 ## Movimento (segunda versão, 29/12/2026)
