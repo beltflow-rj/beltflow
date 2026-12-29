@@ -2,10 +2,10 @@
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'self'; img-src 'self'; media-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'"
     />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <title>BeltFlow, gestão para academias de Jiu-Jitsu (em construção)</title>
@@ -22,70 +22,73 @@
     <meta property="og:url" content="https://beltflowjj.com.br/" />
     <meta property="og:title" content="BeltFlow, gestão para academias de Jiu-Jitsu" />
     <meta property="og:description" content="Em construção. Menos burocracia. Mais Jiu-Jitsu." />
-    <meta property="og:image" content="https://beltflowjj.com.br/img/compartilhar.png" />
+    <meta property="og:image" content="https://beltflowjj.com.br/img/compartilhar.jpg" />
     <link rel="preload" href="manrope.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="img/olhar/centro.webp" as="image" fetchpriority="high" />
     <link rel="stylesheet" href="style.css" />
+    <script src="app.js" defer></script>
   </head>
   <body>
     <a class="skip" href="#conteudo">Pular para o conteúdo</a>
-    <header>
-      <p class="bar"><strong>Em construção.</strong> O BeltFlow ainda não está à venda.</p>
-      <div class="wrap top">
-        <img src="img/logo.svg" alt="BeltFlow" height="30" />
-      </div>
+
+    <header class="top">
+      <img src="img/logo.svg" alt="BeltFlow" width="127" height="30" />
+      <p class="status">Em construção</p>
     </header>
+
     <main id="conteudo">
-      <section class="wrap hero">
-        <div class="hero-text">
-          <h1>Menos burocracia. Mais Jiu-Jitsu.</h1>
-          <p class="lead">
-            Chamada, graduação, mensalidades e portal do aluno num lugar só, no celular e no
-            computador. Feito para academia de Jiu-Jitsu.
-          </p>
-          <div class="notice">
-            <img src="img/beltinho.webp" alt="" width="640" height="640" />
-            <div>
-              <h2>Estamos em construção</h2>
-              <p>
-                O sistema está nos últimos testes, e esta página ainda vai mudar. Quando abrir para
-                as academias, o convite vai estar aqui.
-              </p>
-            </div>
-          </div>
+      <section class="hero" aria-labelledby="titulo">
+        <div class="stage" aria-hidden="true">
+          <img src="img/olhar/centro.webp" alt="" width="1280" height="704" fetchpriority="high" />
+          <canvas id="olhar" width="1280" height="704"></canvas>
         </div>
-        <picture>
-          <source
-            media="(min-width: 640px)"
-            srcset="img/graduacoes.webp"
-            width="1600"
-            height="1000"
-          />
-          <img
-            class="screen"
-            src="img/graduacoes-celular.webp"
-            width="780"
-            height="1180"
-            alt="Tela Graduações: 12 alunos para avaliar e o botão Ver quem está pronto."
-          />
-        </picture>
+        <div class="hero-text">
+          <h1 id="titulo">Menos burocracia. Mais Jiu-Jitsu.</h1>
+          <div class="talk">
+            <p id="fala" class="line">
+              Oss! Eu sou o Beltinho. O BeltFlow ainda está em construção, mas você já pode espiar.
+              O que mais te dá trabalho na academia?
+            </p>
+            <p id="fala-lida" class="sr" aria-live="polite"></p>
+          </div>
+          <div class="pills" role="group" aria-label="Pergunte ao Beltinho">
+            <button type="button" class="pill" data-step="chamada">A chamada</button>
+            <button type="button" class="pill" data-step="atrasados">Quem atrasou</button>
+            <button type="button" class="pill" data-step="portal">Avisar o aluno</button>
+            <button type="button" class="pill" data-step="graduacao">A graduação</button>
+          </div>
+          <a id="ver" class="see" href="#chamada">Ver a tela</a>
+        </div>
       </section>
 
-      <section class="tint" aria-labelledby="resolve">
-        <div class="wrap block">
-          <h2 id="resolve" class="title">O que sai do caderno e da sua cabeça</h2>
-          <p class="lead">
-            Estas são telas do sistema, com uma academia de demonstração. Os nomes e os valores são
-            fictícios.
+      <div class="belt" aria-hidden="true">
+        <div class="belt-run">
+          <p>
+            <span>Certificados</span><i></i><span>Site da academia</span><i></i
+            ><span>Mural de recados</span><i></i><span>Campeonatos</span><i></i
+            ><span>Aula experimental</span><i></i><span>Caixa do dia</span><i></i
+            ><span>Planilha de alunos</span><i></i>
           </p>
-          <div class="cards">
-            <article>
+          <p>
+            <span>Certificados</span><i></i><span>Site da academia</span><i></i
+            ><span>Mural de recados</span><i></i><span>Campeonatos</span><i></i
+            ><span>Aula experimental</span><i></i><span>Caixa do dia</span><i></i
+            ><span>Planilha de alunos</span><i></i>
+          </p>
+        </div>
+      </div>
+
+      <section class="wrap tour" aria-labelledby="tour-titulo">
+        <h2 id="tour-titulo" class="title">O que sai do caderno e da sua cabeça</h2>
+        <div class="tour-grid">
+          <div class="steps">
+            <article id="chamada" class="step">
               <h3>A chamada, no celular do professor</h3>
               <p>
                 Um toque por aluno, ali no tatame. A internet falhou? Ele continua marcando com a
                 chamada aberta, e o resto sai quando ela volta.
               </p>
               <img
-                class="screen"
                 loading="lazy"
                 src="img/chamada.webp"
                 width="780"
@@ -93,14 +96,13 @@
                 alt="Tela da chamada de uma turma infantil no celular, com os botões Presente, Falta e Justificada em cada aluno."
               />
             </article>
-            <article>
+            <article id="atrasados" class="step">
               <h3>Quem atrasou, sem planilha</h3>
               <p>
                 A lista diz quem falta pagar, quanto e há quantos dias. O WhatsApp abre com a
                 mensagem pronta, e quem envia é você.
               </p>
               <img
-                class="screen"
                 loading="lazy"
                 src="img/atrasados.webp"
                 width="780"
@@ -108,14 +110,13 @@
                 alt="Tela Quem atrasou no celular: cada aluno com o mês, o valor que falta e há quantos dias venceu."
               />
             </article>
-            <article>
+            <article id="portal" class="step">
               <h3>O aluno acompanha o próprio treino</h3>
               <p>
-                Faixa, frequência, mensalidades, horários e certificados, na conta dele. O
-                responsável vê os filhos.
+                Faixa, frequência, mensalidades, horários e recados, na conta dele. O responsável vê
+                os filhos.
               </p>
               <img
-                class="screen"
                 loading="lazy"
                 src="img/portal.webp"
                 width="780"
@@ -124,23 +125,79 @@
               />
             </article>
           </div>
+          <div class="phone-rail" aria-hidden="true">
+            <div class="phone" id="celular">
+              <img class="on" data-for="chamada" src="img/chamada.webp" alt="" loading="lazy" />
+              <img data-for="atrasados" src="img/atrasados.webp" alt="" loading="lazy" />
+              <img data-for="portal" src="img/portal.webp" alt="" loading="lazy" />
+            </div>
+          </div>
+        </div>
+        <p class="note">
+          Telas do sistema com uma academia de demonstração. Nomes e valores fictícios.
+        </p>
+      </section>
+
+      <section id="graduacao" class="grad" aria-labelledby="grad-titulo">
+        <div class="belts" aria-hidden="true">
+          <span class="b branca"></span><span class="b azul"></span><span class="b roxa"></span
+          ><span class="b marrom"></span><span class="b preta"></span>
+        </div>
+        <div class="wrap grad-grid">
+          <div class="grad-text">
+            <h2 id="grad-titulo" class="title big">
+              <span>O app mostra.</span> <span>O mestre decide.</span>
+            </h2>
+            <p>
+              Você define os critérios, como o tempo na faixa e o número de aulas. O app separa quem
+              está pronto para avaliação. Ninguém muda de faixa sem a aprovação do mestre.
+            </p>
+          </div>
+          <video
+            class="clip"
+            data-clip
+            muted
+            loop
+            playsinline
+            preload="none"
+            width="720"
+            height="720"
+            poster="img/faixa.webp"
+            aria-label="O Beltinho puxa e aperta a faixa preta."
+          >
+            <source src="video/faixa.mp4" type="video/mp4" />
+          </video>
         </div>
       </section>
 
-      <section class="wrap split block" aria-labelledby="mestre">
-        <h2 id="mestre" class="title">Graduação: o app mostra, o mestre decide</h2>
-        <p class="lead">
-          Você define os critérios da academia, como o tempo na faixa e o número de aulas. O app
-          separa quem já está pronto para avaliação. Ninguém muda de faixa sem a aprovação do
-          mestre.
-        </p>
+      <section class="wrap end" aria-labelledby="fim-titulo">
+        <video
+          class="clip"
+          data-clip
+          muted
+          loop
+          playsinline
+          preload="none"
+          width="720"
+          height="720"
+          poster="img/joinha.webp"
+          aria-label="O Beltinho faz um joinha e pisca."
+        >
+          <source src="video/joinha.mp4" type="video/mp4" />
+        </video>
+        <div>
+          <h2 id="fim-titulo" class="title big">Já já a gente se vê no tatame.</h2>
+          <p>
+            O BeltFlow está em construção e ainda não está à venda. Quando abrir para as academias,
+            o convite vai estar aqui.
+          </p>
+        </div>
       </section>
     </main>
-    <footer>
-      <div class="wrap foot">
-        <img src="img/logo.svg" alt="BeltFlow" height="24" />
-        <p>Página em construção. Ela não pede dados nem usa cookies.</p>
-      </div>
+
+    <footer class="wrap foot">
+      <img src="img/logo.svg" alt="BeltFlow" width="102" height="24" />
+      <p>Esta página não pede dados nem usa cookies.</p>
     </footer>
   </body>
 </html>
