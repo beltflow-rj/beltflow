@@ -2,11 +2,15 @@
 (() => {
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   const $ = (id) => document.getElementById(id);
+  document.documentElement.classList.add("js");
 
   /* 1. O olhar do Beltinho: uma sequência de quadros que segue o ponteiro. */
   const FRAMES = 73;
   const HEAD = 0.72; // onde a cabeça dele está, na largura da imagem
   const canvas = $("olhar");
+  const small = innerWidth < 900;
+  canvas.width = small ? 1152 : 1920;
+  canvas.height = small ? 634 : 1056;
   const ctx = canvas.getContext("2d");
   const hero = canvas.closest(".hero");
   const frames = new Array(FRAMES);
@@ -54,13 +58,14 @@
     const order = [];
     if (navigator.connection?.saveData) return;
     // No celular, metade dos quadros: pesa a metade e o olho não percebe.
-    for (const gap of innerWidth < 900 ? [12, 6, 2] : [12, 6, 3, 1])
+    for (const gap of small ? [12, 6, 2] : [12, 6, 3, 1])
       for (let i = 0; i < FRAMES; i += gap) if (!order.includes(i)) order.push(i);
     for (let i = 0; i < order.length; i += 6)
       await Promise.all(
         order.slice(i, i + 6).map(async (index) => {
           const image = new Image();
-          image.src = `img/olhar/${String(index).padStart(2, "0")}.webp`;
+          const name = String(index).padStart(2, "0");
+          image.src = small ? `img/olhar/p/${name}.webp` : `img/olhar/g/${name}.avif`;
           await image.decode().then(
             () => (frames[index] = image),
             () => {},
@@ -127,11 +132,16 @@
   for (const pill of pills) pill.setAttribute("aria-pressed", "false");
   say(line.textContent.replace(/\s+/g, " ").trim());
 
-  /* 3. O celular troca de tela com a leitura. */
-  const steps = [...document.querySelectorAll(".step")];
-  const screens = [...document.querySelectorAll("#celular img")];
+  /* 3. A cena do aparelho: a rolagem escolhe a tela, e o toque num título leva até ela. */
+  const tour = $("solucao");
+  const steps = [...tour.querySelectorAll(".step")];
+  const screens = [...tour.querySelectorAll("#celular .scr")];
+  const details = [...tour.querySelectorAll(".det")];
+  const marks = [...tour.querySelectorAll(".marks i")];
+  const pinned = matchMedia("(min-width: 1000px) and (min-height: 560px)");
   const show = (id) => {
     for (const step of steps) step.classList.toggle("on", step.id === id);
+    for (const detail of details) detail.classList.toggle("on", detail.dataset.for === id);
     const next = screens.find((s) => s.dataset.for === id);
     const current = screens.find((s) => s.classList.contains("on"));
     if (next === current) return;
@@ -139,26 +149,61 @@
     current.classList.remove("on");
     next.classList.add("on");
   };
-  steps[0].classList.add("on");
   const reading = new IntersectionObserver(
     (entries) => {
-      for (const entry of entries) if (entry.isIntersecting) show(entry.target.id);
+      for (const entry of entries) if (entry.isIntersecting) show(entry.target.dataset.for);
     },
-    { rootMargin: "-48% 0px -48% 0px" },
+    { rootMargin: "-50% 0px -50% 0px" },
   );
-  for (const step of steps) reading.observe(step);
+  for (const mark of marks) reading.observe(mark);
+  show("chamada");
+  const goTo = (id) => {
+    const box = marks.find((m) => m.dataset.for === id).getBoundingClientRect();
+    scrollTo({ top: scrollY + box.top + box.height / 2 - innerHeight / 2 });
+  };
+  for (const step of steps)
+    step.querySelector(".go").addEventListener("click", () => pinned.matches && goTo(step.id));
+  see.addEventListener("click", (e) => {
+    const id = see.hash.slice(1);
+    if (!pinned.matches || id === "graduacao") return;
+    e.preventDefault();
+    goTo(id);
+  });
 
-  // O celular se inclina de leve para o ponteiro.
+  // O aparelho se inclina de leve para o ponteiro.
   const phone = $("celular");
   if (!still.matches && matchMedia("(hover: hover) and (pointer: fine)").matches)
-    phone.closest(".tour-grid").addEventListener(
+    tour.addEventListener(
       "pointermove",
       (e) => {
-        phone.style.setProperty("--ry", `${(e.clientX / innerWidth - 0.75) * 22}deg`);
-        phone.style.setProperty("--rx", `${(0.5 - e.clientY / innerHeight) * 12}deg`);
+        phone.style.setProperty("--ry", `${(e.clientX / innerWidth - 0.55) * 26}deg`);
+        phone.style.setProperty("--rx", `${(0.5 - e.clientY / innerHeight) * 14}deg`);
       },
       { passive: true },
     );
+
+  // O humor do Beltinho vira quando a última tarefa é riscada.
+  const mood = $("humor");
+  new IntersectionObserver(
+    ([entry]) =>
+      mood.classList.toggle(
+        "won",
+        entry.isIntersecting || entry.boundingClientRect.top < innerHeight / 2,
+      ),
+    { rootMargin: "0px 0px -46% 0px" },
+  ).observe(document.querySelector(".pains li:last-child"));
+
+  // O WhatsApp fica à mão entre a abertura e o fim, onde já há um botão na tela.
+  const float = $("flutua");
+  const near = new Set([hero]);
+  const buttons = new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries)
+      if (isIntersecting) near.add(target);
+      else near.delete(target);
+    float.classList.toggle("on", near.size === 0);
+  });
+  buttons.observe(hero);
+  buttons.observe(document.querySelector(".end"));
 
   /* 4. Os clipes só tocam quando aparecem. */
   const clips = new IntersectionObserver(

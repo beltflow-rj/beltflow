@@ -24,7 +24,20 @@
     <meta property="og:description" content="Em construção. Menos burocracia. Mais Jiu-Jitsu." />
     <meta property="og:image" content="https://beltflowjj.com.br/img/compartilhar.jpg" />
     <link rel="preload" href="manrope.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="img/olhar/centro.webp" as="image" fetchpriority="high" />
+    <link
+      rel="preload"
+      href="img/olhar/centro.webp"
+      as="image"
+      media="(min-width: 900px)"
+      fetchpriority="high"
+    />
+    <link
+      rel="preload"
+      href="img/olhar/centro-p.webp"
+      as="image"
+      media="(max-width: 899.98px)"
+      fetchpriority="high"
+    />
     <link rel="stylesheet" href="style.css" />
     <script src="app.js" defer></script>
   </head>
@@ -39,7 +52,10 @@
     <main id="conteudo">
       <section class="hero" aria-labelledby="titulo">
         <div class="stage" aria-hidden="true">
-          <img src="img/olhar/centro.webp" alt="" width="1280" height="704" fetchpriority="high" />
+          <picture
+            ><source media="(max-width: 899.98px)" srcset="img/olhar/centro-p.webp" />
+            <img src="img/olhar/centro.webp" alt="" width="1920" height="1056" fetchpriority="high"
+          /></picture>
           <canvas id="olhar" width="1280" height="704"></canvas>
         </div>
         <div class="hero-text">
@@ -57,7 +73,31 @@
             <button type="button" class="pill" data-step="portal">Avisar o aluno</button>
             <button type="button" class="pill" data-step="graduacao">A graduação</button>
           </div>
-          <a id="ver" class="see" href="#chamada">Ver a tela</a>
+          <div class="acts">
+            <a
+              class="wa"
+              href="https://wa.me/?text=Oi!%20Tenho%20uma%20academia%20de%20Jiu-Jitsu%20e%20quero%20conhecer%20o%20BeltFlow."
+              target="_blank"
+              rel="noopener"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="22"
+                height="22"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"
+                />
+              </svg>
+              Conversar no WhatsApp</a
+            ><a id="ver" class="see" href="#chamada">Ver a tela</a>
+          </div>
         </div>
       </section>
 
@@ -78,66 +118,193 @@
         </div>
       </div>
 
-      <section class="wrap tour" aria-labelledby="tour-titulo">
-        <h2 id="tour-titulo" class="title">O que sai do caderno e da sua cabeça</h2>
-        <div class="tour-grid">
-          <div class="steps">
-            <article id="chamada" class="step">
-              <h3>A chamada, no celular do professor</h3>
-              <p>
-                Um toque por aluno, ali no tatame. A internet falhou? Ele continua marcando com a
-                chamada aberta, e o resto sai quando ela volta.
-              </p>
-              <img
-                loading="lazy"
-                src="img/chamada.webp"
-                width="780"
-                height="1480"
-                alt="Tela da chamada de uma turma infantil no celular, com os botões Presente, Falta e Justificada em cada aluno."
-              />
-            </article>
-            <article id="atrasados" class="step">
-              <h3>Quem atrasou, sem planilha</h3>
-              <p>
-                A lista diz quem falta pagar, quanto e há quantos dias. O WhatsApp abre com a
-                mensagem pronta, e quem envia é você.
-              </p>
-              <img
-                loading="lazy"
-                src="img/atrasados.webp"
-                width="780"
-                height="1480"
-                alt="Tela Quem atrasou no celular: cada aluno com o mês, o valor que falta e há quantos dias venceu."
-              />
-            </article>
-            <article id="portal" class="step">
-              <h3>O aluno acompanha o próprio treino</h3>
-              <p>
-                Faixa, frequência, mensalidades, horários e recados, na conta dele. O responsável vê
-                os filhos.
-              </p>
-              <img
-                loading="lazy"
-                src="img/portal.webp"
-                width="780"
-                height="1480"
-                alt="Portal do aluno no celular, na parte Graduação: a faixa azul e a roxa, cada uma com a data e quem aprovou."
-              />
-            </article>
+      <section class="wrap pain" aria-labelledby="dor-titulo">
+        <div class="pain-head">
+          <h2 id="dor-titulo" class="title big">Você abriu a academia para dar aula.</h2>
+          <p>E acaba o dia fazendo isto:</p>
+        </div>
+        <div class="pain-grid">
+          <ul class="pains">
+            <li>
+              <strong>Chamada no caderno</strong
+              ><span>A folha molha, some, e ninguém soma no fim do mês.</span>
+            </li>
+            <li>
+              <strong>Mensalidade na planilha</strong
+              ><span>O atraso aparece tarde, e cobrar fica sem jeito.</span>
+            </li>
+            <li>
+              <strong>Faixa só na memória</strong
+              ><span>O aluno pergunta quanto falta, e a resposta é no olho.</span>
+            </li>
+            <li>
+              <strong>Recado perdido no grupo</strong
+              ><span>Vinte mensagens depois, ninguém viu.</span>
+            </li>
+          </ul>
+          <div class="mood" id="humor" aria-hidden="true">
+            <img src="img/triste.webp" alt="" width="349" height="470" loading="lazy" /><img
+              src="img/vitoria.webp"
+              alt=""
+              width="458"
+              height="462"
+              loading="lazy"
+            />
           </div>
-          <div class="phone-rail" aria-hidden="true">
-            <div class="phone" id="celular">
-              <img class="on" data-for="chamada" src="img/chamada.webp" alt="" loading="lazy" />
-              <img data-for="atrasados" src="img/atrasados.webp" alt="" loading="lazy" />
-              <img data-for="portal" src="img/portal.webp" alt="" loading="lazy" />
+        </div>
+      </section>
+      <section class="tour" id="solucao" aria-labelledby="tour-titulo">
+        <div class="marks" aria-hidden="true">
+          <i data-for="chamada"></i><i data-for="atrasados"></i><i data-for="portal"></i>
+        </div>
+        <div class="scene">
+          <div class="wrap scene-grid">
+            <div class="left">
+              <h2 id="tour-titulo" class="title">Agora cabe tudo no celular.</h2>
+              <div class="steps">
+                <article id="chamada" class="step">
+                  <h3>
+                    <button type="button" class="go">A chamada, no celular do professor</button>
+                  </h3>
+                  <div class="more">
+                    <p>
+                      Um toque por aluno, ali no tatame. A internet falhou? Ele continua marcando
+                      com a chamada aberta, e o resto sai quando ela volta.
+                    </p>
+                  </div>
+                  <div class="device">
+                    <img
+                      class="scr"
+                      src="img/chamada.webp"
+                      width="804"
+                      height="1748"
+                      alt="Tela da chamada de uma turma infantil no celular, com os botões Presente, Falta e Justificada em cada aluno."
+                      loading="lazy"
+                    /><img
+                      class="frm"
+                      src="img/iphone.webp"
+                      width="743"
+                      height="1534"
+                      alt=""
+                      loading="lazy"
+                    />
+                  </div>
+                </article>
+                <article id="atrasados" class="step">
+                  <h3><button type="button" class="go">Quem atrasou, sem planilha</button></h3>
+                  <div class="more">
+                    <p>
+                      A lista diz quem falta pagar, quanto e há quantos dias. O WhatsApp abre com a
+                      mensagem pronta, e quem envia é você.
+                    </p>
+                  </div>
+                  <div class="device">
+                    <img
+                      class="scr"
+                      src="img/atrasados.webp"
+                      width="804"
+                      height="1748"
+                      alt="Tela Quem atrasou no celular: cada aluno com o mês, o valor que falta, há quantos dias venceu e o botão Abrir WhatsApp."
+                      loading="lazy"
+                    /><img
+                      class="frm"
+                      src="img/iphone.webp"
+                      width="743"
+                      height="1534"
+                      alt=""
+                      loading="lazy"
+                    />
+                  </div>
+                </article>
+                <article id="portal" class="step">
+                  <h3>
+                    <button type="button" class="go">O aluno acompanha o próprio treino</button>
+                  </h3>
+                  <div class="more">
+                    <p>
+                      Faixa, frequência, mensalidades, horários e recados, na conta dele. O
+                      responsável vê os filhos.
+                    </p>
+                  </div>
+                  <div class="device">
+                    <img
+                      class="scr"
+                      src="img/portal.webp"
+                      width="804"
+                      height="1748"
+                      alt="Portal do aluno no celular: a faixa roxa, há quanto tempo está nela e a mensalidade do mês."
+                      loading="lazy"
+                    /><img
+                      class="frm"
+                      src="img/iphone.webp"
+                      width="743"
+                      height="1534"
+                      alt=""
+                      loading="lazy"
+                    />
+                  </div>
+                </article>
+              </div>
+              <p class="note">
+                Telas do sistema com uma academia de demonstração. Nomes e valores fictícios.
+              </p>
+            </div>
+            <div class="mid" aria-hidden="true">
+              <div class="device" id="celular">
+                <img
+                  class="scr on"
+                  data-for="chamada"
+                  src="img/chamada.webp"
+                  alt=""
+                  loading="lazy"
+                /><img
+                  class="scr"
+                  data-for="atrasados"
+                  src="img/atrasados.webp"
+                  alt=""
+                  loading="lazy"
+                /><img
+                  class="scr"
+                  data-for="portal"
+                  src="img/portal.webp"
+                  alt=""
+                  loading="lazy"
+                /><img
+                  class="frm"
+                  src="img/iphone.webp"
+                  width="743"
+                  height="1534"
+                  alt=""
+                  loading="lazy"
+                />
+              </div>
+            </div>
+            <div class="right" aria-hidden="true">
+              <div class="det on" data-for="chamada">
+                <img src="img/det-aluno.webp" width="1110" height="441" alt="" loading="lazy" />
+                <ul>
+                  <li>Aula experimental e aula extra</li>
+                  <li>Quem parou de vir aparece em Ações</li>
+                </ul>
+              </div>
+              <div class="det" data-for="atrasados">
+                <img src="img/det-atraso.webp" width="1110" height="969" alt="" loading="lazy" />
+                <ul>
+                  <li>Caixa do dia, da semana e do mês</li>
+                  <li>Recibo para mandar ao aluno</li>
+                </ul>
+              </div>
+              <div class="det" data-for="portal">
+                <img src="img/det-faixa.webp" width="948" height="421" alt="" loading="lazy" />
+                <ul>
+                  <li>Acesso só por convite da academia</li>
+                  <li>Recados do mestre no portal</li>
+                </ul>
+              </div>
             </div>
           </div>
         </div>
-        <p class="note">
-          Telas do sistema com uma academia de demonstração. Nomes e valores fictícios.
-        </p>
       </section>
-
       <section id="graduacao" class="grad" aria-labelledby="grad-titulo">
         <div class="belts" aria-hidden="true">
           <span class="b branca"></span><span class="b azul"></span><span class="b roxa"></span
@@ -170,6 +337,34 @@
         </div>
       </section>
 
+      <section class="wrap gains" aria-labelledby="ganho-titulo">
+        <h2 id="ganho-titulo" class="title big">O que muda no seu dia</h2>
+        <div class="gain-grid">
+          <article class="gain g1">
+            <div>
+              <h3>Para você, mestre</h3>
+              <p>
+                Você abre o celular e sabe quem treinou, quem atrasou e quem está pronto para
+                avaliação. Sobra cabeça para a aula.
+              </p>
+            </div>
+            <img src="img/det-atraso.webp" width="1110" height="969" alt="" loading="lazy" />
+          </article>
+          <article class="gain g2">
+            <h3>Para o professor</h3>
+            <p>Abre a chamada, marca e fecha. Nada para passar a limpo depois do treino.</p>
+            <img src="img/det-aluno.webp" width="1110" height="441" alt="" loading="lazy" />
+          </article>
+          <article class="gain g3">
+            <h3>Para o aluno e a família</h3>
+            <p>
+              Faixa, presença, mensalidade e recado no próprio celular, sem precisar perguntar no
+              balcão.
+            </p>
+            <img src="img/det-faixa.webp" width="948" height="421" alt="" loading="lazy" />
+          </article>
+        </div>
+      </section>
       <section class="wrap end" aria-labelledby="fim-titulo">
         <video
           class="clip"
@@ -188,9 +383,32 @@
         <div>
           <h2 id="fim-titulo" class="title big">Já já a gente se vê no tatame.</h2>
           <p>
-            O BeltFlow está em construção e ainda não está à venda. Quando abrir para as academias,
-            o convite vai estar aqui.
+            O BeltFlow está em construção e ainda não está à venda. Conte como é a sua academia, e a
+            gente te chama quando abrir.
           </p>
+          <a
+            class="wa"
+            href="https://wa.me/?text=Oi!%20Tenho%20uma%20academia%20de%20Jiu-Jitsu%20e%20quero%20conhecer%20o%20BeltFlow."
+            target="_blank"
+            rel="noopener"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="22"
+              height="22"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path
+                d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"
+              />
+            </svg>
+            Conversar no WhatsApp</a
+          >
         </div>
       </section>
     </main>
@@ -199,5 +417,29 @@
       <img src="img/logo.svg" alt="BeltFlow" width="102" height="24" />
       <p>Esta página não pede dados nem usa cookies.</p>
     </footer>
+    <a
+      class="wa float"
+      id="flutua"
+      href="https://wa.me/?text=Oi!%20Tenho%20uma%20academia%20de%20Jiu-Jitsu%20e%20quero%20conhecer%20o%20BeltFlow."
+      target="_blank"
+      rel="noopener"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        width="22"
+        height="22"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path
+          d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"
+        />
+      </svg>
+      <span>Conversar no WhatsApp</span></a
+    >
   </body>
 </html>

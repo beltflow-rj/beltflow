@@ -108,7 +108,8 @@ video {
   flex: 1 1 auto;
   min-height: 46svh;
 }
-.stage > * {
+.stage img,
+.stage canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -261,30 +262,216 @@ h1 {
   }
 }
 
-/* As telas */
+/* O botão do WhatsApp */
+.wa {
+  display: inline-flex;
+  gap: 0.6rem;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.5rem;
+  padding: 0 1.6rem;
+  border-radius: 999px;
+  background: var(--orange);
+  color: #fff;
+  box-shadow: 0 16px 28px -14px #0b1424;
+  font-size: 1.1875rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 120ms var(--ease),
+    background-color 120ms ease;
+}
+.wa:active {
+  transform: scale(0.97);
+}
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.5rem;
+  align-items: center;
+  margin-top: 1.4rem;
+}
+.float span {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+.end .wa {
+  margin-top: 1.8rem;
+}
+.float {
+  position: fixed;
+  z-index: 4;
+  right: 1rem;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  opacity: 0;
+  transform: translateY(140%);
+  visibility: hidden;
+  transition:
+    transform 320ms var(--ease),
+    opacity 220ms ease,
+    visibility 0s 320ms;
+}
+.float {
+  width: 3.75rem;
+  min-height: 3.75rem;
+  padding: 0;
+}
+.float.on {
+  opacity: 1;
+  transform: none;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
 .title {
   max-width: 16ch;
   font-size: clamp(2.1rem, 6vw, 3.75rem);
   font-weight: 800;
   line-height: 1.04;
 }
-.title.big span {
-  display: block;
-}
 .title.big {
   font-size: clamp(2.6rem, 7.6vw, 5.5rem);
   line-height: 1;
 }
+.title.big span {
+  display: block;
+}
+
+/* A dor: a faixa preta risca cada tarefa */
+.pain {
+  padding-block: 6rem 4rem;
+}
+.pain-head p {
+  margin-top: 1.2rem;
+  color: var(--soft);
+  font-size: 1.375rem;
+}
+.pains {
+  display: grid;
+  gap: 1.9rem;
+  margin-top: 2.6rem;
+  padding: 0;
+  list-style: none;
+}
+.pains strong {
+  position: relative;
+  display: inline-block;
+  font-size: clamp(1.6rem, min(7.2vw, 2rem + 1.6vw), 3.5rem);
+  white-space: nowrap;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.12;
+}
+.pains strong::after {
+  position: absolute;
+  top: 46%;
+  left: -0.18em;
+  width: calc(100% + 0.36em);
+  height: 0.2em;
+  border-radius: 0.05em;
+  background: linear-gradient(90deg, #111 82%, #c1121f 82% 92%, #111 92%);
+  box-shadow: 0 6px 12px -4px #0b1424;
+  content: "";
+  transform: rotate(-1.2deg);
+  transform-origin: 0 50%;
+}
+.pains span {
+  display: block;
+  margin-top: 0.35rem;
+  color: var(--soft);
+  font-size: 1.125rem;
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .pains strong::after {
+      animation: strike linear both;
+      animation-timeline: view();
+      animation-range: cover 34% cover 52%;
+    }
+  }
+}
+@keyframes strike {
+  from {
+    transform: rotate(-1.2deg) scaleX(0);
+  }
+}
+.mood {
+  position: relative;
+  width: min(15rem, 62%);
+  aspect-ratio: 1;
+  margin: 2.5rem auto 0;
+}
+.mood img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: 50% 100%;
+  transition:
+    opacity 260ms ease,
+    transform 420ms var(--ease);
+}
+.mood img + img,
+.mood.won img:first-child {
+  opacity: 0;
+  transform: translateY(8%) scale(0.94);
+}
+.mood.won img + img {
+  opacity: 1;
+  transform: none;
+}
+
+/* O aparelho */
+.device {
+  position: relative;
+  aspect-ratio: 743 / 1534;
+  filter: drop-shadow(0 34px 34px #0b1424a6);
+}
+.device .scr {
+  position: absolute;
+  top: 1.63%;
+  left: 4.17%;
+  width: 91.8%;
+  height: 96.8%;
+  border-radius: 15.8% / 7.3%;
+}
+.device .frm {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* A solução */
 .tour {
-  padding-block: 6rem 3rem;
+  position: relative;
+  padding-block: 3rem;
 }
 .steps {
   display: grid;
-  gap: 4.5rem;
-  margin-top: 3rem;
+  gap: 4rem;
+  margin-top: 2.2rem;
 }
 .step {
-  scroll-margin-top: 2rem;
+  scroll-margin-top: 1.5rem;
+}
+.go {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+  text-align: left;
+  pointer-events: none;
 }
 .step h3 {
   font-size: clamp(1.65rem, 4vw, 2.6rem);
@@ -292,26 +479,70 @@ h1 {
   line-height: 1.1;
 }
 .step p {
-  max-width: 34ch;
-  margin-top: 0.9rem;
+  max-width: 36ch;
+  margin-top: 0.8rem;
   color: var(--soft);
   font-size: 1.1875rem;
   text-wrap: pretty;
 }
-.step img {
-  width: min(19rem, 100%);
+.step .device {
+  width: min(17.5rem, 82%);
   margin: 2rem auto 0;
-  border: 0.45rem solid #0b1424;
-  border-radius: 2rem;
-  box-shadow: 0 30px 50px -24px #0b1424;
 }
-.phone-rail {
+.mid,
+.right,
+.marks {
   display: none;
 }
 .note {
-  margin-top: 3rem;
+  margin-top: 2.5rem;
   color: var(--soft);
   font-size: 0.9375rem;
+}
+
+/* Os benefícios */
+.gains {
+  padding-block: 4rem;
+}
+.gain-grid {
+  display: grid;
+  gap: 1rem;
+  margin-top: 2.6rem;
+}
+.gain {
+  overflow: hidden;
+  padding: 1.75rem 1.5rem 0;
+  border-radius: 1.75rem;
+  color: #0e1726;
+}
+.gain h3 {
+  font-size: clamp(1.6rem, 3vw, 2.25rem);
+  font-weight: 800;
+  line-height: 1.08;
+}
+.gain p {
+  max-width: 34ch;
+  margin-top: 0.7rem;
+  font-size: 1.125rem;
+}
+.gain img {
+  width: 100%;
+  margin-top: 1.5rem;
+  border-radius: 1.1rem 1.1rem 0 0;
+  box-shadow: 0 -10px 40px -18px #1b3a6b80;
+}
+.g1 {
+  background: #fff;
+}
+.g2 {
+  background: var(--soft);
+}
+.g3 {
+  background: var(--deep);
+  color: #fff;
+}
+.g3 p {
+  color: var(--soft);
 }
 
 /* A graduação */
@@ -401,9 +632,9 @@ h1 {
   margin-inline: auto;
   aspect-ratio: 1;
   -webkit-mask-image:
-    linear-gradient(90deg, #0000, #000 7% 93%, #0000), linear-gradient(#0000, #000 7% 93%, #0000);
+    linear-gradient(90deg, #0000, #000 14% 86%, #0000), linear-gradient(#0000, #000 14% 86%, #0000);
   mask-image:
-    linear-gradient(90deg, #0000, #000 7% 93%, #0000), linear-gradient(#0000, #000 7% 93%, #0000);
+    linear-gradient(90deg, #0000, #000 14% 86%, #0000), linear-gradient(#0000, #000 14% 86%, #0000);
   -webkit-mask-composite: source-in;
   mask-composite: intersect;
 }
@@ -430,6 +661,9 @@ h1 {
     background: #0e1726;
     color: #fff;
   }
+  .wa:hover {
+    background: #c94a26;
+  }
   .see:hover {
     text-decoration-color: var(--orange);
   }
@@ -453,83 +687,58 @@ h1 {
     min-height: 4.6em;
     font-size: 1.3125rem;
   }
-  .tour {
-    padding-block: 9rem 4rem;
+  .float {
+    width: auto;
+    min-height: 3.5rem;
+    padding: 0 1.6rem;
   }
-  .tour-grid {
+  .float span {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+  .grad .title.big {
+    max-width: none;
+    font-size: clamp(2.8rem, 4.5vw, 4.1rem);
+    white-space: nowrap;
+  }
+  .pain {
+    padding-block: 9rem 6rem;
+  }
+  .pain-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
-    gap: 4rem;
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+    gap: 2rem;
+    align-items: end;
   }
-  .steps {
-    display: block;
-    margin-top: 0;
+  .pains {
+    gap: 2.4rem;
+    margin-top: 3.4rem;
   }
-  .step {
-    display: grid;
-    align-content: center;
-    min-height: 92vh;
-    scroll-margin-top: 0;
-    opacity: 0.74;
-    transition: opacity 400ms var(--ease);
-  }
-  .step.on,
-  .no-js .step {
-    opacity: 1;
-  }
-  .step h3 {
-    max-width: 13ch;
-    font-size: clamp(2.4rem, 3.9vw, 3.75rem);
-    line-height: 1.03;
-  }
-  .step p {
-    font-size: 1.3125rem;
-  }
-  .step img {
-    display: none;
-  }
-  .phone-rail {
-    display: block;
-  }
-  .phone {
+  .mood {
     position: sticky;
-    top: calc(50vh - min(39vh, 21rem));
-    width: calc(min(78vh, 42rem) * 0.527);
-    margin-inline: auto;
-    aspect-ratio: 780 / 1480;
-    overflow: hidden;
-    border-radius: 2.4rem;
-    background: #fff;
-    box-shadow:
-      0 0 0 0.6rem #0b1424,
-      0 60px 80px -40px #0b1424;
-    transform: perspective(1200px) rotateY(var(--ry, -7deg)) rotateX(var(--rx, 2deg));
-    transition: transform 500ms var(--ease);
+    bottom: 12vh;
+    width: min(100%, 23rem);
+    margin: 0 0 0 auto;
   }
-  .phone img {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    clip-path: inset(100% 0 0);
-    transform: translateY(12%);
-    transition:
-      clip-path 620ms var(--ease),
-      transform 620ms var(--ease);
+  .gains {
+    padding-block: 5rem 6rem;
   }
-  .phone img.on,
-  .phone img.was {
-    clip-path: inset(0);
-    transform: none;
+  .gain-grid {
+    grid-template-columns: 1.15fr 1fr;
+    grid-template-rows: auto auto;
+    gap: 1.25rem;
+    margin-top: 3.4rem;
   }
-  .phone img.on {
-    z-index: 2;
+  .gain {
+    padding: 2.4rem 2.4rem 0;
   }
-  .phone img.was {
-    z-index: 1;
-  }
-  .note {
-    margin-top: 0;
+  .g1 {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    grid-row: span 2;
   }
   .grad {
     padding-block: 8rem 6rem;
@@ -556,6 +765,145 @@ h1 {
   }
 }
 
+/* A cena presa: o aparelho no centro, a leitura de um lado e o detalhe do outro. */
+@media (min-width: 1000px) and (min-height: 560px) {
+  .js .tour {
+    height: calc(100vh + 210vh);
+    padding: 0;
+  }
+  .js .marks {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-rows: 1fr 1fr 1fr;
+    pointer-events: none;
+  }
+  .js .scene {
+    position: sticky;
+    top: 0;
+    display: grid;
+    height: 100vh;
+    overflow: hidden;
+    background: var(--blue) url("img/linha.svg") 50% 50% / cover;
+  }
+  .js .scene-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) auto minmax(0, 1fr);
+    gap: clamp(1.5rem, 3vw, 3.5rem);
+    align-items: center;
+  }
+  .js .left .title {
+    font-size: clamp(2.2rem, 3.5vw, 3.4rem);
+  }
+  .js .steps {
+    gap: 0;
+    margin-top: 1.6rem;
+  }
+  .js .step {
+    padding-block: 0.85rem;
+    border-top: 1px solid #ffffff38;
+  }
+  .js .step h3 {
+    font-size: clamp(1.25rem, 1.75vw, 1.6rem);
+  }
+  .js .go {
+    width: 100%;
+    color: #a9bedf;
+    cursor: pointer;
+    pointer-events: auto;
+    transition: color 200ms ease;
+  }
+  .js .step.on .go {
+    color: #fff;
+  }
+  .js .more {
+    display: grid;
+    grid-template-rows: 0fr;
+    overflow: hidden;
+    transition: grid-template-rows 420ms var(--ease);
+  }
+  .js .step.on .more {
+    grid-template-rows: 1fr;
+  }
+  .js .more p {
+    min-height: 0;
+    margin: 0;
+    overflow: hidden;
+    font-size: 1.125rem;
+  }
+  .js .step.on .more p {
+    padding-top: 0.55rem;
+  }
+  .js .step .device {
+    display: none;
+  }
+  .js .note {
+    margin-top: 1.2rem;
+    font-size: 0.875rem;
+  }
+  .js .mid {
+    display: block;
+    perspective: 1500px;
+  }
+  .js .mid .device {
+    height: min(88vh, 50rem);
+    transform: rotateY(var(--ry, -9deg)) rotateX(var(--rx, 3deg));
+    transition: transform 500ms var(--ease);
+  }
+  .js .mid .scr {
+    clip-path: inset(100% 0 0 round 3rem);
+    transition: clip-path 620ms var(--ease);
+  }
+  .js .mid .scr.on,
+  .js .mid .scr.was {
+    clip-path: inset(0 round 0);
+  }
+  .js .mid .scr.on {
+    z-index: 2;
+  }
+  .js .mid .scr.was {
+    z-index: 1;
+  }
+  .js .mid .frm {
+    z-index: 3;
+  }
+  .js .right {
+    display: grid;
+    align-items: center;
+  }
+  .js .det {
+    grid-area: 1 / 1;
+    opacity: 0;
+    transform: translateY(2.5rem) rotate(0deg);
+    transition:
+      opacity 260ms ease,
+      transform 620ms var(--ease);
+  }
+  .js .det.on {
+    opacity: 1;
+    transform: none;
+    transition-delay: 90ms;
+  }
+  .det img {
+    width: calc(100% + 4.5rem);
+    max-width: none;
+    margin-left: -4.5rem;
+    border-radius: 1.4rem;
+    box-shadow: 0 30px 50px -20px #0b1424;
+    transform: rotate(2deg);
+  }
+  .det ul {
+    display: grid;
+    gap: 0.7rem;
+    margin-top: 2rem;
+    padding: 0;
+    font-size: clamp(1.125rem, 1.5vw, 1.375rem);
+    font-weight: 700;
+    line-height: 1.3;
+    list-style: none;
+  }
+}
+
 /* Tela deitada: ele ocupa o fundo inteiro, e a conversa fica ao lado. */
 @media (min-width: 900px) and (min-aspect-ratio: 27/20) {
   .hero {
@@ -567,7 +915,8 @@ h1 {
     inset: 0;
     min-height: 0;
   }
-  .stage > * {
+  .stage img,
+  .stage canvas {
     object-position: 82% 40%;
   }
   .stage::after {
@@ -600,14 +949,15 @@ h1 {
   .line.typing::after {
     animation: none;
   }
-  .phone,
-  .phone img {
-    transform: none;
-    transition: none;
-  }
-  .step,
+  .device,
+  .mid .scr,
+  .det,
+  .more,
+  .mood img,
+  .float,
   .see,
+  .wa,
   .pill {
-    transition: none;
+    transition: none !important;
   }
 }
