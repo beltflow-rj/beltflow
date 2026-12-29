@@ -21,6 +21,5 @@ O fundador achou a primeira fraca e pediu movimento, com o Beltinho animado no G
 - **Um aparelho só:** fica preso na tela, gira para um lado em cada tela (`rotate`, em `app.js`) e troca de tela quando passa de frente. Vale no computador e no celular.
 - **`img/iphone.webp`:** moldura gerada no ChatGPT, recortada e esticada para a proporção real. As telas são do app local, na Academia Demo, em 402 × 874.
 
-## Antes de publicar
-
-**Falta o número do WhatsApp.** Os três links estão como `https://wa.me/?text=...`, que abre o WhatsApp sem destinatário. Trocar por `https://wa.me/55DDDNUMERO?text=...` nos três, com um número só da BeltFlow, porque ele fica público.
+## O WhatsApp
+Os três botões abrem a conversa com o número que o fundador passou em 29/12/2026, com a mensagem já escrita. Para trocar, mude `wa.me/55...` nos três links do `index.html`.
