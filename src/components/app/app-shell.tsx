@@ -15,6 +15,8 @@ export const PLATFORM_BILLING_PATHS = [
   "/platform/academies",
   "/platform/plans",
   "/platform/billing-settings",
+  // O contrato da assinatura (Sprint 21b).
+  "/platform/contract",
   // Mensagens do "Fale com a BeltFlow" (Sprint 10a).
   "/platform/messages",
 ] as const;

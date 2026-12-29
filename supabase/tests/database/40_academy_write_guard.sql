@@ -44,6 +44,7 @@ insert into guard_exceptions values
   ('public.reactivate_academy(uuid, text)', 'plataforma: reativa a suspensa (09a)'),
   ('public.cancel_academy_subscription(uuid, text)', 'plataforma: encerra o contrato (09a)'),
   ('public.save_platform_settings(jsonb)', 'plataforma: configuração única da cobrança, sem academia (09a)'),
+  ('public.publish_platform_contract(integer, text, text, text)', 'plataforma: versão do contrato, sem academia (21b)'),
   ('public.accept_portal_invitation(text, text)', 'portal: já recusa a academia suspensa (07a)'),
   ('public.submit_public_lead(text, jsonb, text, text)', 'site público: já recusa a academia suspensa (07b)'),
   ('public.refresh_alerts_nightly()', 'rodada noturna: só pega academias ativas (08a)'),

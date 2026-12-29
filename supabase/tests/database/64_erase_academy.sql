@@ -7,7 +7,7 @@
 -- H. A Plataforma continua funcionando. I. Rodar de novo não muda nada.
 -- As duas academias nascem aqui, iguais, com linha em todas as tabelas; nada depende do seed.
 begin;
-select plan(41);
+select plan(42);
 
 select tests.create_user('99999999-9999-4999-8999-999999999999', 'fim.plataforma@beltflow.test');
 insert into public.platform_admins (user_id) values ('99999999-9999-4999-8999-999999999999');
@@ -99,6 +99,8 @@ begin
   values (v_a, v_camp, v_student, 'blue', 'adult', p_mark || ' leve', 'registered') returning id into v_entry;
   insert into public.competition_results (academy_id, entry_id, placement, notes) values (v_a, v_entry, 'gold', p_mark || ' venceu');
   insert into public.academy_sites (academy_id, headline, privacy_text_version) values (v_a, p_mark || ' site', 'v1');
+  insert into public.platform_contract_acceptances (academy_id, version, sha256, terms, accepted_by, accepted_name, accepted_email)
+  select v_a, v.version, v.sha256, private.platform_contract_terms(v_a), v_owner, p_mark || ' Dono', p_mark || '.dono@beltflow.test' from public.platform_contract_versions v where v.version = 1;
   insert into public.academy_app_looks (academy_id, short_name, app_name, color, icon_set, status, submitted_by)
   values (v_a, left(p_mark, 12), p_mark || ' aplicativo', '#1b3a6b', gen_random_uuid(), 'waiting', v_owner);
   insert into public.student_imports (academy_id, created_count, inactive_minor_count, skipped_count, error_count, notice_version) values (v_a, 1, 0, 0, 0, 'v1');
@@ -127,6 +129,8 @@ begin
     ('academy-assets', v_a || '/certificate-logo-' || gen_random_uuid() || '.png'),
     ('site-assets', v_a || '/logo-' || gen_random_uuid() || '.png');
 end $$;
+insert into public.platform_contract_versions (version, title, body) values (1, 'Contrato fictício', repeat('Texto fictício. ', 20) || 'Fim.')
+  on conflict (version) do nothing;
 select pg_temp.build('A', 'qzfim');
 select pg_temp.build('B', 'outra');
 insert into public.academy_memberships (academy_id, user_id, role) values (pg_temp.id('A'), pg_temp.id('espera'), 'instructor');
@@ -212,7 +216,7 @@ select is(current_setting('beltflow.academy_erasure', true), '', 'C4: a marca n�
 -- D. Apagar ---------------------------------------------------------------------------------------------
 create temporary table done on commit drop as select * from private.erase_academy(pg_temp.id('A'), 'fim-a');
 select is((select jsonb_object_agg(tab, n) from pg_temp.rows_of(pg_temp.id('A')) where n > 0) - 'platform_subscription_events' - 'audit_logs',
-  '{"academy_settings": 1, "platform_subscriptions": 1, "platform_invoices": 1}'::jsonb, 'D1: só sobram a linha de configurações e a assinatura com a BeltFlow');
+  '{"academy_settings": 1, "platform_subscriptions": 1, "platform_invoices": 1, "platform_contract_acceptances": 1}'::jsonb, 'D1: só sobram a linha de configurações e a assinatura com a BeltFlow');
 select results_eq($$ select x from pg_temp.traces('qzfim') x $$, array['academies'], 'D2: o nome dela só aparece no cadastro da academia');
 select is((select row(phone, city, state)::text from public.academy_settings where academy_id = pg_temp.id('A')), '(,,)', 'D3: sem telefone, cidade e UF');
 select results_eq($$ select distinct entity from public.audit_logs where academy_id = pg_temp.id('A') and entity not like 'platform\_%' $$,
@@ -220,6 +224,9 @@ select results_eq($$ select distinct entity from public.audit_logs where academy
 
 -- E, F. O que fica --------------------------------------------------------------------------------------
 select is((select (name, slug)::text from public.academies where id = pg_temp.id('A')), '("Academia qzfim",fim-a)', 'E1: o nome e o endereço ficam, para as faturas');
+select results_eq($$ select version, sha256, accepted_name, accepted_email from public.platform_contract_acceptances where academy_id = pg_temp.id('A') $$,
+  $$ select v.version, v.sha256, null::text, null::text from public.platform_contract_versions v where v.version = 1 $$,
+  'E2: o aceite do contrato fica, com a versão e o código do texto, sem o nome e o e-mail de quem aceitou');
 select is(pg_temp.fingerprint(pg_temp.id('B')), (select b from before), 'F1: nenhuma linha da outra academia mudou');
 select is((select full_name from public.profiles where id = pg_temp.id('dupla')), 'Professora Das Duas', 'F2: a conta usada na outra academia fica');
 select ok((select note like '%' || pg_temp.id('dono_A') || '%' and note like '%' || pg_temp.id('aluno_A') || '%' and note not like '%' || pg_temp.id('dupla') || '%'
