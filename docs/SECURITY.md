@@ -331,7 +331,7 @@ A loja de camisas está em `loja.beltflowjj.com.br`, fora deste repositório, e 
 - **A loja não manda pedidos em nome de quem está no app:** as Server Actions e as rotas conferem a origem exata (`src/lib/http/same-origin.ts`), e `same-site` é recusado. Teste: `tests/unit/same-origin.test.ts`.
 - **A loja não abre o app dentro dela:** `frame-ancestors 'none'` e `X-Frame-Options: DENY`.
 - **Corrigido:** um subdomínio podia gravar um cookie de sessão com o nome do app e pôr a pessoa na conta de outra. Em HTTPS, o cookie agora se chama `__Host-beltflow-session`, que o navegador só aceita do próprio endereço, com `Secure` e sem `Domain` (`src/lib/supabase/cookie-options.ts`). Quem estava conectado no ambiente de teste entra de novo, uma vez.
-- **Falta:** conferir o login num navegador de verdade, em HTTPS, no ambiente de teste.
+- **Conferido em 28/12/2026:** o fundador entrou no ambiente de teste, em HTTPS, num navegador Chromium de verdade. A sessão se manteve ao recarregar a página, e os scripts da página não enxergam o cookie. **Falta** o mesmo no Safari de um iPhone (`docs/sprints/sprint-20/PHONE_TEST.md`).
 
 ## Riscos e pendências de segurança
 - **Repositório público (D11):** nunca commitar segredos, dados reais ou e-mails reais. Tornar privado antes do piloto. Num repositório privado de conta pessoal o "Secret scanning" do GitHub não existe: quem procura segredo é um passo do CI, que só avisa **depois** do push. Por isso, **chave que entrou num commit tem de ser trocada**, mesmo que o commit seguinte a apague (`docs/OPERATIONS.md`, "Se uma chave vazar").
